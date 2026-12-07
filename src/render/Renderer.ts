@@ -1593,19 +1593,21 @@ export class GameRenderer {
       return;
     }
 
-    const legRatioTop = 0.68;
-    const upperRatioBottom = 0.7;
+    const legRatioTop = 0.72;
+    const upperRatioBottom = 0.74;
     const legHeight = drawHeight * (1 - legRatioTop);
     const upperHeight = drawHeight * upperRatioBottom;
     const legSrcY = naturalHeight * legRatioTop;
     const legSrcHeight = naturalHeight - legSrcY;
     const upperSrcHeight = naturalHeight * upperRatioBottom;
     const hipY = -legHeight;
-    const phase = animTimer * 12;
-    const swing = Math.sin(phase) * 0.44;
-    const stride = moving ? Math.sin(phase) * 1.5 : 0;
-    const backAngle = moving ? swing : 0.24;
-    const frontAngle = moving ? -swing : -0.28;
+    const phase = animTimer * 10.5;
+    // Restrained, natural stride & narrower single-leg width so boots don't look oversized
+    const legSwing = Math.sin(phase) * 0.24;
+    const stride = moving ? Math.sin(phase) * 0.65 : 0;
+    const backAngle = moving ? legSwing : 0.14;
+    const frontAngle = moving ? -legSwing : -0.16;
+    const singleLegWidth = drawWidth * 0.64;
 
     const drawLeg = (angle: number, offsetX: number, back: boolean): void => {
       ctx.save();
@@ -1613,31 +1615,50 @@ export class GameRenderer {
       ctx.rotate(angle);
       ctx.filter =
         back && baseFilter !== 'none' && baseFilter.length > 0
-          ? `${baseFilter} brightness(0.66)`
+          ? `${baseFilter} brightness(0.68)`
           : back
-            ? 'brightness(0.66)'
+            ? 'brightness(0.68)'
             : baseFilter;
       ctx.drawImage(
         sprite,
-        0,
+        naturalWidth * 0.18,
         legSrcY,
-        naturalWidth,
+        naturalWidth * 0.64,
         legSrcHeight,
-        -halfWidth,
+        -singleLegWidth / 2,
         0,
-        drawWidth,
-        legHeight,
+        singleLegWidth,
+        legHeight * 0.94,
       );
       ctx.filter = baseFilter;
       ctx.restore();
     };
 
-    // Back leg first (darkened), then the front leg so it reads as overlap.
+    const shoulderY = -drawHeight * 0.56;
+    const armLen = Math.max(5, drawHeight * 0.24);
+    const armWidth = Math.max(2, Math.round(drawWidth * 0.15));
+    const armSwing = moving ? Math.sin(phase) * 0.38 : onGround ? 0 : vy < 0 ? -0.35 : 0.28;
+
+    const drawArm = (angle: number, back: boolean): void => {
+      ctx.save();
+      ctx.translate(back ? -1.5 : 1.5, shoulderY + (moving ? -Math.abs(Math.sin(phase)) * 0.8 : 0));
+      ctx.rotate(angle);
+      // Sleeve
+      ctx.fillStyle = back ? '#1e3a5f' : '#2d5a8a';
+      ctx.fillRect(-armWidth / 2, 0, armWidth, armLen * 0.62);
+      // Hand
+      ctx.fillStyle = back ? '#c9966b' : '#f0c49a';
+      ctx.fillRect(-armWidth / 2, armLen * 0.58, armWidth, armLen * 0.42);
+      ctx.restore();
+    };
+
+    // Layer order: back arm -> back leg -> front leg -> upper body -> front arm
+    drawArm(-armSwing, true);
     drawLeg(backAngle, -stride, true);
     drawLeg(frontAngle, stride, false);
 
-    const stepBob = moving ? -Math.abs(Math.sin(phase)) * 1.2 : 0;
-    const lean = moving ? 0.05 : onGround ? 0 : vy < 0 ? -0.04 : 0.05;
+    const stepBob = moving ? -Math.abs(Math.sin(phase)) * 0.9 : 0;
+    const lean = moving ? 0.035 : onGround ? 0 : vy < 0 ? -0.03 : 0.04;
     ctx.save();
     ctx.translate(0, hipY + stepBob);
     ctx.rotate(lean);
@@ -1653,6 +1674,8 @@ export class GameRenderer {
       upperHeight,
     );
     ctx.restore();
+
+    drawArm(armSwing, false);
     ctx.restore();
   }
 
@@ -1837,14 +1860,15 @@ export class GameRenderer {
     if (selected) {
       const icon = this.atlas.getItemIcon(selected.itemId);
       const item = ITEMS[selected.itemId];
-      const handX = x + (p.facing === 1 ? 10 : 2);
-      const handY = y + 15;
-      let angle = p.facing * 0.25;
+      const walkArmBob = moving ? Math.sin(p.animTimer * 10.5) : 0;
+      const handX = x + (p.facing === 1 ? 10 : 2) + walkArmBob * 1.2 * p.facing;
+      const handY = y + 15 - Math.abs(walkArmBob) * 0.8;
+      let angle = p.facing * (0.25 + walkArmBob * 0.16);
       if (p.swingTimer > 0 && p.swingDuration > 0) {
         const progress = clamp01(1 - p.swingTimer / p.swingDuration);
         angle = p.facing * (-0.85 + Math.sin(progress * Math.PI) * 1.9);
       } else if (item.category === 'weapon' || item.category === 'pickaxe') {
-        angle = p.facing * 0.55;
+        angle = p.facing * (0.55 + walkArmBob * 0.14);
       }
       ctx.save();
       ctx.translate(handX, handY);
