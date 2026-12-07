@@ -1,0 +1,1578 @@
+import { SoundEngine } from '../audio/SoundEngine';
+import {
+  DAY_LENGTH_SECONDS,
+  GRAVITY,
+  HOTBAR_SIZE,
+  INVENTORY_SIZE,
+  ITEMS,
+  MAX_FALL_SPEED,
+  PLAYER_BASE_MAX_MANA,
+  PLAYER_HEIGHT,
+  PLAYER_JUMP_SPEED,
+  PLAYER_MAX_HP_CAP,
+  PLAYER_REACH_TILES,
+  PLAYER_SPEED,
+  PLAYER_WIDTH,
+  RECIPES,
+  TILE_DEFS,
+  TILE_SIZE,
+} from '../constants';
+import { moveWithCollision, tileIntersectsRect } from '../physics/Collision';
+import { GameRenderer } from '../render/Renderer';
+import { SpriteAtlas } from '../render/SpriteAtlas';
+import {
+  addItem,
+  consumeHealingItem,
+  consumeLifeCrystal,
+  craftRecipe,
+  ensureAccessories,
+  equipAccessory,
+  equipArmor,
+  hasAccessory,
+  openChestAt,
+  unequipAccessory,
+} from '../systems/InventorySystem';
+import {
+  castMagicWeapon,
+  fireBow,
+  performMeleeAttack,
+  updateEnemies,
+  updateProjectiles,
+} from '../systems/CombatSystem';
+import type { CombatCallbacks } from '../systems/CombatSystem';
+import type { BossCallbacks } from '../systems/BossSystem';
+import { summonBoss, updateBoss } from '../systems/BossSystem';
+import {
+  createInitialWormBoss,
+  summonWormBoss,
+  updateWormBoss,
+} from '../systems/WormBossSystem';
+import {
+  clearStorage,
+  loadFromStorage,
+  saveToStorage,
+} from '../systems/SaveSystem';
+import { TileType } from '../types';
+import type { GameState, ItemId } from '../types';
+import { HudOverlay } from '../ui/HudOverlay';
+import { computeAmbientLight, updateLighting } from '../world/Lighting';
+import { generateWorld, getTile, inBounds, setTile } from '../world/WorldGen';
+import { InputManager } from './Input';
+
+const FIXED_DELTA = 1 / 60;
+const START_DAY_TIME = 0.26;
+const NIGHT_TIME = 0.74;
+const DROP_LIFETIME = 120;
+const MAGNET_RADIUS = 48;
+const AUTO_SAVE_INTERVAL = 30;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+export class GameEngine {
+  private readonly atlas: SpriteAtlas;
+  private readonly renderer: GameRenderer;
+  private readonly sound: SoundEngine;
+  private readonly input: InputManager;
+  private readonly hud: HudOverlay;
+
+  private state: GameState;
+  private viewWidth: number;
+  private viewHeight: number;
+  private running = false;
+  private animationFrame = 0;
+  private lastFrameTime = 0;
+  private accumulator = 0;
+  private autoSaveTimer = 0;
+
+  private mouseWorldX = 0;
+  private mouseWorldY = 0;
+  private digSoundTimer = 0;
+  private hermesParticleTimer = 0;
+  private lightingTimer = 0;
+  private lastLightAmbient = Number.NaN;
+  private lastLightCameraX = Number.NaN;
+  private lastLightCameraY = Number.NaN;
+  private lightDirty = true;
+
+  private readonly combatCallbacks: CombatCallbacks = {
+    onHit: () => {
+      this.sound.playHit();
+    },
+    onHurt: () => {
+      this.sound.playHurt();
+      if (this.state.player.dead) {
+        this.setStatus('你已阵亡 — 3 秒后在出生点复活（装备已保留）', 3);
+      }
+    },
+    onSwing: () => {
+      this.sound.playSwing();
+    },
+    onBow: () => {
+      this.sound.playBow();
+    },
+    onBossRoar: () => {
+      this.sound.playBossRoar();
+    },
+    onVictory: () => {
+      this.sound.playVictory();
+    },
+    onScreenShake: (duration: number, intensity: number) => {
+      this.state.camera.shakeTimer = Math.max(0, duration);
+      this.state.camera.shakeIntensity = Math.max(0, intensity);
+    },
+    onSpawnParticle: (x: number, y: number, color: string, count: number) => {
+      this.spawnParticles(x, y, color, count, 0.9);
+    },
+    onFloatingText: (x: number, y: number, text: string, color: string) => {
+      this.addFloatingText(x, y, text, color);
+    },
+    onStatusMessage: (message: string) => {
+      this.setStatus(message, 1.8);
+    },
+    onDropItem: (x: number, y: number, itemId: ItemId, count: number) => {
+      this.spawnDropAt(x, y, itemId, count);
+    },
+  };
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.atlas = new SpriteAtlas();
+    this.renderer = new GameRenderer(canvas, this.atlas);
+    this.sound = new SoundEngine();
+    this.input = new InputManager(canvas);
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const fallbackWidth = canvas.width > 0 ? canvas.width / dpr : window.innerWidth;
+    const fallbackHeight = canvas.height > 0 ? canvas.height / dpr : window.innerHeight;
+    this.viewWidth = Math.max(1, canvas.clientWidth || fallbackWidth || 960);
+    this.viewHeight = Math.max(1, canvas.clientHeight || fallbackHeight || 540);
+    this.state = this.createInitialState(this.viewWidth, this.viewHeight);
+    if (loadFromStorage(this.state)) {
+      this.recenterCamera();
+      this.autoSaveTimer = 0;
+      this.lightDirty = true;
+      this.lastLightAmbient = Number.NaN;
+      this.lastLightCameraX = Number.NaN;
+      this.lastLightCameraY = Number.NaN;
+      this.refreshLighting(true);
+      this.setStatus('已加载上次存档', 4);
+    } else {
+      this.refreshLighting(true);
+    }
+    ensureAccessories(this.state.player);
+
+    this.hud = new HudOverlay({
+      onToggleInventory: () => this.toggleInventory(),
+      onCraft: (recipeId) => this.handleCraft(recipeId),
+      onSlotClick: (slotIndex) => this.handleSlotClick(slotIndex),
+      onUnequipAccessory: (accIndex) => this.handleUnequipAccessory(accIndex),
+      onSave: () => this.handleManualSave(),
+      onNewWorld: () => this.handleNewWorld(),
+      onToggleMute: () => this.handleToggleMute(),
+      onCloseVictory: () => {
+        this.state.victoryShown = false;
+        this.state.wormVictoryShown = false;
+      },
+      onGrantV2Kit: () => this.grantV2Kit(),
+    });
+    this.hud.sync(this.state, this.sound.muted);
+
+    this.input.mouseScreenX = this.viewWidth / 2;
+    this.input.mouseScreenY = this.viewHeight / 2;
+    const startX = this.state.player.spawnX + this.state.player.width / 2;
+    const startY = this.state.player.spawnY + this.state.player.height / 2;
+    this.mouseWorldX = startX;
+    this.mouseWorldY = startY;
+  }
+
+  start(): void {
+    if (this.running) {
+      return;
+    }
+    this.running = true;
+    this.lastFrameTime = performance.now();
+    this.accumulator = 0;
+    this.animationFrame = requestAnimationFrame(this.frame);
+  }
+
+  stop(): void {
+    if (!this.running) {
+      return;
+    }
+    this.running = false;
+    cancelAnimationFrame(this.animationFrame);
+  }
+
+  getState(): GameState {
+    return this.state;
+  }
+
+  /**
+   * Boss and combat share one callback bag so melee, arrows and boss AI all
+   * route through the same roar / victory / screen-shake plumbing.
+   */
+  private buildBossCallbacks(): BossCallbacks {
+    return this.combatCallbacks;
+  }
+
+  private grantV2Kit(): void {
+    const player = this.state.player;
+    player.equippedArmor = 'demonite_armor';
+    player.accessories = ['cloud_bottle', 'hermes_boots', 'regen_band'];
+    player.maxHp = 200;
+    player.hp = 200;
+    player.maxMana = 100;
+    player.mana = 100;
+
+    // Put core V2 showcase gear directly on hotbar slots 1..9 for instant play
+    const hotbarKit: Array<[number, ItemId, number]> = [
+      [0, 'demonite_pickaxe', 1],
+      [1, 'demonite_sword', 1],
+      [2, 'star_staff', 1],
+      [3, 'demonite_bow', 1],
+      [4, 'worm_bait', 3],
+      [5, 'magic_mirror', 1],
+      [6, 'healing_potion', 10],
+      [7, 'platform', 50],
+      [8, 'torch', 50],
+    ];
+    for (const [slotIdx, itemId, count] of hotbarKit) {
+      const existing = player.inventory[slotIdx];
+      if (existing && existing.itemId !== itemId) {
+        addItem(player, existing.itemId, existing.count);
+      }
+      player.inventory[slotIdx] = { itemId, count };
+    }
+    addItem(player, 'arrow', 99);
+    addItem(player, 'spark_wand', 1);
+    addItem(player, 'life_crystal', 2);
+    addItem(player, 'suspicious_eye', 2);
+    saveToStorage(this.state);
+    this.sound.playVictory();
+    this.spawnParticles(
+      player.x + player.width / 2,
+      player.y + player.height / 2,
+      '#c084fc',
+      24,
+      1.3,
+    );
+    this.setStatus('已发放 V2 毕业套（魔矿甲+3饰品+魔剑+魔弓+星杖+蠕虫诱饵×3）！', 4.5);
+  }
+
+  resize(width: number, height: number): void {
+    this.viewWidth = Math.max(1, Math.floor(width));
+    this.viewHeight = Math.max(1, Math.floor(height));
+    this.state.camera.width = this.viewWidth;
+    this.state.camera.height = this.viewHeight;
+    const player = this.state.player;
+    const world = this.state.world;
+    this.state.camera.x = clamp(
+      player.x + player.width / 2 - this.viewWidth / 2,
+      0,
+      Math.max(0, world.width * TILE_SIZE - this.viewWidth),
+    );
+    this.state.camera.y = clamp(
+      player.y + player.height / 2 - this.viewHeight / 2 - 14,
+      0,
+      Math.max(0, world.height * TILE_SIZE - this.viewHeight),
+    );
+    this.lightDirty = true;
+    this.refreshLighting(true);
+  }
+
+  private readonly frame = (timestamp: number): void => {
+    if (!this.running) {
+      return;
+    }
+    const elapsed = Math.max(0, (timestamp - this.lastFrameTime) / 1000);
+    this.lastFrameTime = timestamp;
+    this.accumulator += Math.min(elapsed, 0.12);
+    if (this.accumulator >= FIXED_DELTA) {
+      this.handleFrameInput();
+    }
+
+    let steps = 0;
+    while (this.accumulator >= FIXED_DELTA && steps < 6) {
+      this.update(FIXED_DELTA);
+      this.accumulator -= FIXED_DELTA;
+      steps += 1;
+    }
+    if (steps === 6) {
+      this.accumulator = 0;
+    }
+
+    this.updateMouseWorld();
+    this.renderer.render(this.state, this.mouseWorldX, this.mouseWorldY);
+    this.hud.sync(this.state, this.sound.muted);
+    if (steps > 0) {
+      this.input.endFrame();
+    }
+    if (this.running) {
+      this.animationFrame = requestAnimationFrame(this.frame);
+    }
+  };
+
+  private createInitialState(viewWidth: number, viewHeight: number): GameState {
+    const world = generateWorld(Math.floor(Math.random() * 0xffffffff));
+    const spawnTx = Math.floor(world.width * 0.35);
+    const surface = world.surfaceHeights[spawnTx] ?? 60;
+    const spawnX = spawnTx * TILE_SIZE + (TILE_SIZE - PLAYER_WIDTH) / 2;
+    const spawnY = surface * TILE_SIZE - PLAYER_HEIGHT;
+    const inventory: GameState['player']['inventory'] = Array.from(
+      { length: INVENTORY_SIZE },
+      () => null,
+    );
+    const starter: Array<[ItemId, number]> = [
+      ['wood_pickaxe', 1],
+      ['wood_sword', 1],
+      ['torch', 20],
+      ['platform', 20],
+      ['workbench', 1],
+      ['dirt', 30],
+      ['mushroom', 3],
+    ];
+    starter.forEach(([itemId, count], index) => {
+      inventory[index] = { itemId, count };
+    });
+
+    const dayTime = START_DAY_TIME;
+    const ambient = computeAmbientLight(dayTime);
+    const cameraWidth = Math.max(1, viewWidth);
+    const cameraHeight = Math.max(1, viewHeight);
+    const worldPixelWidth = world.width * TILE_SIZE;
+    const worldPixelHeight = world.height * TILE_SIZE;
+
+    const player: GameState['player'] = {
+      x: spawnX,
+      y: spawnY,
+      vx: 0,
+      vy: 0,
+      width: PLAYER_WIDTH,
+      height: PLAYER_HEIGHT,
+      facing: 1,
+      onGround: true,
+      dropThroughTimer: 0,
+      hp: 100,
+      maxHp: 100,
+      mana: PLAYER_BASE_MAX_MANA,
+      maxMana: PLAYER_BASE_MAX_MANA,
+      invulnTimer: 0,
+      respawnTimer: 0,
+      dead: false,
+      spawnX,
+      spawnY,
+      equippedArmor: null,
+      accessories: [null, null, null],
+      doubleJumpAvailable: false,
+      regenAccumulator: 0,
+      inventory,
+      selectedSlot: 0,
+      swingTimer: 0,
+      swingDuration: 0.28,
+      swingAngle: 0,
+      useCooldown: 0,
+      miningTarget: null,
+      animTimer: 0,
+    };
+
+    const boss: GameState['boss'] = {
+      active: false,
+      name: '暗夜之眼',
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      radius: 32,
+      hp: 0,
+      maxHp: 0,
+      damage: 0,
+      phase: 1,
+      aiState: 'hover',
+      aiTimer: 0,
+      dashTargetX: 0,
+      dashTargetY: 0,
+      dashCount: 0,
+      minionCooldown: 0,
+      invulnTimer: 0,
+      rotation: 0,
+      trail: [],
+      defeated: false,
+      defeatedCount: 0,
+    };
+
+    return {
+      world,
+      player,
+      drops: [],
+      enemies: [],
+      boss,
+      wormBoss: createInitialWormBoss(),
+      projectiles: [],
+      particles: [],
+      floatingTexts: [],
+      time: {
+        dayTime,
+        dayCount: 1,
+        ambientLight: ambient,
+      },
+      camera: {
+        x: clamp(player.x + player.width / 2 - cameraWidth / 2, 0, Math.max(0, worldPixelWidth - cameraWidth)),
+        y: clamp(player.y + player.height / 2 - cameraHeight / 2, 0, Math.max(0, worldPixelHeight - cameraHeight)),
+        width: cameraWidth,
+        height: cameraHeight,
+        shakeTimer: 0,
+        shakeIntensity: 0,
+      },
+      inventoryOpen: false,
+      victoryShown: false,
+      wormVictoryShown: false,
+      nextEntityId: 1,
+      statusMessage: '欢迎来到泰拉瑞亚 Demo！左键挖掘，右键放置；向右探索可进入腐化之地。',
+      statusMessageTimer: 5,
+    };
+  }
+
+  private handleFrameInput(): void {
+    const player = this.state.player;
+    if (this.input.wasPressed('KeyE')) {
+      this.toggleInventory();
+    }
+    for (let index = 0; index < HOTBAR_SIZE; index += 1) {
+      if (this.input.wasPressed(`Digit${index + 1}`)) {
+        player.selectedSlot = index;
+        player.miningTarget = null;
+      }
+    }
+    if (this.input.wheelDelta !== 0) {
+      const direction = this.input.wheelDelta > 0 ? 1 : -1;
+      const steps = Math.max(1, Math.round(Math.abs(this.input.wheelDelta)));
+      const shifted = player.selectedSlot + direction * steps;
+      player.selectedSlot = ((shifted % HOTBAR_SIZE) + HOTBAR_SIZE) % HOTBAR_SIZE;
+      player.miningTarget = null;
+    }
+    if (this.input.wasPressed('KeyT')) {
+      this.toggleDayNight();
+    }
+  }
+
+  private toggleDayNight(): void {
+    const time = this.state.time;
+    const toNight = time.dayTime < 0.6;
+    time.dayTime = toNight ? NIGHT_TIME : START_DAY_TIME;
+    time.ambientLight = computeAmbientLight(time.dayTime);
+    this.lightDirty = true;
+    this.setStatus(toNight ? '时间切换到夜晚，火把能照亮洞穴' : '时间切换到白天', 2.2);
+  }
+
+  private toggleInventory(): void {
+    this.state.inventoryOpen = !this.state.inventoryOpen;
+    this.state.player.miningTarget = null;
+  }
+
+  private handleCraft(recipeId: string): void {
+    const recipe = RECIPES.find((entry) => entry.id === recipeId);
+    if (!recipe) {
+      return;
+    }
+    if (craftRecipe(this.state.world, this.state.player, recipe)) {
+      this.sound.playPickup();
+      this.setStatus(
+        `合成成功：${ITEMS[recipe.result.itemId].name} ×${recipe.result.count}`,
+        2.2,
+      );
+    } else {
+      this.setStatus('材料不足，或需要靠近工作台', 1.8);
+    }
+  }
+
+  private handleSlotClick(slotIndex: number): void {
+    const player = this.state.player;
+    if (slotIndex < 0 || slotIndex >= player.inventory.length) {
+      return;
+    }
+    const slot = player.inventory[slotIndex];
+    if (slot) {
+      const item = ITEMS[slot.itemId];
+      if (item.category === 'armor') {
+        if (equipArmor(player, slotIndex)) {
+          this.sound.playPickup();
+          this.setStatus(`已穿戴 ${item.name}`, 1.8);
+        }
+        return;
+      }
+      if (item.category === 'accessory') {
+        this.equipAccessoryFromSlot(slotIndex);
+        return;
+      }
+      if (item.category === 'consumable') {
+        if (slot.itemId === 'life_crystal') {
+          this.useLifeCrystal(slotIndex);
+        } else {
+          this.useConsumable(slotIndex);
+        }
+        return;
+      }
+    }
+    this.swapWithHotbar(slotIndex);
+  }
+
+  private swapWithHotbar(slotIndex: number): void {
+    const player = this.state.player;
+    if (slotIndex === player.selectedSlot) {
+      return;
+    }
+    const selected = player.selectedSlot;
+    const temp = player.inventory[selected];
+    player.inventory[selected] = player.inventory[slotIndex];
+    player.inventory[slotIndex] = temp;
+  }
+
+  private handleManualSave(): void {
+    const saved = saveToStorage(this.state);
+    if (saved) {
+      this.sound.playPickup();
+      this.setStatus('存档已保存', 2);
+    } else {
+      this.setStatus('存档失败：浏览器存储不可用', 2.4);
+    }
+  }
+
+  private handleNewWorld(): void {
+    clearStorage();
+    this.state = this.createInitialState(this.viewWidth, this.viewHeight);
+    this.autoSaveTimer = 0;
+    this.digSoundTimer = 0;
+    this.hermesParticleTimer = 0;
+    this.lightingTimer = 0;
+    this.lastLightAmbient = Number.NaN;
+    this.lastLightCameraX = Number.NaN;
+    this.lastLightCameraY = Number.NaN;
+    this.lightDirty = true;
+    this.recenterCamera();
+    this.refreshLighting(true);
+    this.mouseWorldX = this.state.player.spawnX + this.state.player.width / 2;
+    this.mouseWorldY = this.state.player.spawnY + this.state.player.height / 2;
+    this.setStatus('已创建新世界', 3);
+    this.hud.sync(this.state, this.sound.muted);
+  }
+
+  private handleToggleMute(): void {
+    this.sound.muted = !this.sound.muted;
+    this.setStatus(this.sound.muted ? '音效已关闭' : '音效已开启', 1.6);
+    this.hud.sync(this.state, this.sound.muted);
+  }
+
+  private recenterCamera(): void {
+    const state = this.state;
+    const player = state.player;
+    const camera = state.camera;
+    camera.width = this.viewWidth;
+    camera.height = this.viewHeight;
+    camera.x = clamp(
+      player.x + player.width / 2 - this.viewWidth / 2,
+      0,
+      Math.max(0, state.world.width * TILE_SIZE - this.viewWidth),
+    );
+    camera.y = clamp(
+      player.y + player.height / 2 - this.viewHeight / 2 - 14,
+      0,
+      Math.max(0, state.world.height * TILE_SIZE - this.viewHeight),
+    );
+  }
+
+  private update(dt: number): void {
+    const time = this.state.time;
+    time.dayTime += dt / DAY_LENGTH_SECONDS;
+    if (time.dayTime >= 1) {
+      time.dayTime -= 1;
+      time.dayCount += 1;
+      this.setStatus(`第 ${time.dayCount} 天开始了`, 2.5);
+    }
+    time.ambientLight = computeAmbientLight(time.dayTime);
+    if (this.state.statusMessageTimer > 0) {
+      this.state.statusMessageTimer = Math.max(0, this.state.statusMessageTimer - dt);
+    }
+
+    this.updateMouseWorld();
+    this.updatePlayer(dt);
+    this.updateActions(dt);
+    const wasDead = this.state.player.dead;
+    updateEnemies(this.state, dt, this.combatCallbacks);
+    updateProjectiles(this.state, dt, this.combatCallbacks);
+    updateBoss(this.state, dt, this.buildBossCallbacks());
+    if (!this.state.player.dead) {
+      const player = this.state.player;
+      const maxMana = player.maxMana ?? PLAYER_BASE_MAX_MANA;
+      player.mana = Math.min(
+        maxMana,
+        (player.mana ?? PLAYER_BASE_MAX_MANA) + 16 * dt,
+      );
+      updateWormBoss(this.state, dt, this.buildBossCallbacks());
+    }
+    if (!wasDead && this.state.player.dead) {
+      this.state.inventoryOpen = false;
+      this.setStatus('你已阵亡 — 3 秒后在出生点复活（装备已保留）', 3);
+    }
+    this.updateDrops(dt);
+    this.updateParticles(dt);
+    this.updateFloatingTexts(dt);
+    this.updateCamera(dt);
+    this.refreshLighting(false);
+    if (this.state.camera.shakeTimer > 0) {
+      this.state.camera.shakeTimer = Math.max(0, this.state.camera.shakeTimer - dt);
+    }
+
+    this.autoSaveTimer += dt;
+    if (this.autoSaveTimer >= AUTO_SAVE_INTERVAL) {
+      this.autoSaveTimer = 0;
+      saveToStorage(this.state);
+    }
+  }
+
+  private updateMouseWorld(): void {
+    this.mouseWorldX = this.state.camera.x + this.input.mouseScreenX;
+    this.mouseWorldY = this.state.camera.y + this.input.mouseScreenY;
+  }
+
+  private updatePlayer(dt: number): void {
+    const player = this.state.player;
+    if (player.dead) {
+      player.miningTarget = null;
+      player.respawnTimer -= dt;
+      if (player.respawnTimer <= 0) {
+        this.respawnPlayer();
+      }
+      return;
+    }
+
+    if (player.hp <= 0) {
+      player.hp = 0;
+      player.dead = true;
+      player.respawnTimer = 3;
+      player.miningTarget = null;
+      player.vx = 0;
+      this.sound.playHurt();
+      this.setStatus('你倒下了……3 秒后在出生点复活', 3);
+      return;
+    }
+
+    player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+    player.useCooldown = Math.max(0, player.useCooldown - dt);
+    player.swingTimer = Math.max(0, player.swingTimer - dt);
+    if (player.onGround) {
+      player.doubleJumpAvailable = true;
+    }
+
+    const hasHermes = hasAccessory(player, 'hermes_boots');
+    const moveSpeed = hasHermes ? PLAYER_SPEED * 1.35 : PLAYER_SPEED;
+    const left = this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
+    const right = this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
+    if (left && !right) {
+      player.vx = -moveSpeed;
+      player.facing = -1;
+    } else if (right && !left) {
+      player.vx = moveSpeed;
+      player.facing = 1;
+    } else {
+      player.vx = 0;
+    }
+
+    const jumpPressed =
+      this.input.wasPressed('Space') ||
+      this.input.wasPressed('KeyW') ||
+      this.input.wasPressed('ArrowUp');
+    if (jumpPressed && player.onGround) {
+      player.vy = -PLAYER_JUMP_SPEED;
+      player.onGround = false;
+      this.sound.playJump();
+    } else if (
+      jumpPressed &&
+      !player.onGround &&
+      player.doubleJumpAvailable &&
+      hasAccessory(player, 'cloud_bottle')
+    ) {
+      player.vy = -PLAYER_JUMP_SPEED * 0.92;
+      player.doubleJumpAvailable = false;
+      player.onGround = false;
+      this.sound.playJump();
+      const centerX = player.x + player.width / 2;
+      const feetY = player.y + player.height;
+      this.spawnParticles(centerX, feetY, '#f8fafc', 10, 0.7);
+      this.addFloatingText(centerX, player.y - 6, '二段跳', '#bae6fd');
+    }
+
+    if (
+      player.onGround &&
+      (this.input.wasPressed('KeyS') || this.input.wasPressed('ArrowDown'))
+    ) {
+      player.dropThroughTimer = 0.22;
+      player.onGround = false;
+    }
+
+    const dropThrough = player.dropThroughTimer > 0;
+    if (dropThrough) {
+      player.dropThroughTimer = Math.max(0, player.dropThroughTimer - dt);
+    }
+
+    player.vy = Math.min(MAX_FALL_SPEED, player.vy + GRAVITY * dt);
+    moveWithCollision(this.state.world, player, dt, dropThrough);
+    if (player.onGround) {
+      player.doubleJumpAvailable = true;
+    }
+
+    if (hasHermes && player.onGround && Math.abs(player.vx) > PLAYER_SPEED * 1.1) {
+      this.hermesParticleTimer -= dt;
+      if (this.hermesParticleTimer <= 0) {
+        this.hermesParticleTimer = 0.12;
+        this.spawnParticles(
+          player.x + player.width / 2 - player.facing * 4,
+          player.y + player.height - 2,
+          Math.random() > 0.5 ? '#4ade80' : '#a7f3d0',
+          1,
+          0.35,
+        );
+      }
+    } else {
+      this.hermesParticleTimer = Math.max(0, this.hermesParticleTimer - dt);
+    }
+
+    if (hasAccessory(player, 'regen_band') && !player.dead && player.hp < player.maxHp) {
+      player.regenAccumulator = (player.regenAccumulator ?? 0) + dt * 1.5;
+      while ((player.regenAccumulator ?? 0) >= 1 && player.hp < player.maxHp) {
+        player.hp = Math.min(player.maxHp, player.hp + 1);
+        player.regenAccumulator = (player.regenAccumulator ?? 0) - 1;
+      }
+    }
+
+    if (player.onGround && Math.abs(player.vx) > 1) {
+      player.animTimer += dt;
+    } else if (player.onGround) {
+      player.animTimer += dt * 0.35;
+    }
+  }
+
+  private updateActions(dt: number): void {
+    const state = this.state;
+    const player = state.player;
+    if (
+      player.dead ||
+      state.inventoryOpen ||
+      state.victoryShown ||
+      state.wormVictoryShown
+    ) {
+      player.miningTarget = null;
+      return;
+    }
+    const selected = player.inventory[player.selectedSlot];
+    const item = selected ? ITEMS[selected.itemId] : null;
+    const wantPlace = this.input.mouseRight || this.input.mouseRightJustPressed;
+    const leftHeld = this.input.mouseLeft;
+    const leftJust = this.input.mouseLeftJustPressed;
+    const rightJust = this.input.mouseRightJustPressed;
+
+    const targetTx = Math.floor(this.mouseWorldX / TILE_SIZE);
+    const targetTy = Math.floor(this.mouseWorldY / TILE_SIZE);
+    if (
+      (leftJust || rightJust) &&
+      inBounds(state.world, targetTx, targetTy) &&
+      getTile(state.world, targetTx, targetTy) === TileType.ChestTile &&
+      this.withinReach(targetTx, targetTy) &&
+      this.tryOpenChest(targetTx, targetTy)
+    ) {
+      player.miningTarget = null;
+      return;
+    }
+
+    if (wantPlace && player.useCooldown <= 0) {
+      this.tryPlaceBlock();
+    }
+
+    if (!leftHeld && !leftJust) {
+      player.miningTarget = null;
+      return;
+    }
+
+    switch (item?.category) {
+      case 'block':
+        if (player.useCooldown <= 0) {
+          this.tryPlaceBlock();
+        }
+        player.miningTarget = null;
+        return;
+      case 'weapon':
+        player.miningTarget = null;
+        performMeleeAttack(state, this.mouseWorldX, this.mouseWorldY, this.combatCallbacks);
+        return;
+      case 'bow':
+        player.miningTarget = null;
+        if (player.useCooldown <= 0) {
+          const fired = fireBow(
+            state,
+            this.mouseWorldX,
+            this.mouseWorldY,
+            this.combatCallbacks,
+          );
+          if (!fired) {
+            player.useCooldown = 0.35;
+          }
+        }
+        return;
+      case 'magic':
+        player.miningTarget = null;
+        if (leftHeld) {
+          castMagicWeapon(
+            this.state,
+            this.mouseWorldX,
+            this.mouseWorldY,
+            this.combatCallbacks,
+          );
+        }
+        return;
+      case 'consumable':
+        player.miningTarget = null;
+        if (leftJust) {
+          if (selected?.itemId === 'life_crystal') {
+            this.useLifeCrystal(player.selectedSlot);
+          } else {
+            this.useConsumable(player.selectedSlot);
+          }
+        }
+        return;
+      case 'accessory':
+        player.miningTarget = null;
+        if (leftJust) {
+          this.equipAccessoryFromSlot(player.selectedSlot);
+        }
+        return;
+      case 'tool':
+        player.miningTarget = null;
+        if (leftJust && selected?.itemId === 'magic_mirror') {
+          this.useMagicMirror();
+        }
+        return;
+      case 'armor':
+        player.miningTarget = null;
+        if (leftJust) {
+          this.equipSelectedArmor();
+        }
+        return;
+      case 'summon':
+        player.miningTarget = null;
+        if (leftJust) {
+          if (selected?.itemId === 'suspicious_eye') {
+            summonBoss(state, this.buildBossCallbacks());
+          } else if (selected?.itemId === 'worm_bait') {
+            summonWormBoss(state, this.buildBossCallbacks());
+          }
+        }
+        return;
+      case 'pickaxe': {
+        const tx = Math.floor(this.mouseWorldX / TILE_SIZE);
+        const ty = Math.floor(this.mouseWorldY / TILE_SIZE);
+        const tile =
+          inBounds(state.world, tx, ty) ? getTile(state.world, tx, ty) : TileType.Air;
+        if (tile !== TileType.Air && this.withinReach(tx, ty)) {
+          this.updateMining(dt);
+          return;
+        }
+        player.miningTarget = null;
+        // Pickaxe self-defence: clicking open air near an enemy swings the tool.
+        if (tile === TileType.Air && this.hasEnemyNearby(64)) {
+          performMeleeAttack(state, this.mouseWorldX, this.mouseWorldY, this.combatCallbacks);
+        }
+        return;
+      }
+      default:
+        this.updateMining(dt);
+        return;
+    }
+  }
+
+  private hasEnemyNearby(radius: number): boolean {
+    const player = this.state.player;
+    const centerX = player.x + player.width / 2;
+    const centerY = player.y + player.height / 2;
+    for (const enemy of this.state.enemies) {
+      const enemyX = enemy.x + enemy.width / 2;
+      const enemyY = enemy.y + enemy.height / 2;
+      if (Math.hypot(enemyX - centerX, enemyY - centerY) <= radius) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private useConsumable(slotIndex: number): void {
+    const player = this.state.player;
+    const healed = consumeHealingItem(player, slotIndex);
+    if (healed > 0) {
+      this.sound.playPickup();
+      this.addFloatingText(
+        player.x + player.width / 2,
+        player.y - 4,
+        `+${healed}`,
+        '#4ade80',
+      );
+      this.setStatus(`恢复了 ${healed} 点生命`, 1.4);
+    } else if (player.hp >= player.maxHp) {
+      this.setStatus('生命值已满，无需使用回复品', 1.4);
+    }
+  }
+
+  private equipSelectedArmor(): void {
+    const player = this.state.player;
+    if (!equipArmor(player, player.selectedSlot)) {
+      return;
+    }
+    const armorName = player.equippedArmor ? ITEMS[player.equippedArmor].name : '护甲';
+    this.sound.playPickup();
+    this.setStatus(`已穿戴 ${armorName}`, 1.8);
+  }
+
+  private equipAccessoryFromSlot(slotIndex: number): void {
+    const player = this.state.player;
+    const slot = player.inventory[slotIndex];
+    if (!slot || ITEMS[slot.itemId].category !== 'accessory') {
+      return;
+    }
+    const itemId = slot.itemId;
+    const equipped = equipAccessory(player, slotIndex);
+    if (!equipped) {
+      this.setStatus('无法装备该饰品（栏位已满或已装备）', 1.6);
+      return;
+    }
+    this.sound.playPickup();
+    this.setStatus(`已装备饰品 ${ITEMS[itemId].name}`, 1.8);
+  }
+
+  private handleUnequipAccessory(accIndex: number): void {
+    const player = this.state.player;
+    const before = player.accessories?.[accIndex] ?? null;
+    if (!before) {
+      return;
+    }
+    const unequipped = unequipAccessory(player, accIndex);
+    if (unequipped) {
+      this.sound.playPickup();
+      this.setStatus(`已卸下 ${ITEMS[before].name}`, 1.8);
+    } else {
+      this.setStatus('背包已满，无法卸下饰品', 1.8);
+    }
+  }
+
+  private useLifeCrystal(slotIndex: number): void {
+    const player = this.state.player;
+    const slot = player.inventory[slotIndex];
+    if (!slot || slot.itemId !== 'life_crystal') {
+      return;
+    }
+    if (player.maxHp >= PLAYER_MAX_HP_CAP) {
+      this.setStatus(`生命上限已达上限（${PLAYER_MAX_HP_CAP}）`, 2);
+      return;
+    }
+    const beforeMax = player.maxHp;
+    const consumed = consumeLifeCrystal(player, slotIndex);
+    if (!consumed || player.maxHp <= beforeMax) {
+      return;
+    }
+    this.sound.playPickup();
+    const centerX = player.x + player.width / 2;
+    this.spawnParticles(centerX, player.y + player.height / 2, '#f472b6', 16, 1.1);
+    this.spawnParticles(centerX, player.y + player.height / 2, '#fbcfe8', 8, 0.7);
+    this.addFloatingText(centerX, player.y - 8, `生命上限 +20`, '#f9a8d4');
+    this.setStatus(`生命上限提升至 ${player.maxHp}！`, 2.6);
+  }
+
+  private useMagicMirror(): void {
+    const player = this.state.player;
+    player.x = player.spawnX;
+    player.y = player.spawnY;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = false;
+    player.dropThroughTimer = 0;
+    player.miningTarget = null;
+    player.swingTimer = 0;
+    this.recenterCamera();
+    const centerX = player.x + player.width / 2;
+    const centerY = player.y + player.height / 2;
+    this.spawnParticles(centerX, centerY, '#60a5fa', 9, 1.2);
+    this.spawnParticles(centerX, centerY, '#e0f2fe', 9, 0.9);
+    this.sound.playPickup();
+    this.setStatus('魔镜带你回到了出生点', 2.6);
+    this.addFloatingText(centerX, player.y - 8, '传送', '#bfdbfe');
+  }
+
+  private tryOpenChest(tx: number, ty: number): boolean {
+    const state = this.state;
+    const player = state.player;
+    const loot = openChestAt(state.world, player, tx, ty);
+    if (!loot) {
+      return false;
+    }
+    const centerX = tx * TILE_SIZE + TILE_SIZE / 2;
+    const centerY = ty * TILE_SIZE + TILE_SIZE / 2;
+    this.lightDirty = true;
+    this.sound.playPickup();
+    this.spawnParticles(centerX, centerY, '#fbbf24', 14, 1.2);
+    this.spawnParticles(centerX, centerY, '#fde68a', 6, 0.7);
+    const lootText = loot
+      .map((entry) => `${ITEMS[entry.itemId].name}×${entry.count}`)
+      .join('、');
+    this.addFloatingText(centerX, centerY - 10, '宝箱开启', '#fde68a');
+    this.setStatus(
+      lootText.length > 0 ? `宝箱开启：${lootText}` : '宝箱已开启！',
+      3.4,
+    );
+    return true;
+  }
+
+  private updateMining(dt: number): void {
+    const state = this.state;
+    const player = state.player;
+    const tx = Math.floor(this.mouseWorldX / TILE_SIZE);
+    const ty = Math.floor(this.mouseWorldY / TILE_SIZE);
+    if (!inBounds(state.world, tx, ty) || !this.withinReach(tx, ty)) {
+      player.miningTarget = null;
+      return;
+    }
+    const tile = getTile(state.world, tx, ty);
+    if (tile === TileType.Air) {
+      player.miningTarget = null;
+      return;
+    }
+    const def = TILE_DEFS[tile];
+    const selected = player.inventory[player.selectedSlot];
+    const item = selected ? ITEMS[selected.itemId] : null;
+    const miningPower = item?.miningPower ?? 1;
+    if (miningPower + 1e-6 < def.minPickaxePower) {
+      player.miningTarget = null;
+      return;
+    }
+
+    let target = player.miningTarget;
+    if (!target || target.tx !== tx || target.ty !== ty) {
+      target = { tx, ty, progress: 0 };
+      player.miningTarget = target;
+      player.swingDuration = Math.max(0.14, item?.swingDuration ?? 0.3);
+      player.swingTimer = player.swingDuration;
+      this.sound.playSwing();
+    }
+    if (player.swingTimer <= 0) {
+      player.swingTimer = player.swingDuration;
+    }
+
+    const requiredSeconds = Math.max(0.05, def.hardness / Math.max(0.1, miningPower));
+    target.progress = Math.min(1, target.progress + dt / requiredSeconds);
+
+    this.digSoundTimer -= dt;
+    if (this.digSoundTimer <= 0) {
+      this.digSoundTimer = 0.16;
+      this.sound.playDig();
+      this.spawnParticles(
+        tx * TILE_SIZE + TILE_SIZE / 2,
+        ty * TILE_SIZE + TILE_SIZE / 2,
+        this.tileColor(tile),
+        3,
+        0.8,
+      );
+    }
+
+    if (target.progress >= 1) {
+      this.breakTile(tx, ty);
+      player.miningTarget = null;
+      player.swingTimer = 0;
+      this.sound.playBreak();
+    }
+  }
+
+  private tryPlaceBlock(): void {
+    const state = this.state;
+    const player = state.player;
+    const selected = player.inventory[player.selectedSlot];
+    if (!selected || selected.count <= 0) {
+      return;
+    }
+    const item = ITEMS[selected.itemId];
+    const tile = item.tileType;
+    if (tile === undefined) {
+      return;
+    }
+    const tx = Math.floor(this.mouseWorldX / TILE_SIZE);
+    const ty = Math.floor(this.mouseWorldY / TILE_SIZE);
+    if (!inBounds(state.world, tx, ty) || !this.withinReach(tx, ty)) {
+      return;
+    }
+    if (getTile(state.world, tx, ty) !== TileType.Air) {
+      return;
+    }
+    const def = TILE_DEFS[tile];
+    if (
+      def.solid &&
+      tileIntersectsRect(tx, ty, player.x, player.y, player.width, player.height)
+    ) {
+      this.setStatus('这里放不下，会卡住自己！', 1.2);
+      player.useCooldown = 0.3;
+      return;
+    }
+
+    const underground = ty > (state.world.surfaceHeights[tx] ?? state.world.height);
+    let adjacent = false;
+    const neighbours: Array<[number, number]> = [
+      [tx - 1, ty],
+      [tx + 1, ty],
+      [tx, ty - 1],
+      [tx, ty + 1],
+    ];
+    for (const [nx, ny] of neighbours) {
+      if (inBounds(state.world, nx, ny) && getTile(state.world, nx, ny) !== TileType.Air) {
+        adjacent = true;
+        break;
+      }
+    }
+    if (!underground && !adjacent) {
+      return;
+    }
+
+    setTile(state.world, tx, ty, tile);
+    selected.count -= 1;
+    if (selected.count <= 0) {
+      player.inventory[player.selectedSlot] = null;
+    }
+    player.useCooldown = 0.11;
+    player.swingDuration = 0.18;
+    player.swingTimer = 0.18;
+    this.lightDirty = true;
+    this.sound.playPlace();
+    this.spawnParticles(
+      tx * TILE_SIZE + TILE_SIZE / 2,
+      ty * TILE_SIZE + TILE_SIZE / 2,
+      item.color,
+      5,
+      0.6,
+    );
+  }
+
+  private breakTile(tx: number, ty: number): void {
+    const state = this.state;
+    const world = state.world;
+    const tile = getTile(world, tx, ty);
+    if (tile === TileType.Air) {
+      return;
+    }
+    setTile(world, tx, ty, TileType.Air);
+    this.lightDirty = true;
+    const def = TILE_DEFS[tile];
+    this.spawnParticles(
+      tx * TILE_SIZE + TILE_SIZE / 2,
+      ty * TILE_SIZE + TILE_SIZE / 2,
+      this.tileColor(tile),
+      9,
+      1,
+    );
+
+    if (tile === TileType.TreeTrunk) {
+      this.spawnDrop(tx, ty, 'wood', 1);
+      const felled = this.fellTree(tx, ty);
+      if (felled > 0) {
+        this.setStatus(`砍倒了一棵树，获得 ${felled + 1} 个木材`, 2);
+      }
+      return;
+    }
+
+    if (def.dropItem) {
+      const min = def.minDrop ?? 1;
+      const max = def.maxDrop ?? 1;
+      const count = min + Math.floor(Math.random() * (max - min + 1));
+      this.spawnDrop(tx, ty, def.dropItem, count);
+    }
+  }
+
+  private fellTree(tx: number, ty: number): number {
+    const world = this.state.world;
+    let topY = ty;
+    let felled = 0;
+    for (let y = ty - 1; y >= 0; y -= 1) {
+      const above = getTile(world, tx, y);
+      if (above !== TileType.TreeTrunk) {
+        break;
+      }
+      setTile(world, tx, y, TileType.Air);
+      this.spawnDrop(tx, y, 'wood', 1);
+      this.spawnParticles(
+        tx * TILE_SIZE + TILE_SIZE / 2,
+        y * TILE_SIZE + TILE_SIZE / 2,
+        this.tileColor(TileType.TreeTrunk),
+        4,
+        0.8,
+      );
+      topY = y;
+      felled += 1;
+    }
+
+    // Flood-fill every leaf cluster attached to this trunk. Seeding a 5-wide
+    // corridor around the trunk (plus the canopy top) catches both connected
+    // leaves and the "hanging" leaves within two tiles that used to float.
+    const visited = new Set<number>();
+    const queue: Array<[number, number]> = [];
+    const pushLeaf = (x: number, y: number): void => {
+      if (x < 0 || y < 0 || x >= world.width || y >= world.height) {
+        return;
+      }
+      const index = y * world.width + x;
+      if (visited.has(index) || visited.size >= 2000) {
+        return;
+      }
+      if (getTile(world, x, y) !== TileType.TreeLeaves) {
+        return;
+      }
+      visited.add(index);
+      queue.push([x, y]);
+    };
+
+    for (let y = topY - 3; y <= topY + 3; y += 1) {
+      for (let x = tx - 2; x <= tx + 2; x += 1) {
+        pushLeaf(x, y);
+      }
+    }
+    for (let y = topY; y <= ty; y += 1) {
+      for (let x = tx - 2; x <= tx + 2; x += 1) {
+        pushLeaf(x, y);
+      }
+    }
+
+    while (queue.length > 0) {
+      const current = queue.pop();
+      if (!current) {
+        break;
+      }
+      const [x, y] = current;
+      if (getTile(world, x, y) !== TileType.TreeLeaves) {
+        continue;
+      }
+      setTile(world, x, y, TileType.Air);
+      this.spawnParticles(
+        x * TILE_SIZE + TILE_SIZE / 2,
+        y * TILE_SIZE + TILE_SIZE / 2,
+        this.tileColor(TileType.TreeLeaves),
+        3,
+        1,
+      );
+      for (let ny = y - 1; ny <= y + 1; ny += 1) {
+        for (let nx = x - 1; nx <= x + 1; nx += 1) {
+          if (nx !== x || ny !== y) {
+            pushLeaf(nx, ny);
+          }
+        }
+      }
+    }
+
+    this.lightDirty = true;
+    return felled;
+  }
+
+  private withinReach(tx: number, ty: number): boolean {
+    const player = this.state.player;
+    const centerX = player.x + player.width / 2;
+    const centerY = player.y + player.height / 2;
+    const distance = Math.hypot(
+      tx * TILE_SIZE + TILE_SIZE / 2 - centerX,
+      ty * TILE_SIZE + TILE_SIZE / 2 - centerY,
+    );
+    return distance <= PLAYER_REACH_TILES * TILE_SIZE;
+  }
+
+  private spawnDrop(tx: number, ty: number, itemId: ItemId, count: number): void {
+    this.spawnDropAt(
+      tx * TILE_SIZE + TILE_SIZE / 2,
+      ty * TILE_SIZE + TILE_SIZE / 2,
+      itemId,
+      count,
+    );
+  }
+
+  private spawnDropAt(x: number, y: number, itemId: ItemId, count: number): void {
+    const state = this.state;
+    const drop = {
+      id: state.nextEntityId,
+      x,
+      y,
+      vx: (Math.random() * 2 - 1) * 48,
+      vy: -70 - Math.random() * 45,
+      itemId,
+      count,
+      pickupDelay: 0.38,
+      life: DROP_LIFETIME,
+    };
+    state.nextEntityId += 1;
+    state.drops.push(drop);
+    if (state.drops.length > 220) {
+      state.drops.splice(0, state.drops.length - 220);
+    }
+  }
+
+  private updateDrops(dt: number): void {
+    const state = this.state;
+    const world = state.world;
+    const player = state.player;
+    const playerCenterX = player.x + player.width / 2;
+    const playerCenterY = player.y + player.height / 2;
+
+    for (let index = state.drops.length - 1; index >= 0; index -= 1) {
+      const drop = state.drops[index];
+      drop.life -= dt;
+      drop.pickupDelay = Math.max(0, drop.pickupDelay - dt);
+      if (drop.life <= 0) {
+        state.drops.splice(index, 1);
+        continue;
+      }
+
+      const dx = playerCenterX - drop.x;
+      const dy = playerCenterY - drop.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < MAGNET_RADIUS && drop.pickupDelay <= 0 && !player.dead) {
+        if (distance < 11) {
+          const remaining = addItem(player, drop.itemId, drop.count);
+          if (remaining < drop.count) {
+            const picked = drop.count - remaining;
+            this.sound.playPickup();
+            this.addFloatingText(
+              playerCenterX,
+              player.y - 4,
+              `+${picked} ${ITEMS[drop.itemId].name}`,
+              '#fde68a',
+            );
+            if (remaining <= 0) {
+              state.drops.splice(index, 1);
+            } else {
+              drop.count = remaining;
+            }
+            continue;
+          }
+        } else {
+          const speed = 210 + (MAGNET_RADIUS - distance) * 7;
+          drop.vx = (dx / distance) * speed;
+          drop.vy = (dy / distance) * speed;
+          drop.x += drop.vx * dt;
+          drop.y += drop.vy * dt;
+          continue;
+        }
+      }
+
+      drop.vy = Math.min(MAX_FALL_SPEED, drop.vy + GRAVITY * 0.55 * dt);
+      drop.vx *= Math.max(0, 1 - dt * 1.8);
+      const body = {
+        x: drop.x - 4,
+        y: drop.y - 4,
+        vx: drop.vx,
+        vy: drop.vy,
+        width: 8,
+        height: 8,
+        onGround: false,
+      };
+      moveWithCollision(world, body, dt, true);
+      drop.x = body.x + 4;
+      drop.y = body.y + 4;
+      drop.vx = body.vx;
+      drop.vy = body.vy;
+    }
+  }
+
+  private updateParticles(dt: number): void {
+    const particles = this.state.particles;
+    for (let index = particles.length - 1; index >= 0; index -= 1) {
+      const particle = particles[index];
+      particle.life -= dt;
+      if (particle.life <= 0) {
+        particles.splice(index, 1);
+        continue;
+      }
+      particle.vy += particle.gravity * dt;
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+    }
+  }
+
+  private updateFloatingTexts(dt: number): void {
+    const texts = this.state.floatingTexts;
+    for (let index = texts.length - 1; index >= 0; index -= 1) {
+      const text = texts[index];
+      text.life -= dt;
+      text.y += text.vy * dt;
+      if (text.life <= 0) {
+        texts.splice(index, 1);
+      }
+    }
+  }
+
+  private updateCamera(dt: number): void {
+    const state = this.state;
+    const camera = state.camera;
+    const player = state.player;
+    const targetX = player.x + player.width / 2 - camera.width / 2;
+    const targetY = player.y + player.height / 2 - camera.height / 2 - 14;
+    const smoothing = 1 - Math.exp(-9 * dt);
+    camera.x += (targetX - camera.x) * smoothing;
+    camera.y += (targetY - camera.y) * smoothing;
+    this.clampCamera();
+  }
+
+  private clampCamera(): void {
+    const state = this.state;
+    const camera = state.camera;
+    const worldWidth = state.world.width * TILE_SIZE;
+    const worldHeight = state.world.height * TILE_SIZE;
+    camera.x = clamp(camera.x, 0, Math.max(0, worldWidth - camera.width));
+    camera.y = clamp(camera.y, 0, Math.max(0, worldHeight - camera.height));
+  }
+
+  private refreshLighting(force: boolean): void {
+    const state = this.state;
+    const camera = state.camera;
+    const time = state.time;
+    this.lightingTimer += FIXED_DELTA;
+    const ambientChanged =
+      !Number.isFinite(this.lastLightAmbient) ||
+      Math.abs(time.ambientLight - this.lastLightAmbient) > 0.015;
+    const cameraMoved =
+      !Number.isFinite(this.lastLightCameraX) ||
+      !Number.isFinite(this.lastLightCameraY) ||
+      Math.abs(camera.x - this.lastLightCameraX) > TILE_SIZE * 3 ||
+      Math.abs(camera.y - this.lastLightCameraY) > TILE_SIZE * 3;
+    const due = force || this.lightDirty || ambientChanged || cameraMoved;
+    if (!due) {
+      return;
+    }
+    if (!force && !this.lightDirty && this.lightingTimer < 0.08) {
+      return;
+    }
+
+    const minTx = Math.floor(camera.x / TILE_SIZE) - 2;
+    const maxTx = Math.floor((camera.x + camera.width) / TILE_SIZE) + 2;
+    const minTy = Math.floor(camera.y / TILE_SIZE) - 2;
+    const maxTy = Math.floor((camera.y + camera.height) / TILE_SIZE) + 2;
+    updateLighting(state.world, time.ambientLight, minTx, maxTx, minTy, maxTy);
+    this.lastLightAmbient = time.ambientLight;
+    this.lastLightCameraX = camera.x;
+    this.lastLightCameraY = camera.y;
+    this.lightingTimer = 0;
+    this.lightDirty = false;
+  }
+
+  private spawnParticles(
+    x: number,
+    y: number,
+    color: string,
+    count: number,
+    power: number,
+  ): void {
+    const particles = this.state.particles;
+    for (let index = 0; index < count; index += 1) {
+      const life = 0.35 + Math.random() * 0.5;
+      particles.push({
+        x: x + (Math.random() * 12 - 6),
+        y: y + (Math.random() * 12 - 6),
+        vx: (Math.random() * 2 - 1) * 90 * power,
+        vy: (Math.random() * 2 - 1.4) * 90 * power,
+        color,
+        size: Math.random() > 0.65 ? 2 : 1,
+        life,
+        maxLife: life,
+        gravity: 420,
+      });
+    }
+    if (particles.length > 520) {
+      particles.splice(0, particles.length - 520);
+    }
+  }
+
+  private addFloatingText(x: number, y: number, text: string, color: string): void {
+    const texts = this.state.floatingTexts;
+    texts.push({
+      x,
+      y,
+      vy: -24,
+      text,
+      color,
+      life: 1,
+      maxLife: 1,
+    });
+    if (texts.length > 40) {
+      texts.splice(0, texts.length - 40);
+    }
+  }
+
+  private setStatus(message: string, duration: number): void {
+    this.state.statusMessage = message;
+    this.state.statusMessageTimer = duration;
+  }
+
+  private respawnPlayer(): void {
+    const player = this.state.player;
+    player.x = player.spawnX;
+    player.y = player.spawnY;
+    player.vx = 0;
+    player.vy = 0;
+    player.hp = player.maxHp;
+    player.dead = false;
+    player.respawnTimer = 0;
+    player.invulnTimer = 1.5;
+    player.onGround = false;
+    player.dropThroughTimer = 0;
+    player.miningTarget = null;
+    player.swingTimer = 0;
+    player.useCooldown = 0;
+    this.state.camera.x = clamp(
+      player.x + player.width / 2 - this.state.camera.width / 2,
+      0,
+      Math.max(0, this.state.world.width * TILE_SIZE - this.state.camera.width),
+    );
+    this.state.camera.y = clamp(
+      player.y + player.height / 2 - this.state.camera.height / 2,
+      0,
+      Math.max(0, this.state.world.height * TILE_SIZE - this.state.camera.height),
+    );
+    this.setStatus('你在出生点复活了', 2);
+  }
+
+  private tileColor(tile: TileType): string {
+    switch (tile) {
+      case TileType.Grass:
+        return '#6cae4a';
+      case TileType.Dirt:
+        return '#8b5a2b';
+      case TileType.Stone:
+        return '#7c8594';
+      case TileType.Wood:
+        return '#a8713e';
+      case TileType.TreeTrunk:
+        return '#6b4728';
+      case TileType.TreeLeaves:
+        return '#3f8535';
+      case TileType.CopperOre:
+        return '#f3a469';
+      case TileType.IronOre:
+        return '#dbe6f2';
+      case TileType.Workbench:
+        return '#9c6230';
+      case TileType.Torch:
+        return '#ffb433';
+      case TileType.Platform:
+        return '#b8834d';
+      case TileType.MushroomTile:
+        return '#d94a3a';
+      case TileType.CorruptGrass:
+        return '#5b2a7a';
+      case TileType.Ebonstone:
+        return '#4c3a6e';
+      case TileType.DemoniteOre:
+        return '#c084fc';
+      case TileType.LifeCrystal:
+        return '#f472b6';
+      case TileType.ChestTile:
+        return '#d6a84a';
+      default:
+        return '#e2e8f0';
+    }
+  }
+}

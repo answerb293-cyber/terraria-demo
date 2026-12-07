@@ -1,0 +1,420 @@
+import {
+  ACCESSORY_SLOTS,
+  ITEMS,
+  PLAYER_MAX_HP_CAP,
+  TILE_SIZE,
+} from '../constants';
+import { TileType } from '../types';
+import type {
+  ItemId,
+  PlayerState,
+  RecipeDef,
+  WorldData,
+} from '../types';
+import { getTile, setTile } from '../world/WorldGen';
+
+type Inventory = PlayerState['inventory'];
+
+function cloneInventory(inventory: Inventory): Inventory {
+  return inventory.map((slot) =>
+    slot ? { itemId: slot.itemId, count: slot.count } : null,
+  );
+}
+
+function addToInventory(inventory: Inventory, itemId: ItemId, count: number): number {
+  if (!Number.isFinite(count) || count <= 0) {
+    return 0;
+  }
+
+  const maxStack = ITEMS[itemId].maxStack;
+  let remaining = Math.floor(count);
+
+  // Top up existing stacks first so the hotbar stays as compact as possible.
+  for (let index = 0; index < inventory.length && remaining > 0; index += 1) {
+    const slot = inventory[index];
+    if (!slot || slot.itemId !== itemId || slot.count >= maxStack) {
+      continue;
+    }
+    const room = maxStack - slot.count;
+    const added = Math.min(room, remaining);
+    slot.count += added;
+    remaining -= added;
+  }
+
+  // Then consume empty slots from the start of the inventory.
+  for (let index = 0; index < inventory.length && remaining > 0; index += 1) {
+    if (inventory[index]) {
+      continue;
+    }
+    const added = Math.min(maxStack, remaining);
+    inventory[index] = { itemId, count: added };
+    remaining -= added;
+  }
+
+  return remaining;
+}
+
+function countInInventory(inventory: Inventory, itemId: ItemId): number {
+  let total = 0;
+  for (const slot of inventory) {
+    if (slot && slot.itemId === itemId) {
+      total += slot.count;
+    }
+  }
+  return total;
+}
+
+function removeFromInventory(inventory: Inventory, itemId: ItemId, count: number): boolean {
+  if (!Number.isFinite(count) || count <= 0) {
+    return true;
+  }
+  const amount = Math.floor(count);
+  if (countInInventory(inventory, itemId) < amount) {
+    return false;
+  }
+
+  let remaining = amount;
+  for (let index = 0; index < inventory.length && remaining > 0; index += 1) {
+    const slot = inventory[index];
+    if (!slot || slot.itemId !== itemId) {
+      continue;
+    }
+    const taken = Math.min(slot.count, remaining);
+    slot.count -= taken;
+    remaining -= taken;
+    if (slot.count <= 0) {
+      inventory[index] = null;
+    }
+  }
+  return true;
+}
+
+/**
+ * Adds items to the player's inventory, stacking into existing slots before
+ * filling empty ones. Returns the amount that could not be stored.
+ */
+export function addItem(player: PlayerState, itemId: ItemId, count: number): number {
+  return addToInventory(player.inventory, itemId, count);
+}
+
+/**
+ * Removes up to `count` items. The operation is all-or-nothing: when the player
+ * does not own enough items nothing is removed and the function returns false.
+ */
+export function removeItem(player: PlayerState, itemId: ItemId, count: number): boolean {
+  return removeFromInventory(player.inventory, itemId, count);
+}
+
+export function countItem(player: PlayerState, itemId: ItemId): number {
+  return countInInventory(player.inventory, itemId);
+}
+
+/** True when a workbench tile sits within four tiles of the player's centre. */
+export function isNearWorkbench(world: WorldData, player: PlayerState): boolean {
+  const centerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
+  const centerTy = Math.floor((player.y + player.height / 2) / TILE_SIZE);
+  const radius = 4;
+
+  for (let ty = centerTy - radius; ty <= centerTy + radius; ty += 1) {
+    for (let tx = centerTx - radius; tx <= centerTx + radius; tx += 1) {
+      if (getTile(world, tx, ty) === TileType.Workbench) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Checks ingredients, workbench proximity and whether the crafted result fits.
+ * The inventory is simulated on a copy so this function never mutates state.
+ */
+export function canCraft(
+  world: WorldData,
+  player: PlayerState,
+  recipe: RecipeDef,
+): boolean {
+  if (recipe.requiresWorkbench && !isNearWorkbench(world, player)) {
+    return false;
+  }
+
+  const simulated = cloneInventory(player.inventory);
+  for (const ingredient of recipe.ingredients) {
+    if (!removeFromInventory(simulated, ingredient.itemId, ingredient.count)) {
+      return false;
+    }
+  }
+
+  return addToInventory(simulated, recipe.result.itemId, recipe.result.count) === 0;
+}
+
+export function craftRecipe(
+  world: WorldData,
+  player: PlayerState,
+  recipe: RecipeDef,
+): boolean {
+  if (!canCraft(world, player, recipe)) {
+    return false;
+  }
+
+  for (const ingredient of recipe.ingredients) {
+    removeItem(player, ingredient.itemId, ingredient.count);
+  }
+  const leftover = addItem(player, recipe.result.itemId, recipe.result.count);
+  return leftover === 0;
+}
+
+export function getPlayerDefense(player: PlayerState): number {
+  if (!player.equippedArmor) {
+    return 0;
+  }
+  return ITEMS[player.equippedArmor].defense ?? 0;
+}
+
+/**
+ * Equips the armour in `slotIndex`. Any previously worn armour is swapped back
+ * into that same slot (or added to the inventory if the slot cannot hold it).
+ */
+export function equipArmor(player: PlayerState, slotIndex: number): boolean {
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= player.inventory.length) {
+    return false;
+  }
+
+  const slot = player.inventory[slotIndex];
+  if (!slot || slot.count <= 0) {
+    return false;
+  }
+
+  const item = ITEMS[slot.itemId];
+  if (item.category !== 'armor') {
+    return false;
+  }
+
+  const previous = player.equippedArmor;
+  player.equippedArmor = slot.itemId;
+
+  if (slot.count > 1) {
+    slot.count -= 1;
+    if (previous) {
+      addItem(player, previous, 1);
+    }
+  } else {
+    player.inventory[slotIndex] = previous
+      ? { itemId: previous, count: 1 }
+      : null;
+  }
+
+  return true;
+}
+
+/**
+ * Consumes one healing item and returns the actual amount healed. A player at
+ * full health is not healed and the item is not consumed.
+ */
+export function consumeHealingItem(player: PlayerState, slotIndex: number): number {
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= player.inventory.length) {
+    return 0;
+  }
+
+  const slot = player.inventory[slotIndex];
+  if (!slot || slot.count <= 0) {
+    return 0;
+  }
+
+  const healAmount = ITEMS[slot.itemId].healAmount ?? 0;
+  if (healAmount <= 0 || player.hp >= player.maxHp) {
+    return 0;
+  }
+
+  const healed = Math.min(healAmount, player.maxHp - player.hp);
+  player.hp += healed;
+  slot.count -= 1;
+  if (slot.count <= 0) {
+    player.inventory[slotIndex] = null;
+  }
+  return healed;
+}
+
+/**
+ * Ensures `player.accessories` is a three-entry array. Existing entries are
+ * preserved, missing entries are filled with `null` and extras are dropped.
+ */
+export function ensureAccessories(player: PlayerState): (ItemId | null)[] {
+  if (player.accessories && player.accessories.length === ACCESSORY_SLOTS) {
+    return player.accessories;
+  }
+
+  const accessories: (ItemId | null)[] = [];
+  for (let index = 0; index < ACCESSORY_SLOTS; index += 1) {
+    accessories.push(player.accessories?.[index] ?? null);
+  }
+  player.accessories = accessories;
+  return accessories;
+}
+
+export function hasAccessory(player: PlayerState, itemId: ItemId): boolean {
+  return ensureAccessories(player).includes(itemId);
+}
+
+/** Simulates removing the selected item and returning `returned` in its place. */
+function canReturnAccessory(
+  player: PlayerState,
+  slotIndex: number,
+  returned: ItemId,
+): boolean {
+  const simulated = cloneInventory(player.inventory);
+  const slot = simulated[slotIndex];
+  if (!slot) {
+    return false;
+  }
+  if (slot.count > 1) {
+    slot.count -= 1;
+  } else {
+    simulated[slotIndex] = null;
+  }
+  return addToInventory(simulated, returned, 1) === 0;
+}
+
+/**
+ * Equips the accessory in `slotIndex`. Empty accessory slots are filled first;
+ * when all three slots are occupied the first slot is swapped back into the
+ * inventory. Equipping a duplicate accessory is rejected.
+ */
+export function equipAccessory(player: PlayerState, slotIndex: number): boolean {
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= player.inventory.length) {
+    return false;
+  }
+
+  const slot = player.inventory[slotIndex];
+  if (!slot || slot.count <= 0) {
+    return false;
+  }
+
+  const itemId = slot.itemId;
+  if (ITEMS[itemId].category !== 'accessory') {
+    return false;
+  }
+
+  const accessories = ensureAccessories(player);
+  if (accessories.includes(itemId)) {
+    return false;
+  }
+
+  const emptyIndex = accessories.indexOf(null);
+  if (emptyIndex === -1) {
+    const previous = accessories[0];
+    if (previous === null) {
+      return false;
+    }
+    if (!canReturnAccessory(player, slotIndex, previous)) {
+      return false;
+    }
+
+    if (slot.count > 1) {
+      slot.count -= 1;
+    } else {
+      player.inventory[slotIndex] = null;
+    }
+    accessories[0] = itemId;
+
+    const leftover = addItem(player, previous, 1);
+    if (leftover > 0) {
+      // Defensive rollback; canReturnAccessory makes this unreachable.
+      accessories[0] = previous;
+      if (player.inventory[slotIndex] === null) {
+        player.inventory[slotIndex] = { itemId, count: 1 };
+      } else {
+        addItem(player, itemId, 1);
+      }
+      return false;
+    }
+    return true;
+  }
+
+  if (slot.count > 1) {
+    slot.count -= 1;
+  } else {
+    player.inventory[slotIndex] = null;
+  }
+  accessories[emptyIndex] = itemId;
+  return true;
+}
+
+/** Moves an equipped accessory back into the inventory when there is room. */
+export function unequipAccessory(player: PlayerState, accIndex: number): boolean {
+  if (!Number.isInteger(accIndex) || accIndex < 0 || accIndex >= ACCESSORY_SLOTS) {
+    return false;
+  }
+
+  const accessories = ensureAccessories(player);
+  const itemId = accessories[accIndex];
+  if (itemId === null) {
+    return false;
+  }
+
+  if (addItem(player, itemId, 1) !== 0) {
+    return false;
+  }
+  accessories[accIndex] = null;
+  return true;
+}
+
+/**
+ * Consumes one life crystal, permanently raising max HP by 20 (capped at 200)
+ * and healing 20 HP. At the cap the crystal is left untouched.
+ */
+export function consumeLifeCrystal(player: PlayerState, slotIndex: number): boolean {
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= player.inventory.length) {
+    return false;
+  }
+
+  const slot = player.inventory[slotIndex];
+  if (!slot || slot.count <= 0 || slot.itemId !== 'life_crystal') {
+    return false;
+  }
+  if (player.maxHp >= PLAYER_MAX_HP_CAP) {
+    return false;
+  }
+
+  player.maxHp = Math.min(PLAYER_MAX_HP_CAP, player.maxHp + 20);
+  player.hp = Math.min(player.maxHp, player.hp + 20);
+  slot.count -= 1;
+  if (slot.count <= 0) {
+    player.inventory[slotIndex] = null;
+  }
+  return true;
+}
+
+/**
+ * Opens the unopened chest at `(tx, ty)`, transferring every entry into the
+ * player's inventory and turning the tile into air. Returns the loot that was
+ * on offer, or `null` when there is no unopened chest there.
+ */
+export function openChestAt(
+  world: WorldData,
+  player: PlayerState,
+  tx: number,
+  ty: number,
+): { itemId: ItemId; count: number }[] | null {
+  if (!world.chests) {
+    return null;
+  }
+
+  const chest = world.chests.find(
+    (entry) => entry.tx === tx && entry.ty === ty && !entry.opened,
+  );
+  if (!chest) {
+    return null;
+  }
+
+  const loot = chest.items.map((entry) => ({
+    itemId: entry.itemId,
+    count: entry.count,
+  }));
+  for (const entry of chest.items) {
+    addItem(player, entry.itemId, entry.count);
+  }
+  chest.opened = true;
+  setTile(world, tx, ty, TileType.Air);
+  return loot;
+}

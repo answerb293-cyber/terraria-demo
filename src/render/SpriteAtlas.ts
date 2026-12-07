@@ -1,0 +1,1220 @@
+import { ITEMS } from '../constants';
+import { TileType } from '../types';
+import type { ItemId } from '../types';
+
+const SPRITE_SIZE = 16;
+
+export type EntitySpriteKey =
+  | 'player'
+  | 'slime'
+  | 'zombie'
+  | 'boss_p1'
+  | 'boss_p2'
+  | 'eye_minion'
+  | 'eater'
+  | 'worm_head'
+  | 'worm_body';
+
+interface CanvasPair {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+}
+
+interface ExternalTileSpec {
+  file: string;
+  tile: TileType;
+  itemId: ItemId | null;
+}
+
+const EXTERNAL_TILES: readonly ExternalTileSpec[] = [
+  { file: 'tile_grass.png', tile: TileType.Grass, itemId: null },
+  { file: 'tile_dirt.png', tile: TileType.Dirt, itemId: 'dirt' },
+  { file: 'tile_stone.png', tile: TileType.Stone, itemId: 'stone' },
+  { file: 'tile_wood.png', tile: TileType.Wood, itemId: 'wood' },
+  { file: 'tile_copper_ore.png', tile: TileType.CopperOre, itemId: 'copper_ore' },
+  { file: 'tile_iron_ore.png', tile: TileType.IronOre, itemId: 'iron_ore' },
+  { file: 'tile_corrupt_grass.png', tile: TileType.CorruptGrass, itemId: null },
+  { file: 'tile_ebonstone.png', tile: TileType.Ebonstone, itemId: null },
+  { file: 'tile_demonite_ore.png', tile: TileType.DemoniteOre, itemId: null },
+];
+
+const ENTITY_SPRITE_FILES: Record<EntitySpriteKey, string> = {
+  player: 'entity_player.png',
+  slime: 'entity_slime.png',
+  zombie: 'entity_zombie.png',
+  boss_p1: 'entity_boss_p1.png',
+  boss_p2: 'entity_boss_p2.png',
+  eye_minion: 'entity_eye_minion.png',
+  eater: 'entity_eater.png',
+  worm_head: 'entity_worm_head.png',
+  worm_body: 'entity_worm_body.png',
+};
+
+const ENTITY_SPRITE_KEYS: readonly EntitySpriteKey[] = [
+  'player',
+  'slime',
+  'zombie',
+  'boss_p1',
+  'boss_p2',
+  'eye_minion',
+  'eater',
+  'worm_head',
+  'worm_body',
+];
+
+const DETAILED_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'ebonstone',
+  'demonite_ore',
+  'demonite_pickaxe',
+  'demonite_sword',
+  'demonite_armor',
+  'spark_wand',
+  'star_staff',
+  'cloud_bottle',
+  'hermes_boots',
+  'regen_band',
+  'magic_mirror',
+  'life_crystal',
+  'worm_bait',
+]);
+
+function createCanvas(): CanvasPair {
+  const canvas = document.createElement('canvas');
+  canvas.width = SPRITE_SIZE;
+  canvas.height = SPRITE_SIZE;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas 2D context is unavailable');
+  }
+  ctx.imageSmoothingEnabled = false;
+  return { canvas, ctx };
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function px(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, 1, 1);
+}
+
+function noisyPixels(
+  ctx: CanvasRenderingContext2D,
+  rng: () => number,
+  colors: string[],
+  count: number,
+): void {
+  for (let i = 0; i < count; i += 1) {
+    const x = Math.floor(rng() * SPRITE_SIZE);
+    const y = Math.floor(rng() * SPRITE_SIZE);
+    px(ctx, x, y, colors[Math.floor(rng() * colors.length)]);
+  }
+}
+
+function paintStoneBase(ctx: CanvasRenderingContext2D, seed: number): void {
+  const rng = mulberry32(seed);
+  ctx.fillStyle = '#747d8b';
+  ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  noisyPixels(ctx, rng, ['#626b78', '#858e9b', '#69727f', '#9199a5', '#5b6470'], 78);
+  // Rocky chunks and cracks.
+  ctx.fillStyle = '#565f6b';
+  ctx.fillRect(2, 4, 4, 3);
+  ctx.fillRect(10, 2, 3, 4);
+  ctx.fillRect(7, 11, 5, 3);
+  ctx.fillStyle = '#9099a6';
+  ctx.fillRect(3, 3, 2, 1);
+  ctx.fillRect(11, 10, 2, 1);
+  ctx.fillStyle = '#4b535e';
+  const crack = [
+    [4, 0],
+    [5, 1],
+    [5, 2],
+    [6, 3],
+    [6, 4],
+    [7, 5],
+    [7, 6],
+    [8, 7],
+    [8, 8],
+    [9, 9],
+    [9, 10],
+  ];
+  for (const [x, y] of crack) {
+    px(ctx, x, y, '#474f5a');
+  }
+  px(ctx, 2, 13, '#4b535e');
+  px(ctx, 3, 14, '#4b535e');
+  px(ctx, 12, 5, '#4b535e');
+  px(ctx, 13, 6, '#4b535e');
+}
+
+function paintDirtBase(ctx: CanvasRenderingContext2D, seed: number): void {
+  const rng = mulberry32(seed);
+  ctx.fillStyle = '#8b5a2b';
+  ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  noisyPixels(ctx, rng, ['#7a4c22', '#9d6834', '#6d411c', '#a7743f', '#5f3818'], 88);
+  ctx.fillStyle = '#6d411c';
+  ctx.fillRect(3, 5, 2, 2);
+  ctx.fillRect(10, 11, 3, 2);
+  ctx.fillStyle = '#a7743f';
+  ctx.fillRect(11, 4, 2, 1);
+  ctx.fillRect(4, 12, 2, 1);
+}
+
+function paintOre(ctx: CanvasRenderingContext2D, seed: number, ore: string, shine: string): void {
+  paintStoneBase(ctx, seed);
+  const rng = mulberry32(seed + 91);
+  const blobs: [number, number, number][] = [
+    [2, 3, 3],
+    [10, 2, 2],
+    [5, 9, 3],
+    [11, 10, 2],
+  ];
+  for (const [bx, by, radius] of blobs) {
+    ctx.fillStyle = ore;
+    for (let y = -radius; y <= radius; y += 1) {
+      for (let x = -radius; x <= radius; x += 1) {
+        if (x * x + y * y <= radius * radius) {
+          px(ctx, bx + x, by + y, ore);
+        }
+      }
+    }
+    ctx.fillStyle = shine;
+    px(ctx, bx - 1, by - 1, shine);
+    px(ctx, bx, by - 1, shine);
+    px(ctx, bx - 1, by, shine);
+    if (rng() > 0.35) {
+      px(ctx, bx + 1, by + 1, shine);
+    }
+  }
+}
+
+export class SpriteAtlas {
+  private readonly tileSprites: Map<TileType, HTMLCanvasElement> = new Map();
+  private readonly crackSprites: HTMLCanvasElement[] = [];
+  private readonly itemIcons: Map<ItemId, HTMLCanvasElement> = new Map();
+  private readonly entitySprites: Map<EntitySpriteKey, HTMLImageElement> = new Map();
+
+  constructor() {
+    const tiles: TileType[] = [
+      TileType.Air,
+      TileType.Grass,
+      TileType.Dirt,
+      TileType.Stone,
+      TileType.Wood,
+      TileType.TreeTrunk,
+      TileType.TreeLeaves,
+      TileType.CopperOre,
+      TileType.IronOre,
+      TileType.Workbench,
+      TileType.Torch,
+      TileType.Platform,
+      TileType.MushroomTile,
+      TileType.CorruptGrass,
+      TileType.Ebonstone,
+      TileType.DemoniteOre,
+      TileType.LifeCrystal,
+      TileType.ChestTile,
+    ];
+    for (const tile of tiles) {
+      this.tileSprites.set(tile, this.paintTile(tile));
+    }
+    for (let stage = 0; stage < 4; stage += 1) {
+      this.crackSprites.push(this.paintCrack(stage));
+    }
+    this.loadExternalSprites();
+  }
+
+  getEntitySprite(key: EntitySpriteKey): HTMLImageElement | null {
+    const image = this.entitySprites.get(key);
+    if (!image || !image.complete || image.naturalWidth <= 0) {
+      return null;
+    }
+    return image;
+  }
+
+  getTileSprite(tile: TileType): HTMLCanvasElement | null {
+    if (tile === TileType.Air) {
+      return null;
+    }
+    return this.tileSprites.get(tile) ?? null;
+  }
+
+  getCrackSprite(stage: number): HTMLCanvasElement | null {
+    if (!Number.isFinite(stage) || stage < 0 || stage >= 4) {
+      return null;
+    }
+    return this.crackSprites[Math.floor(stage)] ?? null;
+  }
+
+  getItemIcon(itemId: ItemId): HTMLCanvasElement {
+    const cached = this.itemIcons.get(itemId);
+    if (cached) {
+      return cached;
+    }
+    if (DETAILED_ITEM_ICONS.has(itemId)) {
+      const icon = this.paintItemIcon(itemId);
+      this.itemIcons.set(itemId, icon);
+      return icon;
+    }
+    const item = ITEMS[itemId];
+    const tileType = item.tileType;
+    if (tileType !== undefined) {
+      const tileSprite = this.getTileSprite(tileType);
+      if (tileSprite) {
+        return tileSprite;
+      }
+    }
+    const icon = this.paintItemIcon(itemId);
+    this.itemIcons.set(itemId, icon);
+    return icon;
+  }
+
+  private loadExternalSprites(): void {
+    for (const spec of EXTERNAL_TILES) {
+      const image = new Image();
+      image.onload = (): void => {
+        if (image.naturalWidth <= 0 || image.naturalHeight <= 0) {
+          return;
+        }
+        const { canvas, ctx } = createCanvas();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(image, 0, 0, SPRITE_SIZE, SPRITE_SIZE);
+        this.tileSprites.set(spec.tile, canvas);
+        if (spec.itemId !== null) {
+          // Block icons and world tiles share the freshly loaded canvas so
+          // hotbar/inventory art updates together with the terrain.
+          this.itemIcons.set(spec.itemId, canvas);
+        }
+      };
+      image.src = '/sprites/' + spec.file;
+    }
+
+    for (const key of ENTITY_SPRITE_KEYS) {
+      const image = new Image();
+      this.entitySprites.set(key, image);
+      image.src = '/sprites/' + ENTITY_SPRITE_FILES[key];
+    }
+  }
+
+  private paintTile(tile: TileType): HTMLCanvasElement {
+    const { canvas, ctx } = createCanvas();
+    if (tile === TileType.Air) {
+      return canvas;
+    }
+    if (tile === TileType.Grass) {
+      const rng = mulberry32(17);
+      ctx.fillStyle = '#7a4d25';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#6d411c', '#8b5a2b', '#9d6834', '#5f3818'], 70);
+      for (let x = 0; x < SPRITE_SIZE; x += 1) {
+        const depth = 3 + Math.floor(rng() * 3);
+        ctx.fillStyle = '#4f8d3b';
+        ctx.fillRect(x, 0, 1, depth);
+        ctx.fillStyle = '#67ad4d';
+        ctx.fillRect(x, 0, 1, Math.max(1, depth - 2));
+        if (rng() > 0.62) {
+          ctx.fillStyle = '#7cc45c';
+          ctx.fillRect(x, 0, 1, 1);
+        }
+        if (rng() > 0.58) {
+          ctx.fillStyle = '#3f7530';
+          ctx.fillRect(x, depth, 1, 1);
+        }
+      }
+      ctx.fillStyle = '#3a6729';
+      ctx.fillRect(0, 5, SPRITE_SIZE, 1);
+      return canvas;
+    }
+    if (tile === TileType.Dirt) {
+      const rng = mulberry32(31);
+      paintDirtBase(ctx, 31);
+      ctx.fillStyle = '#b07c45';
+      ctx.fillRect(6, 3, 3, 1);
+      ctx.fillRect(12, 12, 2, 1);
+      ctx.fillStyle = '#543216';
+      ctx.fillRect(1, 9, 2, 2);
+      ctx.fillRect(8, 14, 3, 1);
+      if (rng() > 0.5) {
+        ctx.fillStyle = '#8f98a4';
+        px(ctx, 12, 6, '#8f98a4');
+      }
+      return canvas;
+    }
+    if (tile === TileType.Stone) {
+      paintStoneBase(ctx, 47);
+      return canvas;
+    }
+    if (tile === TileType.Wood) {
+      const rng = mulberry32(59);
+      ctx.fillStyle = '#a8713e';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      for (let band = 0; band < 4; band += 1) {
+        const y = band * 4;
+        ctx.fillStyle = band % 2 === 0 ? '#b37b45' : '#9c6637';
+        ctx.fillRect(0, y, SPRITE_SIZE, 3);
+        ctx.fillStyle = '#7d4f29';
+        ctx.fillRect(0, y + 3, SPRITE_SIZE, 1);
+        ctx.fillStyle = '#c58c54';
+        ctx.fillRect(1 + Math.floor(rng() * 4), y + 1, 4 + Math.floor(rng() * 6), 1);
+      }
+      ctx.fillStyle = '#6f4524';
+      ctx.fillRect(5, 1, 1, 1);
+      ctx.fillRect(11, 9, 1, 1);
+      ctx.fillRect(3, 13, 1, 1);
+      ctx.fillStyle = '#8b5a2b';
+      ctx.fillRect(9, 5, 2, 1);
+      return canvas;
+    }
+    if (tile === TileType.TreeTrunk) {
+      const rng = mulberry32(73);
+      ctx.fillStyle = '#6b4728';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      for (let x = 0; x < SPRITE_SIZE; x += 2) {
+        ctx.fillStyle = x % 4 === 0 ? '#5a3a20' : '#7b5330';
+        ctx.fillRect(x, 0, 1, SPRITE_SIZE);
+      }
+      ctx.fillStyle = '#4a2f19';
+      ctx.fillRect(2, 0, 1, SPRITE_SIZE);
+      ctx.fillRect(13, 0, 1, SPRITE_SIZE);
+      for (let i = 0; i < 14; i += 1) {
+        const x = Math.floor(rng() * SPRITE_SIZE);
+        const y = Math.floor(rng() * SPRITE_SIZE);
+        ctx.fillStyle = rng() > 0.5 ? '#8c6239' : '#53351d';
+        ctx.fillRect(x, y, 1, 2 + Math.floor(rng() * 3));
+      }
+      ctx.fillStyle = '#3b2513';
+      ctx.fillRect(4, 1, 1, 3);
+      ctx.fillRect(10, 8, 1, 4);
+      return canvas;
+    }
+    if (tile === TileType.TreeLeaves) {
+      const rng = mulberry32(89);
+      const colors = ['#2f6b2c', '#3f8535', '#4f9c3b', '#286027', '#64b04b'];
+      for (let i = 0; i < 110; i += 1) {
+        const x = Math.floor(rng() * SPRITE_SIZE);
+        const y = Math.floor(rng() * SPRITE_SIZE);
+        const edge = x === 0 || y === 0 || x === 15 || y === 15;
+        if (edge && rng() > 0.35) {
+          continue;
+        }
+        px(ctx, x, y, colors[Math.floor(rng() * colors.length)]);
+      }
+      for (let i = 0; i < 8; i += 1) {
+        const x = 2 + Math.floor(rng() * 12);
+        const y = 2 + Math.floor(rng() * 12);
+        ctx.fillStyle = '#1f4c1d';
+        ctx.fillRect(x, y, 2, 2);
+      }
+      ctx.fillStyle = '#82c763';
+      px(ctx, 4, 4, '#82c763');
+      px(ctx, 11, 7, '#82c763');
+      px(ctx, 7, 12, '#82c763');
+      return canvas;
+    }
+    if (tile === TileType.CopperOre) {
+      paintOre(ctx, 103, '#c9763d', '#f3a469');
+      return canvas;
+    }
+    if (tile === TileType.IronOre) {
+      paintOre(ctx, 131, '#b8c4d4', '#eef5ff');
+      return canvas;
+    }
+    if (tile === TileType.Workbench) {
+      ctx.fillStyle = '#3d2917';
+      ctx.fillRect(1, 3, 14, 5);
+      ctx.fillStyle = '#9c6230';
+      ctx.fillRect(2, 4, 12, 3);
+      ctx.fillStyle = '#c4874b';
+      ctx.fillRect(2, 4, 12, 1);
+      ctx.fillStyle = '#b8834d';
+      ctx.fillRect(3, 8, 3, 7);
+      ctx.fillRect(10, 8, 3, 7);
+      ctx.fillStyle = '#7a4c25';
+      ctx.fillRect(3, 8, 1, 7);
+      ctx.fillRect(11, 8, 1, 7);
+      ctx.fillStyle = '#8b5a2b';
+      ctx.fillRect(4, 11, 8, 2);
+      ctx.fillStyle = '#5f3a1d';
+      ctx.fillRect(3, 14, 3, 1);
+      ctx.fillRect(10, 14, 3, 1);
+      ctx.fillStyle = '#d9a566';
+      ctx.fillRect(2, 4, 2, 1);
+      return canvas;
+    }
+    if (tile === TileType.Torch) {
+      ctx.fillStyle = '#5c3a1d';
+      ctx.fillRect(7, 7, 2, 8);
+      ctx.fillStyle = '#8a5a2b';
+      ctx.fillRect(7, 7, 1, 8);
+      ctx.fillStyle = '#3f2712';
+      ctx.fillRect(6, 14, 4, 2);
+      ctx.fillStyle = '#ff8c1a';
+      ctx.fillRect(6, 3, 4, 5);
+      ctx.fillRect(5, 4, 6, 3);
+      ctx.fillStyle = '#ffb433';
+      ctx.fillRect(6, 2, 3, 5);
+      ctx.fillRect(5, 4, 5, 2);
+      ctx.fillStyle = '#ffe066';
+      ctx.fillRect(7, 2, 2, 3);
+      ctx.fillStyle = '#fff6c2';
+      ctx.fillRect(7, 3, 1, 1);
+      ctx.fillStyle = '#ff7a00';
+      px(ctx, 5, 1, '#ff7a00');
+      px(ctx, 10, 2, '#ffb433');
+      px(ctx, 4, 5, '#ff9d20');
+      px(ctx, 11, 5, '#ff9d20');
+      return canvas;
+    }
+    if (tile === TileType.Platform) {
+      ctx.fillStyle = '#7d4f29';
+      ctx.fillRect(0, 4, 16, 5);
+      ctx.fillStyle = '#b8834d';
+      ctx.fillRect(0, 4, 16, 3);
+      ctx.fillStyle = '#d9a566';
+      ctx.fillRect(0, 4, 16, 1);
+      ctx.fillStyle = '#6b4424';
+      ctx.fillRect(0, 8, 16, 1);
+      ctx.fillStyle = '#8b5a2b';
+      ctx.fillRect(2, 9, 2, 3);
+      ctx.fillRect(12, 9, 2, 3);
+      ctx.fillStyle = '#5f3a1d';
+      ctx.fillRect(4, 6, 1, 1);
+      ctx.fillRect(9, 6, 1, 1);
+      ctx.fillRect(14, 6, 1, 1);
+      return canvas;
+    }
+    if (tile === TileType.CorruptGrass) {
+      const rng = mulberry32(211);
+      ctx.fillStyle = '#3a2b24';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#2f221d', '#463229', '#33251f', '#513a2e', '#281c18'], 84);
+      for (let x = 0; x < SPRITE_SIZE; x += 1) {
+        const depth = 3 + Math.floor(rng() * 3);
+        ctx.fillStyle = '#2b1638';
+        ctx.fillRect(x, 0, 1, depth);
+        ctx.fillStyle = '#4b2a5e';
+        ctx.fillRect(x, 0, 1, Math.max(1, depth - 2));
+        if (rng() > 0.66) {
+          ctx.fillStyle = '#6d3f86';
+          ctx.fillRect(x, 0, 1, 1);
+        }
+        if (rng() > 0.58) {
+          ctx.fillStyle = '#1d0f27';
+          ctx.fillRect(x, depth, 1, 1);
+        }
+      }
+      ctx.fillStyle = '#170c1f';
+      ctx.fillRect(0, 5, SPRITE_SIZE, 1);
+      ctx.fillStyle = '#5c3d2c';
+      ctx.fillRect(3, 9, 3, 2);
+      ctx.fillRect(10, 12, 2, 1);
+      return canvas;
+    }
+    if (tile === TileType.Ebonstone) {
+      const rng = mulberry32(229);
+      ctx.fillStyle = '#2c2135';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#241a2c', '#382942', '#1e1626', '#43304f', '#30233a'], 92);
+      ctx.fillStyle = '#170f1d';
+      ctx.fillRect(2, 3, 4, 2);
+      ctx.fillRect(10, 9, 4, 2);
+      ctx.fillRect(5, 12, 3, 2);
+      ctx.fillStyle = '#4c3a6e';
+      ctx.fillRect(3, 2, 2, 1);
+      ctx.fillRect(11, 8, 2, 1);
+      ctx.fillRect(7, 6, 3, 1);
+      const cracks: Array<[number, number]> = [
+        [4, 0], [5, 1], [5, 2], [6, 3], [6, 4], [8, 5], [8, 6], [9, 7], [10, 8],
+        [11, 8], [2, 13], [3, 14], [12, 4], [13, 5], [13, 6],
+      ];
+      for (const [x, y] of cracks) {
+        px(ctx, x, y, '#120b17');
+      }
+      px(ctx, 2, 5, '#5b4477');
+      px(ctx, 9, 11, '#5b4477');
+      return canvas;
+    }
+    if (tile === TileType.DemoniteOre) {
+      const rng = mulberry32(251);
+      ctx.fillStyle = '#241a2c';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#1e1626', '#30223a', '#43304f', '#2a1d34'], 88);
+      ctx.fillStyle = '#170f1d';
+      ctx.fillRect(2, 4, 4, 2);
+      ctx.fillRect(10, 10, 4, 2);
+      const oreBlobs: Array<[number, number, number]> = [
+        [4, 4, 3],
+        [11, 4, 2],
+        [5, 11, 2],
+        [11, 11, 3],
+      ];
+      for (const [bx, by, radius] of oreBlobs) {
+        ctx.fillStyle = '#6d28d9';
+        for (let y = -radius; y <= radius; y += 1) {
+          for (let x = -radius; x <= radius; x += 1) {
+            if (x * x + y * y <= radius * radius) {
+              px(ctx, bx + x, by + y, '#6d28d9');
+            }
+          }
+        }
+        ctx.fillStyle = '#a855f7';
+        px(ctx, bx - 1, by - 1, '#a855f7');
+        px(ctx, bx, by - 1, '#a855f7');
+        px(ctx, bx - 1, by, '#a855f7');
+        ctx.fillStyle = '#e9d5ff';
+        px(ctx, bx - 1, by - 2, '#e9d5ff');
+        px(ctx, bx - 2, by - 1, '#e9d5ff');
+        ctx.fillStyle = '#4c1d95';
+        px(ctx, bx + 1, by + 1, '#4c1d95');
+        px(ctx, bx + 2, by + 1, '#4c1d95');
+      }
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.25)';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      return canvas;
+    }
+    if (tile === TileType.LifeCrystal) {
+      // Faceted pink heart floating on a transparent background.
+      ctx.fillStyle = '#7f1d4a';
+      ctx.fillRect(3, 3, 4, 2);
+      ctx.fillRect(9, 3, 4, 2);
+      ctx.fillRect(2, 4, 5, 3);
+      ctx.fillRect(9, 4, 5, 3);
+      ctx.fillRect(2, 6, 12, 3);
+      ctx.fillRect(3, 9, 10, 2);
+      ctx.fillRect(5, 11, 6, 2);
+      ctx.fillRect(7, 13, 2, 1);
+      ctx.fillStyle = '#ec4899';
+      ctx.fillRect(4, 4, 3, 2);
+      ctx.fillRect(9, 4, 3, 2);
+      ctx.fillRect(3, 5, 10, 4);
+      ctx.fillRect(4, 9, 8, 2);
+      ctx.fillRect(6, 11, 4, 1);
+      ctx.fillStyle = '#f9a8d4';
+      ctx.fillRect(4, 5, 3, 2);
+      ctx.fillRect(7, 6, 4, 2);
+      ctx.fillRect(5, 9, 5, 1);
+      ctx.fillStyle = '#fbcfe8';
+      ctx.fillRect(5, 5, 2, 1);
+      ctx.fillRect(8, 7, 2, 1);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 5, 4, '#ffffff');
+      px(ctx, 11, 10, '#ffffff');
+      ctx.fillStyle = '#be185d';
+      px(ctx, 3, 8, '#be185d');
+      px(ctx, 12, 7, '#be185d');
+      return canvas;
+    }
+    if (tile === TileType.ChestTile) {
+      // Gold-trimmed wooden chest.
+      ctx.fillStyle = '#3b2413';
+      ctx.fillRect(1, 5, 14, 10);
+      ctx.fillStyle = '#7c4a25';
+      ctx.fillRect(2, 6, 12, 4);
+      ctx.fillRect(2, 10, 12, 4);
+      ctx.fillStyle = '#9c6230';
+      ctx.fillRect(2, 6, 12, 2);
+      ctx.fillRect(2, 10, 12, 1);
+      ctx.fillStyle = '#5f3a1d';
+      ctx.fillRect(2, 9, 12, 1);
+      ctx.fillRect(5, 7, 1, 5);
+      ctx.fillRect(10, 7, 1, 5);
+      // Gold frame, lid seam and lock.
+      ctx.fillStyle = '#d6a84a';
+      ctx.fillRect(1, 5, 14, 1);
+      ctx.fillRect(1, 14, 14, 1);
+      ctx.fillRect(1, 5, 1, 10);
+      ctx.fillRect(14, 5, 1, 10);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(2, 6, 1, 1);
+      ctx.fillRect(13, 6, 1, 1);
+      ctx.fillRect(2, 13, 1, 1);
+      ctx.fillRect(13, 13, 1, 1);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(7, 11, 2, 3);
+      ctx.fillStyle = '#7c4a25';
+      ctx.fillRect(7, 11, 1, 2);
+      ctx.fillStyle = '#fff7c2';
+      px(ctx, 7, 12, '#fff7c2');
+      return canvas;
+    }
+    // MushroomTile
+    ctx.fillStyle = '#e8d3a9';
+    ctx.fillRect(6, 9, 4, 6);
+    ctx.fillStyle = '#c9b184';
+    ctx.fillRect(6, 9, 1, 6);
+    ctx.fillRect(9, 9, 1, 6);
+    ctx.fillStyle = '#b8362d';
+    ctx.fillRect(3, 4, 10, 5);
+    ctx.fillRect(2, 5, 12, 3);
+    ctx.fillRect(4, 3, 8, 1);
+    ctx.fillStyle = '#e25645';
+    ctx.fillRect(3, 4, 8, 2);
+    ctx.fillStyle = '#f3e6cf';
+    ctx.fillRect(4, 5, 2, 2);
+    ctx.fillRect(9, 4, 2, 2);
+    ctx.fillRect(7, 7, 2, 1);
+    ctx.fillStyle = '#7d1f19';
+    ctx.fillRect(3, 8, 9, 1);
+    return canvas;
+  }
+
+  private paintCrack(stage: number): HTMLCanvasElement {
+    const { canvas, ctx } = createCanvas();
+    const rng = mulberry32(401 + stage * 37);
+    const color = stage >= 3 ? 'rgba(24, 18, 12, 0.92)' : 'rgba(34, 26, 18, 0.78)';
+    const highlight = 'rgba(225, 205, 170, 0.45)';
+    const lines = 1 + stage;
+    for (let line = 0; line < lines; line += 1) {
+      let x = 4 + Math.floor(rng() * 8);
+      let y = 3 + Math.floor(rng() * 9);
+      const steps = 4 + stage * 3;
+      for (let step = 0; step < steps; step += 1) {
+        px(ctx, x, y, color);
+        if (step % 2 === 0 && stage > 0) {
+          px(ctx, x + 1, y, highlight);
+        }
+        const dir = Math.floor(rng() * 4);
+        if (dir === 0) x += 1;
+        else if (dir === 1) x -= 1;
+        else if (dir === 2) y += 1;
+        else y -= 1;
+        x = Math.max(0, Math.min(15, x));
+        y = Math.max(0, Math.min(15, y));
+      }
+    }
+    if (stage === 3) {
+      ctx.fillStyle = 'rgba(18, 13, 9, 0.55)';
+      ctx.fillRect(0, 15, 16, 1);
+      ctx.fillRect(15, 0, 1, 16);
+    }
+    return canvas;
+  }
+
+  private paintV2ItemIcon(ctx: CanvasRenderingContext2D, itemId: ItemId): boolean {
+    if (itemId === 'ebonstone') {
+      ctx.fillStyle = '#1d1526';
+      ctx.fillRect(3, 5, 10, 8);
+      ctx.fillRect(4, 3, 8, 2);
+      ctx.fillRect(4, 12, 8, 2);
+      ctx.fillStyle = '#3b2b4c';
+      ctx.fillRect(4, 4, 8, 3);
+      ctx.fillRect(3, 6, 9, 3);
+      ctx.fillStyle = '#5b4477';
+      ctx.fillRect(5, 5, 3, 2);
+      ctx.fillRect(9, 8, 2, 2);
+      ctx.fillStyle = '#7c5cb0';
+      ctx.fillRect(5, 11, 2, 1);
+      ctx.fillStyle = '#100a16';
+      ctx.fillRect(7, 4, 1, 3);
+      ctx.fillRect(8, 7, 1, 3);
+      ctx.fillRect(10, 10, 1, 2);
+      ctx.fillStyle = '#a78bfa';
+      px(ctx, 5, 6, '#a78bfa');
+      px(ctx, 11, 6, '#a78bfa');
+      return true;
+    }
+    if (itemId === 'demonite_ore') {
+      ctx.fillStyle = '#2c2135';
+      ctx.fillRect(2, 4, 12, 9);
+      ctx.fillStyle = '#43304f';
+      ctx.fillRect(3, 5, 10, 6);
+      ctx.fillStyle = '#6d28d9';
+      ctx.fillRect(4, 7, 3, 3);
+      ctx.fillRect(9, 5, 3, 3);
+      ctx.fillRect(8, 10, 3, 2);
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(5, 6, 2, 2);
+      ctx.fillRect(10, 5, 2, 1);
+      ctx.fillStyle = '#e9d5ff';
+      px(ctx, 5, 6, '#e9d5ff');
+      px(ctx, 10, 5, '#e9d5ff');
+      px(ctx, 9, 11, '#e9d5ff');
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.35)';
+      ctx.fillRect(1, 3, 14, 11);
+      return true;
+    }
+    if (itemId === 'demonite_pickaxe') {
+      ctx.fillStyle = '#3f2a18';
+      for (let i = 0; i < 10; i += 1) {
+        ctx.fillRect(4 + i, 13 - i, 2, 2);
+      }
+      ctx.fillStyle = '#6d28d9';
+      ctx.fillRect(1, 2, 7, 2);
+      ctx.fillRect(1, 4, 2, 4);
+      ctx.fillRect(7, 1, 3, 5);
+      ctx.fillRect(9, 2, 2, 3);
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(2, 3, 4, 1);
+      ctx.fillRect(8, 2, 2, 1);
+      ctx.fillStyle = '#e9d5ff';
+      ctx.fillRect(2, 2, 2, 1);
+      ctx.fillRect(9, 1, 1, 1);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(3, 12, 3, 2);
+      return true;
+    }
+    if (itemId === 'demonite_sword') {
+      // Classic 45-degree diagonal Terraria broadsword silhouette
+      // Pommel & leather grip (bottom-left)
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(1, 13, 2, 2);
+      ctx.fillStyle = '#5b21b6';
+      ctx.fillRect(2, 12, 2, 2);
+      ctx.fillRect(3, 11, 2, 2);
+      // Wide golden crossguard with crimson gem
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(2, 8, 2, 2);
+      ctx.fillRect(3, 9, 4, 2);
+      ctx.fillRect(5, 11, 2, 2);
+      ctx.fillRect(6, 12, 2, 2);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(3, 9, 2, 1);
+      ctx.fillRect(6, 12, 1, 1);
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(4, 10, 2, 2);
+      // Wide diagonal violet-black blade (bottom-left to top-right)
+      for (let i = 0; i < 8; i += 1) {
+        const bx = 5 + i;
+        const by = 8 - i;
+        ctx.fillStyle = '#2e1065';
+        ctx.fillRect(bx, by, 3, 3);
+        ctx.fillStyle = '#7c3aed';
+        ctx.fillRect(bx + 1, by, 2, 2);
+        ctx.fillStyle = '#c4b5fd';
+        px(ctx, bx + 1, by, '#c4b5fd');
+        if (i >= 2) {
+          px(ctx, bx + 2, by, '#f5f3ff');
+        }
+      }
+      // Sharp glowing tip at top-right
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(13, 1, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 14, 1, '#ffffff');
+      return true;
+    }
+    if (itemId === 'demonite_bow') {
+      // Curved demonite warbow + taut glowing bowstring
+      ctx.fillStyle = '#2e1065';
+      ctx.fillRect(5, 1, 3, 2);
+      ctx.fillRect(7, 2, 3, 2);
+      ctx.fillRect(9, 4, 2, 8);
+      ctx.fillRect(7, 12, 3, 2);
+      ctx.fillRect(5, 13, 3, 2);
+      ctx.fillStyle = '#8b5cf6';
+      ctx.fillRect(6, 2, 2, 1);
+      ctx.fillRect(8, 3, 2, 2);
+      ctx.fillRect(10, 5, 1, 6);
+      ctx.fillRect(8, 11, 2, 2);
+      ctx.fillRect(6, 13, 2, 1);
+      ctx.fillStyle = '#e9d5ff';
+      px(ctx, 8, 3, '#e9d5ff');
+      px(ctx, 10, 6, '#e9d5ff');
+      px(ctx, 10, 9, '#e9d5ff');
+      px(ctx, 8, 12, '#e9d5ff');
+      // Golden grip
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(9, 7, 2, 2);
+      // Taut silver-violet string
+      ctx.fillStyle = '#ddd6fe';
+      ctx.fillRect(5, 3, 1, 10);
+      return true;
+    }
+    if (itemId === 'demonite_armor') {
+      ctx.fillStyle = '#4c1d95';
+      ctx.fillRect(4, 3, 3, 2);
+      ctx.fillRect(9, 3, 3, 2);
+      ctx.fillRect(3, 4, 10, 8);
+      ctx.fillRect(4, 12, 3, 2);
+      ctx.fillRect(9, 12, 3, 2);
+      ctx.fillStyle = '#8b5cf6';
+      ctx.fillRect(4, 5, 3, 5);
+      ctx.fillRect(9, 5, 3, 5);
+      ctx.fillRect(6, 4, 4, 2);
+      ctx.fillStyle = '#c4b5fd';
+      ctx.fillRect(7, 5, 2, 7);
+      ctx.fillRect(5, 6, 6, 1);
+      ctx.fillStyle = '#e9d5ff';
+      ctx.fillRect(7, 7, 2, 2);
+      ctx.fillStyle = '#2e1065';
+      ctx.fillRect(5, 8, 1, 3);
+      ctx.fillRect(10, 8, 1, 3);
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.3)';
+      ctx.fillRect(2, 2, 12, 13);
+      return true;
+    }
+    if (itemId === 'spark_wand') {
+      ctx.fillStyle = '#6b3f1d';
+      for (let i = 0; i < 9; i += 1) {
+        ctx.fillRect(3 + i, 13 - i, 2, 2);
+      }
+      ctx.fillStyle = '#a8713e';
+      for (let i = 0; i < 6; i += 1) {
+        ctx.fillRect(4 + i, 12 - i, 1, 1);
+      }
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(10, 2, 4, 4);
+      ctx.fillRect(9, 3, 6, 2);
+      ctx.fillRect(11, 1, 2, 6);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(11, 2, 2, 3);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(11, 3, 1, 1);
+      ctx.fillStyle = '#fff7c2';
+      px(ctx, 11, 2, '#fff7c2');
+      return true;
+    }
+    if (itemId === 'star_staff') {
+      ctx.fillStyle = '#3b2b4c';
+      for (let i = 0; i < 8; i += 1) {
+        ctx.fillRect(3 + i, 13 - i, 2, 2);
+      }
+      ctx.fillStyle = '#7c5cb0';
+      for (let i = 0; i < 5; i += 1) {
+        ctx.fillRect(4 + i, 12 - i, 1, 1);
+      }
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(10, 2, 2, 6);
+      ctx.fillRect(8, 4, 6, 2);
+      ctx.fillRect(9, 3, 4, 4);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(9, 3, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 10, 3, '#ffffff');
+      ctx.fillStyle = '#a855f7';
+      px(ctx, 7, 7, '#a855f7');
+      px(ctx, 14, 5, '#a855f7');
+      return true;
+    }
+    if (itemId === 'cloud_bottle') {
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(5, 4, 6, 2);
+      ctx.fillRect(4, 6, 8, 8);
+      ctx.fillRect(5, 14, 6, 1);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(5, 6, 6, 7);
+      ctx.fillRect(6, 5, 4, 2);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(5, 7, 2, 4);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(7, 8, 3, 3);
+      ctx.fillRect(6, 9, 5, 2);
+      ctx.fillRect(9, 7, 2, 2);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(7, 9, 2, 1);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(4, 12, 8, 2);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(6, 2, 4, 2);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(6, 1, 4, 1);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 5, 7, '#ffffff');
+      return true;
+    }
+    if (itemId === 'hermes_boots') {
+      ctx.fillStyle = '#166534';
+      ctx.fillRect(4, 4, 4, 8);
+      ctx.fillRect(3, 10, 9, 3);
+      ctx.fillRect(2, 13, 12, 1);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(4, 4, 3, 6);
+      ctx.fillRect(3, 10, 7, 2);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(4, 5, 1, 4);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(2, 12, 12, 1);
+      ctx.fillRect(7, 2, 2, 3);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(9, 2, 4, 1);
+      ctx.fillRect(11, 3, 3, 1);
+      ctx.fillRect(12, 4, 2, 1);
+      ctx.fillStyle = '#86efac';
+      ctx.fillRect(2, 9, 2, 1);
+      ctx.fillRect(1, 10, 2, 1);
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(3, 10, 1, 3);
+      return true;
+    }
+    if (itemId === 'regen_band') {
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(4, 3, 8, 2);
+      ctx.fillRect(3, 4, 2, 8);
+      ctx.fillRect(11, 4, 2, 8);
+      ctx.fillRect(4, 12, 8, 2);
+      ctx.fillRect(6, 10, 4, 3);
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(5, 4, 6, 1);
+      ctx.fillRect(4, 5, 2, 5);
+      ctx.fillRect(10, 5, 2, 5);
+      ctx.fillRect(5, 11, 6, 1);
+      ctx.fillStyle = '#fecdd3';
+      ctx.fillRect(6, 5, 4, 1);
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(7, 7, 2, 1);
+      ctx.fillStyle = '#fff1f2';
+      ctx.fillRect(6, 8, 4, 2);
+      ctx.fillRect(7, 7, 2, 1);
+      ctx.fillStyle = '#be123c';
+      px(ctx, 8, 10, '#be123c');
+      return true;
+    }
+    if (itemId === 'magic_mirror') {
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(4, 2, 8, 2);
+      ctx.fillRect(3, 4, 2, 8);
+      ctx.fillRect(11, 4, 2, 8);
+      ctx.fillRect(4, 12, 8, 2);
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(5, 3, 6, 1);
+      ctx.fillRect(4, 4, 1, 7);
+      ctx.fillRect(11, 4, 1, 7);
+      ctx.fillRect(5, 11, 6, 1);
+      ctx.fillStyle = '#bfdbfe';
+      ctx.fillRect(5, 5, 6, 6);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(6, 5, 3, 4);
+      ctx.fillRect(5, 6, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(6, 6, 1, 1);
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(9, 9, 2, 1);
+      ctx.fillStyle = '#c4b5fd';
+      ctx.fillRect(5, 4, 1, 1);
+      ctx.fillRect(10, 11, 1, 1);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(7, 14, 2, 2);
+      return true;
+    }
+    if (itemId === 'life_crystal') {
+      ctx.fillStyle = '#831843';
+      ctx.fillRect(4, 4, 3, 2);
+      ctx.fillRect(9, 4, 3, 2);
+      ctx.fillRect(3, 5, 10, 4);
+      ctx.fillRect(4, 9, 8, 2);
+      ctx.fillRect(6, 11, 4, 2);
+      ctx.fillRect(7, 13, 2, 1);
+      ctx.fillStyle = '#ec4899';
+      ctx.fillRect(4, 4, 3, 2);
+      ctx.fillRect(9, 4, 3, 2);
+      ctx.fillRect(4, 6, 8, 3);
+      ctx.fillRect(5, 9, 6, 1);
+      ctx.fillRect(7, 11, 2, 1);
+      ctx.fillStyle = '#f9a8d4';
+      ctx.fillRect(5, 5, 2, 2);
+      ctx.fillRect(8, 6, 3, 2);
+      ctx.fillRect(6, 9, 3, 1);
+      ctx.fillStyle = '#fbcfe8';
+      ctx.fillRect(5, 5, 1, 1);
+      ctx.fillRect(9, 7, 1, 1);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 6, 4, '#ffffff');
+      px(ctx, 11, 10, '#ffffff');
+      ctx.fillStyle = '#f472b6';
+      px(ctx, 2, 7, '#f472b6');
+      px(ctx, 13, 8, '#f472b6');
+      return true;
+    }
+    if (itemId === 'worm_bait') {
+      ctx.fillStyle = '#581c87';
+      ctx.fillRect(6, 4, 4, 2);
+      ctx.fillRect(4, 5, 3, 3);
+      ctx.fillRect(9, 6, 3, 2);
+      ctx.fillRect(5, 8, 7, 3);
+      ctx.fillRect(4, 10, 3, 2);
+      ctx.fillRect(9, 10, 3, 2);
+      ctx.fillRect(6, 12, 5, 2);
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(7, 5, 3, 1);
+      ctx.fillRect(5, 6, 2, 1);
+      ctx.fillRect(10, 7, 1, 1);
+      ctx.fillRect(6, 9, 5, 1);
+      ctx.fillRect(8, 12, 2, 1);
+      ctx.fillStyle = '#e9d5ff';
+      ctx.fillRect(6, 8, 1, 1);
+      ctx.fillRect(10, 9, 1, 1);
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(7, 12, 1, 2);
+      ctx.fillRect(10, 11, 1, 2);
+      ctx.fillStyle = '#d1d5db';
+      ctx.fillRect(11, 2, 1, 4);
+      ctx.fillRect(12, 2, 1, 2);
+      ctx.fillRect(12, 5, 1, 2);
+      ctx.fillStyle = '#f8fafc';
+      px(ctx, 11, 2, '#f8fafc');
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(3, 13, 2, 1);
+      ctx.fillRect(2, 14, 2, 1);
+      return true;
+    }
+    return false;
+  }
+
+  private paintItemIcon(itemId: ItemId): HTMLCanvasElement {
+    const { canvas, ctx } = createCanvas();
+    const item = ITEMS[itemId];
+    const color = item.color;
+    const accent = item.accentColor ?? '#f5e6cc';
+
+    if (this.paintV2ItemIcon(ctx, itemId)) {
+      return canvas;
+    }
+
+    if (item.category === 'pickaxe') {
+      ctx.fillStyle = '#8a5a2b';
+      for (let i = 0; i < 9; i += 1) {
+        ctx.fillRect(4 + i, 13 - i, 2, 2);
+      }
+      ctx.fillStyle = '#5f3a1d';
+      ctx.fillRect(3, 12, 3, 3);
+      ctx.fillStyle = color;
+      ctx.fillRect(1, 2, 7, 2);
+      ctx.fillRect(1, 4, 2, 4);
+      ctx.fillRect(7, 1, 2, 5);
+      ctx.fillRect(9, 2, 2, 3);
+      ctx.fillStyle = accent;
+      ctx.fillRect(2, 3, 4, 1);
+      ctx.fillRect(8, 2, 1, 1);
+      return canvas;
+    }
+
+    if (item.category === 'weapon') {
+      ctx.fillStyle = color;
+      for (let i = 0; i < 10; i += 1) {
+        ctx.fillRect(7 + Math.floor(i / 2), 10 - i, 2, 2);
+      }
+      ctx.fillStyle = accent;
+      ctx.fillRect(8, 3, 1, 6);
+      ctx.fillStyle = '#caa25b';
+      ctx.fillRect(4, 10, 7, 2);
+      ctx.fillRect(10, 9, 2, 4);
+      ctx.fillStyle = '#6f4524';
+      ctx.fillRect(4, 12, 3, 2);
+      ctx.fillStyle = '#e8d3a9';
+      ctx.fillRect(3, 14, 2, 1);
+      return canvas;
+    }
+
+    if (item.category === 'bow') {
+      ctx.fillStyle = color;
+      ctx.fillRect(3, 2, 2, 3);
+      ctx.fillRect(2, 4, 2, 8);
+      ctx.fillRect(3, 12, 2, 2);
+      ctx.fillRect(4, 6, 2, 4);
+      ctx.fillRect(6, 4, 1, 2);
+      ctx.fillRect(6, 10, 1, 2);
+      ctx.fillStyle = '#e8e0cc';
+      ctx.fillRect(4, 3, 1, 10);
+      ctx.fillStyle = accent;
+      ctx.fillRect(5, 8, 9, 1);
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillRect(13, 7, 1, 3);
+      ctx.fillRect(14, 8, 1, 1);
+      ctx.fillStyle = '#d1d5db';
+      ctx.fillRect(8, 7, 1, 3);
+      return canvas;
+    }
+
+    if (item.category === 'ammo') {
+      ctx.fillStyle = '#8a5a2b';
+      for (let i = 0; i < 8; i += 1) {
+        ctx.fillRect(4 + i, 12 - i, 1, 2);
+      }
+      ctx.fillStyle = '#c8b28e';
+      ctx.fillRect(3, 12, 2, 2);
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillRect(12, 2, 2, 2);
+      ctx.fillRect(13, 3, 1, 1);
+      ctx.fillStyle = accent;
+      ctx.fillRect(3, 8, 2, 1);
+      ctx.fillRect(2, 7, 2, 1);
+      return canvas;
+    }
+
+    if (item.category === 'armor') {
+      ctx.fillStyle = color;
+      ctx.fillRect(4, 3, 3, 2);
+      ctx.fillRect(9, 3, 3, 2);
+      ctx.fillRect(3, 4, 10, 7);
+      ctx.fillRect(4, 11, 3, 3);
+      ctx.fillRect(9, 11, 3, 3);
+      ctx.fillStyle = accent;
+      ctx.fillRect(7, 5, 2, 8);
+      ctx.fillRect(4, 5, 8, 1);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+      ctx.fillRect(5, 6, 1, 4);
+      ctx.fillRect(10, 6, 1, 4);
+      return canvas;
+    }
+
+    if (item.category === 'consumable' && itemId === 'mushroom') {
+      ctx.fillStyle = '#e8d3a9';
+      ctx.fillRect(6, 8, 4, 7);
+      ctx.fillStyle = '#c9b184';
+      ctx.fillRect(6, 8, 1, 7);
+      ctx.fillStyle = color;
+      ctx.fillRect(2, 4, 12, 5);
+      ctx.fillRect(3, 3, 10, 2);
+      ctx.fillRect(1, 6, 14, 2);
+      ctx.fillStyle = '#f28b77';
+      ctx.fillRect(3, 4, 8, 2);
+      ctx.fillStyle = accent;
+      ctx.fillRect(4, 5, 2, 2);
+      ctx.fillRect(10, 4, 2, 2);
+      ctx.fillRect(7, 7, 2, 1);
+      return canvas;
+    }
+
+    if (itemId === 'healing_potion') {
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillRect(6, 2, 4, 3);
+      ctx.fillStyle = '#6b7280';
+      ctx.fillRect(6, 2, 4, 1);
+      ctx.fillStyle = 'rgba(220, 235, 245, 0.9)';
+      ctx.fillRect(5, 5, 6, 2);
+      ctx.fillRect(4, 7, 8, 7);
+      ctx.fillStyle = color;
+      ctx.fillRect(5, 9, 6, 5);
+      ctx.fillRect(6, 8, 4, 1);
+      ctx.fillStyle = accent;
+      ctx.fillRect(6, 9, 2, 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fillRect(5, 6, 1, 3);
+      ctx.fillStyle = '#4b3621';
+      ctx.fillRect(6, 1, 4, 1);
+      return canvas;
+    }
+
+    // Summon: suspicious eye.
+    ctx.fillStyle = '#d8d2c4';
+    ctx.fillRect(3, 4, 10, 9);
+    ctx.fillRect(2, 5, 12, 7);
+    ctx.fillRect(4, 3, 8, 1);
+    ctx.fillRect(4, 13, 8, 1);
+    ctx.fillStyle = '#f6f1e6';
+    ctx.fillRect(4, 5, 7, 4);
+    ctx.fillStyle = color;
+    ctx.fillRect(8, 5, 4, 5);
+    ctx.fillRect(7, 6, 5, 3);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(9, 6, 2, 3);
+    ctx.fillStyle = '#fef2f2';
+    ctx.fillRect(8, 6, 1, 1);
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(3, 7, 3, 1);
+    ctx.fillRect(3, 10, 3, 1);
+    ctx.fillRect(11, 7, 2, 1);
+    ctx.fillRect(11, 10, 2, 1);
+    ctx.fillStyle = '#5c1919';
+    ctx.fillRect(12, 8, 1, 2);
+    return canvas;
+  }
+}

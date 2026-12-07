@@ -1,0 +1,1187 @@
+import { ACCESSORY_SLOTS, INVENTORY_SIZE, ITEMS, RECIPES } from '../constants';
+import type { GameState, InventorySlot, ItemId, PlayerState, RecipeDef } from '../types';
+import {
+  canCraft,
+  countItem,
+  getPlayerDefense,
+  isNearWorkbench,
+} from '../systems/InventorySystem';
+
+export interface HudActions {
+  onToggleInventory: () => void;
+  onCraft: (recipeId: string) => void;
+  onSlotClick: (slotIndex: number) => void;
+  onUnequipAccessory: (accIndex: number) => void;
+  onSave: () => void;
+  onNewWorld: () => void;
+  onToggleMute: () => void;
+  onCloseVictory: () => void;
+  onGrantV2Kit?: () => void;
+}
+
+const HUD_CSS = `
+.tr-hud-root {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  color: #e5edf7;
+  font-family: "Consolas", "Cascadia Mono", "Microsoft YaHei", monospace;
+  font-size: 12px;
+  line-height: 1.35;
+  -webkit-font-smoothing: none;
+}
+.tr-hud-root [hidden] { display: none !important; }
+.tr-hud-root button { font-family: inherit; }
+.tr-toolbar {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: flex;
+  gap: 6px;
+  z-index: 60;
+  pointer-events: auto;
+}
+.tr-toolbar button {
+  padding: 5px 9px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(7, 11, 20, 0.68);
+  color: #dbe6f3;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.tr-toolbar button:hover {
+  background: rgba(24, 36, 54, 0.9);
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+.tr-toolbar button.is-active {
+  border-color: rgba(251, 191, 36, 0.7);
+  color: #fde68a;
+  background: rgba(48, 38, 14, 0.72);
+}
+.tr-toolbar .tr-muted { color: #94a3b8; }
+.tr-toast {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 55;
+  max-width: min(60vw, 560px);
+  padding: 6px 14px;
+  transform: translateX(-50%);
+  border: 1px solid rgba(125, 211, 252, 0.32);
+  border-radius: 5px;
+  background: rgba(6, 12, 21, 0.92);
+  color: #bae6fd;
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+.tr-inventory {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  pointer-events: auto;
+  background: rgba(2, 5, 10, 0.56);
+  backdrop-filter: blur(2px);
+}
+.tr-panel {
+  width: min(940px, 95vw);
+  max-height: min(82vh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  border-radius: 9px;
+  background:
+    linear-gradient(180deg, rgba(19, 27, 41, 0.98) 0%, rgba(9, 14, 23, 0.99) 100%);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.tr-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(4, 8, 14, 0.55);
+}
+.tr-panel-title {
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.tr-panel-title small {
+  margin-left: 8px;
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.tr-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.7);
+  color: #cbd5e1;
+  cursor: pointer;
+  line-height: 1;
+}
+.tr-close:hover { color: #fecaca; border-color: rgba(248, 113, 113, 0.55); }
+.tr-panel-body {
+  display: grid;
+  grid-template-columns: minmax(360px, 0.92fr) minmax(340px, 1.08fr);
+  gap: 0;
+  min-height: 0;
+  flex: 1;
+}
+.tr-left {
+  padding: 11px 12px 12px;
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
+  min-height: 0;
+  overflow-y: auto;
+}
+.tr-right {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 11px 12px 12px;
+}
+.tr-armor {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  margin-bottom: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.55);
+}
+.tr-armor-icon {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  border: 1px solid rgba(203, 213, 225, 0.3);
+  background: rgba(71, 85, 105, 0.35);
+  color: #cbd5e1;
+  font-size: 14px;
+}
+.tr-armor-main { flex: 1; min-width: 0; }
+.tr-armor-label { color: #64748b; font-size: 10px; }
+.tr-armor-name {
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tr-defense {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  background: rgba(30, 64, 175, 0.22);
+  color: #93c5fd;
+  font-size: 11px;
+  font-weight: 700;
+}
+.tr-accessories {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-bottom: 9px;
+}
+.tr-accessory {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #cbd5e1;
+  font-size: 10px;
+  text-align: left;
+  cursor: default;
+}
+.tr-accessory.is-filled {
+  cursor: pointer;
+  background: rgba(45, 29, 72, 0.58);
+}
+.tr-accessory.is-filled:hover {
+  border-color: rgba(192, 132, 252, 0.72);
+  background: rgba(69, 42, 105, 0.7);
+}
+.tr-accessory-icon {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff7ed;
+  font-size: 9px;
+  font-weight: 700;
+}
+.tr-accessory-main { min-width: 0; display: flex; flex-direction: column; }
+.tr-accessory-label { color: #64748b; font-size: 9px; line-height: 1.1; }
+.tr-accessory-name {
+  display: block;
+  color: #e2e8f0;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tr-accessory.is-empty .tr-accessory-name { color: #475569; font-weight: 400; }
+.tr-inv-grid {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(34px, 1fr));
+  gap: 4px;
+}
+.tr-slot {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  min-height: 38px;
+  padding: 0;
+  border-radius: 4px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  cursor: pointer;
+  overflow: hidden;
+  transition: border-color 100ms ease, background 100ms ease;
+}
+.tr-slot:hover { border-color: rgba(251, 191, 36, 0.7); background: rgba(30, 41, 59, 0.95); }
+.tr-slot.is-hotbar { border-color: rgba(96, 165, 250, 0.28); }
+.tr-slot.is-selected {
+  border-color: #fbbf24;
+  background: rgba(120, 86, 16, 0.3);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.4), 0 0 7px rgba(251, 191, 36, 0.15);
+}
+.tr-slot-key {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  color: rgba(148, 163, 184, 0.75);
+  font-size: 9px;
+  line-height: 1.2;
+}
+.tr-slot.is-selected .tr-slot-key { color: #fde68a; }
+.tr-slot-icon {
+  width: 20px;
+  height: 20px;
+  margin: 7px auto 0;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff7ed;
+  font-size: 9px;
+  font-weight: 700;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.65);
+}
+.tr-slot-count {
+  position: absolute;
+  right: 2px;
+  bottom: 1px;
+  padding: 0 1px;
+  color: #f8fafc;
+  font-size: 9px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px #000, 0 0 2px #000;
+}
+.tr-slot-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(148, 163, 184, 0.16);
+  font-size: 15px;
+}
+.tr-inv-hint {
+  margin-top: 8px;
+  color: #64748b;
+  font-size: 10px;
+}
+.tr-inv-hint b { color: #94a3b8; font-weight: 600; }
+.tr-craft-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.tr-craft-title { color: #f8fafc; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; }
+.tr-workbench {
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  color: #94a3b8;
+  background: rgba(30, 41, 59, 0.45);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.tr-workbench.is-ready {
+  border-color: rgba(74, 222, 128, 0.4);
+  color: #86efac;
+  background: rgba(20, 83, 45, 0.28);
+}
+.tr-recipe-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 3px;
+}
+.tr-recipe {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.5);
+}
+.tr-recipe.is-craftable {
+  border-color: rgba(74, 222, 128, 0.32);
+  background: rgba(20, 43, 33, 0.4);
+}
+.tr-recipe-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.tr-recipe-swatch {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.tr-recipe-name {
+  flex: 1;
+  min-width: 0;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tr-recipe-out { color: #94a3b8; font-size: 10px; }
+.tr-ingredients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+  color: #94a3b8;
+  font-size: 10px;
+}
+.tr-ingredient.has-enough { color: #86efac; }
+.tr-ingredient.is-missing { color: #fca5a5; }
+.tr-recipe-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.tr-recipe-req { color: #64748b; font-size: 9px; }
+.tr-recipe-req.is-ready { color: #4ade80; }
+.tr-craft-button {
+  padding: 3px 9px;
+  border-radius: 3px;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: rgba(51, 65, 85, 0.55);
+  color: #94a3b8;
+  font-size: 10px;
+  cursor: not-allowed;
+}
+.tr-craft-button.is-craftable {
+  cursor: pointer;
+  border-color: rgba(74, 222, 128, 0.5);
+  background: rgba(22, 101, 52, 0.62);
+  color: #dcfce7;
+}
+.tr-craft-button.is-craftable:hover {
+  border-color: #4ade80;
+  background: rgba(22, 128, 61, 0.8);
+  color: #f0fdf4;
+}
+.tr-death {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(20, 5, 8, 0.28) 0%, rgba(2, 4, 9, 0.66) 100%);
+}
+.tr-death-card {
+  padding: 18px 28px;
+  text-align: center;
+  border-top: 1px solid rgba(248, 113, 113, 0.32);
+  border-bottom: 1px solid rgba(248, 113, 113, 0.32);
+  background: linear-gradient(90deg, transparent, rgba(12, 8, 12, 0.74) 16%, rgba(12, 8, 12, 0.74) 84%, transparent);
+}
+.tr-death-title {
+  color: #fca5a5;
+  font-size: clamp(20px, 3.2vw, 30px);
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-shadow: 0 0 18px rgba(239, 68, 68, 0.45), 0 2px 0 #450a0a;
+}
+.tr-death-sub {
+  margin-top: 7px;
+  color: #e2e8f0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.tr-death-sub b { color: #fde68a; font-weight: 700; }
+.tr-slot-icon.is-long { font-size: 7px; letter-spacing: -0.04em; }
+.tr-victory {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  pointer-events: auto;
+  background:
+    radial-gradient(ellipse at center, rgba(48, 31, 8, 0.34) 0%, rgba(2, 4, 9, 0.82) 72%),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 4px);
+}
+.tr-victory-card {
+  position: relative;
+  width: min(560px, 94vw);
+  padding: 26px 30px 22px;
+  text-align: center;
+  color: #f5e6c8;
+  border: 2px solid #7d5a22;
+  outline: 1px solid rgba(253, 230, 138, 0.22);
+  outline-offset: 4px;
+  background: linear-gradient(180deg, rgba(26, 21, 13, 0.98), rgba(11, 9, 6, 0.99));
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.9),
+    0 24px 60px rgba(0, 0, 0, 0.75),
+    inset 0 0 42px rgba(120, 80, 20, 0.18),
+    inset 0 1px 0 rgba(253, 230, 138, 0.18);
+  animation: tr-victory-pop 180ms ease-out;
+}
+.tr-victory-card::before,
+.tr-victory-card::after {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #d6a84a;
+  pointer-events: none;
+}
+.tr-victory-card::before {
+  top: -2px;
+  left: -2px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.tr-victory-card::after {
+  right: -2px;
+  bottom: -2px;
+  border-left: 0;
+  border-top: 0;
+}
+.tr-victory-kicker {
+  color: #c9a25a;
+  font-size: 10px;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  margin-bottom: 9px;
+}
+.tr-victory-title {
+  margin: 0;
+  color: #ffe9a8;
+  font-size: clamp(19px, 3.2vw, 27px);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 18px rgba(251, 191, 36, 0.34), 0 2px 0 #3d2408;
+}
+.tr-victory-sub {
+  margin: 10px 0 0;
+  color: #c9b995;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.tr-victory-rule {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 14px;
+  color: #9b7a3a;
+}
+.tr-victory-rule::before,
+.tr-victory-rule::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, #6f5222);
+}
+.tr-victory-rule::after {
+  background: linear-gradient(90deg, #6f5222, transparent);
+}
+.tr-victory-rule span {
+  font-size: 9px;
+  line-height: 1;
+}
+.tr-victory-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.tr-victory-stats.is-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tr-victory-stat {
+  padding: 9px 7px;
+  border: 1px solid rgba(182, 134, 60, 0.32);
+  background: linear-gradient(180deg, rgba(46, 35, 16, 0.72), rgba(15, 12, 8, 0.8));
+  box-shadow: inset 0 1px 0 rgba(255, 235, 180, 0.08);
+}
+.tr-victory-stat span {
+  display: block;
+  margin-bottom: 4px;
+  color: #a08a63;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.tr-victory-stat b {
+  display: block;
+  color: #f8e7bd;
+  font-size: 12px;
+  line-height: 1.35;
+  word-break: break-word;
+}
+.tr-victory-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.tr-victory-button {
+  min-width: 150px;
+  padding: 10px 18px;
+  border: 1px solid #8a6a2f;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #332713, #1b1409);
+  color: #f2dfb2;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 235, 180, 0.14), 0 3px 0 #0c0904;
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 120ms ease;
+}
+.tr-victory-button:hover {
+  border-color: #f0c96a;
+  color: #fff3cf;
+  background: linear-gradient(180deg, #4a3818, #241a0b);
+  transform: translateY(-1px);
+}
+.tr-victory-button.is-primary {
+  border-color: #d6a84a;
+  background: linear-gradient(180deg, #6d4c13, #3a280a);
+  color: #fff1c1;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 245, 200, 0.3),
+    0 3px 0 #0c0904,
+    0 0 18px rgba(251, 191, 36, 0.18);
+}
+.tr-victory-button.is-primary:hover {
+  border-color: #fde68a;
+  color: #fffbe8;
+  background: linear-gradient(180deg, #86601a, #4a340c);
+}
+.tr-victory-hint {
+  margin: 14px 0 0;
+  color: #7d6c50;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+@keyframes tr-victory-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@media (max-width: 560px) {
+  .tr-victory-card { padding: 20px 16px 18px; }
+  .tr-victory-stats { grid-template-columns: 1fr; }
+  .tr-victory-stats.is-four { grid-template-columns: 1fr; }
+  .tr-victory-button { min-width: 0; flex: 1 1 130px; }
+}
+@media (max-width: 820px) {
+  .tr-panel-body { grid-template-columns: 1fr; }
+  .tr-left { border-right: 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+  .tr-panel { max-height: 88vh; }
+  .tr-panel-body { overflow-y: auto; }
+  .tr-recipe-list { overflow: visible; }
+}
+`;
+
+/**
+ * Compact, hand-tuned labels for the 36 inventory slots. Slicing the full name
+ * to two characters produces ugly fragments (e.g. `木平`, `治疗`); these short
+ * names keep every grid cell readable at a glance.
+ */
+const SLOT_SHORT_NAMES: Record<ItemId, string> = {
+  dirt: '泥土',
+  stone: '石头',
+  wood: '木材',
+  copper_ore: '铜矿',
+  iron_ore: '铁矿',
+  workbench: '工作台',
+  torch: '火把',
+  platform: '平台',
+  wood_pickaxe: '木镐',
+  copper_pickaxe: '铜镐',
+  iron_pickaxe: '铁镐',
+  wood_sword: '木剑',
+  copper_sword: '铜剑',
+  iron_sword: '铁剑',
+  wood_bow: '猎弓',
+  arrow: '木箭',
+  copper_armor: '铜甲',
+  iron_armor: '铁甲',
+  mushroom: '蘑菇',
+  healing_potion: '药水',
+  suspicious_eye: '眼球',
+  ebonstone: '黑檀',
+  demonite_ore: '魔矿',
+  demonite_pickaxe: '魔镐',
+  demonite_sword: '魔剑',
+  demonite_bow: '魔弓',
+  demonite_armor: '魔甲',
+  spark_wand: '火花',
+  star_staff: '星杖',
+  cloud_bottle: '云瓶',
+  hermes_boots: '风靴',
+  regen_band: '再生',
+  magic_mirror: '魔镜',
+  life_crystal: '水晶',
+  worm_bait: '虫饵',
+};
+
+function itemLabel(itemId: ItemId): string {
+  return ITEMS[itemId].name;
+}
+
+function slotLabel(slot: InventorySlot | null): string {
+  return slot ? ITEMS[slot.itemId].name : '';
+}
+
+function itemAccent(itemId: ItemId): string {
+  const item = ITEMS[itemId];
+  return item.accentColor ?? item.color;
+}
+
+export class HudOverlay {
+  private readonly actions: HudActions;
+  private readonly root: HTMLDivElement;
+  private readonly style: HTMLStyleElement;
+  private readonly muteButton: HTMLButtonElement;
+  private readonly inventoryButton: HTMLButtonElement;
+  private readonly inventory: HTMLDivElement;
+  private readonly inventoryContent: HTMLDivElement;
+  private readonly toast: HTMLDivElement;
+  private readonly death: HTMLDivElement;
+  private readonly deathSub: HTMLParagraphElement;
+  private readonly victory: HTMLDivElement;
+  private readonly victoryStats: HTMLDivElement;
+  private readonly victoryTitle: HTMLHeadingElement;
+  private readonly victorySub: HTMLParagraphElement;
+  private lastInventorySignature = '';
+  private lastMuted: boolean | null = null;
+  private lastInventoryOpen: boolean | null = null;
+  private lastDead: boolean | null = null;
+  private lastRespawnText = '';
+  private lastToastText = '';
+  private lastVictoryShown: boolean | null = null;
+  private lastVictorySignature = '';
+
+  constructor(actions: HudActions) {
+    this.actions = actions;
+    const app = document.getElementById('app');
+    if (!app) {
+      throw new Error('Missing #app element for HudOverlay');
+    }
+
+    this.style = document.createElement('style');
+    this.style.textContent = HUD_CSS;
+    document.head.appendChild(this.style);
+
+    this.root = document.createElement('div');
+    this.root.className = 'tr-hud-root';
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'tr-toolbar';
+    this.inventoryButton = this.createToolbarButton('背包(E)', 'inventory');
+    this.inventoryButton.addEventListener('click', this.actions.onToggleInventory);
+    const saveButton = this.createToolbarButton('保存', 'save');
+    saveButton.addEventListener('click', this.actions.onSave);
+    const newWorldButton = this.createToolbarButton('新世界', 'new-world');
+    newWorldButton.addEventListener('click', this.actions.onNewWorld);
+    const kitButton = this.createToolbarButton('V2礼包', 'v2-kit');
+    kitButton.title = '一键领取全套 V2 魔矿装备、3 饰品、法杖、魔镜与蠕虫诱饵';
+    kitButton.addEventListener('click', () => this.actions.onGrantV2Kit?.());
+    this.muteButton = this.createToolbarButton('音效', 'mute');
+    this.muteButton.addEventListener('click', this.actions.onToggleMute);
+    toolbar.append(kitButton, this.inventoryButton, saveButton, newWorldButton, this.muteButton);
+
+    this.inventory = document.createElement('div');
+    this.inventory.className = 'tr-inventory';
+    this.inventory.hidden = true;
+    this.inventory.addEventListener('click', this.handleInventoryClick);
+    this.inventory.addEventListener('contextmenu', (event) => event.preventDefault());
+
+    const panel = document.createElement('div');
+    panel.className = 'tr-panel';
+    const head = document.createElement('div');
+    head.className = 'tr-panel-head';
+    const title = document.createElement('div');
+    title.className = 'tr-panel-title';
+    title.innerHTML = '背包与合成<small>INVENTORY / CRAFTING</small>';
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'tr-close';
+    closeButton.textContent = '×';
+    closeButton.title = '关闭背包 (E)';
+    closeButton.addEventListener('click', this.actions.onToggleInventory);
+    head.append(title, closeButton);
+
+    this.inventoryContent = document.createElement('div');
+    this.inventoryContent.className = 'tr-panel-body';
+    panel.append(head, this.inventoryContent);
+    this.inventory.appendChild(panel);
+
+    this.toast = document.createElement('div');
+    this.toast.className = 'tr-toast';
+    this.toast.hidden = true;
+
+    this.death = document.createElement('div');
+    this.death.className = 'tr-death';
+    this.death.hidden = true;
+    const deathCard = document.createElement('div');
+    deathCard.className = 'tr-death-card';
+    const deathTitle = document.createElement('div');
+    deathTitle.className = 'tr-death-title';
+    deathTitle.textContent = '你已阵亡';
+    this.deathSub = document.createElement('p');
+    this.deathSub.className = 'tr-death-sub';
+    deathCard.append(deathTitle, this.deathSub);
+    this.death.appendChild(deathCard);
+
+    this.victory = document.createElement('div');
+    this.victory.className = 'tr-victory';
+    this.victory.hidden = true;
+    const victoryCard = document.createElement('div');
+    victoryCard.className = 'tr-victory-card';
+    const victoryKicker = document.createElement('div');
+    victoryKicker.className = 'tr-victory-kicker';
+    victoryKicker.textContent = 'VICTORY · 通关';
+    const victoryTitle = document.createElement('h2');
+    victoryTitle.className = 'tr-victory-title';
+    victoryTitle.textContent = '击败暗夜之眼 · 通关达成！';
+    this.victoryTitle = victoryTitle;
+    const victorySub = document.createElement('p');
+    victorySub.className = 'tr-victory-sub';
+    victorySub.textContent = '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
+    this.victorySub = victorySub;
+    const victoryRule = document.createElement('div');
+    victoryRule.className = 'tr-victory-rule';
+    const victoryRuleMark = document.createElement('span');
+    victoryRuleMark.textContent = '◆';
+    victoryRule.appendChild(victoryRuleMark);
+    this.victoryStats = document.createElement('div');
+    this.victoryStats.className = 'tr-victory-stats is-four';
+    const victoryActions = document.createElement('div');
+    victoryActions.className = 'tr-victory-actions';
+    const continueButton = document.createElement('button');
+    continueButton.type = 'button';
+    continueButton.className = 'tr-victory-button is-primary';
+    continueButton.textContent = '继续探索';
+    continueButton.addEventListener('click', this.actions.onCloseVictory);
+    const victoryNewWorldButton = document.createElement('button');
+    victoryNewWorldButton.type = 'button';
+    victoryNewWorldButton.className = 'tr-victory-button';
+    victoryNewWorldButton.textContent = '开启新世界';
+    victoryNewWorldButton.addEventListener('click', this.actions.onNewWorld);
+    victoryActions.append(continueButton, victoryNewWorldButton);
+    const victoryHint = document.createElement('p');
+    victoryHint.className = 'tr-victory-hint';
+    victoryHint.textContent = '世界与角色状态均已保存，可继续探索或重新开荒';
+    victoryCard.append(
+      victoryKicker,
+      victoryTitle,
+      victorySub,
+      victoryRule,
+      this.victoryStats,
+      victoryActions,
+      victoryHint,
+    );
+    this.victory.appendChild(victoryCard);
+
+    this.root.append(toolbar, this.inventory, this.toast, this.death, this.victory);
+    app.appendChild(this.root);
+  }
+
+  sync(state: GameState, muted: boolean): void {
+    if (this.lastMuted !== muted) {
+      this.lastMuted = muted;
+      this.muteButton.textContent = muted ? '音效 关' : '音效 开';
+      this.muteButton.classList.toggle('tr-muted', muted);
+      this.muteButton.title = muted ? '当前静音，点击开启音效' : '点击静音';
+    }
+
+    if (this.lastInventoryOpen !== state.inventoryOpen) {
+      this.lastInventoryOpen = state.inventoryOpen;
+      this.inventory.hidden = !state.inventoryOpen;
+      this.inventoryButton.classList.toggle('is-active', state.inventoryOpen);
+      if (!state.inventoryOpen) {
+        this.lastInventorySignature = '';
+      }
+    }
+
+    if (state.inventoryOpen) {
+      const nearWorkbench = isNearWorkbench(state.world, state.player);
+      const signature = this.inventorySignature(state, nearWorkbench);
+      if (signature !== this.lastInventorySignature) {
+        this.lastInventorySignature = signature;
+        this.inventoryContent.innerHTML = this.renderInventory(state, nearWorkbench);
+      }
+    }
+
+    if (state.player.dead) {
+      if (this.lastDead !== true) {
+        this.lastDead = true;
+        this.death.hidden = false;
+        this.lastRespawnText = '';
+      }
+      const seconds = Math.max(0, state.player.respawnTimer).toFixed(1);
+      if (seconds !== this.lastRespawnText) {
+        this.lastRespawnText = seconds;
+        this.deathSub.innerHTML = `— <b>${seconds}</b> 秒后在出生点复活（装备已保留）`;
+      }
+    } else if (this.lastDead !== false) {
+      this.lastDead = false;
+      this.death.hidden = true;
+      this.lastRespawnText = '';
+    }
+
+    const victoryVisible = state.victoryShown || state.wormVictoryShown === true;
+    if (this.lastVictoryShown !== victoryVisible) {
+      this.lastVictoryShown = victoryVisible;
+      this.victory.hidden = !victoryVisible;
+      this.lastVictorySignature = '';
+    }
+    if (victoryVisible) {
+      const wormVictory = state.wormVictoryShown === true;
+      const signature = [
+        wormVictory ? 'worm' : 'eye',
+        state.time.dayCount,
+        state.player.equippedArmor ?? 'none',
+        getPlayerDefense(state.player),
+        state.boss.defeatedCount,
+        state.wormBoss?.defeatedCount ?? 0,
+      ].join('|');
+      if (signature !== this.lastVictorySignature) {
+        this.lastVictorySignature = signature;
+        this.victoryTitle.textContent = wormVictory
+          ? '全歼噬地巨虫 · 腐化征服达成！'
+          : '击败暗夜之眼 · 通关达成！';
+        this.victorySub.textContent = wormVictory
+          ? '你已征服腐化深渊，成为微缩泰拉瑞亚传奇冒险者'
+          : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
+        this.victoryStats.innerHTML = this.renderVictoryStats(state);
+      }
+    }
+
+    // Canvas toasts sit underneath the inventory modal, so mirror important
+    // craft/save messages in a DOM toast while the modal is open.
+    const showToast =
+      state.inventoryOpen && state.statusMessageTimer > 0 && state.statusMessage.length > 0;
+    if (showToast) {
+      if (this.toast.hidden) {
+        this.toast.hidden = false;
+      }
+      if (state.statusMessage !== this.lastToastText) {
+        this.lastToastText = state.statusMessage;
+        this.toast.textContent = state.statusMessage;
+      }
+    } else if (!this.toast.hidden) {
+      this.toast.hidden = true;
+      this.lastToastText = '';
+    }
+  }
+
+  destroy(): void {
+    this.inventory.removeEventListener('click', this.handleInventoryClick);
+    this.root.remove();
+    this.style.remove();
+  }
+
+  private createToolbarButton(label: string, action: string): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.dataset.action = action;
+    return button;
+  }
+
+  private readonly handleInventoryClick = (event: MouseEvent): void => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    if (target === this.inventory) {
+      this.actions.onToggleInventory();
+      return;
+    }
+    const accessoryButton = target.closest<HTMLElement>('[data-unequip]');
+    if (accessoryButton) {
+      const index = Number(accessoryButton.dataset.unequip);
+      if (Number.isInteger(index) && index >= 0) {
+        this.actions.onUnequipAccessory(index);
+      }
+      return;
+    }
+    const slotButton = target.closest<HTMLElement>('[data-slot]');
+    if (slotButton) {
+      const index = Number(slotButton.dataset.slot);
+      if (Number.isInteger(index) && index >= 0) {
+        this.actions.onSlotClick(index);
+      }
+      return;
+    }
+    const craftButton = target.closest<HTMLElement>('[data-craft]');
+    if (craftButton) {
+      const recipeId = craftButton.dataset.craft;
+      if (recipeId) {
+        this.actions.onCraft(recipeId);
+      }
+    }
+  };
+
+  private inventorySignature(state: GameState, nearWorkbench: boolean): string {
+    const player = state.player;
+    const slots = player.inventory
+      .map((slot) => (slot ? `${slot.itemId}:${slot.count}` : '-'))
+      .join(',');
+    const accessories = (player.accessories ?? [])
+      .map((itemId) => itemId ?? '-')
+      .join(',');
+    return [
+      player.selectedSlot,
+      player.equippedArmor ?? 'none',
+      accessories,
+      getPlayerDefense(player),
+      nearWorkbench ? 'bench' : 'nobench',
+      slots,
+    ].join('|');
+  }
+
+  private renderInventory(state: GameState, nearWorkbench: boolean): string {
+    const player = state.player;
+    const defense = getPlayerDefense(player);
+    const armorName = player.equippedArmor ? ITEMS[player.equippedArmor].name : '未穿戴护甲';
+    const armorColor = player.equippedArmor
+      ? itemAccent(player.equippedArmor)
+      : 'rgba(148, 163, 184, 0.35)';
+    const hotbarSlots: string[] = [];
+    for (let index = 0; index < 9; index += 1) {
+      hotbarSlots.push(this.renderSlot(player, index, true));
+    }
+    const backpackSlots: string[] = [];
+    for (let index = 9; index < INVENTORY_SIZE; index += 1) {
+      backpackSlots.push(this.renderSlot(player, index, false));
+    }
+    const accessorySlots: string[] = [];
+    for (let index = 0; index < ACCESSORY_SLOTS; index += 1) {
+      accessorySlots.push(this.renderAccessory(player, index));
+    }
+    const recipes = RECIPES.map((recipe) =>
+      this.renderRecipe(state, recipe, nearWorkbench),
+    ).join('');
+
+    const workbenchClass = nearWorkbench ? 'tr-workbench is-ready' : 'tr-workbench';
+    const workbenchText = nearWorkbench ? '工作台就绪' : '需靠近工作台';
+
+    return `
+      <section class="tr-left">
+        <div class="tr-armor">
+          <div class="tr-armor-icon" style="color:${armorColor}">${player.equippedArmor ? '🛡' : '◇'}</div>
+          <div class="tr-armor-main">
+            <div class="tr-armor-label">当前穿戴</div>
+            <div class="tr-armor-name">${escapeHtml(armorName)}</div>
+          </div>
+          <div class="tr-defense">防御 ${defense}</div>
+        </div>
+        <div class="tr-accessories">
+          ${accessorySlots.join('')}
+        </div>
+        <div class="tr-inv-grid">
+          ${hotbarSlots.join('')}
+          ${backpackSlots.join('')}
+        </div>
+        <div class="tr-inv-hint">
+          第 1 行为<b>快捷栏 1-9</b>。点击槽位：盔甲直接穿戴，饰品装入上方 3 格饰品栏，回复品直接使用，其余与当前选中快捷栏交换。
+        </div>
+      </section>
+      <section class="tr-right">
+        <div class="tr-craft-head">
+          <div class="tr-craft-title">合成配方</div>
+          <div class="${workbenchClass}">${workbenchText}</div>
+        </div>
+        <div class="tr-recipe-list">${recipes}</div>
+      </section>
+    `;
+  }
+
+  private renderVictoryStats(state: GameState): string {
+    const player = state.player;
+    const armorName = player.equippedArmor ? ITEMS[player.equippedArmor].name : '未穿戴护甲';
+    const defense = getPlayerDefense(player);
+    const wormVictory = state.wormVictoryShown === true;
+    const armorLabel = wormVictory ? '穿戴护甲与防御' : '穿戴护甲';
+    const eyeLabel = wormVictory ? '暗夜之眼击败次数' : '暗夜之眼';
+    const wormCount = state.wormBoss?.defeatedCount ?? 0;
+    return `
+      <div class="tr-victory-stat">
+        <span>当前天数</span>
+        <b>第 ${state.time.dayCount} 天</b>
+      </div>
+      <div class="tr-victory-stat">
+        <span>${armorLabel}</span>
+        <b>${escapeHtml(armorName)} · 防御 ${defense}</b>
+      </div>
+      <div class="tr-victory-stat">
+        <span>${eyeLabel}</span>
+        <b>已击败 ${state.boss.defeatedCount} 次</b>
+      </div>
+      <div class="tr-victory-stat">
+        <span>噬地巨虫击败次数</span>
+        <b>已击败 ${wormCount} 次</b>
+      </div>
+    `;
+  }
+
+  private renderSlot(player: PlayerState, index: number, hotbar: boolean): string {
+    const slot = player.inventory[index] ?? null;
+    const selected = hotbar && player.selectedSlot === index;
+    const classes = [
+      'tr-slot',
+      hotbar ? 'is-hotbar' : '',
+      selected ? 'is-selected' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const key = hotbar ? `<span class="tr-slot-key">${index + 1}</span>` : '';
+    if (!slot) {
+      return `<button type="button" class="${classes}" data-slot="${index}" title="空槽位">${key}<span class="tr-slot-empty">·</span></button>`;
+    }
+    const item = ITEMS[slot.itemId];
+    const label = slotLabel(slot);
+    const color = item.color;
+    const accent = itemAccent(slot.itemId);
+    const shortName = SLOT_SHORT_NAMES[slot.itemId];
+    const iconClass = shortName.length > 2 ? 'tr-slot-icon is-long' : 'tr-slot-icon';
+    const count = slot.count > 1 ? `<span class="tr-slot-count">${slot.count}</span>` : '';
+    return `<button type="button" class="${classes}" data-slot="${index}" title="${escapeHtml(label)} ×${slot.count}">
+      ${key}
+      <span class="${iconClass}" style="background:linear-gradient(145deg, ${color}, ${accent})">${escapeHtml(shortName)}</span>
+      ${count}
+    </button>`;
+  }
+
+  private renderAccessory(player: PlayerState, index: number): string {
+    const itemId = player.accessories?.[index] ?? null;
+    if (!itemId) {
+      return `<div class="tr-accessory is-empty">
+        <span class="tr-accessory-icon" style="color:rgba(148,163,184,0.4)">◇</span>
+        <span class="tr-accessory-main">
+          <span class="tr-accessory-label">饰品 ${index + 1}</span>
+          <span class="tr-accessory-name">空槽位</span>
+        </span>
+      </div>`;
+    }
+    const item = ITEMS[itemId];
+    const shortName = SLOT_SHORT_NAMES[itemId];
+    const accent = itemAccent(itemId);
+    return `<button type="button" class="tr-accessory is-filled" data-unequip="${index}" title="点击卸下 ${escapeHtml(item.name)}">
+      <span class="tr-accessory-icon" style="background:linear-gradient(145deg, ${item.color}, ${accent})">${escapeHtml(shortName)}</span>
+      <span class="tr-accessory-main">
+        <span class="tr-accessory-label">饰品 ${index + 1} · 点击卸下</span>
+        <span class="tr-accessory-name">${escapeHtml(item.name)}</span>
+      </span>
+    </button>`;
+  }
+
+  private renderRecipe(state: GameState, recipe: RecipeDef, nearWorkbench: boolean): string {
+    const player = state.player;
+    const craftable = canCraft(state.world, player, recipe);
+    const result = ITEMS[recipe.result.itemId];
+    const ingredients = recipe.ingredients
+      .map((ingredient) => {
+        const owned = countItem(player, ingredient.itemId);
+        const enough = owned >= ingredient.count;
+        const className = enough ? 'tr-ingredient has-enough' : 'tr-ingredient is-missing';
+        return `<span class="${className}">${escapeHtml(itemLabel(ingredient.itemId))} ${owned}/${ingredient.count}</span>`;
+      })
+      .join('');
+    const requirement = recipe.requiresWorkbench
+      ? nearWorkbench
+        ? '<span class="tr-recipe-req is-ready">工作台就绪</span>'
+        : '<span class="tr-recipe-req">需靠近工作台</span>'
+      : '<span class="tr-recipe-req is-ready">徒手合成</span>';
+    const recipeClass = craftable ? 'tr-recipe is-craftable' : 'tr-recipe';
+    const buttonClass = craftable ? 'tr-craft-button is-craftable' : 'tr-craft-button';
+    const disabled = craftable ? '' : 'disabled';
+    return `<div class="${recipeClass}">
+      <div class="tr-recipe-top">
+        <span class="tr-recipe-swatch" style="background:${result.color}"></span>
+        <span class="tr-recipe-name">${escapeHtml(result.name)}</span>
+        <span class="tr-recipe-out">×${recipe.result.count}</span>
+      </div>
+      <div class="tr-ingredients">${ingredients}</div>
+      <div class="tr-recipe-foot">
+        ${requirement}
+        <button type="button" class="${buttonClass}" data-craft="${escapeHtml(recipe.id)}" ${disabled}>合成</button>
+      </div>
+    </div>`;
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}

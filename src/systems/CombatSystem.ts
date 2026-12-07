@@ -1,0 +1,959 @@
+import {
+  GRAVITY,
+  ITEMS,
+  MAX_FALL_SPEED,
+  PLAYER_BASE_MAX_MANA,
+  TILE_DEFS,
+  TILE_SIZE,
+} from '../constants';
+import { moveWithCollision } from '../physics/Collision';
+import type {
+  EnemyEntity,
+  EnemyKind,
+  GameState,
+  ItemId,
+  PlayerState,
+  ProjectileEntity,
+} from '../types';
+import { getTile } from '../world/WorldGen';
+import { damageBoss } from './BossSystem';
+import { getPlayerDefense, removeItem } from './InventorySystem';
+import { damageWormSegment } from './WormBossSystem';
+
+export interface CombatCallbacks {
+  onHit?: () => void;
+  onHurt?: () => void;
+  onSwing?: () => void;
+  onBow?: () => void;
+  onBossRoar?: () => void;
+  onVictory?: () => void;
+  onScreenShake?: (duration: number, intensity: number) => void;
+  onSpawnParticle?: (x: number, y: number, color: string, count: number) => void;
+  onFloatingText?: (x: number, y: number, text: string, color: string) => void;
+  onStatusMessage?: (msg: string) => void;
+  onDropItem?: (x: number, y: number, itemId: ItemId, count: number) => void;
+}
+
+const MAX_ENEMIES_DAY = 3;
+const MAX_ENEMIES_NIGHT = 5;
+const DESPAWN_DISTANCE = 1500;
+const SPAWN_MIN_TILES = 42;
+const SPAWN_MAX_EXTRA_TILES = 18;
+const SPAWN_INTERVAL_MIN = 7.5;
+const SPAWN_INTERVAL_MAX = 13.0;
+const EYE_MINION_SPEED = 95;
+const EATER_SPEED = 105;
+const PROJECTILE_SPEED = 440;
+const PROJECTILE_LIFE = 3.0;
+const HOMING_RANGE = 360;
+const HOMING_TURN_RATE = 6.5;
+
+interface EnemyStats {
+  hp: number;
+  damage: number;
+  width: number;
+  height: number;
+}
+
+const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
+  slime: { hp: 28, damage: 8, width: 16, height: 12 },
+  zombie: { hp: 48, damage: 14, width: 14, height: 26 },
+  eye_minion: { hp: 30, damage: 12, width: 14, height: 14 },
+  eater: { hp: 42, damage: 15, width: 20, height: 18 },
+};
+
+/** Per-state spawn timers. GameState deliberately has no spawn bookkeeping field. */
+const spawnTimers = new WeakMap<GameState, number>();
+
+function randomRange(min: number, max: number): number {
+  return min + Math.random() * (max - min);
+}
+
+function rectsOverlap(
+  ax: number,
+  ay: number,
+  aw: number,
+  ah: number,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number,
+): boolean {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+function circleIntersectsRect(
+  cx: number,
+  cy: number,
+  radius: number,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+): boolean {
+  const closestX = Math.max(rx, Math.min(cx, rx + rw));
+  const closestY = Math.max(ry, Math.min(cy, ry + rh));
+  const dx = cx - closestX;
+  const dy = cy - closestY;
+  return dx * dx + dy * dy <= radius * radius;
+}
+
+function playerCenter(player: PlayerState): { x: number; y: number } {
+  return {
+    x: player.x + player.width / 2,
+    y: player.y + player.height / 2,
+  };
+}
+
+function enemyCenter(enemy: EnemyEntity): { x: number; y: number } {
+  return {
+    x: enemy.x + enemy.width / 2,
+    y: enemy.y + enemy.height / 2,
+  };
+}
+
+interface PointLike {
+  x: number;
+  y: number;
+}
+
+function findHomingTarget(
+  state: GameState,
+  projectile: ProjectileEntity,
+): PointLike | null {
+  let nearest: PointLike | null = null;
+  let nearestDistanceSquared = HOMING_RANGE * HOMING_RANGE;
+
+  for (const enemy of state.enemies) {
+    if (enemy.hp <= 0) {
+      continue;
+    }
+    const center = enemyCenter(enemy);
+    const dx = center.x - projectile.x;
+    const dy = center.y - projectile.y;
+    const distanceSquared = dx * dx + dy * dy;
+    if (distanceSquared <= nearestDistanceSquared) {
+      nearest = center;
+      nearestDistanceSquared = distanceSquared;
+    }
+  }
+
+  // Enemies are prioritised; only fall back to bosses when none are in range.
+  if (nearest) {
+    return nearest;
+  }
+
+  if (state.boss.active) {
+    const dx = state.boss.x - projectile.x;
+    const dy = state.boss.y - projectile.y;
+    if (dx * dx + dy * dy <= nearestDistanceSquared) {
+      nearest = { x: state.boss.x, y: state.boss.y };
+      nearestDistanceSquared = dx * dx + dy * dy;
+    }
+  }
+
+  if (nearest) {
+    return nearest;
+  }
+
+  const worm = state.wormBoss;
+  if (worm?.active && worm.segments.length > 0) {
+    const head = worm.segments[0];
+    const dx = head.x - projectile.x;
+    const dy = head.y - projectile.y;
+    if (dx * dx + dy * dy <= nearestDistanceSquared) {
+      nearest = { x: head.x, y: head.y };
+    }
+  }
+
+  return nearest;
+}
+
+function steerHomingProjectile(
+  projectile: ProjectileEntity,
+  target: PointLike,
+  dt: number,
+): void {
+  const speed = Math.hypot(projectile.vx, projectile.vy);
+  if (speed <= 1e-6) {
+    return;
+  }
+
+  const desiredAngle = Math.atan2(target.y - projectile.y, target.x - projectile.x);
+  const currentAngle = Math.atan2(projectile.vy, projectile.vx);
+  let angleDelta = desiredAngle - currentAngle;
+  while (angleDelta > Math.PI) {
+    angleDelta -= Math.PI * 2;
+  }
+  while (angleDelta < -Math.PI) {
+    angleDelta += Math.PI * 2;
+  }
+
+  const maxTurn = HOMING_TURN_RATE * dt;
+  const turn = Math.max(-maxTurn, Math.min(maxTurn, angleDelta));
+  const angle = currentAngle + turn;
+  projectile.vx = Math.cos(angle) * speed;
+  projectile.vy = Math.sin(angle) * speed;
+}
+
+export function damagePlayer(
+  state: GameState,
+  rawDamage: number,
+  knockbackX: number,
+  callbacks?: CombatCallbacks,
+): number {
+  const player = state.player;
+  if (player.dead || player.invulnTimer > 0) {
+    return 0;
+  }
+
+  const damage = Math.max(1, rawDamage - getPlayerDefense(player));
+  player.hp = Math.max(0, player.hp - damage);
+  player.invulnTimer = 0.85;
+  player.vx = knockbackX;
+  player.vy = Math.min(player.vy, -150);
+  player.onGround = false;
+
+  const center = playerCenter(player);
+  callbacks?.onHurt?.();
+  callbacks?.onSpawnParticle?.(center.x, center.y, '#ef4444', 8);
+  callbacks?.onFloatingText?.(center.x, player.y - 4, `-${damage}`, '#fca5a5');
+
+  if (player.hp <= 0) {
+    player.hp = 0;
+    player.dead = true;
+    player.respawnTimer = 3.0;
+  }
+
+  return damage;
+}
+
+function findGroundTile(world: GameState['world'], tx: number): number {
+  for (let ty = 1; ty < world.height; ty += 1) {
+    if (TILE_DEFS[getTile(world, tx, ty)].solid) {
+      return ty;
+    }
+  }
+  return -1;
+}
+
+function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
+  const world = state.world;
+  const player = state.player;
+  const stats = ENEMY_STATS[kind];
+  const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
+  const halfViewTiles = Math.ceil((state.camera.width / 2) / TILE_SIZE);
+  const minSpawnTiles = Math.max(SPAWN_MIN_TILES, halfViewTiles + 5);
+
+  for (let attempt = 0; attempt < 28; attempt += 1) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const distance =
+      minSpawnTiles + Math.floor(Math.random() * (SPAWN_MAX_EXTRA_TILES + 1));
+    const tx = playerTx + side * distance;
+    if (tx < 1 || tx >= world.width - 1) {
+      continue;
+    }
+    if (Math.abs(tx - playerTx) < minSpawnTiles) {
+      continue;
+    }
+
+    const groundTy = findGroundTile(world, tx);
+    if (groundTy < 2) {
+      continue;
+    }
+
+    const x = tx * TILE_SIZE + (TILE_SIZE - stats.width) / 2;
+    const y = groundTy * TILE_SIZE - stats.height;
+    if (y < TILE_SIZE) {
+      continue;
+    }
+
+    // The body must be entirely in open air while the tile below is solid.
+    const minTy = Math.floor(y / TILE_SIZE);
+    const maxTy = Math.floor((y + stats.height - 1) / TILE_SIZE);
+    let blocked = false;
+    for (let ty = minTy; ty <= maxTy; ty += 1) {
+      if (TILE_DEFS[getTile(world, tx, ty)].solid) {
+        blocked = true;
+        break;
+      }
+    }
+    if (blocked) {
+      continue;
+    }
+
+    const dir: 1 | -1 = playerTx < tx ? -1 : 1;
+    state.enemies.push({
+      id: state.nextEntityId,
+      kind,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      width: stats.width,
+      height: stats.height,
+      hp: stats.hp,
+      maxHp: stats.hp,
+      damage: stats.damage,
+      facing: dir,
+      onGround: true,
+      aiTimer: randomRange(1.4, 2.2),
+      invulnTimer: 0,
+    });
+    state.nextEntityId += 1;
+    return true;
+  }
+
+  return false;
+}
+
+/** Spawns a corrupt eater in the air above the player, ignoring terrain. */
+function trySpawnEater(state: GameState): boolean {
+  const world = state.world;
+  const player = state.player;
+  const stats = ENEMY_STATS.eater;
+  const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
+  const playerTy = Math.floor((player.y + player.height / 2) / TILE_SIZE);
+  const halfViewTilesX = Math.ceil(state.camera.width / 2 / TILE_SIZE);
+  const halfViewTilesY = Math.ceil(state.camera.height / 2 / TILE_SIZE);
+  const horizontalSpread = Math.max(4, Math.floor(halfViewTilesX * 0.6));
+
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    const tx = Math.max(
+      1,
+      Math.min(
+        world.width - 2,
+        playerTx + Math.floor(randomRange(-horizontalSpread, horizontalSpread)),
+      ),
+    );
+    const ty = Math.max(
+      1,
+      Math.min(
+        world.height - 2,
+        playerTy - halfViewTilesY - 3 - Math.floor(Math.random() * 8),
+      ),
+    );
+
+    const x = tx * TILE_SIZE + (TILE_SIZE - stats.width) / 2;
+    const y = ty * TILE_SIZE;
+    state.enemies.push({
+      id: state.nextEntityId,
+      kind: 'eater',
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      width: stats.width,
+      height: stats.height,
+      hp: stats.hp,
+      maxHp: stats.hp,
+      damage: stats.damage,
+      facing: playerTx < tx ? -1 : 1,
+      onGround: false,
+      aiTimer: randomRange(0, Math.PI * 2),
+      invulnTimer: 0,
+    });
+    state.nextEntityId += 1;
+    return true;
+  }
+
+  return false;
+}
+
+function spawnLoot(
+  state: GameState,
+  x: number,
+  y: number,
+  itemId: ItemId,
+  count: number,
+  callbacks?: CombatCallbacks,
+): void {
+  if (callbacks?.onDropItem) {
+    callbacks.onDropItem(x, y, itemId, count);
+    return;
+  }
+
+  state.drops.push({
+    id: state.nextEntityId,
+    x,
+    y,
+    vx: randomRange(-45, 45),
+    vy: randomRange(-110, -65),
+    itemId,
+    count,
+    pickupDelay: 0.35,
+    life: 120,
+  });
+  state.nextEntityId += 1;
+  if (state.drops.length > 220) {
+    state.drops.splice(0, state.drops.length - 220);
+  }
+}
+
+function dropEnemyLoot(state: GameState, enemy: EnemyEntity, callbacks?: CombatCallbacks): void {
+  if (enemy.kind === 'eater') {
+    if (Math.random() < 0.85) {
+      const eaterCenter = enemyCenter(enemy);
+      spawnLoot(state, eaterCenter.x, eaterCenter.y, 'demonite_ore', 2, callbacks);
+    }
+    return;
+  }
+
+  if (Math.random() > 0.65) {
+    return;
+  }
+
+  let itemId: ItemId;
+  let count = 1;
+  if (enemy.kind === 'slime') {
+    itemId = Math.random() < 0.5 ? 'mushroom' : 'copper_ore';
+  } else if (enemy.kind === 'zombie') {
+    if (Math.random() < 0.5) {
+      itemId = 'iron_ore';
+    } else {
+      itemId = 'arrow';
+      count = 3;
+    }
+  } else {
+    return;
+  }
+
+  const center = enemyCenter(enemy);
+  spawnLoot(state, center.x, center.y, itemId, count, callbacks);
+}
+
+function killEnemy(
+  state: GameState,
+  enemy: EnemyEntity,
+  callbacks?: CombatCallbacks,
+): void {
+  const index = state.enemies.indexOf(enemy);
+  if (index >= 0) {
+    state.enemies.splice(index, 1);
+  }
+  const center = enemyCenter(enemy);
+  callbacks?.onSpawnParticle?.(center.x, center.y, '#f97316', 12);
+  dropEnemyLoot(state, enemy, callbacks);
+}
+
+function hurtEnemy(
+  state: GameState,
+  enemy: EnemyEntity,
+  damage: number,
+  knockbackX: number,
+  callbacks?: CombatCallbacks,
+): void {
+  enemy.hp = Math.max(0, enemy.hp - damage);
+  enemy.invulnTimer = 0.22;
+  enemy.vx = knockbackX;
+  enemy.vy = -150;
+  const center = enemyCenter(enemy);
+  callbacks?.onHit?.();
+  callbacks?.onSpawnParticle?.(center.x, center.y, '#ef4444', 6);
+  callbacks?.onFloatingText?.(center.x, center.y - 8, `-${damage}`, '#fca5a5');
+  if (enemy.hp <= 0) {
+    killEnemy(state, enemy, callbacks);
+  }
+}
+
+export function updateEnemies(
+  state: GameState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const player = state.player;
+  const world = state.world;
+
+  // Remove enemies that wandered far away, freeing spawn slots.
+  const center = playerCenter(player);
+  for (let index = state.enemies.length - 1; index >= 0; index -= 1) {
+    const enemy = state.enemies[index];
+    const enemyPos = enemyCenter(enemy);
+    if (Math.hypot(enemyPos.x - center.x, enemyPos.y - center.y) > DESPAWN_DISTANCE) {
+      state.enemies.splice(index, 1);
+    }
+  }
+
+  const isDay = state.time.dayTime < 0.6;
+  const maxEnemies = isDay ? MAX_ENEMIES_DAY : MAX_ENEMIES_NIGHT;
+  const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
+  const inCorruption =
+    world.corruptionStartX !== undefined && playerTx >= world.corruptionStartX;
+  let spawnTimer = spawnTimers.get(state) ?? randomRange(5.5, 8.5);
+  spawnTimer -= dt;
+  if (!player.dead && state.enemies.length < maxEnemies && spawnTimer <= 0) {
+    const spawned = inCorruption
+      ? trySpawnEater(state)
+      : trySpawnEnemy(state, isDay ? 'slime' : 'zombie');
+    if (spawned) {
+      spawnTimer = randomRange(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_MAX);
+    } else {
+      spawnTimer = 1.5;
+    }
+  }
+  spawnTimers.set(state, spawnTimer);
+
+  for (const enemy of state.enemies) {
+    enemy.invulnTimer = Math.max(0, enemy.invulnTimer - dt);
+
+    const enemyPos = enemyCenter(enemy);
+    const dirX = center.x < enemyPos.x ? -1 : 1;
+    enemy.facing = dirX;
+
+    if (enemy.kind === 'eye_minion') {
+      // Reserved for the boss fight: fly straight through terrain.
+      const dx = center.x - enemyPos.x;
+      const dy = center.y - enemyPos.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > 1e-6) {
+        enemy.vx = (dx / distance) * EYE_MINION_SPEED;
+        enemy.vy = (dy / distance) * EYE_MINION_SPEED;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+    } else if (enemy.kind === 'eater') {
+      // Eater: flies through everything and weaves towards the player in a wave.
+      const dx = center.x - enemyPos.x;
+      const dy = center.y - enemyPos.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > 1e-6) {
+        const towardX = dx / distance;
+        const towardY = dy / distance;
+        const wave = Math.sin(enemy.aiTimer * 7) * 0.6;
+        let targetX = towardX - towardY * wave;
+        let targetY = towardY + towardX * wave;
+        const targetLength = Math.hypot(targetX, targetY);
+        if (targetLength > 1e-6) {
+          targetX /= targetLength;
+          targetY /= targetLength;
+        }
+        enemy.vx = targetX * EATER_SPEED;
+        enemy.vy = targetY * EATER_SPEED;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.aiTimer += dt;
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+    } else {
+      enemy.aiTimer = Math.max(0, enemy.aiTimer - dt);
+      let jumped = false;
+
+      if (enemy.kind === 'slime') {
+        if (enemy.onGround) {
+          if (enemy.aiTimer <= 0) {
+            enemy.vx = dirX * 95;
+            enemy.vy = -260;
+            enemy.aiTimer = randomRange(1.4, 2.2);
+            enemy.onGround = false;
+            jumped = true;
+          } else {
+            enemy.vx = 0;
+          }
+        }
+      } else {
+        // Zombie: walk towards the player and hop when a wall blocks the way.
+        enemy.vx = dirX * 68;
+      }
+
+      if (!jumped) {
+        enemy.vy = Math.min(MAX_FALL_SPEED, enemy.vy + GRAVITY * dt);
+      }
+      const intendedVx = enemy.vx;
+      const beforeX = enemy.x;
+      moveWithCollision(world, enemy, dt);
+      if (
+        enemy.kind === 'zombie' &&
+        intendedVx !== 0 &&
+        enemy.onGround &&
+        Math.abs(enemy.x - beforeX) < 0.01
+      ) {
+        enemy.vy = -300;
+        enemy.onGround = false;
+      }
+    }
+
+    if (
+      !player.dead &&
+      rectsOverlap(
+        enemy.x,
+        enemy.y,
+        enemy.width,
+        enemy.height,
+        player.x,
+        player.y,
+        player.width,
+        player.height,
+      )
+    ) {
+      const knockback = center.x < enemyPos.x ? -210 : 210;
+      damagePlayer(state, enemy.damage, knockback, callbacks);
+    }
+  }
+}
+
+export function performMeleeAttack(
+  state: GameState,
+  targetWorldX: number,
+  targetWorldY: number,
+  callbacks?: CombatCallbacks,
+): boolean {
+  const player = state.player;
+  if (player.dead || player.useCooldown > 0) {
+    return false;
+  }
+
+  const selected = player.inventory[player.selectedSlot];
+  const item = selected ? ITEMS[selected.itemId] : null;
+  if (!item || (item.category !== 'weapon' && item.category !== 'pickaxe')) {
+    return false;
+  }
+
+  const center = playerCenter(player);
+  if (targetWorldX < center.x - 0.01) {
+    player.facing = -1;
+  } else if (targetWorldX > center.x + 0.01) {
+    player.facing = 1;
+  }
+
+  const swingDuration = item.swingDuration ?? 0.28;
+  player.swingDuration = swingDuration;
+  player.swingTimer = swingDuration;
+  player.useCooldown = swingDuration;
+  player.swingAngle = Math.atan2(targetWorldY - center.y, targetWorldX - center.x);
+
+  callbacks?.onSwing?.();
+
+  const range = item.range ?? 48;
+  const verticalHalf = Math.max(26, player.height / 2 + 12);
+  const minX = player.facing === 1 ? center.x : center.x - range;
+  const maxX = player.facing === 1 ? center.x + range : center.x;
+  const minY = center.y - verticalHalf;
+  const maxY = center.y + verticalHalf;
+  const damage = Math.max(1, item.damage ?? 1);
+
+  if (
+    state.boss.active &&
+    circleIntersectsRect(
+      state.boss.x,
+      state.boss.y,
+      state.boss.radius + 8,
+      minX,
+      minY,
+      maxX - minX,
+      maxY - minY,
+    )
+  ) {
+    damageBoss(state, damage, callbacks);
+  }
+
+  const worm = state.wormBoss;
+  if (worm?.active) {
+    let segmentHits = 0;
+    let segmentIndex = 0;
+    while (segmentIndex < worm.segments.length && segmentHits < 2) {
+      const segment = worm.segments[segmentIndex];
+      if (
+        !circleIntersectsRect(
+          segment.x,
+          segment.y,
+          segment.radius,
+          minX,
+          minY,
+          maxX - minX,
+          maxY - minY,
+        )
+      ) {
+        segmentIndex += 1;
+        continue;
+      }
+
+      if (damageWormSegment(state, segmentIndex, damage, callbacks)) {
+        segmentHits += 1;
+      }
+      if (worm.segments[segmentIndex] === segment) {
+        segmentIndex += 1;
+      }
+    }
+  }
+
+  for (let index = state.enemies.length - 1; index >= 0; index -= 1) {
+    const enemy = state.enemies[index];
+    if (enemy.invulnTimer > 0) {
+      continue;
+    }
+    if (
+      !rectsOverlap(
+        minX,
+        minY,
+        maxX - minX,
+        maxY - minY,
+        enemy.x,
+        enemy.y,
+        enemy.width,
+        enemy.height,
+      )
+    ) {
+      continue;
+    }
+
+    hurtEnemy(state, enemy, damage, player.facing * 220, callbacks);
+  }
+
+  return true;
+}
+
+export function fireBow(
+  state: GameState,
+  targetWorldX: number,
+  targetWorldY: number,
+  callbacks?: CombatCallbacks,
+): boolean {
+  const player = state.player;
+  if (player.dead || player.useCooldown > 0) {
+    return false;
+  }
+
+  const selected = player.inventory[player.selectedSlot];
+  const item = selected ? ITEMS[selected.itemId] : null;
+  if (!item || item.category !== 'bow') {
+    return false;
+  }
+
+  if (!removeItem(player, 'arrow', 1)) {
+    callbacks?.onStatusMessage?.('箭矢不足，请在工作台合成木箭');
+    return false;
+  }
+
+  const center = playerCenter(player);
+  let dx = targetWorldX - center.x;
+  let dy = targetWorldY - center.y;
+  if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) {
+    dx = player.facing;
+    dy = 0;
+  }
+  const distance = Math.hypot(dx, dy);
+  const isDemonBow = item.id === 'demonite_bow';
+  const speed = isDemonBow ? 580 : PROJECTILE_SPEED;
+  const vx = (dx / distance) * speed;
+  const vy = (dy / distance) * speed;
+
+  if (Math.abs(dx) > 0.01) {
+    player.facing = dx < 0 ? -1 : 1;
+  }
+  const swingDuration = item.swingDuration ?? 0.34;
+  player.swingDuration = swingDuration;
+  player.swingTimer = swingDuration;
+  player.useCooldown = swingDuration;
+  player.swingAngle = Math.atan2(dy, dx);
+
+  const projectile: ProjectileEntity = {
+    id: state.nextEntityId,
+    x: center.x,
+    y: center.y,
+    vx,
+    vy,
+    damage: (item.damage ?? 0) + (ITEMS.arrow.damage ?? 0),
+    fromPlayer: true,
+    life: PROJECTILE_LIFE,
+    kind: 'arrow',
+    color: isDemonBow ? '#c084fc' : undefined,
+  };
+  state.nextEntityId += 1;
+  state.projectiles.push(projectile);
+  callbacks?.onBow?.();
+  return true;
+}
+
+export function castMagicWeapon(
+  state: GameState,
+  targetWorldX: number,
+  targetWorldY: number,
+  callbacks?: CombatCallbacks,
+): boolean {
+  const player = state.player;
+  if (player.dead || player.useCooldown > 0) {
+    return false;
+  }
+
+  const selected = player.inventory[player.selectedSlot];
+  const item = selected ? ITEMS[selected.itemId] : null;
+  if (!item || item.category !== 'magic') {
+    return false;
+  }
+
+  const mana = player.mana ?? PLAYER_BASE_MAX_MANA;
+  const cost = item.manaCost ?? 12;
+  if (mana < cost) {
+    callbacks?.onStatusMessage?.('魔力不足！');
+    return false;
+  }
+
+  const center = playerCenter(player);
+  let dx = targetWorldX - center.x;
+  let dy = targetWorldY - center.y;
+  if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) {
+    dx = player.facing;
+    dy = 0;
+  }
+  const distance = Math.hypot(dx, dy);
+  const isSparkWand = item.id === 'spark_wand';
+  const speed = isSparkWand ? 380 : 340;
+
+  player.mana = mana - cost;
+  const swingDuration = item.swingDuration ?? 0.32;
+  player.swingDuration = swingDuration;
+  player.swingTimer = swingDuration;
+  player.useCooldown = swingDuration;
+  player.swingAngle = Math.atan2(dy, dx);
+  if (Math.abs(dx) > 0.01) {
+    player.facing = dx < 0 ? -1 : 1;
+  }
+
+  const projectile: ProjectileEntity = {
+    id: state.nextEntityId,
+    x: center.x,
+    y: center.y,
+    vx: (dx / distance) * speed,
+    vy: (dy / distance) * speed,
+    damage: item.damage ?? 0,
+    fromPlayer: true,
+    life: isSparkWand ? 2.2 : 3.0,
+    kind: isSparkWand ? 'fireball' : 'star',
+    homing: !isSparkWand,
+    color: isSparkWand ? '#fb923c' : '#e879f9',
+  };
+  state.nextEntityId += 1;
+  state.projectiles.push(projectile);
+  callbacks?.onBow?.();
+  return true;
+}
+
+export function updateProjectiles(
+  state: GameState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const world = state.world;
+
+  for (let index = state.projectiles.length - 1; index >= 0; index -= 1) {
+    const projectile = state.projectiles[index];
+    projectile.life -= dt;
+    if (projectile.life <= 0) {
+      state.projectiles.splice(index, 1);
+      continue;
+    }
+
+    const isMagicProjectile =
+      projectile.kind === 'fireball' || projectile.kind === 'star';
+    if (!isMagicProjectile) {
+      projectile.vy += GRAVITY * 0.35 * dt;
+    }
+
+    if (projectile.homing && projectile.fromPlayer) {
+      const target = findHomingTarget(state, projectile);
+      if (target) {
+        steerHomingProjectile(projectile, target, dt);
+      }
+    }
+
+    const distance = Math.hypot(projectile.vx * dt, projectile.vy * dt);
+    const steps = Math.max(1, Math.min(10, Math.ceil(distance / 8)));
+    const stepDt = dt / steps;
+    let destroyed = false;
+
+    for (let step = 0; step < steps && !destroyed; step += 1) {
+      projectile.x += projectile.vx * stepDt;
+      projectile.y += projectile.vy * stepDt;
+
+      const tx = Math.floor(projectile.x / TILE_SIZE);
+      const ty = Math.floor(projectile.y / TILE_SIZE);
+      if (TILE_DEFS[getTile(world, tx, ty)].solid) {
+        const wallParticleColor = isMagicProjectile
+          ? (projectile.color ?? '#cbd5e1')
+          : '#cbd5e1';
+        callbacks?.onSpawnParticle?.(
+          projectile.x,
+          projectile.y,
+          wallParticleColor,
+          isMagicProjectile ? 10 : 5,
+        );
+        destroyed = true;
+        break;
+      }
+
+      if (!projectile.fromPlayer) {
+        continue;
+      }
+
+      if (state.boss.active) {
+        const bossDx = projectile.x - state.boss.x;
+        const bossDy = projectile.y - state.boss.y;
+        const bossRadius = state.boss.radius + 4;
+        if (bossDx * bossDx + bossDy * bossDy <= bossRadius * bossRadius) {
+          damageBoss(state, projectile.damage, callbacks);
+          destroyed = true;
+          break;
+        }
+      }
+
+      const worm = state.wormBoss;
+      if (worm?.active) {
+        for (
+          let segmentIndex = 0;
+          segmentIndex < worm.segments.length;
+          segmentIndex += 1
+        ) {
+          const segment = worm.segments[segmentIndex];
+          const segmentDx = projectile.x - segment.x;
+          const segmentDy = projectile.y - segment.y;
+          const hitRadius = segment.radius + 4;
+          if (segmentDx * segmentDx + segmentDy * segmentDy > hitRadius * hitRadius) {
+            continue;
+          }
+
+          damageWormSegment(state, segmentIndex, projectile.damage, callbacks);
+          destroyed = true;
+          break;
+        }
+        if (destroyed) {
+          break;
+        }
+      }
+
+      for (let enemyIndex = state.enemies.length - 1; enemyIndex >= 0; enemyIndex -= 1) {
+        const enemy = state.enemies[enemyIndex];
+        if (enemy.invulnTimer > 0) {
+          continue;
+        }
+        if (
+          !rectsOverlap(
+            projectile.x - 2,
+            projectile.y - 2,
+            4,
+            4,
+            enemy.x,
+            enemy.y,
+            enemy.width,
+            enemy.height,
+          )
+        ) {
+          continue;
+        }
+
+        const knockback = projectile.vx < 0 ? -190 : 190;
+        hurtEnemy(state, enemy, projectile.damage, knockback, callbacks);
+        destroyed = true;
+        break;
+      }
+    }
+
+    if (destroyed) {
+      state.projectiles.splice(index, 1);
+    }
+  }
+}

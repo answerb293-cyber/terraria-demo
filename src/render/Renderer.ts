@@ -1,0 +1,2363 @@
+import { HOTBAR_SIZE, ITEMS, PLAYER_REACH_TILES, TILE_DEFS, TILE_SIZE } from '../constants';
+import { TileType } from '../types';
+import type {
+  BossState,
+  EnemyEntity,
+  GameState,
+  ProjectileEntity,
+  WormSegment,
+} from '../types';
+import { getPlayerDefense } from '../systems/InventorySystem';
+import { SpriteAtlas } from './SpriteAtlas';
+
+interface Star {
+  x: number;
+  y: number;
+  size: number;
+  phase: number;
+}
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function hexToRgb(hex: string): [number, number, number] {
+  const rgbMatch = /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/.exec(hex);
+  if (rgbMatch) {
+    return [
+      Number.parseInt(rgbMatch[1], 10),
+      Number.parseInt(rgbMatch[2], 10),
+      Number.parseInt(rgbMatch[3], 10),
+    ];
+  }
+  const normalized = hex.replace('#', '');
+  const value = Number.parseInt(normalized, 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+function mixColor(from: string, to: string, t: number): string {
+  const a = hexToRgb(from);
+  const b = hexToRgb(to);
+  const amount = clamp01(t);
+  const r = Math.round(a[0] + (b[0] - a[0]) * amount);
+  const g = Math.round(a[1] + (b[1] - a[1]) * amount);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * amount);
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
+function roundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
+  const r = Math.min(radius, width / 2, height / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+export class GameRenderer {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly atlas: SpriteAtlas;
+  private readonly stars: Star[] = [];
+  private readonly lightCanvas: HTMLCanvasElement;
+  private readonly lightCtx: CanvasRenderingContext2D;
+  private readonly minimapCanvas: HTMLCanvasElement;
+  private readonly minimapCtx: CanvasRenderingContext2D;
+  private minimapUpdatedAt = Number.NEGATIVE_INFINITY;
+  private minimapCenterTx = 0;
+  private minimapCenterTy = 0;
+
+  constructor(canvas: HTMLCanvasElement, atlas: SpriteAtlas) {
+    this.canvas = canvas;
+    this.atlas = atlas;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Canvas 2D context is unavailable');
+    }
+    this.ctx = ctx;
+    this.lightCanvas = document.createElement('canvas');
+    const lightCtx = this.lightCanvas.getContext('2d');
+    if (!lightCtx) {
+      throw new Error('Lightmap Canvas 2D context is unavailable');
+    }
+    this.lightCtx = lightCtx;
+    this.minimapCanvas = document.createElement('canvas');
+    this.minimapCanvas.width = 140;
+    this.minimapCanvas.height = 50;
+    const minimapCtx = this.minimapCanvas.getContext('2d');
+    if (!minimapCtx) {
+      throw new Error('Minimap Canvas 2D context is unavailable');
+    }
+    this.minimapCtx = minimapCtx;
+    this.minimapCtx.imageSmoothingEnabled = false;
+    let seed = 1337;
+    const random = (): number => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < 90; i += 1) {
+      this.stars.push({
+        x: random(),
+        y: random() * 0.7,
+        size: random() > 0.82 ? 2 : 1,
+        phase: random() * Math.PI * 2,
+      });
+    }
+  }
+
+  render(state: GameState, mouseWorldX: number, mouseWorldY: number): void {
+    const ratio = this.pixelRatio();
+    const viewWidth = this.canvas.width / ratio;
+    const viewHeight = this.canvas.height / ratio;
+    const now = performance.now();
+    this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
+    this.ctx.clearRect(0, 0, viewWidth, viewHeight);
+
+    this.drawSky(state, viewWidth, viewHeight, now);
+
+    const camera = state.camera;
+    let shakeX = 0;
+    let shakeY = 0;
+    if (camera.shakeTimer > 0) {
+      const magnitude = Math.max(0, camera.shakeIntensity) * clamp01(camera.shakeTimer * 6);
+      shakeX = Math.round((Math.random() * 2 - 1) * magnitude);
+      shakeY = Math.round((Math.random() * 2 - 1) * magnitude);
+    }
+
+    this.ctx.save();
+    const camX = Math.floor(camera.x);
+    const camY = Math.floor(camera.y);
+    this.ctx.translate(-camX + shakeX, -camY + shakeY);
+    this.drawWorldTiles(state);
+    this.drawHover(state, mouseWorldX, mouseWorldY);
+    this.drawDrops(state, now);
+    this.drawEnemies(state, now);
+    this.drawProjectiles(state);
+    this.drawPlayer(state);
+    this.drawBoss(state);
+    this.drawWormBoss(state);
+    this.drawParticles(state);
+    this.drawFloatingTexts(state);
+    this.ctx.restore();
+
+    this.drawHud(state, viewWidth, viewHeight);
+    this.drawBossBar(state, viewWidth);
+    this.drawMinimap(state, viewWidth, now);
+  }
+
+  private pixelRatio(): number {
+    if (this.canvas.clientWidth > 0) {
+      return Math.max(1, this.canvas.width / this.canvas.clientWidth);
+    }
+    return Math.max(1, window.devicePixelRatio || 1);
+  }
+
+  private drawSky(state: GameState, width: number, height: number, now: number): void {
+    const ambient = clamp01((state.time.ambientLight - 0.14) / 0.86);
+    const night = 1 - ambient;
+    const dusk = Math.max(0, 1 - Math.abs(state.time.dayTime - 0.6) / 0.12) * 0.55;
+    const playerTx = Math.floor((state.player.x + state.player.width / 2) / TILE_SIZE);
+    const corruptionStartX = state.world.corruptionStartX;
+    const corruption =
+      corruptionStartX === undefined
+        ? 0
+        : clamp01((playerTx - corruptionStartX + 8) / 16);
+    const top = mixColor(
+      mixColor('#070b1c', '#63b9ef', ambient),
+      '#26103b',
+      corruption * 0.78,
+    );
+    const bottom = mixColor(
+      mixColor('#17213c', '#c8ecff', ambient),
+      '#421f5e',
+      corruption * 0.72,
+    );
+    const gradient = this.ctx.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, top);
+    gradient.addColorStop(0.7, mixColor(bottom, '#f4a261', dusk * 0.3));
+    gradient.addColorStop(1, bottom);
+    this.ctx.fillStyle = gradient;
+    this.ctx.fillRect(0, 0, width, height);
+
+    if (night > 0.05) {
+      for (const star of this.stars) {
+        const twinkle = 0.55 + 0.45 * Math.sin(now * 0.0015 + star.phase);
+        this.ctx.globalAlpha = clamp01(night * twinkle * 0.9);
+        this.ctx.fillStyle = '#f8fafc';
+        this.ctx.fillRect(
+          Math.floor(star.x * width),
+          Math.floor(star.y * height),
+          star.size,
+          star.size,
+        );
+      }
+      this.ctx.globalAlpha = 1;
+    }
+
+    const dayPhase = state.time.dayTime / 0.6;
+    if (dayPhase <= 1) {
+      const x = width * (0.1 + dayPhase * 0.8);
+      const y = height * 0.62 - Math.sin(dayPhase * Math.PI) * height * 0.5;
+      this.drawCelestial(x, y, 15, '#fff3b0', '#ffd166', 1 - night * 0.2);
+    }
+    const nightPhase = (state.time.dayTime - 0.6) / 0.4;
+    if (nightPhase >= 0 && nightPhase <= 1) {
+      const x = width * (0.1 + nightPhase * 0.8);
+      const y = height * 0.62 - Math.sin(nightPhase * Math.PI) * height * 0.5;
+      this.drawCelestial(x, y, 12, '#e5edff', '#a9bddf', night);
+    }
+  }
+
+  private drawCelestial(
+    x: number,
+    y: number,
+    radius: number,
+    core: string,
+    edge: string,
+    alpha: number,
+  ): void {
+    const ctx = this.ctx;
+    // Soft halo only; the disc itself is a single layer so the sun/moon cannot
+    // look like two overlapping circles.
+    const glow = ctx.createRadialGradient(x, y, radius * 0.62, x, y, radius * 3.35);
+    glow.addColorStop(0, core);
+    glow.addColorStop(0.24, edge);
+    glow.addColorStop(1, 'rgba(255, 220, 140, 0)');
+    ctx.globalAlpha = clamp01(alpha * 0.5);
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 3.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    const disc = ctx.createRadialGradient(
+      x - radius * 0.3,
+      y - radius * 0.35,
+      radius * 0.15,
+      x,
+      y,
+      radius,
+    );
+    disc.addColorStop(0, '#fffef2');
+    disc.addColorStop(0.58, core);
+    disc.addColorStop(1, edge);
+    ctx.globalAlpha = clamp01(alpha);
+    ctx.fillStyle = disc;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  private drawWorldTiles(state: GameState): void {
+    const { world } = state;
+    const camera = state.camera;
+    const camX = Math.floor(camera.x);
+    const camY = Math.floor(camera.y);
+    const startTx = Math.max(0, Math.floor(camX / TILE_SIZE) - 1);
+    const endTx = Math.min(
+      world.width - 1,
+      Math.floor((camX + camera.width) / TILE_SIZE) + 1,
+    );
+    const startTy = Math.max(0, Math.floor(camY / TILE_SIZE) - 1);
+    const endTy = Math.min(
+      world.height - 1,
+      Math.floor((camY + camera.height) / TILE_SIZE) + 1,
+    );
+    const ctx = this.ctx;
+    const torchTiles: number[] = [];
+
+    for (let ty = startTy; ty <= endTy; ty += 1) {
+      for (let tx = startTx; tx <= endTx; tx += 1) {
+        const index = ty * world.width + tx;
+        const tile = world.tiles[index] as TileType;
+        const surface = world.surfaceHeights[tx] ?? world.height;
+        const underground = ty > surface;
+        const screenX = tx * TILE_SIZE;
+        const screenY = ty * TILE_SIZE;
+
+        if (underground && (tile === TileType.Air || !TILE_DEFS[tile].opaque)) {
+          const variation = (tx * 7 + ty * 13) % 3;
+          ctx.fillStyle = variation === 0 ? '#211918' : variation === 1 ? '#281e1c' : '#2e2320';
+          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+          const fleckX = screenX + ((tx * 5 + ty * 3) % 12) + 2;
+          const fleckY = screenY + ((tx * 11 + ty * 7) % 11) + 2;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.028)';
+          ctx.fillRect(fleckX, fleckY, 2, 1);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+          ctx.fillRect(screenX + ((tx * 3 + ty * 9) % 13) + 1, screenY + ((tx * 13 + ty * 5) % 13) + 1, 1, 2);
+        }
+
+        const sprite = this.atlas.getTileSprite(tile);
+        if (sprite) {
+          ctx.drawImage(sprite, screenX, screenY, TILE_SIZE, TILE_SIZE);
+        }
+
+        if (tile === TileType.Torch) {
+          torchTiles.push(tx, ty);
+        }
+      }
+    }
+
+    // Pass 2: smooth single-texture lightmap overlay (mathematically eliminates tile seams + gives soft Terraria lighting).
+    const tilesW = endTx - startTx + 1;
+    const tilesH = endTy - startTy + 1;
+    if (tilesW > 0 && tilesH > 0) {
+      if (this.lightCanvas.width !== tilesW || this.lightCanvas.height !== tilesH) {
+        this.lightCanvas.width = tilesW;
+        this.lightCanvas.height = tilesH;
+      }
+      const imgData = this.lightCtx.createImageData(tilesW, tilesH);
+      const data = imgData.data;
+      let ptr = 0;
+      for (let ty = startTy; ty <= endTy; ty += 1) {
+        for (let tx = startTx; tx <= endTx; tx += 1) {
+          const index = ty * world.width + tx;
+          const tile = world.tiles[index] as TileType;
+          const surface = world.surfaceHeights[tx] ?? world.height;
+          const underground = ty > surface;
+          if (!underground && tile === TileType.Air) {
+            data[ptr] = 4;
+            data[ptr + 1] = 7;
+            data[ptr + 2] = 14;
+            data[ptr + 3] = 0;
+          } else {
+            const lightValue = Number.isFinite(world.light[index]) ? world.light[index] : 0;
+            const darkness = clamp01(1 - lightValue);
+            data[ptr] = 4;
+            data[ptr + 1] = 7;
+            data[ptr + 2] = 14;
+            data[ptr + 3] = Math.round(darkness * 0.9 * 255);
+          }
+          ptr += 4;
+        }
+      }
+      this.lightCtx.putImageData(imgData, 0, 0);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(
+        this.lightCanvas,
+        startTx * TILE_SIZE,
+        startTy * TILE_SIZE,
+        tilesW * TILE_SIZE,
+        tilesH * TILE_SIZE,
+      );
+      ctx.restore();
+    }
+
+    // Warm torch halo, added after the darkness pass so it glows on top.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const now = performance.now() * 0.005;
+    for (let i = 0; i < torchTiles.length; i += 2) {
+      const tx = torchTiles[i];
+      const ty = torchTiles[i + 1];
+      const flicker = 0.82 + 0.18 * Math.sin(now + tx * 2.7 + ty * 1.3);
+      const cx = tx * TILE_SIZE + TILE_SIZE / 2;
+      const cy = ty * TILE_SIZE + TILE_SIZE / 2;
+      const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 54 * flicker);
+      glow.addColorStop(0, 'rgba(255, 185, 80, 0.34)');
+      glow.addColorStop(0.45, 'rgba(255, 130, 40, 0.12)');
+      glow.addColorStop(1, 'rgba(255, 110, 20, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(cx - 58, cy - 58, 116, 116);
+    }
+    ctx.restore();
+  }
+
+  private drawHover(state: GameState, mouseWorldX: number, mouseWorldY: number): void {
+    const { world, player } = state;
+    const tx = Math.floor(mouseWorldX / TILE_SIZE);
+    const ty = Math.floor(mouseWorldY / TILE_SIZE);
+    if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) {
+      return;
+    }
+    const centerX = player.x + player.width / 2;
+    const centerY = player.y + player.height / 2;
+    const distance =
+      Math.hypot(tx * TILE_SIZE + TILE_SIZE / 2 - centerX, ty * TILE_SIZE + TILE_SIZE / 2 - centerY) /
+      TILE_SIZE;
+    const inReach = distance <= PLAYER_REACH_TILES;
+    const ctx = this.ctx;
+    const x = tx * TILE_SIZE;
+    const y = ty * TILE_SIZE;
+    ctx.save();
+    ctx.lineWidth = inReach ? 1.5 : 1;
+    ctx.strokeStyle = inReach ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 92, 92, 0.65)';
+    ctx.strokeRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+    if (inReach) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.fillRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.fillRect(x + 1, y + 1, 3, 1);
+      ctx.fillRect(x + 1, y + 1, 1, 3);
+      ctx.fillRect(x + TILE_SIZE - 4, y + 1, 3, 1);
+      ctx.fillRect(x + TILE_SIZE - 2, y + 1, 1, 3);
+    }
+    const target = player.miningTarget;
+    if (target && target.tx === tx && target.ty === ty && target.progress > 0) {
+      const stage = Math.max(0, Math.min(3, Math.floor(target.progress * 4)));
+      const crack = this.atlas.getCrackSprite(stage);
+      if (crack) {
+        ctx.drawImage(crack, x, y);
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawDrops(state: GameState, now: number): void {
+    const ctx = this.ctx;
+    for (const drop of state.drops) {
+      const icon = this.atlas.getItemIcon(drop.itemId);
+      const bob = Math.sin(now * 0.004 + drop.id * 1.7) * 2;
+      const x = Math.round(drop.x - 6);
+      const y = Math.round(drop.y - 6 + bob);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(drop.x, drop.y + 8, 6, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.shadowColor = ITEMS[drop.itemId].accentColor ?? ITEMS[drop.itemId].color;
+      ctx.shadowBlur = 7;
+      ctx.drawImage(icon, x, y, 12, 12);
+      ctx.restore();
+    }
+  }
+
+  private drawEnemies(state: GameState, now: number): void {
+    const camera = state.camera;
+    for (const enemy of state.enemies) {
+      if (
+        enemy.x + enemy.width < camera.x - 48 ||
+        enemy.x > camera.x + camera.width + 48 ||
+        enemy.y + enemy.height < camera.y - 48 ||
+        enemy.y > camera.y + camera.height + 48
+      ) {
+        continue;
+      }
+      switch (enemy.kind) {
+        case 'slime':
+          this.drawSlime(enemy, now);
+          break;
+        case 'zombie':
+          this.drawZombie(enemy);
+          break;
+        case 'eye_minion':
+          this.drawEyeMinion(enemy, now);
+          break;
+        case 'eater':
+          this.drawEater(enemy, now);
+          break;
+      }
+      this.drawEnemyHealth(enemy);
+    }
+  }
+
+  private drawSlime(enemy: EnemyEntity, now: number): void {
+    const ctx = this.ctx;
+    const width = Math.max(10, enemy.width);
+    const height = Math.max(8, enemy.height);
+    const cx = enemy.x + width / 2;
+    const footY = enemy.y + height;
+    const stretch = Math.max(-0.18, Math.min(0.22, enemy.vy / 900));
+    const flash = this.enemyFlash(enemy);
+    const idle = Math.sin(now * 0.006 + enemy.id * 1.9) * 0.035;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 1, width * 0.48, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const sprite = this.atlas.getEntitySprite('slime');
+    if (sprite) {
+      const drawHeight = Math.max(14, Math.round(height * 1.5));
+      const drawWidth = Math.max(
+        1,
+        Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
+      );
+      ctx.translate(cx, footY);
+      ctx.scale(enemy.facing * (1 + idle - stretch * 0.35), 1 - idle + stretch);
+      ctx.globalAlpha = flash ? 0.96 : 0.92;
+      ctx.imageSmoothingEnabled = false;
+      if (flash) {
+        ctx.filter = 'brightness(0) invert(1)';
+      }
+      ctx.drawImage(sprite, -drawWidth / 2, -drawHeight, drawWidth, drawHeight);
+      ctx.filter = 'none';
+      ctx.restore();
+      return;
+    }
+
+    ctx.translate(cx, footY);
+    ctx.scale(1 + idle - stretch * 0.35, 1 - idle + stretch);
+    ctx.globalAlpha = flash ? 0.95 : 0.8;
+
+    const body = ctx.createRadialGradient(
+      -width * 0.18,
+      -height * 0.72,
+      1,
+      0,
+      -height * 0.48,
+      width * 0.75,
+    );
+    body.addColorStop(0, flash ? '#ffffff' : 'rgba(134, 239, 172, 0.98)');
+    body.addColorStop(0.48, flash ? '#f8fafc' : 'rgba(52, 211, 153, 0.9)');
+    body.addColorStop(1, flash ? '#e2e8f0' : 'rgba(5, 150, 105, 0.82)');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(0, -height * 0.5, width * 0.5, height * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.9)' : 'rgba(16, 185, 129, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(236, 253, 245, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(-width * 0.16, -height * 0.72, width * 0.16, height * 0.11, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    const eyeY = -height * 0.58;
+    ctx.fillStyle = '#052e23';
+    ctx.beginPath();
+    ctx.arc(-width * 0.17, eyeY, 1.8, 0, Math.PI * 2);
+    ctx.arc(width * 0.17, eyeY, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.fillRect(-width * 0.21, eyeY - 1.4, 1, 1);
+    ctx.fillRect(width * 0.13, eyeY - 1.4, 1, 1);
+
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  private drawZombie(enemy: EnemyEntity): void {
+    const ctx = this.ctx;
+    const x = Math.round(enemy.x);
+    const y = Math.round(enemy.y);
+    const width = Math.max(10, Math.round(enemy.width));
+    const height = Math.max(20, Math.round(enemy.height));
+    const flash = this.enemyFlash(enemy);
+    const walking = enemy.onGround && Math.abs(enemy.vx) > 4;
+    const stride = walking ? Math.round(Math.sin(enemy.aiTimer * 11) * 2) : 0;
+    const dir = enemy.facing;
+    const skin = flash ? '#f8fafc' : '#5f7f58';
+    const skinDark = flash ? '#e2e8f0' : '#456443';
+    const skinLight = flash ? '#ffffff' : '#78986d';
+    const shirt = flash ? '#f1f5f9' : '#35528a';
+    const shirtDark = flash ? '#e2e8f0' : '#253d6b';
+    const pants = flash ? '#e2e8f0' : '#26395f';
+    const eye = flash ? '#7f1d1d' : '#d6f5c9';
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(x + width / 2, y + height + 1, width * 0.48, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const sprite = this.atlas.getEntitySprite('zombie');
+    if (sprite) {
+      const drawHeight = Math.max(30, Math.round(height * 1.15));
+      const drawWidth = Math.max(
+        1,
+        Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
+      );
+      const bob = walking ? Math.abs(Math.sin(enemy.aiTimer * 11)) * 2 : 0;
+      ctx.translate(x + width / 2, y + height - bob);
+      ctx.scale(enemy.facing, 1);
+      ctx.globalAlpha = flash ? 0.96 : 1;
+      ctx.imageSmoothingEnabled = false;
+      if (flash) {
+        ctx.filter = 'brightness(0) invert(1)';
+      }
+      ctx.drawImage(sprite, -drawWidth / 2, -drawHeight, drawWidth, drawHeight);
+      ctx.filter = 'none';
+      ctx.restore();
+      return;
+    }
+
+    // Shambling legs.
+    ctx.fillStyle = pants;
+    ctx.fillRect(x + 1, y + height - 8 + stride, 4, 7);
+    ctx.fillRect(x + width - 5, y + height - 8 - stride, 4, 7);
+    ctx.fillStyle = flash ? '#cbd5e1' : '#1d2c49';
+    ctx.fillRect(x, y + height - 2 + stride, 5, 2);
+    ctx.fillRect(x + width - 5, y + height - 2 - stride, 5, 2);
+
+    // Ragged blue shirt.
+    ctx.fillStyle = shirt;
+    ctx.fillRect(x, y + 9, width, 10);
+    ctx.fillStyle = shirtDark;
+    ctx.fillRect(x, y + 16, width, 3);
+    ctx.fillRect(x + (dir === 1 ? 0 : width - 3), y + 19, 3, 2);
+    ctx.fillStyle = flash ? '#ffffff' : '#5272ab';
+    ctx.fillRect(x + 2, y + 10, width - 4, 2);
+    ctx.fillStyle = flash ? '#cbd5e1' : '#1f3358';
+    ctx.fillRect(x + 3, y + 13, 2, 2);
+    ctx.fillRect(x + width - 5, y + 15, 2, 1);
+
+    // Outstretched arms; the leading hand reaches toward the player.
+    ctx.fillStyle = skinDark;
+    ctx.fillRect(x + (dir === 1 ? width - 2 : -4), y + 12, 6, 3);
+    ctx.fillStyle = skin;
+    ctx.fillRect(x + (dir === 1 ? width + 2 : -6), y + 12, 3, 3);
+    ctx.fillStyle = skinLight;
+    ctx.fillRect(x + (dir === 1 ? width + 3 : -6), y + 12, 2, 1);
+    ctx.fillStyle = skinDark;
+    ctx.fillRect(x + (dir === 1 ? -1 : width - 3), y + 11, 3, 5);
+
+    // Head and face.
+    ctx.fillStyle = skin;
+    ctx.fillRect(x + 1, y, width - 2, 9);
+    ctx.fillStyle = skinLight;
+    ctx.fillRect(x + 2, y + 1, width - 4, 2);
+    ctx.fillStyle = skinDark;
+    ctx.fillRect(x + 1, y + 7, width - 2, 2);
+    const eyeX = dir === 1 ? x + width - 5 : x + 3;
+    ctx.fillStyle = eye;
+    ctx.fillRect(eyeX, y + 3, 2, 2);
+    ctx.fillStyle = flash ? '#450a0a' : '#1f2a16';
+    ctx.fillRect(eyeX + (dir === 1 ? 1 : 0), y + 3, 1, 1);
+    ctx.fillStyle = flash ? '#7f1d1d' : '#2f3d22';
+    ctx.fillRect(dir === 1 ? x + 3 : x + width - 5, y + 4, 2, 1);
+    ctx.fillStyle = '#2f3d22';
+    ctx.fillRect(x + (dir === 1 ? width - 4 : 2), y + 7, 2, 1);
+    ctx.fillStyle = skinDark;
+    ctx.fillRect(x + (dir === 1 ? width - 2 : 0), y + 2, 2, 3);
+
+    ctx.restore();
+  }
+
+  private drawEyeMinion(enemy: EnemyEntity, now: number): void {
+    const ctx = this.ctx;
+    const width = Math.max(10, enemy.width);
+    const height = Math.max(10, enemy.height);
+    const cx = enemy.x + width / 2;
+    const bob = Math.sin(now * 0.004 + enemy.id * 1.7) * 2.2;
+    const cy = enemy.y + height / 2 + bob;
+    const flash = this.enemyFlash(enemy);
+    const irisX = cx + (enemy.facing === 1 ? width * 0.16 : -width * 0.16);
+    const tblink = Math.floor(now * 0.0012 + enemy.id) % 11 === 0;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + height * 0.6, width * 0.32, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const sprite = this.atlas.getEntitySprite('eye_minion');
+    if (sprite) {
+      const drawHeight = Math.max(18, Math.round(Math.max(width, height) * 1.45));
+      const drawWidth = Math.max(
+        1,
+        Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
+      );
+      ctx.translate(cx, cy);
+      ctx.scale(enemy.facing, 1);
+      ctx.globalAlpha = 0.95;
+      ctx.imageSmoothingEnabled = false;
+      if (flash) {
+        ctx.filter = 'brightness(0) invert(1)';
+      }
+      ctx.drawImage(sprite, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+      ctx.filter = 'none';
+      ctx.restore();
+      return;
+    }
+
+    ctx.globalAlpha = 0.94;
+    ctx.fillStyle = flash ? '#f8fafc' : '#5b1414';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, width * 0.5, height * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#ffffff' : '#9f1d1d';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = flash ? '#e2e8f0' : '#8f1d1d';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, width * 0.38, height * 0.38, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!tblink) {
+      ctx.fillStyle = '#1c0a0a';
+      ctx.beginPath();
+      ctx.ellipse(irisX, cy + 0.5, width * 0.14, height * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = flash ? '#ffffff' : 'rgba(254, 226, 226, 0.9)';
+      ctx.fillRect(Math.round(irisX - 1), Math.round(cy - height * 0.18), 1, 1);
+    } else {
+      ctx.fillStyle = '#3f0a0a';
+      ctx.fillRect(Math.round(cx - width * 0.24), Math.round(cy), Math.round(width * 0.48), 1);
+    }
+
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.7)' : 'rgba(127, 29, 29, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx - width * 0.34, cy - height * 0.18);
+    ctx.lineTo(cx - width * 0.2, cy - height * 0.1);
+    ctx.moveTo(cx + width * 0.3, cy - height * 0.2);
+    ctx.lineTo(cx + width * 0.18, cy - height * 0.08);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  private drawEater(enemy: EnemyEntity, now: number): void {
+    const ctx = this.ctx;
+    const width = Math.max(18, enemy.width);
+    const height = Math.max(16, enemy.height);
+    const cx = enemy.x + width / 2;
+    const cy = enemy.y + height / 2;
+    const flash = this.enemyFlash(enemy);
+    const bob = Math.sin(now * 0.005 + enemy.id * 1.3) * 1.6;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(cx, enemy.y + height + 1, width * 0.42, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const sprite = this.atlas.getEntitySprite('eater');
+    if (sprite) {
+      const drawHeight = Math.max(22, Math.round(height * 1.55));
+      const drawWidth = Math.max(
+        1,
+        Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
+      );
+      ctx.translate(cx, enemy.y + height - bob);
+      ctx.scale(enemy.facing, 1);
+      ctx.globalAlpha = 0.96;
+      ctx.imageSmoothingEnabled = false;
+      if (flash) {
+        ctx.filter = 'brightness(0) invert(1)';
+      }
+      ctx.drawImage(sprite, -drawWidth / 2, -drawHeight, drawWidth, drawHeight);
+      ctx.filter = 'none';
+      ctx.restore();
+      return;
+    }
+
+    ctx.translate(cx, cy + bob);
+    ctx.scale(enemy.facing, 1);
+
+    // Twitching tentacles trail out behind the body.
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i += 1) {
+      const spread = (i - 2) / 2;
+      const baseX = -width * 0.24;
+      const baseY = spread * height * 0.28;
+      const sway = Math.sin(now * 0.0045 + i * 1.4 + enemy.id) * width * 0.16;
+      const length = width * (0.42 + Math.abs(spread) * 0.18);
+      const endX = baseX - length;
+      const endY = baseY + sway;
+      ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.85)' : i % 2 === 0 ? '#3b1f52' : '#2a133b';
+      ctx.lineWidth = Math.max(1.5, width * 0.075) * (1 - Math.abs(spread) * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY);
+      ctx.quadraticCurveTo(
+        baseX - length * 0.5,
+        baseY + sway * 0.25,
+        endX,
+        endY,
+      );
+      ctx.stroke();
+      ctx.fillStyle = flash ? '#ffffff' : '#6d28d9';
+      ctx.beginPath();
+      ctx.arc(endX, endY, Math.max(1, width * 0.045), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.lineCap = 'butt';
+
+    // Hulking purple-black body with a ragged carapace rim.
+    const body = ctx.createRadialGradient(
+      -width * 0.16,
+      -height * 0.24,
+      1,
+      0,
+      0,
+      width * 0.62,
+    );
+    body.addColorStop(0, flash ? '#ffffff' : '#5b3a72');
+    body.addColorStop(0.5, flash ? '#f1f5f9' : '#321b45');
+    body.addColorStop(1, flash ? '#cbd5e1' : '#150a1e');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, width * 0.52, height * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.9)' : 'rgba(109, 40, 217, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Jagged spikes along the top of the shell.
+    ctx.fillStyle = flash ? '#e2e8f0' : '#241030';
+    for (let i = -2; i <= 2; i += 1) {
+      const spikeX = i * width * 0.14;
+      const spikeY = -height * 0.42 + Math.abs(i) * height * 0.05;
+      ctx.beginPath();
+      ctx.moveTo(spikeX - width * 0.05, spikeY);
+      ctx.lineTo(spikeX, spikeY - height * 0.18);
+      ctx.lineTo(spikeX + width * 0.05, spikeY);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Three luminous green eyes arranged in a menacing triangle.
+    const eyes: Array<[number, number, number]> = [
+      [-width * 0.2, height * 0.06, width * 0.085],
+      [width * 0.04, -height * 0.12, width * 0.105],
+      [width * 0.24, height * 0.02, width * 0.08],
+    ];
+    for (const [eyeX, eyeY, eyeRadius] of eyes) {
+      ctx.save();
+      ctx.shadowColor = flash ? '#ffffff' : '#4ade80';
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = flash ? '#ffffff' : '#4ade80';
+      ctx.beginPath();
+      ctx.arc(eyeX, eyeY, eyeRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#08210f';
+      ctx.beginPath();
+      ctx.ellipse(eyeX + eyeRadius * 0.18, eyeY, eyeRadius * 0.28, eyeRadius * 0.62, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.fillRect(
+        Math.round(eyeX - eyeRadius * 0.4),
+        Math.round(eyeY - eyeRadius * 0.42),
+        1,
+        1,
+      );
+    }
+
+    // Small dripping maw under the eyes.
+    ctx.fillStyle = flash ? '#f8fafc' : '#2b0d36';
+    ctx.fillRect(-width * 0.13, height * 0.23, width * 0.3, height * 0.08);
+    ctx.fillStyle = flash ? '#7f1d1d' : '#d946ef';
+    ctx.fillRect(-width * 0.09, height * 0.24, width * 0.06, height * 0.04);
+    ctx.fillRect(width * 0.03, height * 0.24, width * 0.06, height * 0.04);
+
+    ctx.restore();
+  }
+
+  private drawEnemyHealth(enemy: EnemyEntity): void {
+    if (enemy.hp >= enemy.maxHp) {
+      return;
+    }
+    const ctx = this.ctx;
+    const width = Math.max(14, Math.round(enemy.width));
+    const x = Math.round(enemy.x + (enemy.width - width) / 2);
+    const y = Math.round(enemy.y - 7);
+    const ratio = clamp01(enemy.hp / Math.max(1, enemy.maxHp));
+    ctx.fillStyle = 'rgba(3, 6, 12, 0.72)';
+    ctx.fillRect(x, y, width, 3);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(x, y, Math.max(0, Math.round(width * ratio)), 3);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.fillRect(x, y, Math.max(0, Math.round(width * ratio)), 1);
+  }
+
+  private enemyFlash(enemy: EnemyEntity): boolean {
+    return enemy.invulnTimer > 0 && Math.floor(enemy.invulnTimer * 28) % 2 === 0;
+  }
+
+  private drawProjectiles(state: GameState): void {
+    const camera = state.camera;
+    for (const projectile of state.projectiles) {
+      if (
+        projectile.x < camera.x - 32 ||
+        projectile.x > camera.x + camera.width + 32 ||
+        projectile.y < camera.y - 32 ||
+        projectile.y > camera.y + camera.height + 32
+      ) {
+        continue;
+      }
+      switch (projectile.kind) {
+        case 'fireball':
+          this.drawFireball(projectile);
+          break;
+        case 'star':
+          this.drawStarProjectile(projectile);
+          break;
+        default:
+          this.drawArrow(projectile);
+          break;
+      }
+    }
+  }
+
+  private drawFireball(projectile: ProjectileEntity): void {
+    const ctx = this.ctx;
+    const now = performance.now();
+    const angle = Math.atan2(projectile.vy, projectile.vx);
+    const pulse = 1 + 0.1 * Math.sin(now * 0.02 + projectile.id * 1.7);
+
+    ctx.save();
+    ctx.translate(projectile.x, projectile.y);
+    ctx.rotate(angle);
+
+    // Soft orange bloom that keeps the projectile readable in dark caves.
+    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 21 * pulse);
+    glow.addColorStop(0, 'rgba(255, 244, 180, 0.82)');
+    glow.addColorStop(0.36, 'rgba(251, 146, 60, 0.5)');
+    glow.addColorStop(0.72, 'rgba(239, 68, 68, 0.16)');
+    glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flickering flame tail streaming behind the core.
+    ctx.globalCompositeOperation = 'lighter';
+    const tail = ctx.createLinearGradient(-20, 0, 4, 0);
+    tail.addColorStop(0, 'rgba(239, 68, 68, 0)');
+    tail.addColorStop(0.5, 'rgba(249, 115, 22, 0.42)');
+    tail.addColorStop(1, 'rgba(253, 224, 71, 0.72)');
+    ctx.fillStyle = tail;
+    ctx.beginPath();
+    ctx.moveTo(-20 * pulse, 0);
+    ctx.quadraticCurveTo(-7, 5.5 * pulse, 3, 2.4);
+    ctx.quadraticCurveTo(-7, -5.5 * pulse, -20 * pulse, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+
+    const core = ctx.createRadialGradient(-2, -2, 0.5, 0, 0, 8);
+    core.addColorStop(0, '#fffdf0');
+    core.addColorStop(0.34, '#fef08a');
+    core.addColorStop(0.7, '#fbbf24');
+    core.addColorStop(1, '#f97316');
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.2 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.beginPath();
+    ctx.arc(-1.6, -1.8, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawStarProjectile(projectile: ProjectileEntity): void {
+    const ctx = this.ctx;
+    const now = performance.now();
+    const spin = now * 0.0045 + projectile.id * 0.9;
+    const size = 9.5 + 0.8 * Math.sin(now * 0.012 + projectile.id);
+
+    ctx.save();
+    ctx.translate(projectile.x, projectile.y);
+    ctx.rotate(spin);
+
+    // Violet halo around the spinning four-point star.
+    const halo = ctx.createRadialGradient(0, 0, 1, 0, 0, size * 2.35);
+    halo.addColorStop(0, 'rgba(233, 213, 255, 0.62)');
+    halo.addColorStop(0.35, 'rgba(192, 132, 252, 0.34)');
+    halo.addColorStop(0.72, 'rgba(126, 34, 206, 0.14)');
+    halo.addColorStop(1, 'rgba(88, 28, 135, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 2.35, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Four long points alternated with four short diagonal points.
+    const star = ctx.createRadialGradient(-1.5, -1.5, 0.5, 0, 0, size);
+    star.addColorStop(0, '#fffbeb');
+    star.addColorStop(0.32, '#fde047');
+    star.addColorStop(0.66, '#c084fc');
+    star.addColorStop(1, '#7e22ce');
+    ctx.fillStyle = star;
+    ctx.beginPath();
+    for (let point = 0; point < 8; point += 1) {
+      const radius = point % 2 === 0 ? size : size * 0.3;
+      const angle = (point * Math.PI) / 4;
+      const px = Math.cos(angle) * radius;
+      const py = Math.sin(angle) * radius;
+      if (point === 0) {
+        ctx.moveTo(px, py);
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.68)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    ctx.fillStyle = '#fffdf5';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawArrow(projectile: ProjectileEntity): void {
+    const ctx = this.ctx;
+    const angle = Math.atan2(projectile.vy, projectile.vx);
+    ctx.save();
+    ctx.translate(Math.round(projectile.x), Math.round(projectile.y));
+    ctx.rotate(angle);
+
+    if (projectile.color) {
+      // Glowing demonite arrow with violet energy trail
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.35)';
+      ctx.fillRect(-16, -3, 22, 6);
+      ctx.fillStyle = '#581c87';
+      ctx.fillRect(-9, -1, 14, 2);
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(-8, -1, 12, 1);
+      ctx.fillStyle = '#f5f3ff';
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(4, -4);
+      ctx.lineTo(4, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(-11, -3, 4, 2);
+      ctx.fillRect(-11, 1, 4, 2);
+      ctx.restore();
+      return;
+    }
+
+    // Wooden shaft with a small highlight.
+    ctx.fillStyle = '#7c4a25';
+    ctx.fillRect(-8, -1, 13, 2);
+    ctx.fillStyle = '#c08a52';
+    ctx.fillRect(-8, -1, 11, 1);
+
+    // Silver arrowhead.
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(4, -4);
+    ctx.lineTo(4, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(4, -1, 4, 1);
+
+    // Feather fletching.
+    ctx.fillStyle = '#e5e7eb';
+    ctx.fillRect(-10, -3, 4, 2);
+    ctx.fillRect(-10, 1, 4, 2);
+    ctx.fillStyle = '#9ca3af';
+    ctx.fillRect(-10, -3, 2, 1);
+    ctx.fillRect(-10, 2, 2, 1);
+
+    ctx.restore();
+  }
+
+  private drawPlayer(state: GameState): void {
+    const p = state.player;
+    if (p.dead) {
+      return;
+    }
+    const ctx = this.ctx;
+    const x = Math.round(p.x);
+    const y = Math.round(p.y);
+    const blink = p.invulnTimer > 0 && Math.floor(p.invulnTimer * 24) % 2 === 0;
+    const sprite = this.atlas.getEntitySprite('player');
+    const moving = p.onGround && Math.abs(p.vx) > 12;
+    ctx.save();
+    ctx.globalAlpha = blink ? 0.42 : 1;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(x + p.width / 2, y + p.height + 1, 7, 2.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (p.equippedArmor === 'demonite_armor') {
+      const auraCX = x + p.width / 2;
+      const auraCY = y + p.height / 2;
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.004);
+      const aura = ctx.createRadialGradient(
+        auraCX,
+        auraCY,
+        2,
+        auraCX,
+        auraCY,
+        24 + pulse * 4,
+      );
+      aura.addColorStop(0, 'rgba(192, 132, 252, 0.28)');
+      aura.addColorStop(0.55, 'rgba(139, 92, 246, 0.16)');
+      aura.addColorStop(1, 'rgba(76, 29, 149, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(auraCX - 30, auraCY - 30, 60, 60);
+    }
+
+    if (sprite) {
+      const drawHeight = Math.max(30, Math.round(p.height * 1.16));
+      const drawWidth = Math.max(
+        1,
+        Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
+      );
+      const walkPhase = p.animTimer * 10;
+      const stepBob = moving ? -Math.abs(Math.sin(walkPhase)) * 1.1 : 0;
+      const walkTilt = moving ? 0.055 + Math.sin(walkPhase) * 0.065 : !p.onGround ? (p.vy < 0 ? -0.05 : 0.06) : 0;
+      const squashY = moving ? 1 + Math.sin(walkPhase * 2) * 0.035 : 1;
+      const squashX = moving ? 1 - Math.sin(walkPhase * 2) * 0.03 : 1;
+      ctx.save();
+      ctx.translate(x + p.width / 2, y + p.height + stepBob);
+      ctx.scale(p.facing * squashX, squashY);
+      ctx.rotate(walkTilt);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sprite, -drawWidth / 2, -drawHeight, drawWidth, drawHeight);
+      ctx.restore();
+    } else {
+      const stride = moving ? Math.sin(p.animTimer * 13) * 2 : 0;
+      const airborne = !p.onGround;
+      const legLeft = airborne ? 2 : Math.round(stride);
+      const legRight = airborne ? -2 : -Math.round(stride);
+
+      // Legs and boots.
+      ctx.fillStyle = '#33415c';
+      ctx.fillRect(x + 3, y + 20 + legLeft, 3, 7);
+      ctx.fillRect(x + 7, y + 20 + legRight, 3, 7);
+      ctx.fillStyle = '#25324a';
+      ctx.fillRect(x + 2 + legLeft, y + 25 + legLeft, 4, 3);
+      ctx.fillRect(x + 7 + legRight, y + 25 + legRight, 4, 3);
+      ctx.fillStyle = '#1b2538';
+      ctx.fillRect(x + 2 + legLeft, y + 27 + legLeft, 4, 1);
+      ctx.fillRect(x + 7 + legRight, y + 27 + legRight, 4, 1);
+
+      // Torso and belt. Armor upgrades visibly recolor the shirt and sleeves.
+      let shirt = '#2f7f8c';
+      let shirtLight = '#3c98a6';
+      let sleeve = '#276b76';
+      if (p.equippedArmor === 'copper_armor') {
+        shirt = '#a9572b';
+        shirtLight = '#d47c3e';
+        sleeve = '#7f3f1f';
+      } else if (p.equippedArmor === 'iron_armor') {
+        shirt = '#8e9caf';
+        shirtLight = '#d6e2f0';
+        sleeve = '#64748b';
+      } else if (p.equippedArmor === 'demonite_armor') {
+        shirt = '#4c1d95';
+        shirtLight = '#a855f7';
+        sleeve = '#2e1065';
+      }
+      ctx.fillStyle = shirt;
+      ctx.fillRect(x + 1, y + 10, 10, 8);
+      ctx.fillStyle = shirtLight;
+      ctx.fillRect(x + 2, y + 10, 7, 2);
+      if (p.equippedArmor !== null) {
+        // Simple shoulder plates make the armor silhouette readable at 16px.
+        ctx.fillStyle = shirtLight;
+        ctx.fillRect(x, y + 10, 3, 2);
+        ctx.fillRect(x + 9, y + 10, 3, 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.fillRect(x + 1, y + 10, 2, 1);
+        ctx.fillRect(x + 9, y + 10, 2, 1);
+      }
+      ctx.fillStyle = '#8a5a2b';
+      ctx.fillRect(x + 1, y + 17, 10, 2);
+      ctx.fillStyle = '#d4a24c';
+      ctx.fillRect(x + 5, y + 17, 2, 2);
+
+      // Arms.
+      ctx.fillStyle = '#e0b184';
+      ctx.fillRect(x + (p.facing === 1 ? 10 : 0), y + 12, 2, 5);
+      ctx.fillStyle = sleeve;
+      ctx.fillRect(x + (p.facing === 1 ? 9 : 1), y + 10, 2, 4);
+
+      // Head, hair and face.
+      ctx.fillStyle = '#4a2f1d';
+      ctx.fillRect(x + 2, y, 8, 3);
+      ctx.fillRect(x + 1, y + 1, 2, 7);
+      ctx.fillRect(x + 9, y + 1, 2, 7);
+      ctx.fillStyle = '#e8bb8b';
+      ctx.fillRect(x + 2, y + 2, 8, 7);
+      ctx.fillStyle = '#d7a578';
+      ctx.fillRect(x + 2, y + 8, 8, 1);
+      ctx.fillStyle = '#f2cda3';
+      ctx.fillRect(x + 3, y + 3, 5, 1);
+      const eyeX = p.facing === 1 ? x + 7 : x + 4;
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(eyeX, y + 5, 1, 2);
+      ctx.fillStyle = '#7c4a2b';
+      ctx.fillRect(p.facing === 1 ? x + 8 : x + 3, y + 5, 1, 1);
+      ctx.fillStyle = '#c98f63';
+      ctx.fillRect(x + (p.facing === 1 ? 9 : 2), y + 6, 1, 2);
+    }
+
+    const selected = p.inventory[p.selectedSlot];
+    if (selected) {
+      const icon = this.atlas.getItemIcon(selected.itemId);
+      const item = ITEMS[selected.itemId];
+      const handX = x + (p.facing === 1 ? 10 : 2);
+      const handY = y + 15;
+      let angle = p.facing * 0.25;
+      if (p.swingTimer > 0 && p.swingDuration > 0) {
+        const progress = clamp01(1 - p.swingTimer / p.swingDuration);
+        angle = p.facing * (-0.85 + Math.sin(progress * Math.PI) * 1.9);
+      } else if (item.category === 'weapon' || item.category === 'pickaxe') {
+        angle = p.facing * 0.55;
+      }
+      ctx.save();
+      ctx.translate(handX, handY);
+      ctx.scale(p.facing, 1);
+      ctx.rotate(angle * p.facing);
+      const size =
+        selected.itemId === 'demonite_sword'
+          ? 20
+          : item.category === 'block'
+            ? 8
+            : 14;
+      if (selected.itemId === 'demonite_sword' && p.swingTimer > 0 && p.swingDuration > 0) {
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.95, -Math.PI * 0.65, -Math.PI * 0.1);
+        ctx.stroke();
+      }
+      ctx.drawImage(icon, -size / 2, -size + 2, size, size);
+      ctx.restore();
+    }
+
+    if (p.hp < p.maxHp) {
+      const barWidth = 14;
+      const barY = sprite ? y - 10 : y - 6;
+      const ratio = clamp01(p.hp / p.maxHp);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillRect(x - 1, barY, barWidth, 3);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(x, barY + 1, Math.max(0, Math.round((barWidth - 2) * ratio)), 1);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  private drawBoss(state: GameState): void {
+    const boss = state.boss;
+    if (!boss.active) {
+      return;
+    }
+    const camera = state.camera;
+    if (
+      boss.x + boss.radius < camera.x - 96 ||
+      boss.x - boss.radius > camera.x + camera.width + 96 ||
+      boss.y + boss.radius < camera.y - 96 ||
+      boss.y - boss.radius > camera.y + camera.height + 96
+    ) {
+      return;
+    }
+
+    const ctx = this.ctx;
+    const now = performance.now();
+    const radius = Math.max(16, boss.radius);
+    const phaseTwo = boss.phase === 2;
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.0032);
+    const sprite = this.atlas.getEntitySprite(phaseTwo ? 'boss_p2' : 'boss_p1');
+    const spriteScale = sprite
+      ? Math.min((radius * 2) / sprite.naturalWidth, (radius * 2) / sprite.naturalHeight)
+      : 0;
+    const spriteWidth = sprite ? sprite.naturalWidth * spriteScale : 0;
+    const spriteHeight = sprite ? sprite.naturalHeight * spriteScale : 0;
+
+    // Dash afterimages live in world space, before the boss transform.
+    for (const ghost of boss.trail) {
+      const alpha = clamp01(ghost.alpha);
+      if (alpha <= 0.01) {
+        continue;
+      }
+      if (sprite) {
+        ctx.save();
+        ctx.translate(ghost.x, ghost.y);
+        ctx.rotate(boss.rotation);
+        ctx.globalAlpha = alpha * 0.3;
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sprite, -spriteWidth / 2, -spriteHeight / 2, spriteWidth, spriteHeight);
+        ctx.restore();
+        continue;
+      }
+      ctx.globalAlpha = alpha * 0.42;
+      ctx.fillStyle = phaseTwo ? '#b91c1c' : '#7f1d1d';
+      ctx.beginPath();
+      ctx.arc(ghost.x, ghost.y, radius * 0.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+    ctx.rotate(boss.rotation);
+
+    if (!sprite) {
+      // Dark-red nerve tentacles streaming out behind the eyeball.
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 6; i += 1) {
+        const spread = (i - 2.5) / 2.5;
+        const baseX = -radius * 0.55;
+        const baseY = spread * radius * 0.52;
+        const sway =
+          Math.sin(now * 0.0022 + i * 1.37) * radius * 0.38 +
+          Math.sin(boss.aiTimer * 2.1 + i) * radius * 0.08;
+        const length = radius * (1.2 + Math.abs(spread) * 0.45);
+        const endX = baseX - length;
+        const endY = baseY + sway;
+        ctx.strokeStyle = phaseTwo ? 'rgba(150, 24, 34, 0.92)' : 'rgba(96, 20, 26, 0.86)';
+        ctx.lineWidth = Math.max(2, radius * 0.085) * (1 - Math.abs(spread) * 0.18);
+        ctx.beginPath();
+        ctx.moveTo(baseX, baseY);
+        ctx.quadraticCurveTo(baseX - length * 0.55, baseY + sway * 0.18, endX, endY);
+        ctx.stroke();
+        ctx.fillStyle = phaseTwo ? '#8f1d24' : '#5b1418';
+        ctx.beginPath();
+        ctx.arc(endX, endY, Math.max(1.3, radius * 0.045), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.lineCap = 'butt';
+    }
+
+    // Enraged phase: a hungry crimson aura around the shell.
+    if (phaseTwo) {
+      const auraRadius = radius * (1.55 + pulse * 0.12);
+      const aura = ctx.createRadialGradient(0, 0, radius * 0.58, 0, 0, auraRadius);
+      aura.addColorStop(0, 'rgba(190, 18, 38, 0.42)');
+      aura.addColorStop(0.6, 'rgba(120, 8, 22, 0.2)');
+      aura.addColorStop(1, 'rgba(80, 0, 10, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (sprite) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sprite, -spriteWidth / 2, -spriteHeight / 2, spriteWidth, spriteHeight);
+
+      if (boss.invulnTimer > 0) {
+        const flashAlpha = 0.22 + 0.3 * (0.5 + 0.5 * Math.sin(now * 0.055));
+        ctx.globalAlpha = flashAlpha;
+        ctx.filter = 'brightness(0) invert(1)';
+        ctx.drawImage(sprite, -spriteWidth / 2, -spriteHeight / 2, spriteWidth, spriteHeight);
+        ctx.filter = 'none';
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Huge white eyeball with a subtle rim.
+    const eye = ctx.createRadialGradient(
+      -radius * 0.34,
+      -radius * 0.38,
+      radius * 0.1,
+      0,
+      0,
+      radius,
+    );
+    if (phaseTwo) {
+      eye.addColorStop(0, '#fff1ef');
+      eye.addColorStop(0.55, '#f3c4bd');
+      eye.addColorStop(1, '#a94a44');
+    } else {
+      eye.addColorStop(0, '#ffffff');
+      eye.addColorStop(0.58, '#f1f5f9');
+      eye.addColorStop(1, '#c3cedd');
+    }
+    ctx.fillStyle = eye;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = phaseTwo ? 'rgba(248, 113, 113, 0.78)' : 'rgba(148, 163, 184, 0.65)';
+    ctx.lineWidth = Math.max(1, radius * 0.045);
+    ctx.stroke();
+
+    // Thin red blood vessels crawling across the sclera.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.98, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = phaseTwo ? 'rgba(220, 38, 38, 0.9)' : 'rgba(185, 28, 28, 0.6)';
+    ctx.lineWidth = Math.max(1, radius * 0.022);
+    for (let i = 0; i < 5; i += 1) {
+      const angle = -2.35 + i * 0.92;
+      const startX = Math.cos(angle) * radius * 0.96;
+      const startY = Math.sin(angle) * radius * 0.96;
+      const midX = Math.cos(angle) * radius * 0.55 + Math.sin(angle * 2.3) * radius * 0.12;
+      const midY = Math.sin(angle) * radius * 0.55 - Math.cos(angle * 1.7) * radius * 0.12;
+      const endX = Math.cos(angle) * radius * 0.18;
+      const endY = Math.sin(angle) * radius * 0.18;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.quadraticCurveTo(midX, midY, endX, endY);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(midX, midY);
+      ctx.lineTo(
+        midX + Math.cos(angle + 0.9) * radius * 0.14,
+        midY + Math.sin(angle + 0.9) * radius * 0.14,
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Deep-red iris and black vertical pupil at the front (+x after rotation).
+    const irisX = radius * 0.32;
+    const irisRadius = radius * 0.45;
+    const iris = ctx.createRadialGradient(
+      irisX - radius * 0.08,
+      -radius * 0.08,
+      radius * 0.04,
+      irisX,
+      0,
+      irisRadius,
+    );
+    iris.addColorStop(0, phaseTwo ? '#ff7a6b' : '#ef4444');
+    iris.addColorStop(0.55, phaseTwo ? '#c81e1e' : '#991b1b');
+    iris.addColorStop(1, '#3f0a0a');
+    ctx.fillStyle = iris;
+    ctx.beginPath();
+    ctx.arc(irisX, 0, irisRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(248, 113, 113, 0.6)';
+    ctx.lineWidth = Math.max(1, radius * 0.02);
+    ctx.stroke();
+    ctx.fillStyle = '#050303';
+    ctx.beginPath();
+    ctx.ellipse(
+      irisX + radius * 0.1,
+      0,
+      irisRadius * 0.28,
+      irisRadius * 0.62,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.fillRect(
+      Math.round(irisX - irisRadius * 0.3),
+      Math.round(-irisRadius * 0.34),
+      Math.max(1, radius * 0.05),
+      Math.max(1, radius * 0.05),
+    );
+
+    // Enraged phase: the shell cracks open into a fanged maw.
+    if (phaseTwo) {
+      const r = radius;
+      const maw = ctx.createLinearGradient(r * 0.02, r * 0.2, r * 0.98, r * 0.68);
+      maw.addColorStop(0, '#7f1d1d');
+      maw.addColorStop(0.55, '#450a0a');
+      maw.addColorStop(1, '#160204');
+      ctx.fillStyle = maw;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.02, r * 0.24);
+      ctx.quadraticCurveTo(r * 0.44, r * 0.1, r * 0.98, r * 0.3);
+      ctx.quadraticCurveTo(r * 0.88, r * 0.66, r * 0.5, r * 0.7);
+      ctx.quadraticCurveTo(r * 0.12, r * 0.66, r * 0.02, r * 0.24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#2b0508';
+      ctx.lineWidth = Math.max(1, r * 0.04);
+      ctx.stroke();
+
+      ctx.fillStyle = `rgba(239, 68, 68, ${(0.14 + pulse * 0.16).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(r * 0.52, r * 0.46, r * 0.32, r * 0.14, 0.06, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Two rows of jagged white fangs.
+      for (let i = 0; i < 6; i += 1) {
+        const t = (i + 0.5) / 6;
+        const x = r * (0.12 + t * 0.76);
+        const topY = r * (0.255 - Math.sin(t * Math.PI) * 0.07 + t * 0.035);
+        const bottomY = r * (0.49 + Math.sin(t * Math.PI) * 0.12 + t * 0.11);
+        const half = r * 0.055;
+        const height = r * (0.1 + (i % 2) * 0.026);
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(x - half, topY);
+        ctx.lineTo(x + half, topY);
+        ctx.lineTo(x, topY + height);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(x - half, bottomY);
+        ctx.lineTo(x + half, bottomY);
+        ctx.lineTo(x, bottomY - height);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // White hit flash while invulnerable.
+    if (boss.invulnTimer > 0) {
+      const flashAlpha = 0.16 + 0.24 * (0.5 + 0.5 * Math.sin(now * 0.055));
+      ctx.globalAlpha = flashAlpha;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+  }
+
+  private drawWormBoss(state: GameState): void {
+    const worm = state.wormBoss;
+    if (!worm || !worm.active) {
+      return;
+    }
+    const camera = state.camera;
+    const now = performance.now();
+    // Tail-to-head so the head naturally overlaps the body segments.
+    for (let index = worm.segments.length - 1; index >= 0; index -= 1) {
+      const segment = worm.segments[index];
+      if (segment.hp <= 0) {
+        continue;
+      }
+      if (
+        segment.x + segment.radius < camera.x - 96 ||
+        segment.x - segment.radius > camera.x + camera.width + 96 ||
+        segment.y + segment.radius < camera.y - 96 ||
+        segment.y - segment.radius > camera.y + camera.height + 96
+      ) {
+        continue;
+      }
+      this.drawWormSegment(segment, index, now);
+    }
+  }
+
+  private drawWormSegment(segment: WormSegment, index: number, now: number): void {
+    const ctx = this.ctx;
+    const isHead = index === 0;
+    const radius = Math.max(7, segment.radius);
+    const flash = segment.invulnTimer > 0;
+    const flashAlpha = 0.18 + 0.24 * (0.5 + 0.5 * Math.sin(now * 0.055));
+    const sprite = this.atlas.getEntitySprite(isHead ? 'worm_head' : 'worm_body');
+
+    ctx.save();
+    ctx.translate(segment.x, segment.y);
+    ctx.rotate(segment.rotation);
+
+    // Corrupt violet aura bleeding out of the carapace.
+    const aura = ctx.createRadialGradient(0, 0, radius * 0.35, 0, 0, radius * 2.15);
+    aura.addColorStop(0, 'rgba(192, 132, 252, 0.26)');
+    aura.addColorStop(0.55, 'rgba(126, 34, 206, 0.1)');
+    aura.addColorStop(1, 'rgba(76, 29, 149, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 2.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (sprite) {
+      const drawSize = radius * 2.9;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+      if (flash) {
+        ctx.globalAlpha = flashAlpha;
+        ctx.filter = 'brightness(0) invert(1)';
+        ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+        ctx.filter = 'none';
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Procedural fallback: deep purple-black armoured sphere.
+    const body = ctx.createRadialGradient(
+      -radius * 0.36,
+      -radius * 0.42,
+      1,
+      0,
+      0,
+      radius * 1.08,
+    );
+    body.addColorStop(0, flash ? '#ffffff' : '#5b2b7d');
+    body.addColorStop(0.46, flash ? '#f1f5f9' : '#351a4a');
+    body.addColorStop(1, flash ? '#cbd5e1' : '#0c0513');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.9)' : 'rgba(147, 51, 234, 0.6)';
+    ctx.lineWidth = Math.max(1, radius * 0.08);
+    ctx.stroke();
+
+    // Segmented chitin ridges across the shell.
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.7)' : 'rgba(192, 132, 252, 0.32)';
+    ctx.lineWidth = Math.max(1, radius * 0.09);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.72, -2.5, 2.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * 0.92, -1.25, 1.25);
+    ctx.stroke();
+
+    // Glowing dorsal spike nodes.
+    for (let spike = -1; spike <= 1; spike += 1) {
+      const spikeAngle = -Math.PI / 2 + spike * 0.58;
+      const baseX = Math.cos(spikeAngle) * radius * 0.76;
+      const baseY = Math.sin(spikeAngle) * radius * 0.76;
+      const tipX = Math.cos(spikeAngle) * radius * 1.5;
+      const tipY = Math.sin(spikeAngle) * radius * 1.5;
+      const halfWidth = radius * 0.18;
+      const perpX = Math.cos(spikeAngle + Math.PI / 2) * halfWidth;
+      const perpY = Math.sin(spikeAngle + Math.PI / 2) * halfWidth;
+      ctx.save();
+      ctx.shadowColor = flash ? '#ffffff' : '#c084fc';
+      ctx.shadowBlur = 7;
+      ctx.fillStyle = flash ? '#ffffff' : '#a855f7';
+      ctx.beginPath();
+      ctx.moveTo(baseX + perpX, baseY + perpY);
+      ctx.lineTo(tipX, tipY);
+      ctx.lineTo(baseX - perpX, baseY - perpY);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = flash ? '#ffffff' : '#f3e8ff';
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, Math.max(1, radius * 0.1), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (isHead) {
+      // Dark maw.
+      ctx.fillStyle = flash ? '#ffffff' : '#0b0410';
+      ctx.beginPath();
+      ctx.ellipse(radius * 0.42, 0, radius * 0.44, radius * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // A pair of sharp silver-white mandibles.
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = flash ? '#ffffff' : '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(radius * 0.5, side * radius * 0.4);
+        ctx.lineTo(radius * 1.55, side * radius * 0.96);
+        ctx.lineTo(radius * 1.3, side * radius * 0.22);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = flash ? '#ffffff' : '#64748b';
+        ctx.lineWidth = Math.max(1, radius * 0.06);
+        ctx.stroke();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(radius * 0.72, side * radius * 0.45);
+        ctx.lineTo(radius * 1.38, side * radius * 0.8);
+        ctx.lineTo(radius * 1.18, side * radius * 0.42);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Two luminous emerald evil eyes.
+      ctx.save();
+      ctx.shadowColor = '#34d399';
+      ctx.shadowBlur = 9;
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = flash ? '#ffffff' : '#4ade80';
+        ctx.beginPath();
+        ctx.arc(radius * 0.12, side * radius * 0.34, radius * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = flash ? '#14532d' : '#052e16';
+        ctx.beginPath();
+        ctx.ellipse(
+          radius * 0.18,
+          side * radius * 0.34,
+          radius * 0.07,
+          radius * 0.13,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.fillRect(
+          Math.round(radius * 0.04),
+          Math.round(side * radius * 0.34 - radius * 0.1),
+          1,
+          1,
+        );
+      }
+    }
+
+    if (flash) {
+      ctx.globalAlpha = flashAlpha;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
+  private drawBossBar(state: GameState, viewWidth: number): void {
+    const eyeActive = state.boss.active;
+    const worm = state.wormBoss;
+    const wormActive = worm !== undefined && worm.active && worm.segments.length > 0;
+    if (!eyeActive && !wormActive) {
+      return;
+    }
+    const barWidth = Math.max(180, Math.min(420, viewWidth - 260));
+    const viewHeight = this.canvas.height / this.pixelRatio();
+    const baseY = Math.round(viewHeight - 108);
+    const stacked = eyeActive && wormActive;
+    if (eyeActive) {
+      this.drawEyeBossBar(state.boss, barWidth, baseY);
+    }
+    if (wormActive && worm) {
+      this.drawWormBossBar(worm.segments, barWidth, stacked ? baseY - 54 : baseY);
+    }
+    this.ctx.textAlign = 'left';
+  }
+
+  private drawEyeBossBar(boss: BossState, barWidth: number, y: number): void {
+    const ctx = this.ctx;
+    const viewWidth = this.canvas.width / this.pixelRatio();
+    const phaseTwo = boss.phase === 2;
+    const barHeight = 13;
+    const x = Math.round((viewWidth - barWidth) / 2);
+    const ratio = clamp01(boss.hp / Math.max(1, boss.maxHp));
+    const frameColor = phaseTwo ? 'rgba(248, 113, 113, 0.8)' : 'rgba(214, 168, 74, 0.8)';
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(5, 8, 14, 0.84)';
+    roundedRect(ctx, x - 10, y - 25, barWidth + 20, 48, 6);
+    ctx.fill();
+    ctx.strokeStyle = frameColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Gold corner studs give the bar a classic Terraria boss frame.
+    ctx.fillStyle = phaseTwo ? '#f87171' : '#d6a84a';
+    for (const cx of [x - 7, x + barWidth + 7]) {
+      ctx.fillRect(cx - 1, y - 22, 2, 2);
+      ctx.fillRect(cx - 1, y + 18, 2, 2);
+    }
+
+    ctx.font = 'bold 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = phaseTwo ? '#fca5a5' : '#fde68a';
+    ctx.fillText(phaseTwo ? '暗夜之眼 · 狂暴' : '暗夜之眼', x, y - 9);
+
+    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`${Math.ceil(boss.hp)} / ${boss.maxHp}`, x + barWidth, y - 9);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.76)';
+    roundedRect(ctx, x, y, barWidth, barHeight, 3);
+    ctx.fill();
+
+    if (ratio > 0) {
+      const fillWidth = Math.max(1, (barWidth - 2) * ratio);
+      const gradient = ctx.createLinearGradient(x, 0, x + barWidth, 0);
+      gradient.addColorStop(0, '#7f1d1d');
+      gradient.addColorStop(0.32, '#dc2626');
+      gradient.addColorStop(0.68, '#f97316');
+      gradient.addColorStop(1, '#fbbf24');
+      ctx.fillStyle = gradient;
+      roundedRect(ctx, x + 1, y + 1, fillWidth, barHeight - 2, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.fillRect(x + 2, y + 2, Math.max(0, fillWidth - 2), 2);
+    }
+
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 10; i += 1) {
+      const tickX = x + (barWidth * i) / 10;
+      ctx.beginPath();
+      ctx.moveTo(tickX, y + 2);
+      ctx.lineTo(tickX, y + barHeight - 2);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = frameColor;
+    roundedRect(ctx, x, y, barWidth, barHeight, 3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawWormBossBar(segments: WormSegment[], barWidth: number, y: number): void {
+    const ctx = this.ctx;
+    const viewWidth = this.canvas.width / this.pixelRatio();
+    const barHeight = 13;
+    const x = Math.round((viewWidth - barWidth) / 2);
+    const livingSegments = segments.filter((segment) => segment.hp > 0);
+    let totalHp = 0;
+    let totalMaxHp = 0;
+    for (const segment of segments) {
+      totalHp += Math.max(0, segment.hp);
+      totalMaxHp += Math.max(0, segment.maxHp);
+    }
+    // Initial worm health is 12 segments x 75 HP; keep the denominator stable
+    // even after dead segments have been pruned from the array.
+    totalMaxHp = Math.max(900, totalMaxHp);
+    const ratio = clamp01(totalHp / Math.max(1, totalMaxHp));
+    const frameColor = 'rgba(192, 132, 252, 0.82)';
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(8, 4, 14, 0.86)';
+    roundedRect(ctx, x - 10, y - 25, barWidth + 20, 48, 6);
+    ctx.fill();
+    ctx.strokeStyle = frameColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Violet-gold corner studs echo the corruption palette.
+    ctx.fillStyle = '#d6a84a';
+    for (const cx of [x - 7, x + barWidth + 7]) {
+      ctx.fillRect(cx - 1, y - 22, 2, 2);
+      ctx.fillRect(cx - 1, y + 18, 2, 2);
+    }
+
+    ctx.font = 'bold 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#e9d5ff';
+    ctx.fillText(`噬地巨虫 · 剩余 ${livingSegments.length} 节`, x, y - 9);
+
+    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`${Math.ceil(totalHp)} / ${totalMaxHp}`, x + barWidth, y - 9);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    roundedRect(ctx, x, y, barWidth, barHeight, 3);
+    ctx.fill();
+
+    if (ratio > 0) {
+      const fillWidth = Math.max(1, (barWidth - 2) * ratio);
+      const gradient = ctx.createLinearGradient(x, 0, x + barWidth, 0);
+      gradient.addColorStop(0, '#3b0764');
+      gradient.addColorStop(0.3, '#7e22ce');
+      gradient.addColorStop(0.62, '#a855f7');
+      gradient.addColorStop(0.86, '#c084fc');
+      gradient.addColorStop(1, '#fbbf24');
+      ctx.fillStyle = gradient;
+      roundedRect(ctx, x + 1, y + 1, fillWidth, barHeight - 2, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+      ctx.fillRect(x + 2, y + 2, Math.max(0, fillWidth - 2), 2);
+    }
+
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 10; i += 1) {
+      const tickX = x + (barWidth * i) / 10;
+      ctx.beginPath();
+      ctx.moveTo(tickX, y + 2);
+      ctx.lineTo(tickX, y + barHeight - 2);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = frameColor;
+    roundedRect(ctx, x, y, barWidth, barHeight, 3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawMinimap(state: GameState, viewWidth: number, now: number): void {
+    if (viewWidth < 520) {
+      return;
+    }
+    const mapW = 140;
+    const mapH = 50;
+    const frameW = 148;
+    const frameH = 68;
+    const frameX = Math.round(viewWidth - 160);
+    const frameY = 52;
+    if (frameX < 8) {
+      return;
+    }
+    if (now - this.minimapUpdatedAt >= 250) {
+      this.updateMinimap(state);
+      this.minimapUpdatedAt = now;
+    }
+
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 10, 18, 0.82)';
+    roundedRect(ctx, frameX, frameY, frameW, frameH, 5);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.42)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#d8b4fe';
+    ctx.fillText('小地图', frameX + 6, frameY + 12);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.7)';
+    ctx.font = '9px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('±110 格', frameX + frameW - 5, frameY + 12);
+    ctx.textAlign = 'left';
+
+    const mapX = frameX + 4;
+    const mapY = frameY + 16;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.minimapCanvas, mapX, mapY, mapW, mapH);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.strokeRect(mapX - 0.5, mapY - 0.5, mapW + 1, mapH + 1);
+
+    const startTx = this.minimapCenterTx - 110;
+    const startTy = this.minimapCenterTy - 45;
+    const gridW = 221;
+    const gridH = 91;
+    const playerTx = Math.floor(
+      (state.player.x + state.player.width / 2) / TILE_SIZE,
+    );
+    const playerTy = Math.floor(
+      (state.player.y + state.player.height / 2) / TILE_SIZE,
+    );
+    const playerPx = mapX + ((playerTx - startTx) * mapW) / gridW;
+    const playerPy = mapY + ((playerTy - startTy) * mapH) / gridH;
+    if (
+      playerPx >= mapX &&
+      playerPx < mapX + mapW &&
+      playerPy >= mapY &&
+      playerPy < mapY + mapH
+    ) {
+      const blink = Math.floor(now / 320) % 2 === 0;
+      ctx.fillStyle = blink ? '#ffffff' : '#e2e8f0';
+      ctx.fillRect(Math.round(playerPx) - 1, Math.round(playerPy) - 1, 3, 3);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(Math.round(playerPx) - 2, Math.round(playerPy) - 2, 5, 5);
+    }
+
+    if (state.boss.active) {
+      const bossTx = Math.floor(state.boss.x / TILE_SIZE);
+      const bossTy = Math.floor(state.boss.y / TILE_SIZE);
+      const bossPx = mapX + ((bossTx - startTx) * mapW) / gridW;
+      const bossPy = mapY + ((bossTy - startTy) * mapH) / gridH;
+      if (
+        bossPx >= mapX &&
+        bossPx < mapX + mapW &&
+        bossPy >= mapY &&
+        bossPy < mapY + mapH
+      ) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.35)';
+        ctx.fillRect(Math.round(bossPx) - 3, Math.round(bossPy) - 3, 7, 7);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(Math.round(bossPx) - 1, Math.round(bossPy) - 1, 3, 3);
+      }
+    }
+
+    const wormBoss = state.wormBoss;
+    const wormHead =
+      wormBoss && wormBoss.active ? wormBoss.segments[0] : undefined;
+    if (wormHead && wormHead.hp > 0) {
+      const headTx = Math.floor(wormHead.x / TILE_SIZE);
+      const headTy = Math.floor(wormHead.y / TILE_SIZE);
+      const headPx = mapX + ((headTx - startTx) * mapW) / gridW;
+      const headPy = mapY + ((headTy - startTy) * mapH) / gridH;
+      if (
+        headPx >= mapX &&
+        headPx < mapX + mapW &&
+        headPy >= mapY &&
+        headPy < mapY + mapH
+      ) {
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.4)';
+        ctx.fillRect(Math.round(headPx) - 4, Math.round(headPy) - 4, 9, 9);
+        ctx.fillStyle = '#f43f5e';
+        ctx.fillRect(Math.round(headPx) - 2, Math.round(headPy) - 2, 5, 5);
+        ctx.fillStyle = '#fda4af';
+        ctx.fillRect(Math.round(headPx) - 1, Math.round(headPy) - 1, 3, 3);
+      }
+    }
+    ctx.restore();
+  }
+
+  private updateMinimap(state: GameState): void {
+    const ctx = this.minimapCtx;
+    const world = state.world;
+    const mapW = this.minimapCanvas.width;
+    const mapH = this.minimapCanvas.height;
+    const centerTx = Math.floor(
+      (state.player.x + state.player.width / 2) / TILE_SIZE,
+    );
+    const centerTy = Math.floor(
+      (state.player.y + state.player.height / 2) / TILE_SIZE,
+    );
+    this.minimapCenterTx = centerTx;
+    this.minimapCenterTy = centerTy;
+    const startTx = centerTx - 110;
+    const startTy = centerTy - 45;
+    const gridW = 221;
+    const gridH = 91;
+    const openedChests = new Set<number>();
+    const closedChests = new Set<number>();
+    for (const chest of world.chests ?? []) {
+      const key = chest.ty * world.width + chest.tx;
+      if (chest.opened) {
+        openedChests.add(key);
+      } else {
+        closedChests.add(key);
+      }
+    }
+
+    ctx.clearRect(0, 0, mapW, mapH);
+    ctx.fillStyle = 'rgba(8, 12, 21, 0.92)';
+    ctx.fillRect(0, 0, mapW, mapH);
+    const highlights: Array<[number, number, string, number]> = [];
+    for (let ty = startTy; ty < startTy + gridH; ty += 1) {
+      if (ty < 0 || ty >= world.height) {
+        continue;
+      }
+      const py = Math.floor(((ty - startTy) * mapH) / gridH);
+      for (let tx = startTx; tx < startTx + gridW; tx += 1) {
+        if (tx < 0 || tx >= world.width) {
+          continue;
+        }
+        const px = Math.floor(((tx - startTx) * mapW) / gridW);
+        const index = ty * world.width + tx;
+        const tile = world.tiles[index] as TileType;
+        let color: string | null = null;
+        switch (tile) {
+          case TileType.Grass:
+            color = '#4f9c3b';
+            break;
+          case TileType.CorruptGrass:
+            color = '#5b2a7a';
+            break;
+          case TileType.Ebonstone:
+            color = '#3d2350';
+            break;
+          case TileType.Dirt:
+            color = '#8b5a2b';
+            break;
+          case TileType.Stone:
+            color = '#6b7280';
+            break;
+          case TileType.Wood:
+          case TileType.Workbench:
+          case TileType.Platform:
+            color = '#a8713e';
+            break;
+          case TileType.TreeTrunk:
+            color = '#6b4728';
+            break;
+          case TileType.TreeLeaves:
+            color = '#2f6b2c';
+            break;
+          case TileType.CopperOre:
+            color = '#d98a4f';
+            break;
+          case TileType.IronOre:
+            color = '#cbd5e1';
+            break;
+          case TileType.Torch:
+            color = '#ffd166';
+            break;
+          case TileType.MushroomTile:
+            color = '#d94a3a';
+            break;
+          case TileType.DemoniteOre:
+            color = '#c084fc';
+            break;
+          case TileType.LifeCrystal:
+            color = '#f472b6';
+            break;
+          case TileType.ChestTile:
+            color = closedChests.has(index)
+              ? '#fbbf24'
+              : openedChests.has(index)
+                ? '#5b3a1d'
+                : '#8a6a2f';
+            break;
+          default:
+            break;
+        }
+        if (color !== null) {
+          ctx.fillStyle = color;
+          ctx.fillRect(px, py, 1, 1);
+        }
+        if (tile === TileType.LifeCrystal) {
+          highlights.push([px, py, '#f9a8d4', 2]);
+        } else if (tile === TileType.DemoniteOre) {
+          highlights.push([px, py, '#e9d5ff', 2]);
+        } else if (tile === TileType.ChestTile && closedChests.has(index)) {
+          highlights.push([px, py, '#fbbf24', 2]);
+        }
+      }
+    }
+    for (const [px, py, color, size] of highlights) {
+      ctx.fillStyle = color;
+      ctx.fillRect(px, py, size, size);
+    }
+  }
+
+  private drawParticles(state: GameState): void {
+    const ctx = this.ctx;
+    for (const particle of state.particles) {
+      const alpha = clamp01(particle.life / Math.max(0.001, particle.maxLife));
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = particle.color;
+      const size = Math.max(1, particle.size);
+      ctx.fillRect(Math.round(particle.x), Math.round(particle.y), size, size);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawFloatingTexts(state: GameState): void {
+    const ctx = this.ctx;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    for (const text of state.floatingTexts) {
+      const alpha = clamp01(text.life / Math.max(0.001, text.maxLife));
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(6, 10, 18, 0.8)';
+      ctx.strokeText(text.text, Math.round(text.x), Math.round(text.y));
+      ctx.fillStyle = text.color;
+      ctx.fillText(text.text, Math.round(text.x), Math.round(text.y));
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+  }
+
+  private drawHud(state: GameState, width: number, height: number): void {
+    const ctx = this.ctx;
+    const compact = width < 720;
+    const slotSize = compact ? 32 : 38;
+    const gap = compact ? 3 : 4;
+    const hotbarWidth = HOTBAR_SIZE * slotSize + (HOTBAR_SIZE - 1) * gap;
+    const hotbarX = Math.round((width - hotbarWidth) / 2);
+    const hotbarY = height - slotSize - (compact ? 12 : 16);
+
+    // Top-left status panel. Kept compact so there is no dead space below the
+    // text; HP and MP share two slim rows and armor/defense sit on the last line.
+    const panelX = 12;
+    const panelY = 12;
+    const panelW = compact ? 252 : 296;
+    const panelH = 70;
+    ctx.fillStyle = 'rgba(7, 11, 20, 0.74)';
+    roundedRect(ctx, panelX, panelY, panelW, panelH, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.13)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const totalMinutes = Math.floor(state.time.dayTime * 24 * 60) % (24 * 60);
+    const hours = Math.floor(totalMinutes / 60)
+      .toString()
+      .padStart(2, '0');
+    const minutes = (totalMinutes % 60).toString().padStart(2, '0');
+    const isDay = state.time.dayTime < 0.6;
+    ctx.font = 'bold 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`第 ${state.time.dayCount} 天`, panelX + 10, panelY + 17);
+    ctx.fillStyle = isDay ? '#fbbf24' : '#c7d2fe';
+    ctx.fillText(isDay ? '☀' : '☾', panelX + 90, panelY + 17);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillText(`${hours}:${minutes}`, panelX + 108, panelY + 17);
+
+    const playerTile = Math.floor(
+      (state.player.x + state.player.width / 2) / TILE_SIZE,
+    );
+    const corruptionStart = state.world.corruptionStartX;
+    const inCorruption =
+      corruptionStart !== undefined && playerTile >= corruptionStart;
+    ctx.textAlign = 'right';
+    ctx.fillStyle = inCorruption ? '#d8b4fe' : '#86efac';
+    ctx.fillText(inCorruption ? '腐化之地' : '森林', panelX + panelW - 10, panelY + 17);
+    ctx.textAlign = 'left';
+
+    const player = state.player;
+    const defense = getPlayerDefense(player);
+    const armorName = player.equippedArmor ? ITEMS[player.equippedArmor].name : '无';
+    const hpRatio = clamp01(player.hp / Math.max(1, player.maxHp));
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    roundedRect(ctx, panelX + 10, panelY + 23, panelW - 20, 13, 3);
+    ctx.fill();
+    const hpGradient = ctx.createLinearGradient(panelX + 10, 0, panelX + panelW - 10, 0);
+    hpGradient.addColorStop(0, '#dc2626');
+    hpGradient.addColorStop(0.65, '#ef4444');
+    hpGradient.addColorStop(1, '#fb7185');
+    ctx.fillStyle = hpGradient;
+    if (hpRatio > 0) {
+      roundedRect(ctx, panelX + 11, panelY + 24, (panelW - 22) * hpRatio, 11, 2);
+      ctx.fill();
+    }
+    ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.textAlign = 'left';
+    ctx.fillText('生命值', panelX + 17, panelY + 33);
+    ctx.textAlign = 'right';
+    ctx.fillText(
+      `${Math.ceil(player.hp)} / ${player.maxHp}`,
+      panelX + panelW - 17,
+      panelY + 33,
+    );
+
+    const mana = player.mana ?? 100;
+    const maxMana = player.maxMana ?? 100;
+    const manaRatio = clamp01(mana / Math.max(1, maxMana));
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+    roundedRect(ctx, panelX + 10, panelY + 38, panelW - 20, 11, 3);
+    ctx.fill();
+    const manaGradient = ctx.createLinearGradient(panelX + 10, 0, panelX + panelW - 10, 0);
+    manaGradient.addColorStop(0, '#1e3a8a');
+    manaGradient.addColorStop(0.55, '#2563eb');
+    manaGradient.addColorStop(1, '#38bdf8');
+    ctx.fillStyle = manaGradient;
+    if (manaRatio > 0) {
+      roundedRect(ctx, panelX + 11, panelY + 39, (panelW - 22) * manaRatio, 9, 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(224, 242, 254, 0.35)';
+    if (manaRatio > 0) {
+      ctx.fillRect(panelX + 13, panelY + 40, Math.max(0, (panelW - 26) * manaRatio), 1);
+    }
+    ctx.font = 'bold 8px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = 'rgba(240, 249, 255, 0.96)';
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      `魔力 ${Math.ceil(mana)} / ${maxMana}`,
+      panelX + 17,
+      panelY + 46,
+    );
+
+    const armorText = `护甲 ${armorName}`;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.82)';
+    ctx.font = '9px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillText(armorText, panelX + 10, panelY + 63);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = defense > 0 ? '#93c5fd' : 'rgba(148, 163, 184, 0.65)';
+    ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillText(`防御 ${defense}`, panelX + panelW - 10, panelY + 63);
+    ctx.textAlign = 'left';
+
+    // Controls help strip, wrapped on narrow screens to stay inside the viewport.
+    const helpLines = compact
+      ? [
+          'A/D 移动 | Space 跳 | S 穿平台',
+          '左键 挖掘/攻击/使用 | 右键 放置',
+          '1-9/滚轮 切栏 | E 背包/合成 | T 昼夜',
+        ]
+      : [
+          'A/D 移动 | Space 跳 | S 穿平台 | 左键 挖掘/攻击/使用 | 右键 放置 | 1-9/滚轮 切栏 | E 背包/合成 | T 昼夜',
+        ];
+    ctx.font = `${compact ? 9 : 10}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+    let helpWidth = 0;
+    for (const line of helpLines) {
+      helpWidth = Math.max(helpWidth, ctx.measureText(line).width);
+    }
+    const lineHeight = compact ? 12 : 14;
+    const helpTop = panelY + panelH + 6;
+    ctx.fillStyle = 'rgba(7, 11, 20, 0.62)';
+    roundedRect(ctx, panelX, helpTop, helpWidth + 14, helpLines.length * lineHeight + 6, 4);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+    helpLines.forEach((line, index) => {
+      ctx.fillText(line, panelX + 7, helpTop + 12 + index * lineHeight);
+    });
+
+    // Hotbar backdrop.
+    ctx.fillStyle = 'rgba(5, 9, 16, 0.74)';
+    roundedRect(ctx, hotbarX - 6, hotbarY - 6, hotbarWidth + 12, slotSize + 12, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.stroke();
+
+    for (let index = 0; index < HOTBAR_SIZE; index += 1) {
+      const x = hotbarX + index * (slotSize + gap);
+      const selected = state.player.selectedSlot === index;
+      ctx.fillStyle = selected ? 'rgba(251, 191, 36, 0.2)' : 'rgba(30, 41, 59, 0.86)';
+      roundedRect(ctx, x, hotbarY, slotSize, slotSize, 4);
+      ctx.fill();
+      ctx.strokeStyle = selected ? '#fbbf24' : 'rgba(148, 163, 184, 0.32)';
+      ctx.lineWidth = selected ? 2 : 1;
+      ctx.stroke();
+
+      const slot = state.player.inventory[index];
+      if (!slot) {
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+        ctx.font = '9px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('空', x + slotSize / 2, hotbarY + slotSize / 2 + 3);
+        ctx.textAlign = 'left';
+        continue;
+      }
+      const icon = this.atlas.getItemIcon(slot.itemId);
+      const iconSize = slotSize - (compact ? 8 : 10);
+      const iconX = x + (slotSize - iconSize) / 2;
+      const iconY = hotbarY + (slotSize - iconSize) / 2;
+      ctx.drawImage(icon, iconX, iconY, iconSize, iconSize);
+      if (slot.count > 1) {
+        ctx.font = 'bold 10px "Segoe UI", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(5, 9, 16, 0.9)';
+        ctx.strokeText(String(slot.count), x + slotSize - 3, hotbarY + slotSize - 3);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(String(slot.count), x + slotSize - 3, hotbarY + slotSize - 3);
+        ctx.textAlign = 'left';
+      }
+      ctx.fillStyle = selected ? '#fbbf24' : 'rgba(148, 163, 184, 0.5)';
+      ctx.font = '9px "Segoe UI", sans-serif';
+      ctx.fillText(String(index + 1), x + 3, hotbarY + 10);
+    }
+
+    const selectedSlot = state.player.inventory[state.player.selectedSlot];
+    if (selectedSlot) {
+      const name = ITEMS[selectedSlot.itemId].name;
+      ctx.font = 'bold 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+      const nameWidth = ctx.measureText(name).width;
+      const nameX = width / 2 - nameWidth / 2;
+      ctx.fillStyle = 'rgba(5, 9, 16, 0.72)';
+      roundedRect(ctx, nameX - 8, hotbarY - 28, nameWidth + 16, 20, 4);
+      ctx.fill();
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'center';
+      ctx.fillText(name, width / 2, hotbarY - 14);
+      ctx.textAlign = 'left';
+    }
+
+    if (state.statusMessageTimer > 0 && state.statusMessage.length > 0) {
+      ctx.globalAlpha = clamp01(state.statusMessageTimer);
+      ctx.font = 'bold 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+      const messageWidth = ctx.measureText(state.statusMessage).width;
+      ctx.fillStyle = 'rgba(8, 14, 24, 0.8)';
+      // Keep the toast below the noon sun/moon disc (and never above y=86).
+      const toastY = Math.max(86, Math.round(height * 0.12 + 34));
+      roundedRect(ctx, width / 2 - messageWidth / 2 - 10, toastY, messageWidth + 20, 24, 6);
+      ctx.fill();
+      ctx.fillStyle = '#bae6fd';
+      ctx.textAlign = 'center';
+      ctx.fillText(state.statusMessage, width / 2, toastY + 16);
+      ctx.textAlign = 'left';
+      ctx.globalAlpha = 1;
+    }
+
+    // Small vignette keeps the HUD readable against bright skies.
+    const vignette = ctx.createRadialGradient(
+      width / 2,
+      height / 2,
+      Math.min(width, height) * 0.35,
+      width / 2,
+      height / 2,
+      Math.max(width, height) * 0.72,
+    );
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vignette.addColorStop(1, 'rgba(2, 5, 10, 0.35)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, width, height);
+  }
+}

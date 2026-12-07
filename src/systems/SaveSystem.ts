@@ -1,0 +1,540 @@
+import { ACCESSORY_SLOTS, ITEMS } from '../constants';
+import type { ChestData, GameState, InventorySlot, ItemId } from '../types';
+import { computeAmbientLight } from '../world/Lighting';
+
+export const SAVE_STORAGE_KEY = 'terraria_demo_save_v2';
+
+const SAVE_VERSION = 2;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function isItemId(value: unknown): value is ItemId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ITEMS, value);
+}
+
+/** Compresses tiles into `[tileType, runLength, ...]` pairs. */
+export function encodeTilesRLE(tiles: Uint8Array): number[] {
+  if (tiles.length === 0) {
+    return [];
+  }
+
+  const encoded: number[] = [];
+  let current = tiles[0];
+  let runLength = 1;
+
+  for (let index = 1; index < tiles.length; index += 1) {
+    const tile = tiles[index];
+    if (tile === current) {
+      runLength += 1;
+      continue;
+    }
+    encoded.push(current, runLength);
+    current = tile;
+    runLength = 1;
+  }
+  encoded.push(current, runLength);
+  return encoded;
+}
+
+export function decodeTilesRLE(rle: number[], expectedLength: number): Uint8Array {
+  const tiles = new Uint8Array(Math.max(0, Math.floor(expectedLength)));
+  let cursor = 0;
+
+  for (let index = 0; index + 1 < rle.length; index += 2) {
+    const tile = rle[index];
+    const runLength = rle[index + 1];
+    if (
+      !Number.isFinite(tile) ||
+      !Number.isFinite(runLength) ||
+      runLength <= 0
+    ) {
+      continue;
+    }
+    const count = Math.floor(runLength);
+    const end = Math.min(tiles.length, cursor + count);
+    tiles.fill(Math.floor(tile) & 0xff, cursor, end);
+    cursor = end;
+    if (cursor >= tiles.length) {
+      break;
+    }
+  }
+
+  return tiles;
+}
+
+export function serializeGameState(state: GameState): string {
+  const player = state.player;
+  return JSON.stringify({
+    version: SAVE_VERSION,
+    seed: state.world.seed,
+    width: state.world.width,
+    height: state.world.height,
+    tilesRLE: encodeTilesRLE(state.world.tiles),
+    surfaceHeights: Array.from(state.world.surfaceHeights),
+    corruptionStartX: state.world.corruptionStartX,
+    chests: state.world.chests,
+    player: {
+      x: player.x,
+      y: player.y,
+      hp: player.hp,
+      maxHp: player.maxHp,
+      mana: player.mana,
+      maxMana: player.maxMana,
+      spawnX: player.spawnX,
+      spawnY: player.spawnY,
+      equippedArmor: player.equippedArmor,
+      accessories: player.accessories,
+      inventory: player.inventory.map((slot) =>
+        slot ? { itemId: slot.itemId, count: slot.count } : null,
+      ),
+      selectedSlot: player.selectedSlot,
+    },
+    time: {
+      dayTime: state.time.dayTime,
+      dayCount: state.time.dayCount,
+      ambientLight: state.time.ambientLight,
+    },
+    boss: {
+      defeated: state.boss.defeated,
+      defeatedCount: state.boss.defeatedCount,
+    },
+    wormBoss: state.wormBoss
+      ? {
+          defeated: state.wormBoss.defeated,
+          defeatedCount: state.wormBoss.defeatedCount,
+        }
+      : undefined,
+  });
+}
+
+function parseChests(value: unknown): ChestData[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  const chests: ChestData[] = [];
+  const entries: unknown[] = value;
+  for (const entry of entries) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    const tx = readNumber(entry, 'tx');
+    const ty = readNumber(entry, 'ty');
+    const opened = entry.opened;
+    if (
+      tx === null ||
+      ty === null ||
+      !Number.isInteger(tx) ||
+      !Number.isInteger(ty) ||
+      typeof opened !== 'boolean'
+    ) {
+      return null;
+    }
+
+    const itemsRaw = entry.items;
+    if (!Array.isArray(itemsRaw)) {
+      return null;
+    }
+    const items: ChestData['items'] = [];
+    const itemEntries: unknown[] = itemsRaw;
+    for (const itemEntry of itemEntries) {
+      if (!isRecord(itemEntry)) {
+        return null;
+      }
+      const itemId = itemEntry.itemId;
+      const count = itemEntry.count;
+      if (
+        !isItemId(itemId) ||
+        !Number.isInteger(count) ||
+        (count as number) <= 0
+      ) {
+        return null;
+      }
+      items.push({ itemId, count: count as number });
+    }
+
+    chests.push({ tx, ty, opened, items });
+  }
+  return chests;
+}
+
+function parseAccessories(value: unknown): (ItemId | null)[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  const entries: unknown[] = value;
+  const accessories: (ItemId | null)[] = [];
+  for (let index = 0; index < ACCESSORY_SLOTS; index += 1) {
+    const entry = entries[index];
+    if (entry === null || entry === undefined) {
+      accessories.push(null);
+      continue;
+    }
+    if (!isItemId(entry)) {
+      return null;
+    }
+    accessories.push(entry);
+  }
+  return accessories;
+}
+
+function parseInventory(value: unknown): (InventorySlot | null)[] | null {
+  if (!Array.isArray(value) || value.length === 0) {
+    return null;
+  }
+
+  const inventory: (InventorySlot | null)[] = [];
+  const entries: unknown[] = value;
+  for (const entry of entries) {
+    if (entry === null) {
+      inventory.push(null);
+      continue;
+    }
+    if (!isRecord(entry)) {
+      return null;
+    }
+    const itemId = entry.itemId;
+    const count = entry.count;
+    if (
+      !isItemId(itemId) ||
+      !Number.isInteger(count) ||
+      (count as number) <= 0
+    ) {
+      return null;
+    }
+    inventory.push({ itemId, count: count as number });
+  }
+  return inventory;
+}
+
+function parseTilesRLE(
+  value: unknown,
+  expectedLength: number,
+): number[] | null {
+  if (!Array.isArray(value) || value.length % 2 !== 0) {
+    return null;
+  }
+
+  const raw: unknown[] = value;
+  const rle: number[] = [];
+  let total = 0;
+  for (let index = 0; index < raw.length; index += 2) {
+    const tile = raw[index];
+    const runLength = raw[index + 1];
+    if (
+      !Number.isInteger(tile) ||
+      !Number.isInteger(runLength) ||
+      (tile as number) < 0 ||
+      (tile as number) > 255 ||
+      (runLength as number) <= 0
+    ) {
+      return null;
+    }
+    total += runLength as number;
+    if (total > expectedLength) {
+      return null;
+    }
+    rle.push(tile as number, runLength as number);
+  }
+
+  return total === expectedLength ? rle : null;
+}
+
+function readNumber(record: Record<string, unknown>, key: string): number | null {
+  const value = record[key];
+  return isFiniteNumber(value) ? value : null;
+}
+
+export function deserializeGameState(json: string, state: GameState): boolean {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return false;
+  }
+
+  if (!isRecord(parsed)) {
+    return false;
+  }
+
+  const seed = readNumber(parsed, 'seed');
+  const width = readNumber(parsed, 'width');
+  const height = readNumber(parsed, 'height');
+  if (
+    seed === null ||
+    width === null ||
+    height === null ||
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    !Number.isSafeInteger(width * height)
+  ) {
+    return false;
+  }
+
+  const expectedLength = width * height;
+  const rle = parseTilesRLE(parsed.tilesRLE, expectedLength);
+  if (!rle) {
+    return false;
+  }
+
+  const surfaceRaw = parsed.surfaceHeights;
+  if (!Array.isArray(surfaceRaw) || surfaceRaw.length !== width) {
+    return false;
+  }
+  const surfaceEntries: unknown[] = surfaceRaw;
+  const surfaceHeights = new Int16Array(width);
+  for (let index = 0; index < width; index += 1) {
+    const value = surfaceEntries[index];
+    if (!Number.isFinite(value) || !Number.isInteger(value)) {
+      return false;
+    }
+    surfaceHeights[index] = value as number;
+  }
+
+  let corruptionStartX: number | undefined;
+  if (parsed.corruptionStartX !== undefined) {
+    const value = readNumber(parsed, 'corruptionStartX');
+    if (value === null || !Number.isInteger(value) || value < 0) {
+      return false;
+    }
+    corruptionStartX = value;
+  }
+
+  let chests: ChestData[] | undefined;
+  if (parsed.chests !== undefined) {
+    const parsedChests = parseChests(parsed.chests);
+    if (!parsedChests) {
+      return false;
+    }
+    chests = parsedChests;
+  }
+
+  const playerRaw = parsed.player;
+  if (!isRecord(playerRaw)) {
+    return false;
+  }
+  const x = readNumber(playerRaw, 'x');
+  const y = readNumber(playerRaw, 'y');
+  const hp = readNumber(playerRaw, 'hp');
+  const maxHp = readNumber(playerRaw, 'maxHp');
+  const spawnX = readNumber(playerRaw, 'spawnX');
+  const spawnY = readNumber(playerRaw, 'spawnY');
+  if (
+    x === null ||
+    y === null ||
+    hp === null ||
+    maxHp === null ||
+    maxHp <= 0 ||
+    spawnX === null ||
+    spawnY === null
+  ) {
+    return false;
+  }
+
+  const inventory = parseInventory(playerRaw.inventory);
+  if (!inventory) {
+    return false;
+  }
+
+  const selectedSlotRaw = readNumber(playerRaw, 'selectedSlot');
+  if (
+    selectedSlotRaw === null ||
+    !Number.isInteger(selectedSlotRaw) ||
+    selectedSlotRaw < 0 ||
+    selectedSlotRaw >= inventory.length
+  ) {
+    return false;
+  }
+
+  const equippedRaw = playerRaw.equippedArmor;
+  let equippedArmor: ItemId | null;
+  if (equippedRaw === null) {
+    equippedArmor = null;
+  } else if (isItemId(equippedRaw)) {
+    equippedArmor = equippedRaw;
+  } else {
+    return false;
+  }
+
+  let mana: number | undefined;
+  if (playerRaw.mana !== undefined) {
+    const value = readNumber(playerRaw, 'mana');
+    if (value === null || value < 0) {
+      return false;
+    }
+    mana = value;
+  }
+
+  let maxMana: number | undefined;
+  if (playerRaw.maxMana !== undefined) {
+    const value = readNumber(playerRaw, 'maxMana');
+    if (value === null || value < 0) {
+      return false;
+    }
+    maxMana = value;
+  }
+
+  let accessories: (ItemId | null)[] | undefined;
+  if (playerRaw.accessories !== undefined) {
+    const parsedAccessories = parseAccessories(playerRaw.accessories);
+    if (!parsedAccessories) {
+      return false;
+    }
+    accessories = parsedAccessories;
+  }
+
+  const timeRaw = parsed.time;
+  if (!isRecord(timeRaw)) {
+    return false;
+  }
+  const dayTime = readNumber(timeRaw, 'dayTime');
+  const dayCount = readNumber(timeRaw, 'dayCount');
+  if (dayTime === null || dayCount === null) {
+    return false;
+  }
+  const ambientLight =
+    readNumber(timeRaw, 'ambientLight') ?? computeAmbientLight(dayTime);
+
+  const bossRaw = parsed.boss;
+  if (!isRecord(bossRaw)) {
+    return false;
+  }
+  const defeated = bossRaw.defeated;
+  const defeatedCount = readNumber(bossRaw, 'defeatedCount');
+  if (typeof defeated !== 'boolean' || defeatedCount === null || defeatedCount < 0) {
+    return false;
+  }
+
+  let wormDefeated: boolean | undefined;
+  let wormDefeatedCount: number | undefined;
+  if (parsed.wormBoss !== undefined) {
+    const wormRaw = parsed.wormBoss;
+    if (!isRecord(wormRaw)) {
+      return false;
+    }
+    const wormDefeatedValue = wormRaw.defeated;
+    const wormCountValue = readNumber(wormRaw, 'defeatedCount');
+    if (
+      typeof wormDefeatedValue !== 'boolean' ||
+      wormCountValue === null ||
+      wormCountValue < 0
+    ) {
+      return false;
+    }
+    wormDefeated = wormDefeatedValue;
+    wormDefeatedCount = Math.floor(wormCountValue);
+  }
+
+  // All validation passed; commit the restored world and player atomically.
+  const world = state.world;
+  world.seed = seed;
+  world.width = width;
+  world.height = height;
+  world.tiles = decodeTilesRLE(rle, expectedLength);
+  world.light = new Float32Array(expectedLength);
+  world.surfaceHeights = surfaceHeights;
+  world.corruptionStartX = corruptionStartX;
+  world.chests = chests;
+
+  const player = state.player;
+  player.x = x;
+  player.y = y;
+  player.vx = 0;
+  player.vy = 0;
+  player.hp = hp;
+  player.maxHp = maxHp;
+  if (mana !== undefined) {
+    player.mana = mana;
+  }
+  if (maxMana !== undefined) {
+    player.maxMana = maxMana;
+  }
+  player.spawnX = spawnX;
+  player.spawnY = spawnY;
+  player.equippedArmor = equippedArmor;
+  if (accessories !== undefined) {
+    player.accessories = accessories;
+  }
+  player.inventory = inventory;
+  player.selectedSlot = selectedSlotRaw;
+  player.dead = false;
+  player.respawnTimer = 0;
+  player.invulnTimer = 0;
+  player.dropThroughTimer = 0;
+  player.swingTimer = 0;
+  player.useCooldown = 0;
+  player.miningTarget = null;
+  player.onGround = false;
+
+  state.time.dayTime = dayTime;
+  state.time.dayCount = dayCount;
+  state.time.ambientLight = ambientLight;
+
+  state.boss.defeated = defeated;
+  state.boss.defeatedCount = Math.floor(defeatedCount);
+  state.boss.active = false;
+  state.boss.trail = [];
+
+  if (
+    state.wormBoss &&
+    wormDefeated !== undefined &&
+    wormDefeatedCount !== undefined
+  ) {
+    state.wormBoss.defeated = wormDefeated;
+    state.wormBoss.defeatedCount = wormDefeatedCount;
+    state.wormBoss.active = false;
+  }
+
+  state.enemies.length = 0;
+  state.projectiles.length = 0;
+  return true;
+}
+
+export function saveToStorage(state: GameState): boolean {
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) {
+      return false;
+    }
+    storage.setItem(SAVE_STORAGE_KEY, serializeGameState(state));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadFromStorage(state: GameState): boolean {
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) {
+      return false;
+    }
+    const json = storage.getItem(SAVE_STORAGE_KEY);
+    if (json === null) {
+      return false;
+    }
+    return deserializeGameState(json, state);
+  } catch {
+    return false;
+  }
+}
+
+export function clearStorage(): void {
+  try {
+    const storage = globalThis.localStorage;
+    if (storage) {
+      storage.removeItem(SAVE_STORAGE_KEY);
+    }
+  } catch {
+    // Storage can be unavailable (private mode / SSR); clearing is best effort.
+  }
+}

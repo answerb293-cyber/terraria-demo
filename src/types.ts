@@ -1,0 +1,330 @@
+export const enum TileType {
+  Air = 0,
+  Grass = 1,
+  Dirt = 2,
+  Stone = 3,
+  Wood = 4,
+  TreeTrunk = 5,
+  TreeLeaves = 6,
+  CopperOre = 7,
+  IronOre = 8,
+  Workbench = 9,
+  Torch = 10,
+  Platform = 11,
+  MushroomTile = 12,
+  // V2 Corruption & Exploration tiles
+  CorruptGrass = 13,
+  Ebonstone = 14,
+  DemoniteOre = 15,
+  LifeCrystal = 16,
+  ChestTile = 17,
+}
+
+export type ItemId =
+  | 'dirt'
+  | 'stone'
+  | 'wood'
+  | 'copper_ore'
+  | 'iron_ore'
+  | 'workbench'
+  | 'torch'
+  | 'platform'
+  | 'wood_pickaxe'
+  | 'copper_pickaxe'
+  | 'iron_pickaxe'
+  | 'wood_sword'
+  | 'copper_sword'
+  | 'iron_sword'
+  | 'wood_bow'
+  | 'arrow'
+  | 'copper_armor'
+  | 'iron_armor'
+  | 'mushroom'
+  | 'healing_potion'
+  | 'suspicious_eye'
+  // V2 items
+  | 'ebonstone'
+  | 'demonite_ore'
+  | 'demonite_pickaxe'
+  | 'demonite_sword'
+  | 'demonite_bow'
+  | 'demonite_armor'
+  | 'spark_wand'
+  | 'star_staff'
+  | 'cloud_bottle'
+  | 'hermes_boots'
+  | 'regen_band'
+  | 'magic_mirror'
+  | 'life_crystal'
+  | 'worm_bait';
+
+export type ItemCategory =
+  | 'block'
+  | 'pickaxe'
+  | 'weapon'
+  | 'bow'
+  | 'magic'
+  | 'ammo'
+  | 'armor'
+  | 'accessory'
+  | 'tool'
+  | 'consumable'
+  | 'summon';
+
+export interface ItemDef {
+  id: ItemId;
+  name: string;
+  category: ItemCategory;
+  maxStack: number;
+  tileType?: TileType;
+  miningPower?: number;
+  damage?: number;
+  swingDuration?: number;
+  range?: number;
+  defense?: number;
+  healAmount?: number;
+  manaCost?: number;
+  maxHpBonus?: number;
+  color: string;
+  accentColor?: string;
+  description: string;
+}
+
+export interface TileDef {
+  type: TileType;
+  name: string;
+  solid: boolean;
+  platform: boolean;
+  opaque: boolean;
+  lightEmit: number; // 0..1
+  hardness: number; // seconds with power 1
+  minPickaxePower: number;
+  dropItem: ItemId | null;
+  minDrop?: number;
+  maxDrop?: number;
+}
+
+export interface InventorySlot {
+  itemId: ItemId;
+  count: number;
+}
+
+export interface RecipeDef {
+  id: string;
+  result: { itemId: ItemId; count: number };
+  ingredients: { itemId: ItemId; count: number }[];
+  requiresWorkbench: boolean;
+}
+
+export interface ChestData {
+  tx: number;
+  ty: number;
+  opened: boolean;
+  items: { itemId: ItemId; count: number }[];
+}
+
+export interface WorldData {
+  width: number;
+  height: number;
+  seed: number;
+  tiles: Uint8Array;
+  light: Float32Array;
+  surfaceHeights: Int16Array;
+  corruptionStartX?: number;
+  chests?: ChestData[];
+}
+
+export interface MiningTarget {
+  tx: number;
+  ty: number;
+  progress: number; // 0..1
+}
+
+export interface PlayerState {
+  x: number; // pixel coords (top-left of AABB)
+  y: number;
+  vx: number;
+  vy: number;
+  width: number;
+  height: number;
+  facing: 1 | -1;
+  onGround: boolean;
+  dropThroughTimer: number;
+  hp: number;
+  maxHp: number;
+  mana?: number;
+  maxMana?: number;
+  invulnTimer: number;
+  respawnTimer: number;
+  dead: boolean;
+  spawnX: number;
+  spawnY: number;
+  equippedArmor: ItemId | null;
+  accessories?: (ItemId | null)[]; // length 3
+  doubleJumpAvailable?: boolean;
+  regenAccumulator?: number;
+  inventory: (InventorySlot | null)[]; // length 36, 0..8 = hotbar
+  selectedSlot: number; // 0..8
+  swingTimer: number;
+  swingDuration: number;
+  swingAngle: number;
+  useCooldown: number;
+  miningTarget: MiningTarget | null;
+  animTimer: number;
+}
+
+export interface DropEntity {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  itemId: ItemId;
+  count: number;
+  pickupDelay: number;
+  life: number;
+}
+
+export type EnemyKind = 'slime' | 'zombie' | 'eye_minion' | 'eater';
+
+export interface EnemyEntity {
+  id: number;
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  width: number;
+  height: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  facing: 1 | -1;
+  onGround: boolean;
+  aiTimer: number;
+  invulnTimer: number;
+}
+
+export type BossAIState = 'hover' | 'dash_prepare' | 'dashing' | 'enrage_transition';
+
+export interface BossState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  phase: 1 | 2;
+  aiState: BossAIState;
+  aiTimer: number;
+  dashTargetX: number;
+  dashTargetY: number;
+  dashCount: number;
+  minionCooldown: number;
+  invulnTimer: number;
+  rotation: number;
+  trail: { x: number; y: number; alpha: number }[];
+  defeated: boolean;
+  defeatedCount: number;
+}
+
+export interface WormSegment {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  maxHp: number;
+  radius: number;
+  rotation: number;
+  invulnTimer: number;
+}
+
+export interface WormBossState {
+  active: boolean;
+  name: string;
+  segments: WormSegment[];
+  damage: number;
+  aiTimer: number;
+  targetX: number;
+  targetY: number;
+  defeated: boolean;
+  defeatedCount: number;
+}
+
+export type ProjectileKind = 'arrow' | 'fireball' | 'star';
+
+export interface ProjectileEntity {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  fromPlayer: boolean;
+  life: number;
+  kind?: ProjectileKind;
+  homing?: boolean;
+  color?: string;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  color: string;
+  size: number;
+  life: number;
+  maxLife: number;
+  gravity: number;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface GameTime {
+  dayTime: number; // 0..1 (0.0-0.6 day, 0.6-1.0 night)
+  dayCount: number;
+  ambientLight: number; // 0.14..1.0
+}
+
+export interface CameraState {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  shakeTimer: number;
+  shakeIntensity: number;
+}
+
+export interface GameState {
+  world: WorldData;
+  player: PlayerState;
+  drops: DropEntity[];
+  enemies: EnemyEntity[];
+  boss: BossState;
+  wormBoss?: WormBossState;
+  projectiles: ProjectileEntity[];
+  particles: Particle[];
+  floatingTexts: FloatingText[];
+  time: GameTime;
+  camera: CameraState;
+  inventoryOpen: boolean;
+  victoryShown: boolean;
+  wormVictoryShown?: boolean;
+  nextEntityId: number;
+  statusMessage: string;
+  statusMessageTimer: number;
+}
