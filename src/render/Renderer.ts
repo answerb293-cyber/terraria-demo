@@ -1876,37 +1876,108 @@ export class GameRenderer {
       ctx.rotate(angle * p.facing);
       const size =
         selected.itemId === 'molten_sword'
-          ? 21
+          ? 25
           : selected.itemId === 'demonite_sword'
-            ? 20
-            : item.category === 'block'
-              ? 8
-              : 14;
-      if (selected.itemId === 'demonite_sword' && p.swingTimer > 0 && p.swingDuration > 0) {
-        ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 0.95, -Math.PI * 0.65, -Math.PI * 0.1);
-        ctx.stroke();
-      }
-      if (selected.itemId === 'molten_sword' && p.swingTimer > 0 && p.swingDuration > 0) {
-        // Blazing swing arc trailing the greatsword.
+            ? 23
+            : selected.itemId === 'demonite_bow' ||
+                selected.itemId === 'molten_bow' ||
+                selected.itemId === 'star_staff' ||
+                selected.itemId === 'demonite_pickaxe'
+              ? 17
+              : item.category === 'block'
+                ? 8
+                : 14;
+
+      const isDemoniteWeapon =
+        selected.itemId === 'demonite_sword' ||
+        selected.itemId === 'demonite_bow' ||
+        selected.itemId === 'demonite_pickaxe' ||
+        selected.itemId === 'star_staff';
+      const isMoltenWeapon =
+        selected.itemId === 'molten_sword' || selected.itemId === 'molten_bow';
+
+      if (isDemoniteWeapon || isMoltenWeapon) {
+        const pulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.008);
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
-        ctx.lineWidth = 5;
+        const glowRadius = size * 0.85 * pulse;
+        const glow = ctx.createRadialGradient(0, -size * 0.5, 1, 0, -size * 0.5, glowRadius);
+        if (isMoltenWeapon) {
+          glow.addColorStop(0, 'rgba(253, 224, 71, 0.45)');
+          glow.addColorStop(0.45, 'rgba(249, 115, 22, 0.28)');
+          glow.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        } else {
+          glow.addColorStop(0, 'rgba(233, 213, 255, 0.42)');
+          glow.addColorStop(0.5, 'rgba(168, 85, 247, 0.25)');
+          glow.addColorStop(1, 'rgba(109, 40, 217, 0)');
+        }
+        ctx.fillStyle = glow;
+        ctx.fillRect(-glowRadius, -size * 0.5 - glowRadius, glowRadius * 2, glowRadius * 2);
+        ctx.restore();
+      }
+
+      if (selected.itemId === 'demonite_sword' && p.swingTimer > 0 && p.swingDuration > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(139, 92, 246, 0.48)';
+        ctx.lineWidth = 6;
         ctx.beginPath();
-        ctx.arc(0, 0, size * 1.02, -Math.PI * 0.72, -Math.PI * 0.06);
+        ctx.arc(0, 0, size * 1.04, -Math.PI * 0.72, -Math.PI * 0.05);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(249, 115, 22, 0.8)';
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.82)';
+        ctx.lineWidth = 3.2;
         ctx.beginPath();
-        ctx.arc(0, 0, size * 0.94, -Math.PI * 0.68, -Math.PI * 0.1);
+        ctx.arc(0, 0, size * 0.96, -Math.PI * 0.68, -Math.PI * 0.08);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
+        ctx.strokeStyle = 'rgba(250, 245, 255, 0.95)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.arc(0, 0, size * 0.86, -Math.PI * 0.64, -Math.PI * 0.14);
+        ctx.arc(0, 0, size * 0.88, -Math.PI * 0.62, -Math.PI * 0.12);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (selected.itemId === 'molten_sword' && p.swingTimer > 0 && p.swingDuration > 0) {
+        // Blazing multi-layer storm swing arc trailing the molten greatsword.
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(220, 38, 38, 0.45)';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 1.08, -Math.PI * 0.76, -Math.PI * 0.02);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.82)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.98, -Math.PI * 0.72, -Math.PI * 0.06);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.95)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.9, -Math.PI * 0.66, -Math.PI * 0.1);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.84, -Math.PI * 0.6, -Math.PI * 0.16);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (
+        (selected.itemId === 'demonite_bow' ||
+          selected.itemId === 'molten_bow' ||
+          selected.itemId === 'star_staff') &&
+        p.swingTimer > 0 &&
+        p.swingDuration > 0
+      ) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle =
+          selected.itemId === 'molten_bow'
+            ? 'rgba(251, 146, 60, 0.85)'
+            : 'rgba(192, 132, 252, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(4, -size * 0.45, 7, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
