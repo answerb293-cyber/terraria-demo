@@ -649,6 +649,63 @@ export function performMeleeAttack(
 
   callbacks?.onSwing?.();
 
+  // Demonite & Molten signature melee weapon specials (sword beams & lava bursts)
+  if (item.id === 'demonite_sword') {
+    const aimAngle = Math.atan2(targetWorldY - center.y, targetWorldX - center.x);
+    callbacks?.onSpawnParticle?.(
+      center.x + player.facing * 18,
+      center.y - 2,
+      '#c084fc',
+      10,
+    );
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 12,
+      y: center.y - 2,
+      vx: Math.cos(aimAngle) * 390,
+      vy: Math.sin(aimAngle) * 390,
+      damage: Math.max(1, Math.round((item.damage ?? 38) * 0.65)),
+      fromPlayer: true,
+      life: 0.36,
+      kind: 'star',
+      homing: false,
+      color: '#c084fc',
+    });
+    state.nextEntityId += 1;
+  } else if (item.id === 'molten_sword') {
+    const baseAngle = Math.atan2(targetWorldY - center.y, targetWorldX - center.x);
+    callbacks?.onSpawnParticle?.(
+      center.x + player.facing * 20,
+      center.y - 2,
+      '#fb923c',
+      14,
+    );
+    for (const spread of [-0.14, 0.14]) {
+      const ang = baseAngle + spread;
+      state.projectiles.push({
+        id: state.nextEntityId,
+        x: center.x + player.facing * 14,
+        y: center.y - 2,
+        vx: Math.cos(ang) * 340,
+        vy: Math.sin(ang) * 340,
+        damage: Math.max(1, Math.round((item.damage ?? 54) * 0.52)),
+        fromPlayer: true,
+        life: 0.48,
+        kind: 'fireball',
+        homing: false,
+        color: '#fb923c',
+      });
+      state.nextEntityId += 1;
+    }
+  } else if (item.id === 'demonite_pickaxe') {
+    callbacks?.onSpawnParticle?.(
+      center.x + player.facing * 14,
+      center.y,
+      '#a855f7',
+      4,
+    );
+  }
+
   const range = item.range ?? 48;
   const verticalHalf = Math.max(26, player.height / 2 + 12);
   const minX = player.facing === 1 ? center.x : center.x - range;
@@ -804,6 +861,11 @@ export function fireBow(
   };
   state.nextEntityId += 1;
   state.projectiles.push(projectile);
+  if (isMoltenBow) {
+    callbacks?.onSpawnParticle?.(center.x + player.facing * 10, center.y, '#fb923c', 8);
+  } else if (isDemonBow) {
+    callbacks?.onSpawnParticle?.(center.x + player.facing * 10, center.y, '#c084fc', 6);
+  }
   callbacks?.onBow?.();
   return true;
 }
@@ -868,6 +930,12 @@ export function castMagicWeapon(
   };
   state.nextEntityId += 1;
   state.projectiles.push(projectile);
+  callbacks?.onSpawnParticle?.(
+    center.x + player.facing * 12,
+    center.y - 4,
+    isSparkWand ? '#fb923c' : '#e879f9',
+    8,
+  );
   callbacks?.onBow?.();
   return true;
 }
@@ -1024,7 +1092,23 @@ export function updateProjectiles(
       }
     }
 
+    if (projectile.fromPlayer && projectile.color && Math.random() < 0.45) {
+      callbacks?.onSpawnParticle?.(projectile.x, projectile.y, projectile.color, 1);
+    }
+
     if (destroyed) {
+      if (projectile.kind === 'hell_arrow') {
+        callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#f97316', 14);
+        callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#fde047', 6);
+        for (let ei = state.enemies.length - 1; ei >= 0; ei -= 1) {
+          const splashTarget = state.enemies[ei];
+          if (splashTarget.invulnTimer > 0) continue;
+          const sc = enemyCenter(splashTarget);
+          if (Math.hypot(sc.x - projectile.x, sc.y - projectile.y) <= 52) {
+            hurtEnemy(state, splashTarget, 18, sc.x < projectile.x ? -140 : 140, callbacks);
+          }
+        }
+      }
       state.projectiles.splice(index, 1);
     }
   }
