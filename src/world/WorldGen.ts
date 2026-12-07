@@ -1,4 +1,9 @@
-import { TILE_DEFS, WORLD_HEIGHT, WORLD_WIDTH } from '../constants';
+import {
+  TILE_DEFS,
+  UNDERWORLD_START_Y,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+} from '../constants';
 import { TileType, type ChestData, type ItemId, type WorldData } from '../types';
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
@@ -8,6 +13,16 @@ const SPAWN_BLEND_RADIUS = 18;
 const MIN_SURFACE = 48;
 const MAX_SURFACE = 66;
 const CORRUPTION_START_X = Math.floor(WORLD_WIDTH * 0.66);
+/** Ordinary underground features never generate at or below this row. */
+const UNDERWORLD_CUTOFF = UNDERWORLD_START_Y - 2;
+const UNDERWORLD_CEILING_END = 172;
+const UNDERWORLD_CAVERN_TOP = 173;
+const UNDERWORLD_CAVERN_BOTTOM = 195;
+const UNDERWORLD_FLOOR_TOP = 196;
+const UNDERWORLD_HELLSTONE_BOTTOM = 207;
+const RUIN_COUNT = 5;
+const RUIN_SPACING = 90;
+const HELLSTONE_TARGET = 160;
 
 /** Deterministic 32-bit PRNG. */
 function mulberry32(seed: number): () => number {
@@ -125,9 +140,11 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     height: WORLD_HEIGHT,
     seed: actualSeed,
     tiles,
+    walls: new Uint8Array(WORLD_WIDTH * WORLD_HEIGHT),
     light: new Float32Array(WORLD_WIDTH * WORLD_HEIGHT),
     surfaceHeights: new Int16Array(WORLD_WIDTH),
     corruptionStartX: CORRUPTION_START_X,
+    underworldStartY: UNDERWORLD_START_Y,
     chests,
   };
 
@@ -180,7 +197,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   const caveSmall = createNoise2D(rng, WORLD_WIDTH, WORLD_HEIGHT, 8);
   for (let x = 0; x < WORLD_WIDTH; x++) {
     const caveStart = heights[x] + 6;
-    for (let y = caveStart; y < WORLD_HEIGHT - 1; y++) {
+    for (let y = caveStart; y < UNDERWORLD_CUTOFF; y++) {
       const n = caveLarge(x, y) * 0.64 + caveSmall(x, y) * 0.36;
       if (n > 0.615) {
         tiles[y * WORLD_WIDTH + x] = TileType.Air;
@@ -240,7 +257,10 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     const centerSurface = heights[roomX];
     const roomY = Math.max(
       12,
-      Math.min(WORLD_HEIGHT - 7, centerSurface + 26 + Math.floor(rng() * 55)),
+      Math.min(
+        UNDERWORLD_CUTOFF - 4,
+        centerSurface + 26 + Math.floor(rng() * 55),
+      ),
     );
 
     for (let dy = 0; dy < 4; dy++) {
@@ -305,6 +325,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
         const depth = y - heights[x];
         const index = y * WORLD_WIDTH + x;
         if (
+          y < UNDERWORLD_CUTOFF &&
           depth >= minDepth &&
           depth <= maxDepth &&
           tiles[index] === requiredTile &&
@@ -373,8 +394,8 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   let ironCount = 0;
   for (let i = 0; i < 60; i++) {
     const x = randomSurfaceColumn();
-    const depth = 28 + Math.floor(rng() * 80);
-    const y = Math.min(WORLD_HEIGHT - 2, heights[x] + depth);
+    const depth = 28 + Math.floor(rng() * 70);
+    const y = Math.min(UNDERWORLD_CUTOFF - 2, heights[x] + depth);
     ironCount += placeOreVein(
       TileType.IronOre,
       x,
@@ -388,8 +409,8 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   while (ironCount < 100 && ironGuard < 240) {
     ironGuard++;
     const x = randomSurfaceColumn();
-    const depth = 28 + Math.floor(rng() * 80);
-    const y = Math.min(WORLD_HEIGHT - 2, heights[x] + depth);
+    const depth = 28 + Math.floor(rng() * 70);
+    const y = Math.min(UNDERWORLD_CUTOFF - 2, heights[x] + depth);
     ironCount += placeOreVein(
       TileType.IronOre,
       x,
@@ -404,8 +425,8 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   let demoniteCount = 0;
   for (let i = 0; i < 40; i++) {
     const x = randomCorruptColumn();
-    const depth = 12 + Math.floor(rng() * 110);
-    const y = Math.min(WORLD_HEIGHT - 2, heights[x] + depth);
+    const depth = 12 + Math.floor(rng() * 84);
+    const y = Math.min(UNDERWORLD_CUTOFF - 2, heights[x] + depth);
     demoniteCount += placeOreVein(
       TileType.DemoniteOre,
       x,
@@ -420,8 +441,8 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   while (demoniteCount < 125 && demoniteGuard < 320) {
     demoniteGuard++;
     const x = randomCorruptColumn();
-    const depth = 12 + Math.floor(rng() * 110);
-    const y = Math.min(WORLD_HEIGHT - 2, heights[x] + depth);
+    const depth = 12 + Math.floor(rng() * 84);
+    const y = Math.min(UNDERWORLD_CUTOFF - 2, heights[x] + depth);
     demoniteCount += placeOreVein(
       TileType.DemoniteOre,
       x,
@@ -495,11 +516,12 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     crystalAttempts += 1;
     const tx = 8 + Math.floor(rng() * (WORLD_WIDTH - 16));
     const surface = heights[tx];
-    const maxDepth = WORLD_HEIGHT - surface - 8;
-    if (maxDepth <= 12) {
+    const minTy = surface + 12;
+    const maxTy = UNDERWORLD_CUTOFF - 2;
+    if (maxTy <= minTy) {
       continue;
     }
-    const ty = surface + 12 + Math.floor(rng() * (maxDepth - 12));
+    const ty = minTy + Math.floor(rng() * (maxTy - minTy + 1));
     if (getTile(world, tx, ty) !== TileType.Air) {
       continue;
     }
@@ -519,6 +541,154 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
         tiles[y * WORLD_WIDTH + x] = TileType.Air;
       }
     }
+  }
+
+  // --- Underworld -----------------------------------------------------------
+  // A gently undulating ash ceiling seals the hell layer, except for a handful
+  // of four-tile-wide shafts that connect it to the ordinary caves above.
+  const ceilingNoise = createNoise1D(rng, 17);
+  const shaftCount = 3 + (rng() < 0.65 ? 1 : 0);
+  const shaftColumns = new Set<number>();
+  for (let shaft = 0; shaft < shaftCount; shaft += 1) {
+    const center = Math.floor((WORLD_WIDTH * (shaft + 0.5)) / shaftCount);
+    for (let dx = -2; dx <= 1; dx += 1) {
+      const tx = center + dx;
+      if (tx >= 0 && tx < WORLD_WIDTH) {
+        shaftColumns.add(tx);
+      }
+    }
+  }
+
+  for (let x = 0; x < WORLD_WIDTH; x += 1) {
+    const n = ceilingNoise(x);
+    const ceilingRow = UNDERWORLD_START_Y + 2 + Math.round((n - 0.5) * 4);
+    if (shaftColumns.has(x)) {
+      continue;
+    }
+    for (let y = ceilingRow; y <= UNDERWORLD_CEILING_END; y += 1) {
+      setTile(world, x, y, TileType.Ash);
+    }
+  }
+
+  for (const shaftX of shaftColumns) {
+    const shaftTop = Math.max(heights[shaftX] + 8, UNDERWORLD_CUTOFF - 18);
+    for (let y = shaftTop; y <= UNDERWORLD_CEILING_END; y += 1) {
+      setTile(world, shaftX, y, TileType.Air);
+    }
+  }
+
+  // The grand hell cavern: everything between the ash ceiling and the ash
+  // floor is carved open for the Wall of Flesh arena.
+  for (let y = UNDERWORLD_CAVERN_TOP; y <= UNDERWORLD_CAVERN_BOTTOM; y += 1) {
+    for (let x = 0; x < WORLD_WIDTH; x += 1) {
+      setTile(world, x, y, TileType.Air);
+    }
+  }
+
+  // Five obsidian ruin pavilions: twin pillars holding up a flat roof platform.
+  const ruinStartX = Math.floor(
+    (WORLD_WIDTH - (RUIN_COUNT - 1) * RUIN_SPACING) / 2,
+  );
+  const ruinRoofY = UNDERWORLD_CAVERN_TOP + 12;
+  for (let ruin = 0; ruin < RUIN_COUNT; ruin += 1) {
+    const centerX = ruinStartX + ruin * RUIN_SPACING;
+    for (let dx = -5; dx <= 5; dx += 1) {
+      setTile(world, centerX + dx, ruinRoofY, TileType.ObsidianBrick);
+    }
+    for (const pillarDx of [-5, -4, 4, 5]) {
+      for (let y = ruinRoofY + 1; y <= UNDERWORLD_CAVERN_BOTTOM; y += 1) {
+        setTile(world, centerX + pillarDx, y, TileType.ObsidianBrick);
+      }
+    }
+  }
+
+  // The molten floor is solid ash; lava pools are carved into shallow basins.
+  for (let y = UNDERWORLD_FLOOR_TOP; y < WORLD_HEIGHT; y += 1) {
+    for (let x = 0; x < WORLD_WIDTH; x += 1) {
+      setTile(world, x, y, TileType.Ash);
+    }
+  }
+
+  const poolCount = 7 + (rng() < 0.5 ? 1 : 0);
+  const poolMargin = 8;
+  const poolSlot = Math.floor((WORLD_WIDTH - poolMargin * 2) / poolCount);
+  for (let pool = 0; pool < poolCount; pool += 1) {
+    const poolWidth = 12 + Math.floor(rng() * 13); // 12..24
+    const poolDepth = 2 + Math.floor(rng() * 3); // 2..4
+    const slotStart = poolMargin + pool * poolSlot;
+    const jitterRange = Math.max(1, poolSlot - poolWidth - 1);
+    const poolX = Math.max(
+      2,
+      Math.min(
+        WORLD_WIDTH - poolWidth - 2,
+        slotStart + Math.floor(rng() * jitterRange),
+      ),
+    );
+    for (let dx = 0; dx < poolWidth; dx += 1) {
+      for (let dy = 0; dy < poolDepth; dy += 1) {
+        setTile(
+          world,
+          poolX + dx,
+          UNDERWORLD_FLOOR_TOP + dy,
+          TileType.LavaTile,
+        );
+      }
+    }
+  }
+
+  // Rich hellstone veins threaded through the ash, never displacing lava.
+  const placeHellstoneVein = (
+    startX: number,
+    startY: number,
+    size: number,
+  ): number => {
+    let x = startX;
+    let y = startY;
+    const positions = new Set<number>();
+    const attempts = size * 12;
+    for (let i = 0; i < attempts && positions.size < size; i += 1) {
+      if (x > 1 && x < WORLD_WIDTH - 2) {
+        const index = y * WORLD_WIDTH + x;
+        if (
+          y >= UNDERWORLD_FLOOR_TOP &&
+          y <= UNDERWORLD_HELLSTONE_BOTTOM &&
+          tiles[index] === TileType.Ash
+        ) {
+          positions.add(index);
+        }
+      }
+      x = Math.max(1, Math.min(WORLD_WIDTH - 2, x + Math.floor(rng() * 3) - 1));
+      y = Math.max(
+        UNDERWORLD_FLOOR_TOP,
+        Math.min(
+          UNDERWORLD_HELLSTONE_BOTTOM,
+          y + Math.floor(rng() * 3) - 1,
+        ),
+      );
+    }
+
+    for (const index of positions) {
+      tiles[index] = TileType.Hellstone;
+    }
+    return positions.size;
+  };
+
+  let hellstoneCount = 0;
+  let hellstoneAttempts = 0;
+  while (
+    hellstoneCount < HELLSTONE_TARGET &&
+    hellstoneAttempts < 500
+  ) {
+    hellstoneAttempts += 1;
+    const startX = 2 + Math.floor(rng() * (WORLD_WIDTH - 4));
+    const startY =
+      UNDERWORLD_FLOOR_TOP +
+      Math.floor(rng() * (UNDERWORLD_HELLSTONE_BOTTOM - UNDERWORLD_FLOOR_TOP + 1));
+    hellstoneCount += placeHellstoneVein(
+      startX,
+      startY,
+      4 + Math.floor(rng() * 6),
+    );
   }
 
   return world;

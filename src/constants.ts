@@ -1,8 +1,9 @@
-import { ItemDef, ItemId, RecipeDef, TileDef, TileType } from './types';
+import { ItemDef, ItemId, RecipeDef, ShopOffer, TileDef, TileType, WallType } from './types';
 
 export const TILE_SIZE = 16;
 export const WORLD_WIDTH = 560;
-export const WORLD_HEIGHT = 200;
+export const WORLD_HEIGHT = 210;
+export const UNDERWORLD_START_Y = 166;
 
 export const GRAVITY = 980;
 export const MAX_FALL_SPEED = 560;
@@ -218,6 +219,72 @@ export const TILE_DEFS: Record<TileType, TileDef> = {
     minPickaxePower: 1,
     dropItem: null,
   },
+  [TileType.DoorClosed]: {
+    type: TileType.DoorClosed,
+    name: '木门',
+    solid: true,
+    platform: false,
+    opaque: false,
+    lightEmit: 0,
+    hardness: 0.45,
+    minPickaxePower: 0,
+    dropItem: 'door',
+  },
+  [TileType.DoorOpen]: {
+    type: TileType.DoorOpen,
+    name: '木门(开)',
+    solid: false,
+    platform: false,
+    opaque: false,
+    lightEmit: 0,
+    hardness: 0.45,
+    minPickaxePower: 0,
+    dropItem: 'door',
+  },
+  [TileType.Ash]: {
+    type: TileType.Ash,
+    name: '灰烬块',
+    solid: true,
+    platform: false,
+    opaque: true,
+    lightEmit: 0,
+    hardness: 0.95,
+    minPickaxePower: 1,
+    dropItem: 'stone',
+  },
+  [TileType.Hellstone]: {
+    type: TileType.Hellstone,
+    name: '狱石矿',
+    solid: true,
+    platform: false,
+    opaque: true,
+    lightEmit: 0.55,
+    hardness: 2.4,
+    minPickaxePower: 3.0,
+    dropItem: 'hellstone',
+  },
+  [TileType.ObsidianBrick]: {
+    type: TileType.ObsidianBrick,
+    name: '黑曜石砖',
+    solid: true,
+    platform: false,
+    opaque: true,
+    lightEmit: 0,
+    hardness: 1.8,
+    minPickaxePower: 1.5,
+    dropItem: 'obsidian_brick',
+  },
+  [TileType.LavaTile]: {
+    type: TileType.LavaTile,
+    name: '岩浆',
+    solid: false,
+    platform: false,
+    opaque: false,
+    lightEmit: 0.92,
+    hardness: 999,
+    minPickaxePower: 99,
+    dropItem: null,
+  },
 };
 
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -246,7 +313,27 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     maxStack: 999,
     tileType: TileType.Wood,
     color: '#a8713e',
-    description: '砍伐树木获得，可用于合成工具、平台和工作台。',
+    description: '砍伐树木获得，可用于合成工具、平台、木门与工作台。',
+  },
+  wood_wall: {
+    id: 'wood_wall',
+    name: '背景木墙',
+    category: 'wall',
+    maxStack: 999,
+    wallType: WallType.WoodWall,
+    color: '#6e4726',
+    accentColor: '#915f34',
+    description: '铺设在房间背后的木质背景墙，建造安全屋必备。',
+  },
+  door: {
+    id: 'door',
+    name: '木门',
+    category: 'block',
+    maxStack: 99,
+    tileType: TileType.DoorClosed,
+    color: '#8c5528',
+    accentColor: '#d4a24c',
+    description: '玩家靠近自动开关，怪物无法进入，安全屋必备。',
   },
   copper_ore: {
     id: 'copper_ore',
@@ -287,6 +374,26 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     color: '#6d28d9',
     accentColor: '#c084fc',
     description: '散发暗紫微光的腐化珍稀矿石，用于锻造魔矿套装与星辰魔杖。',
+  },
+  hellstone: {
+    id: 'hellstone',
+    name: '狱石',
+    category: 'block',
+    maxStack: 999,
+    tileType: TileType.Hellstone,
+    color: '#dc2626',
+    accentColor: '#facc15',
+    description: '地狱深处的炽热矿石（需魔矿镐挖掘），用于锻造终极熔岩装备。',
+  },
+  obsidian_brick: {
+    id: 'obsidian_brick',
+    name: '黑曜石砖',
+    category: 'block',
+    maxStack: 999,
+    tileType: TileType.ObsidianBrick,
+    color: '#312e81',
+    accentColor: '#6366f1',
+    description: '地狱废墟的坚固深紫石砖，可用于建造地狱长桥。',
   },
   workbench: {
     id: 'workbench',
@@ -363,7 +470,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     range: 50,
     color: '#7c3aed',
     accentColor: '#c4b5fd',
-    description: '腐化魔能锻造的极速镐子（挖掘力 3.6）。',
+    description: '腐化魔能锻造的极速镐子（挖掘力 3.6），可挖掘地狱狱石。',
   },
   wood_sword: {
     id: 'wood_sword',
@@ -410,6 +517,18 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#e9d5ff',
     description: '蕴含腐化暗能的强力巨剑（伤害 38）。',
   },
+  molten_sword: {
+    id: 'molten_sword',
+    name: '炽炎巨剑',
+    category: 'weapon',
+    maxStack: 1,
+    damage: 54,
+    swingDuration: 0.2,
+    range: 64,
+    color: '#ea580c',
+    accentColor: '#fde047',
+    description: '狱石熔铸的炽热火焰大剑（伤害 54），挥砍迸发烈焰！',
+  },
   wood_bow: {
     id: 'wood_bow',
     name: '猎弓',
@@ -433,6 +552,18 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     color: '#8b5cf6',
     accentColor: '#e9d5ff',
     description: '猎弓的魔矿升级版（伤害 28），高速连发紫光魔箭。',
+  },
+  molten_bow: {
+    id: 'molten_bow',
+    name: '烈焰魔弓',
+    category: 'bow',
+    maxStack: 1,
+    damage: 42,
+    swingDuration: 0.21,
+    range: 520,
+    color: '#dc2626',
+    accentColor: '#fde047',
+    description: '狱石锻造的终极战弓（伤害 42），发射炽热火矢！',
   },
   spark_wand: {
     id: 'spark_wand',
@@ -468,7 +599,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     damage: 4,
     color: '#c8b28e',
     accentColor: '#9ca3af',
-    description: '猎弓使用的箭矢（附加伤害 4）。',
+    description: '弓类武器使用的箭矢（附加伤害 4）。',
   },
   copper_armor: {
     id: 'copper_armor',
@@ -498,6 +629,16 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#ddd6fe',
     description: '暗影腐化精锻护甲，提供 14 点高额防御。',
   },
+  molten_armor: {
+    id: 'molten_armor',
+    name: '熔岩护甲',
+    category: 'armor',
+    maxStack: 1,
+    defense: 20,
+    color: '#ea580c',
+    accentColor: '#fde047',
+    description: '肉前终极地狱战甲，提供高达 20 点防御与炽热火环！',
+  },
   cloud_bottle: {
     id: 'cloud_bottle',
     name: '云朵瓶',
@@ -525,6 +666,15 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#fecdd3',
     description: '饰品：装备后持续缓慢恢复生命值。',
   },
+  obsidian_skull: {
+    id: 'obsidian_skull',
+    name: '黑曜石护符',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#4338ca',
+    accentColor: '#a5b4fc',
+    description: '饰品：装备后完全免疫地狱岩浆灼伤，下地狱必备！',
+  },
   magic_mirror: {
     id: 'magic_mirror',
     name: '魔镜',
@@ -533,6 +683,16 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     color: '#60a5fa',
     accentColor: '#e0f2fe',
     description: '凝视镜面瞬间传送回出生点（带蓝光传送特效）。',
+  },
+  bomb: {
+    id: 'bomb',
+    name: '炸弹',
+    category: 'throwable',
+    maxStack: 99,
+    damage: 65,
+    color: '#374151',
+    accentColor: '#f97316',
+    description: '朝鼠标方向扔出，1.8 秒后爆炸炸开 3 格半径矿石并重创怪物！',
   },
   mushroom: {
     id: 'mushroom',
@@ -582,7 +742,61 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#f3e8ff',
     description: '使用后召唤腐化穿墙分段 Boss「噬地巨虫」。',
   },
+  voodoo_doll: {
+    id: 'voodoo_doll',
+    name: '向导巫毒娃娃',
+    category: 'summon',
+    maxStack: 5,
+    color: '#991b1b',
+    accentColor: '#fca5a5',
+    description: '在地狱层使用后召唤肉前终极 Boss「血肉之墙」！',
+  },
 };
+
+export const SHOP_OFFERS: ShopOffer[] = [
+  {
+    id: 'buy_healing_potion',
+    itemId: 'healing_potion',
+    count: 2,
+    price: 25,
+    description: '随身保命治疗药水',
+  },
+  {
+    id: 'buy_arrows',
+    itemId: 'arrow',
+    count: 50,
+    price: 20,
+    description: '射手必备大捆木箭',
+  },
+  {
+    id: 'buy_torches',
+    itemId: 'torch',
+    count: 20,
+    price: 15,
+    description: '下矿照明火把包',
+  },
+  {
+    id: 'buy_bombs',
+    itemId: 'bomb',
+    count: 5,
+    price: 30,
+    description: '快速炸矿开路神器',
+  },
+  {
+    id: 'buy_obsidian_skull',
+    itemId: 'obsidian_skull',
+    count: 1,
+    price: 80,
+    description: '下地狱免疫岩浆灼伤饰品',
+  },
+  {
+    id: 'buy_voodoo_doll',
+    itemId: 'voodoo_doll',
+    count: 1,
+    price: 100,
+    description: '在地狱召唤终极 Boss「血肉之墙」',
+  },
+];
 
 export const RECIPES: RecipeDef[] = [
   {
@@ -602,6 +816,18 @@ export const RECIPES: RecipeDef[] = [
     result: { itemId: 'platform', count: 4 },
     ingredients: [{ itemId: 'wood', count: 1 }],
     requiresWorkbench: false,
+  },
+  {
+    id: 'craft_wood_wall',
+    result: { itemId: 'wood_wall', count: 4 },
+    ingredients: [{ itemId: 'wood', count: 1 }],
+    requiresWorkbench: false,
+  },
+  {
+    id: 'craft_door',
+    result: { itemId: 'door', count: 1 },
+    ingredients: [{ itemId: 'wood', count: 4 }],
+    requiresWorkbench: true,
   },
   {
     id: 'craft_spark_wand',
@@ -750,6 +976,33 @@ export const RECIPES: RecipeDef[] = [
     ingredients: [
       { itemId: 'demonite_ore', count: 6 },
       { itemId: 'ebonstone', count: 6 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_molten_sword',
+    result: { itemId: 'molten_sword', count: 1 },
+    ingredients: [
+      { itemId: 'hellstone', count: 12 },
+      { itemId: 'obsidian_brick', count: 4 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_molten_bow',
+    result: { itemId: 'molten_bow', count: 1 },
+    ingredients: [
+      { itemId: 'hellstone', count: 10 },
+      { itemId: 'wood', count: 4 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_molten_armor',
+    result: { itemId: 'molten_armor', count: 1 },
+    ingredients: [
+      { itemId: 'hellstone', count: 18 },
+      { itemId: 'obsidian_brick', count: 6 },
     ],
     requiresWorkbench: true,
   },

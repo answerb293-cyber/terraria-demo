@@ -18,6 +18,7 @@ import type {
 import { getTile } from '../world/WorldGen';
 import { damageBoss } from './BossSystem';
 import { getPlayerDefense, removeItem } from './InventorySystem';
+import { damageWallBoss } from './WallBossSystem';
 import { damageWormSegment } from './WormBossSystem';
 
 export interface CombatCallbacks {
@@ -60,6 +61,13 @@ const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   zombie: { hp: 48, damage: 14, width: 14, height: 26 },
   eye_minion: { hp: 30, damage: 12, width: 14, height: 14 },
   eater: { hp: 42, damage: 15, width: 20, height: 18 },
+};
+
+const COIN_REWARDS: Record<EnemyKind, number> = {
+  slime: 8,
+  zombie: 14,
+  eater: 22,
+  eye_minion: 5,
 };
 
 /** Per-state spawn timers. GameState deliberately has no spawn bookkeeping field. */
@@ -163,6 +171,16 @@ function findHomingTarget(
     const dy = head.y - projectile.y;
     if (dx * dx + dy * dy <= nearestDistanceSquared) {
       nearest = { x: head.x, y: head.y };
+    }
+  }
+
+  const wall = state.wallBoss;
+  if (wall?.active) {
+    const targetY = state.player.y + state.player.height / 2;
+    const dx = wall.x - projectile.x;
+    const dy = targetY - projectile.y;
+    if (dx * dx + dy * dy <= nearestDistanceSquared) {
+      nearest = { x: wall.x, y: targetY };
     }
   }
 
@@ -432,6 +450,9 @@ function killEnemy(
     state.enemies.splice(index, 1);
   }
   const center = enemyCenter(enemy);
+  const reward = COIN_REWARDS[enemy.kind];
+  state.player.coins = (state.player.coins ?? 0) + reward;
+  callbacks?.onFloatingText?.(center.x, center.y - 18, `+${reward}金`, '#facc15');
   callbacks?.onSpawnParticle?.(center.x, center.y, '#f97316', 12);
   dropEnemyLoot(state, enemy, callbacks);
 }
@@ -651,6 +672,23 @@ export function performMeleeAttack(
     damageBoss(state, damage, callbacks);
   }
 
+  const wall = state.wallBoss;
+  if (
+    wall?.active &&
+    rectsOverlap(
+      minX,
+      minY,
+      maxX - minX,
+      maxY - minY,
+      wall.x - 36,
+      wall.topY,
+      72,
+      wall.bottomY - wall.topY,
+    )
+  ) {
+    damageWallBoss(state, damage, callbacks);
+  }
+
   const worm = state.wormBoss;
   if (worm?.active) {
     let segmentHits = 0;
@@ -738,7 +776,8 @@ export function fireBow(
   }
   const distance = Math.hypot(dx, dy);
   const isDemonBow = item.id === 'demonite_bow';
-  const speed = isDemonBow ? 580 : PROJECTILE_SPEED;
+  const isMoltenBow = item.id === 'molten_bow';
+  const speed = isMoltenBow ? 620 : isDemonBow ? 580 : PROJECTILE_SPEED;
   const vx = (dx / distance) * speed;
   const vy = (dy / distance) * speed;
 
@@ -760,8 +799,8 @@ export function fireBow(
     damage: (item.damage ?? 0) + (ITEMS.arrow.damage ?? 0),
     fromPlayer: true,
     life: PROJECTILE_LIFE,
-    kind: 'arrow',
-    color: isDemonBow ? '#c084fc' : undefined,
+    kind: isMoltenBow ? 'hell_arrow' : 'arrow',
+    color: isMoltenBow ? '#fb923c' : isDemonBow ? '#c084fc' : undefined,
   };
   state.nextEntityId += 1;
   state.projectiles.push(projectile);
@@ -850,7 +889,7 @@ export function updateProjectiles(
 
     const isMagicProjectile =
       projectile.kind === 'fireball' || projectile.kind === 'star';
-    if (!isMagicProjectile) {
+    if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
     }
 
@@ -870,6 +909,31 @@ export function updateProjectiles(
       projectile.x += projectile.vx * stepDt;
       projectile.y += projectile.vy * stepDt;
 
+      if (!projectile.fromPlayer) {
+        if (
+          rectsOverlap(
+            projectile.x - 2,
+            projectile.y - 2,
+            4,
+            4,
+            state.player.x,
+            state.player.y,
+            state.player.width,
+            state.player.height,
+          )
+        ) {
+          damagePlayer(
+            state,
+            projectile.damage,
+            projectile.vx >= 0 ? 180 : -180,
+            callbacks,
+          );
+          destroyed = true;
+          break;
+        }
+        continue;
+      }
+
       const tx = Math.floor(projectile.x / TILE_SIZE);
       const ty = Math.floor(projectile.y / TILE_SIZE);
       if (TILE_DEFS[getTile(world, tx, ty)].solid) {
@@ -886,8 +950,16 @@ export function updateProjectiles(
         break;
       }
 
-      if (!projectile.fromPlayer) {
-        continue;
+      const wall = state.wallBoss;
+      if (
+        wall?.active &&
+        Math.abs(projectile.x - wall.x) <= 40 &&
+        projectile.y >= wall.topY &&
+        projectile.y <= wall.bottomY
+      ) {
+        damageWallBoss(state, projectile.damage, callbacks);
+        destroyed = true;
+        break;
       }
 
       if (state.boss.active) {

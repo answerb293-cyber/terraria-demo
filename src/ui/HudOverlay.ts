@@ -1,4 +1,4 @@
-import { ACCESSORY_SLOTS, INVENTORY_SIZE, ITEMS, RECIPES } from '../constants';
+import { ACCESSORY_SLOTS, INVENTORY_SIZE, ITEMS, RECIPES, SHOP_OFFERS } from '../constants';
 import type { GameState, InventorySlot, ItemId, PlayerState, RecipeDef } from '../types';
 import {
   canCraft,
@@ -16,6 +16,9 @@ export interface HudActions {
   onNewWorld: () => void;
   onToggleMute: () => void;
   onCloseVictory: () => void;
+  onBuyOffer: (offerId: string) => void;
+  onCloseShop: () => void;
+  onCloseDialogue: () => void;
   onGrantV2Kit?: () => void;
 }
 
@@ -560,6 +563,9 @@ const HUD_CSS = `
 .tr-victory-stats.is-four {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+.tr-victory-stats.is-five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
 .tr-victory-stat {
   padding: 9px 7px;
   border: 1px solid rgba(182, 134, 60, 0.32);
@@ -634,7 +640,187 @@ const HUD_CSS = `
   .tr-victory-card { padding: 20px 16px 18px; }
   .tr-victory-stats { grid-template-columns: 1fr; }
   .tr-victory-stats.is-four { grid-template-columns: 1fr; }
+  .tr-victory-stats.is-five { grid-template-columns: 1fr; }
   .tr-victory-button { min-width: 0; flex: 1 1 130px; }
+}
+.tr-shop {
+  position: absolute;
+  inset: 0;
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  pointer-events: auto;
+  background: rgba(2, 5, 10, 0.56);
+  backdrop-filter: blur(2px);
+}
+.tr-shop-panel {
+  width: min(660px, 94vw);
+  max-height: min(82vh, 680px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(31, 24, 13, 0.98) 0%, rgba(12, 10, 7, 0.99) 100%);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 235, 180, 0.12);
+}
+.tr-shop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid rgba(251, 191, 36, 0.2);
+  background: rgba(12, 9, 4, 0.7);
+}
+.tr-shop-title {
+  color: #ffe9a8;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.tr-shop-title small {
+  margin-left: 8px;
+  color: #a08a63;
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+}
+.tr-shop-coins {
+  padding: 2px 8px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 4px;
+  background: rgba(120, 86, 16, 0.28);
+  color: #fde047;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tr-shop-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tr-shop-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px 12px;
+  overflow-y: auto;
+}
+.tr-shop-offer {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 9px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 5px;
+  background: rgba(15, 23, 42, 0.48);
+}
+.tr-shop-offer.is-affordable {
+  border-color: rgba(74, 222, 128, 0.28);
+  background: rgba(20, 43, 33, 0.36);
+}
+.tr-shop-swatch {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 4px;
+  color: #fff7ed;
+  font-size: 9px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.tr-shop-main { flex: 1; min-width: 0; }
+.tr-shop-name {
+  color: #f1f5f9;
+  font-size: 12px;
+  font-weight: 700;
+}
+.tr-shop-name span { margin-left: 6px; color: #94a3b8; font-size: 10px; font-weight: 400; }
+.tr-shop-desc {
+  margin-top: 2px;
+  color: #94a3b8;
+  font-size: 10px;
+  line-height: 1.35;
+}
+.tr-shop-price {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  border-radius: 3px;
+  background: rgba(120, 86, 16, 0.24);
+  color: #fbbf24;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tr-shop-buy {
+  flex: 0 0 auto;
+  min-width: 58px;
+  padding: 5px 9px;
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  border-radius: 4px;
+  background: rgba(22, 101, 52, 0.62);
+  color: #dcfce7;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 100ms ease, border-color 100ms ease;
+}
+.tr-shop-buy:hover {
+  border-color: #4ade80;
+  background: rgba(22, 128, 61, 0.82);
+  color: #f0fdf4;
+}
+.tr-shop-buy:disabled {
+  border-color: rgba(148, 163, 184, 0.22);
+  background: rgba(51, 65, 85, 0.45);
+  color: #64748b;
+  cursor: not-allowed;
+}
+.tr-dialogue {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  z-index: 43;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(720px, 92vw);
+  padding: 9px 11px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  border-radius: 7px;
+  background: linear-gradient(180deg, rgba(20, 16, 9, 0.96), rgba(8, 7, 5, 0.97));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 235, 180, 0.12);
+}
+.tr-dialogue-name {
+  flex: 0 0 auto;
+  padding-top: 1px;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tr-dialogue-text {
+  flex: 1;
+  min-width: 0;
+  color: #e2e8f0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.tr-dialogue .tr-close { flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .tr-shop-offer { gap: 6px; }
+  .tr-shop-price, .tr-shop-buy { min-width: 0; }
+  .tr-dialogue { bottom: 80px; }
 }
 @media (max-width: 820px) {
   .tr-panel-body { grid-template-columns: 1fr; }
@@ -686,6 +872,16 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   magic_mirror: '魔镜',
   life_crystal: '水晶',
   worm_bait: '虫饵',
+  wood_wall: '木墙',
+  door: '木门',
+  bomb: '炸弹',
+  obsidian_skull: '护符',
+  voodoo_doll: '娃娃',
+  hellstone: '狱石',
+  obsidian_brick: '黑砖',
+  molten_sword: '炎剑',
+  molten_bow: '炎弓',
+  molten_armor: '熔甲',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -716,6 +912,14 @@ export class HudOverlay {
   private readonly victoryStats: HTMLDivElement;
   private readonly victoryTitle: HTMLHeadingElement;
   private readonly victorySub: HTMLParagraphElement;
+  private readonly shop: HTMLDivElement;
+  private readonly shopCoins: HTMLSpanElement;
+  private readonly shopBody: HTMLDivElement;
+  private readonly dialogue: HTMLDivElement;
+  private readonly dialogueName: HTMLDivElement;
+  private readonly dialogueText: HTMLDivElement;
+  private lastShopSignature = '';
+  private lastDialogueSignature = '';
   private lastInventorySignature = '';
   private lastMuted: boolean | null = null;
   private lastInventoryOpen: boolean | null = null;
@@ -747,8 +951,8 @@ export class HudOverlay {
     saveButton.addEventListener('click', this.actions.onSave);
     const newWorldButton = this.createToolbarButton('新世界', 'new-world');
     newWorldButton.addEventListener('click', this.actions.onNewWorld);
-    const kitButton = this.createToolbarButton('V2礼包', 'v2-kit');
-    kitButton.title = '一键领取全套 V2 魔矿装备、3 饰品、法杖、魔镜与蠕虫诱饵';
+    const kitButton = this.createToolbarButton('测试礼包', 'v2-kit');
+    kitButton.title = '一键领取 V2 魔矿与熔岩装备、狱石、村庄建材、炸弹、金币与地狱终局道具';
     kitButton.addEventListener('click', () => this.actions.onGrantV2Kit?.());
     this.muteButton = this.createToolbarButton('音效', 'mute');
     this.muteButton.addEventListener('click', this.actions.onToggleMute);
@@ -819,7 +1023,7 @@ export class HudOverlay {
     victoryRuleMark.textContent = '◆';
     victoryRule.appendChild(victoryRuleMark);
     this.victoryStats = document.createElement('div');
-    this.victoryStats.className = 'tr-victory-stats is-four';
+    this.victoryStats.className = 'tr-victory-stats is-five';
     const victoryActions = document.createElement('div');
     victoryActions.className = 'tr-victory-actions';
     const continueButton = document.createElement('button');
@@ -847,7 +1051,60 @@ export class HudOverlay {
     );
     this.victory.appendChild(victoryCard);
 
-    this.root.append(toolbar, this.inventory, this.toast, this.death, this.victory);
+    this.shop = document.createElement('div');
+    this.shop.className = 'tr-shop';
+    this.shop.hidden = true;
+    this.shop.addEventListener('click', this.handleShopClick);
+    this.shop.addEventListener('contextmenu', (event) => event.preventDefault());
+    const shopPanel = document.createElement('div');
+    shopPanel.className = 'tr-shop-panel';
+    const shopHead = document.createElement('div');
+    shopHead.className = 'tr-shop-head';
+    const shopTitle = document.createElement('div');
+    shopTitle.className = 'tr-shop-title';
+    shopTitle.innerHTML = '商人商店 · MERCHANT<small>MERCHANT SHOP</small>';
+    const shopHeadActions = document.createElement('div');
+    shopHeadActions.className = 'tr-shop-head-actions';
+    this.shopCoins = document.createElement('span');
+    this.shopCoins.className = 'tr-shop-coins';
+    this.shopCoins.textContent = '金币 0';
+    const shopClose = document.createElement('button');
+    shopClose.type = 'button';
+    shopClose.className = 'tr-close';
+    shopClose.textContent = '×';
+    shopClose.title = '关闭商店 (Esc)';
+    shopClose.addEventListener('click', this.actions.onCloseShop);
+    shopHeadActions.append(this.shopCoins, shopClose);
+    shopHead.append(shopTitle, shopHeadActions);
+    this.shopBody = document.createElement('div');
+    this.shopBody.className = 'tr-shop-body';
+    shopPanel.append(shopHead, this.shopBody);
+    this.shop.appendChild(shopPanel);
+
+    this.dialogue = document.createElement('div');
+    this.dialogue.className = 'tr-dialogue';
+    this.dialogue.hidden = true;
+    this.dialogueName = document.createElement('div');
+    this.dialogueName.className = 'tr-dialogue-name';
+    this.dialogueText = document.createElement('div');
+    this.dialogueText.className = 'tr-dialogue-text';
+    const dialogueClose = document.createElement('button');
+    dialogueClose.type = 'button';
+    dialogueClose.className = 'tr-close';
+    dialogueClose.textContent = '×';
+    dialogueClose.title = '关闭对话 (Esc)';
+    dialogueClose.addEventListener('click', this.actions.onCloseDialogue);
+    this.dialogue.append(this.dialogueName, this.dialogueText, dialogueClose);
+
+    this.root.append(
+      toolbar,
+      this.inventory,
+      this.shop,
+      this.dialogue,
+      this.toast,
+      this.death,
+      this.victory,
+    );
     app.appendChild(this.root);
   }
 
@@ -877,6 +1134,29 @@ export class HudOverlay {
       }
     }
 
+    const shopOpen = state.shopOpen === true;
+    const coins = state.player.coins ?? 0;
+    const shopSignature = `${shopOpen ? 'open' : 'closed'}|${coins}`;
+    if (shopSignature !== this.lastShopSignature) {
+      this.lastShopSignature = shopSignature;
+      this.shop.hidden = !shopOpen;
+      this.shopCoins.textContent = `金币 ${coins}`;
+      if (shopOpen) {
+        this.shopBody.innerHTML = this.renderShop(state);
+      }
+    }
+
+    const dialogue = state.activeDialogue ?? null;
+    const dialogueSignature = dialogue ? `${dialogue.npcName}|${dialogue.text}` : '';
+    if (dialogueSignature !== this.lastDialogueSignature) {
+      this.lastDialogueSignature = dialogueSignature;
+      this.dialogue.hidden = dialogue === null;
+      if (dialogue) {
+        this.dialogueName.textContent = dialogue.npcName;
+        this.dialogueText.textContent = dialogue.text;
+      }
+    }
+
     if (state.player.dead) {
       if (this.lastDead !== true) {
         this.lastDead = true;
@@ -894,38 +1174,50 @@ export class HudOverlay {
       this.lastRespawnText = '';
     }
 
-    const victoryVisible = state.victoryShown || state.wormVictoryShown === true;
+    const victoryVisible =
+      state.victoryShown ||
+      state.wormVictoryShown === true ||
+      state.wallVictoryShown === true;
     if (this.lastVictoryShown !== victoryVisible) {
       this.lastVictoryShown = victoryVisible;
       this.victory.hidden = !victoryVisible;
       this.lastVictorySignature = '';
     }
     if (victoryVisible) {
-      const wormVictory = state.wormVictoryShown === true;
+      const wallVictory = state.wallVictoryShown === true;
+      const wormVictory = !wallVictory && state.wormVictoryShown === true;
       const signature = [
-        wormVictory ? 'worm' : 'eye',
+        wallVictory ? 'wall' : wormVictory ? 'worm' : 'eye',
         state.time.dayCount,
         state.player.equippedArmor ?? 'none',
         getPlayerDefense(state.player),
+        state.player.coins ?? 0,
         state.boss.defeatedCount,
         state.wormBoss?.defeatedCount ?? 0,
+        state.wallBoss?.defeatedCount ?? 0,
       ].join('|');
       if (signature !== this.lastVictorySignature) {
         this.lastVictorySignature = signature;
-        this.victoryTitle.textContent = wormVictory
-          ? '全歼噬地巨虫 · 腐化征服达成！'
-          : '击败暗夜之眼 · 通关达成！';
-        this.victorySub.textContent = wormVictory
-          ? '你已征服腐化深渊，成为微缩泰拉瑞亚传奇冒险者'
-          : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
+        this.victoryTitle.textContent = wallVictory
+          ? '击败血肉之墙 · 肉前大结局达成！'
+          : wormVictory
+            ? '全歼噬地巨虫 · 腐化征服达成！'
+            : '击败暗夜之眼 · 通关达成！';
+        this.victorySub.textContent = wallVictory
+          ? '古老的光明与黑暗之魂已释放 — 困难模式解锁！'
+          : wormVictory
+            ? '你已征服腐化深渊，成为微缩泰拉瑞亚传奇冒险者'
+            : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
         this.victoryStats.innerHTML = this.renderVictoryStats(state);
       }
     }
 
-    // Canvas toasts sit underneath the inventory modal, so mirror important
-    // craft/save messages in a DOM toast while the modal is open.
+    // Canvas toasts sit underneath the inventory/shop modals, so mirror
+    // important craft/save/purchase messages in a DOM toast while one is open.
     const showToast =
-      state.inventoryOpen && state.statusMessageTimer > 0 && state.statusMessage.length > 0;
+      (state.inventoryOpen || shopOpen) &&
+      state.statusMessageTimer > 0 &&
+      state.statusMessage.length > 0;
     if (showToast) {
       if (this.toast.hidden) {
         this.toast.hidden = false;
@@ -942,6 +1234,7 @@ export class HudOverlay {
 
   destroy(): void {
     this.inventory.removeEventListener('click', this.handleInventoryClick);
+    this.shop.removeEventListener('click', this.handleShopClick);
     this.root.remove();
     this.style.remove();
   }
@@ -987,6 +1280,43 @@ export class HudOverlay {
       }
     }
   };
+
+  private readonly handleShopClick = (event: MouseEvent): void => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    if (target === this.shop) {
+      this.actions.onCloseShop();
+      return;
+    }
+    const buyButton = target.closest<HTMLElement>('[data-offer]');
+    if (buyButton) {
+      const offerId = buyButton.dataset.offer;
+      if (offerId) {
+        this.actions.onBuyOffer(offerId);
+      }
+    }
+  };
+
+  private renderShop(state: GameState): string {
+    const coins = state.player.coins ?? 0;
+    return SHOP_OFFERS.map((offer) => {
+      const item = ITEMS[offer.itemId];
+      const affordable = coins >= offer.price;
+      const accent = itemAccent(offer.itemId);
+      const offerClass = affordable ? 'tr-shop-offer is-affordable' : 'tr-shop-offer';
+      return `<div class="${offerClass}">
+        <span class="tr-shop-swatch" style="background:linear-gradient(145deg, ${item.color}, ${accent})">${escapeHtml(SLOT_SHORT_NAMES[offer.itemId])}</span>
+        <div class="tr-shop-main">
+          <div class="tr-shop-name">${escapeHtml(item.name)}<span>×${offer.count}</span></div>
+          <div class="tr-shop-desc">${escapeHtml(offer.description)}</div>
+        </div>
+        <span class="tr-shop-price">金币 ${offer.price}</span>
+        <button type="button" class="tr-shop-buy" data-offer="${escapeHtml(offer.id)}" ${affordable ? '' : 'disabled'}>购买</button>
+      </div>`;
+    }).join('');
+  }
 
   private inventorySignature(state: GameState, nearWorkbench: boolean): string {
     const player = state.player;
@@ -1067,26 +1397,29 @@ export class HudOverlay {
     const player = state.player;
     const armorName = player.equippedArmor ? ITEMS[player.equippedArmor].name : '未穿戴护甲';
     const defense = getPlayerDefense(player);
-    const wormVictory = state.wormVictoryShown === true;
-    const armorLabel = wormVictory ? '穿戴护甲与防御' : '穿戴护甲';
-    const eyeLabel = wormVictory ? '暗夜之眼击败次数' : '暗夜之眼';
+    const coins = player.coins ?? 0;
     const wormCount = state.wormBoss?.defeatedCount ?? 0;
+    const wallCount = state.wallBoss?.defeatedCount ?? 0;
     return `
       <div class="tr-victory-stat">
         <span>当前天数</span>
         <b>第 ${state.time.dayCount} 天</b>
       </div>
       <div class="tr-victory-stat">
-        <span>${armorLabel}</span>
-        <b>${escapeHtml(armorName)} · 防御 ${defense}</b>
+        <span>护甲与防御 / 金币</span>
+        <b>${escapeHtml(armorName)} · 防御 ${defense} / 金币 ${coins}</b>
       </div>
       <div class="tr-victory-stat">
-        <span>${eyeLabel}</span>
+        <span>暗夜之眼击败</span>
         <b>已击败 ${state.boss.defeatedCount} 次</b>
       </div>
       <div class="tr-victory-stat">
-        <span>噬地巨虫击败次数</span>
+        <span>噬地巨虫击败</span>
         <b>已击败 ${wormCount} 次</b>
+      </div>
+      <div class="tr-victory-stat">
+        <span>血肉之墙击败</span>
+        <b>已击败 ${wallCount} 次</b>
       </div>
     `;
   }

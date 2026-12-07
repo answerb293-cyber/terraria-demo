@@ -6,6 +6,8 @@ const SPRITE_SIZE = 16;
 
 export type EntitySpriteKey =
   | 'player'
+  | 'guide'
+  | 'merchant'
   | 'slime'
   | 'zombie'
   | 'boss_p1'
@@ -36,10 +38,14 @@ const EXTERNAL_TILES: readonly ExternalTileSpec[] = [
   { file: 'tile_corrupt_grass.png', tile: TileType.CorruptGrass, itemId: null },
   { file: 'tile_ebonstone.png', tile: TileType.Ebonstone, itemId: null },
   { file: 'tile_demonite_ore.png', tile: TileType.DemoniteOre, itemId: null },
+  { file: 'tile_ash.png', tile: TileType.Ash, itemId: null },
+  { file: 'tile_hellstone.png', tile: TileType.Hellstone, itemId: null },
 ];
 
 const ENTITY_SPRITE_FILES: Record<EntitySpriteKey, string> = {
   player: 'entity_player.png',
+  guide: 'entity_guide.png',
+  merchant: 'entity_merchant.png',
   slime: 'entity_slime.png',
   zombie: 'entity_zombie.png',
   boss_p1: 'entity_boss_p1.png',
@@ -52,6 +58,8 @@ const ENTITY_SPRITE_FILES: Record<EntitySpriteKey, string> = {
 
 const ENTITY_SPRITE_KEYS: readonly EntitySpriteKey[] = [
   'player',
+  'guide',
+  'merchant',
   'slime',
   'zombie',
   'boss_p1',
@@ -76,6 +84,16 @@ const DETAILED_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'magic_mirror',
   'life_crystal',
   'worm_bait',
+  'wood_wall',
+  'door',
+  'bomb',
+  'obsidian_skull',
+  'voodoo_doll',
+  'hellstone',
+  'obsidian_brick',
+  'molten_sword',
+  'molten_bow',
+  'molten_armor',
 ]);
 
 function createCanvas(): CanvasPair {
@@ -222,6 +240,12 @@ export class SpriteAtlas {
       TileType.DemoniteOre,
       TileType.LifeCrystal,
       TileType.ChestTile,
+      TileType.DoorClosed,
+      TileType.DoorOpen,
+      TileType.Ash,
+      TileType.Hellstone,
+      TileType.ObsidianBrick,
+      TileType.LavaTile,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -294,13 +318,13 @@ export class SpriteAtlas {
           this.itemIcons.set(spec.itemId, canvas);
         }
       };
-      image.src = '/sprites/' + spec.file;
+      image.src = './sprites/' + spec.file;
     }
 
     for (const key of ENTITY_SPRITE_KEYS) {
       const image = new Image();
       this.entitySprites.set(key, image);
-      image.src = '/sprites/' + ENTITY_SPRITE_FILES[key];
+      image.src = './sprites/' + ENTITY_SPRITE_FILES[key];
     }
   }
 
@@ -643,6 +667,169 @@ export class SpriteAtlas {
       ctx.fillRect(7, 11, 1, 2);
       ctx.fillStyle = '#fff7c2';
       px(ctx, 7, 12, '#fff7c2');
+      return canvas;
+    }
+    if (tile === TileType.DoorClosed) {
+      // Brown wooden door with iron hinges and a gold handle.
+      ctx.fillStyle = '#3b2413';
+      ctx.fillRect(2, 1, 12, 14);
+      ctx.fillStyle = '#8c5528';
+      ctx.fillRect(3, 2, 10, 12);
+      ctx.fillStyle = '#a86a33';
+      ctx.fillRect(3, 2, 10, 1);
+      ctx.fillRect(3, 2, 1, 12);
+      ctx.fillStyle = '#6b3f1d';
+      ctx.fillRect(12, 2, 1, 12);
+      ctx.fillRect(3, 13, 10, 1);
+      // Recessed panels.
+      ctx.fillStyle = '#7a4a24';
+      ctx.fillRect(5, 4, 6, 4);
+      ctx.fillRect(5, 9, 6, 3);
+      ctx.fillStyle = '#9a5f2e';
+      ctx.fillRect(5, 4, 6, 1);
+      ctx.fillRect(5, 9, 6, 1);
+      // Iron hinges on the left edge.
+      ctx.fillStyle = '#2f2a26';
+      ctx.fillRect(2, 5, 3, 2);
+      ctx.fillRect(2, 10, 3, 2);
+      ctx.fillStyle = '#9ca3af';
+      px(ctx, 3, 5, '#9ca3af');
+      px(ctx, 3, 10, '#9ca3af');
+      // Gold handle.
+      ctx.fillStyle = '#d6a84a';
+      ctx.fillRect(10, 8, 2, 2);
+      ctx.fillStyle = '#fde68a';
+      px(ctx, 10, 8, '#fde68a');
+      return canvas;
+    }
+    if (tile === TileType.DoorOpen) {
+      // Ajar door: translucent narrow wooden jambs framing the open passage.
+      ctx.fillStyle = 'rgba(59, 36, 19, 0.62)';
+      ctx.fillRect(1, 1, 3, 15);
+      ctx.fillRect(12, 1, 3, 15);
+      ctx.fillRect(1, 1, 14, 2);
+      ctx.fillStyle = 'rgba(140, 85, 40, 0.55)';
+      ctx.fillRect(2, 3, 1, 12);
+      ctx.fillRect(13, 3, 1, 12);
+      ctx.fillStyle = 'rgba(212, 162, 76, 0.7)';
+      px(ctx, 2, 2, 'rgba(212, 162, 76, 0.7)');
+      px(ctx, 13, 2, 'rgba(212, 162, 76, 0.7)');
+      // Thin swung-open door leaf, leaning into the frame.
+      ctx.fillStyle = 'rgba(140, 85, 40, 0.42)';
+      ctx.fillRect(3, 4, 1, 11);
+      ctx.fillRect(4, 5, 1, 9);
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.8)';
+      px(ctx, 4, 8, 'rgba(251, 191, 36, 0.8)');
+      return canvas;
+    }
+    if (tile === TileType.Ash) {
+      const rng = mulberry32(313);
+      ctx.fillStyle = '#3b3b40';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#2f2f34', '#4a4a50', '#56565c', '#252529', '#616168'], 96);
+      ctx.fillStyle = '#202024';
+      ctx.fillRect(2, 3, 4, 3);
+      ctx.fillRect(10, 8, 3, 4);
+      ctx.fillRect(5, 11, 3, 2);
+      ctx.fillStyle = '#6b6b73';
+      ctx.fillRect(3, 2, 2, 1);
+      ctx.fillRect(11, 7, 2, 1);
+      ctx.fillRect(6, 10, 2, 1);
+      // Faint cinders trapped in the ash.
+      px(ctx, 7, 5, '#7c2d12');
+      px(ctx, 13, 12, '#7c2d12');
+      px(ctx, 1, 14, '#4a4a50');
+      return canvas;
+    }
+    if (tile === TileType.Hellstone) {
+      const rng = mulberry32(331);
+      ctx.fillStyle = '#5c1a12';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#4a140e', '#7c2d1b', '#3d0f0a', '#8c3a22', '#672016'], 92);
+      ctx.fillStyle = '#2b0a07';
+      ctx.fillRect(2, 4, 4, 3);
+      ctx.fillRect(10, 2, 3, 4);
+      ctx.fillRect(7, 11, 5, 3);
+      // Molten hellstone veins cutting through the dark rock.
+      const veins: Array<[number, number]> = [
+        [3, 2], [4, 2], [5, 3], [6, 3], [7, 4], [8, 4], [9, 5], [10, 5],
+        [11, 6], [11, 7], [12, 8], [12, 9], [13, 10], [13, 11], [13, 12],
+        [4, 8], [5, 8], [6, 9], [7, 9], [8, 10], [8, 11], [9, 12], [10, 12],
+        [2, 12], [3, 12], [4, 13], [5, 13], [5, 14],
+      ];
+      for (const [x, y] of veins) {
+        px(ctx, x, y, '#f97316');
+      }
+      const hotCore: Array<[number, number]> = [
+        [5, 3], [7, 4], [9, 5], [11, 6], [12, 8], [13, 10],
+        [6, 9], [8, 10], [9, 12], [4, 12], [5, 13],
+      ];
+      for (const [x, y] of hotCore) {
+        px(ctx, x, y, '#fde047');
+      }
+      px(ctx, 6, 3, '#fef3c7');
+      px(ctx, 8, 9, '#fef3c7');
+      px(ctx, 12, 9, '#fef3c7');
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.16)';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      return canvas;
+    }
+    if (tile === TileType.ObsidianBrick) {
+      ctx.fillStyle = '#0b0b18';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      const brickRows: Array<[number, number]> = [
+        [0, 0],
+        [4, 4],
+        [8, 8],
+        [12, 12],
+      ];
+      for (const [y, offset] of brickRows) {
+        for (let bx = -offset; bx < SPRITE_SIZE; bx += 8) {
+          ctx.fillStyle = offset % 8 === 0 ? '#1d1b38' : '#221f42';
+          ctx.fillRect(Math.max(0, bx), y, Math.min(7, 16 - Math.max(0, bx)), 3);
+          ctx.fillStyle = '#312e81';
+          ctx.fillRect(Math.max(0, bx), y, Math.min(6, 16 - Math.max(0, bx)), 1);
+          if (bx + 1 >= 0 && bx + 1 < SPRITE_SIZE) {
+            ctx.fillStyle = '#4f46e5';
+            px(ctx, bx + 1, y, '#4f46e5');
+          }
+        }
+      }
+      ctx.fillStyle = '#070711';
+      ctx.fillRect(0, 3, 16, 1);
+      ctx.fillRect(0, 7, 16, 1);
+      ctx.fillRect(0, 11, 16, 1);
+      ctx.fillRect(0, 15, 16, 1);
+      ctx.fillStyle = 'rgba(99, 102, 241, 0.12)';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      return canvas;
+    }
+    if (tile === TileType.LavaTile) {
+      const rng = mulberry32(349);
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#dc2626', '#f97316', '#c2410c', '#fb923c', '#b91c1c'], 40);
+      // Bright molten wave crests.
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(0, 3, 16, 2);
+      ctx.fillRect(0, 9, 16, 2);
+      ctx.fillRect(0, 14, 16, 1);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(1, 2, 4, 1);
+      ctx.fillRect(7, 2, 6, 1);
+      ctx.fillRect(3, 8, 5, 1);
+      ctx.fillRect(11, 8, 4, 1);
+      ctx.fillRect(0, 13, 6, 1);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(2, 2, 2, 1);
+      ctx.fillRect(9, 2, 2, 1);
+      ctx.fillRect(4, 8, 2, 1);
+      ctx.fillRect(12, 8, 1, 1);
+      px(ctx, 14, 4, '#fde68a');
+      px(ctx, 5, 11, '#fde68a');
+      px(ctx, 10, 12, '#fff7c2');
+      ctx.fillStyle = 'rgba(254, 240, 138, 0.14)';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
       return canvas;
     }
     // MushroomTile
@@ -1053,6 +1240,313 @@ export class SpriteAtlas {
       ctx.fillStyle = '#22c55e';
       ctx.fillRect(3, 13, 2, 1);
       ctx.fillRect(2, 14, 2, 1);
+      return true;
+    }
+    if (itemId === 'wood_wall') {
+      ctx.fillStyle = '#3b2413';
+      ctx.fillRect(1, 2, 14, 12);
+      for (let band = 0; band < 3; band += 1) {
+        const y = 3 + band * 4;
+        ctx.fillStyle = band % 2 === 0 ? '#6e4726' : '#5c3a1f';
+        ctx.fillRect(2, y, 12, 3);
+        ctx.fillStyle = '#915f34';
+        ctx.fillRect(2, y, 12, 1);
+        ctx.fillStyle = '#4a2f1b';
+        ctx.fillRect(2, y + 3, 12, 1);
+      }
+      ctx.fillStyle = '#d6a84a';
+      px(ctx, 4, 4, '#d6a84a');
+      px(ctx, 11, 8, '#d6a84a');
+      px(ctx, 6, 12, '#d6a84a');
+      ctx.fillStyle = '#2d1b0e';
+      ctx.fillRect(1, 13, 14, 1);
+      return true;
+    }
+    if (itemId === 'door') {
+      ctx.fillStyle = '#3b2413';
+      ctx.fillRect(3, 1, 10, 14);
+      ctx.fillStyle = '#8c5528';
+      ctx.fillRect(4, 2, 8, 12);
+      ctx.fillStyle = '#a86a33';
+      ctx.fillRect(4, 2, 8, 1);
+      ctx.fillRect(4, 2, 1, 12);
+      ctx.fillStyle = '#6b3f1d';
+      ctx.fillRect(5, 4, 6, 4);
+      ctx.fillRect(5, 9, 6, 3);
+      ctx.fillStyle = '#2f2a26';
+      ctx.fillRect(3, 5, 2, 2);
+      ctx.fillRect(3, 10, 2, 2);
+      ctx.fillStyle = '#d6a84a';
+      ctx.fillRect(10, 8, 2, 2);
+      ctx.fillStyle = '#fde68a';
+      px(ctx, 10, 8, '#fde68a');
+      ctx.fillStyle = '#5f3a1d';
+      ctx.fillRect(3, 14, 10, 1);
+      return true;
+    }
+    if (itemId === 'bomb') {
+      // Rounded black iron bomb with a lit fuse.
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(4, 4, 8, 8);
+      ctx.fillRect(3, 5, 10, 6);
+      ctx.fillRect(5, 3, 6, 10);
+      ctx.fillStyle = '#374151';
+      ctx.fillRect(4, 5, 6, 2);
+      ctx.fillRect(4, 5, 2, 6);
+      ctx.fillStyle = '#6b7280';
+      ctx.fillRect(5, 5, 3, 1);
+      ctx.fillRect(5, 6, 1, 2);
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(7, 10, 3, 1);
+      // Fuse cap and curling cord.
+      ctx.fillStyle = '#78716c';
+      ctx.fillRect(7, 2, 3, 2);
+      ctx.fillStyle = '#a8a29e';
+      ctx.fillRect(9, 1, 1, 3);
+      ctx.fillStyle = '#4b3621';
+      px(ctx, 10, 1, '#4b3621');
+      px(ctx, 11, 2, '#4b3621');
+      // Spark.
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(11, 0, 2, 2);
+      ctx.fillStyle = '#fde047';
+      px(ctx, 12, 0, '#fde047');
+      ctx.fillStyle = '#fff7c2';
+      px(ctx, 11, 1, '#fff7c2');
+      return true;
+    }
+    if (itemId === 'obsidian_skull') {
+      // Purple-black obsidian charm hanging from a small chain.
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillRect(7, 1, 2, 1);
+      ctx.fillRect(6, 2, 1, 1);
+      ctx.fillRect(9, 2, 1, 1);
+      ctx.fillStyle = '#312e81';
+      ctx.fillRect(4, 3, 8, 2);
+      ctx.fillRect(3, 5, 10, 5);
+      ctx.fillRect(4, 10, 3, 3);
+      ctx.fillRect(9, 10, 3, 3);
+      ctx.fillStyle = '#4338ca';
+      ctx.fillRect(4, 4, 3, 2);
+      ctx.fillRect(9, 4, 3, 2);
+      ctx.fillRect(4, 6, 2, 3);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(5, 6, 2, 2);
+      ctx.fillRect(9, 6, 2, 2);
+      ctx.fillRect(7, 8, 2, 2);
+      ctx.fillStyle = '#a5b4fc';
+      px(ctx, 4, 4, '#a5b4fc');
+      px(ctx, 11, 4, '#a5b4fc');
+      ctx.fillStyle = '#6366f1';
+      ctx.fillRect(7, 5, 1, 2);
+      ctx.fillStyle = '#e0e7ff';
+      px(ctx, 5, 5, '#e0e7ff');
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(5, 13, 6, 1);
+      return true;
+    }
+    if (itemId === 'voodoo_doll') {
+      // Burlap guide doll pierced with a red pin.
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(6, 1, 4, 4);
+      ctx.fillRect(4, 5, 8, 5);
+      ctx.fillRect(3, 6, 2, 2);
+      ctx.fillRect(11, 6, 2, 2);
+      ctx.fillRect(5, 10, 2, 4);
+      ctx.fillRect(9, 10, 2, 4);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(6, 2, 3, 2);
+      ctx.fillRect(5, 5, 6, 1);
+      ctx.fillStyle = '#f5e6cc';
+      px(ctx, 7, 3, '#f5e6cc');
+      px(ctx, 9, 3, '#f5e6cc');
+      ctx.fillStyle = '#7c2d12';
+      px(ctx, 7, 2, '#7c2d12');
+      px(ctx, 9, 2, '#7c2d12');
+      // Stitches and heart.
+      ctx.fillStyle = '#4b2e14';
+      ctx.fillRect(6, 6, 4, 1);
+      ctx.fillRect(7, 8, 1, 2);
+      ctx.fillRect(5, 12, 2, 1);
+      ctx.fillRect(9, 12, 2, 1);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(7, 6, 2, 2);
+      ctx.fillStyle = '#fca5a5';
+      px(ctx, 7, 6, '#fca5a5');
+      // Pin.
+      ctx.fillStyle = '#e5e7eb';
+      ctx.fillRect(12, 1, 1, 5);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(12, 6, 2, 2);
+      return true;
+    }
+    if (itemId === 'hellstone') {
+      ctx.fillStyle = '#4a140e';
+      ctx.fillRect(2, 4, 12, 9);
+      ctx.fillRect(4, 2, 8, 2);
+      ctx.fillRect(4, 13, 8, 1);
+      ctx.fillStyle = '#7c2d1b';
+      ctx.fillRect(3, 5, 10, 6);
+      ctx.fillRect(5, 3, 6, 2);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(4, 6, 2, 1);
+      ctx.fillRect(8, 4, 2, 1);
+      ctx.fillRect(10, 8, 2, 1);
+      ctx.fillRect(6, 9, 2, 2);
+      ctx.fillRect(5, 12, 2, 1);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(4, 6, 1, 1);
+      ctx.fillRect(8, 4, 1, 1);
+      ctx.fillRect(10, 8, 1, 1);
+      ctx.fillRect(6, 9, 1, 1);
+      ctx.fillStyle = '#fef3c7';
+      px(ctx, 5, 7, '#fef3c7');
+      px(ctx, 9, 9, '#fef3c7');
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.25)';
+      ctx.fillRect(1, 2, 14, 12);
+      return true;
+    }
+    if (itemId === 'obsidian_brick') {
+      ctx.fillStyle = '#0b0b18';
+      ctx.fillRect(1, 3, 14, 11);
+      const rows: Array<[number, number]> = [
+        [3, 0],
+        [7, 3],
+        [11, 0],
+      ];
+      for (const [y, offset] of rows) {
+        for (let bx = 1 - offset; bx < 15; bx += 7) {
+          ctx.fillStyle = '#221f42';
+          ctx.fillRect(Math.max(1, bx), y, Math.min(6, 15 - Math.max(1, bx)), 3);
+          ctx.fillStyle = '#312e81';
+          ctx.fillRect(Math.max(1, bx), y, Math.min(5, 15 - Math.max(1, bx)), 1);
+          ctx.fillStyle = '#4f46e5';
+          px(ctx, Math.max(1, bx + 1), y, '#4f46e5');
+        }
+      }
+      ctx.fillStyle = '#070711';
+      ctx.fillRect(1, 6, 14, 1);
+      ctx.fillRect(1, 10, 14, 1);
+      ctx.fillRect(1, 14, 14, 1);
+      return true;
+    }
+    if (itemId === 'molten_sword') {
+      // Broad 45-degree Hellstone greatsword wreathed in flame.
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(1, 13, 2, 2);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(2, 12, 2, 2);
+      ctx.fillRect(3, 11, 2, 2);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(2, 8, 2, 2);
+      ctx.fillRect(3, 9, 4, 2);
+      ctx.fillRect(5, 11, 2, 2);
+      ctx.fillRect(6, 12, 2, 2);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(3, 9, 2, 1);
+      ctx.fillRect(6, 12, 1, 1);
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(4, 10, 2, 2);
+      // Wide diagonal blade.
+      for (let i = 0; i < 8; i += 1) {
+        const bx = 5 + i;
+        const by = 8 - i;
+        ctx.fillStyle = '#7c2d12';
+        ctx.fillRect(bx, by, 3, 3);
+        ctx.fillStyle = '#ea580c';
+        ctx.fillRect(bx + 1, by, 2, 2);
+        ctx.fillStyle = '#fbbf24';
+        px(ctx, bx + 1, by, '#fbbf24');
+        if (i >= 2) {
+          px(ctx, bx + 2, by, '#fef3c7');
+        }
+        if (i % 2 === 0) {
+          ctx.fillStyle = 'rgba(249, 115, 22, 0.65)';
+          px(ctx, bx, by + 2, 'rgba(249, 115, 22, 0.65)');
+        }
+      }
+      // Tongues of flame licking off the edge.
+      ctx.fillStyle = '#f97316';
+      px(ctx, 4, 6, '#f97316');
+      px(ctx, 7, 3, '#f97316');
+      px(ctx, 11, 1, '#f97316');
+      px(ctx, 13, 0, '#fbbf24');
+      ctx.fillStyle = '#fde047';
+      px(ctx, 4, 5, '#fde047');
+      px(ctx, 7, 2, '#fde047');
+      ctx.fillStyle = '#ef4444';
+      px(ctx, 6, 5, '#ef4444');
+      px(ctx, 9, 2, '#ef4444');
+      // Glowing tip.
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(13, 0, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 14, 0, '#ffffff');
+      return true;
+    }
+    if (itemId === 'molten_bow') {
+      // Curved fiery warbow with a molten glowing string.
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(5, 1, 3, 2);
+      ctx.fillRect(7, 2, 3, 2);
+      ctx.fillRect(9, 4, 2, 8);
+      ctx.fillRect(7, 12, 3, 2);
+      ctx.fillRect(5, 13, 3, 2);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(6, 2, 2, 1);
+      ctx.fillRect(8, 3, 2, 2);
+      ctx.fillRect(10, 5, 1, 6);
+      ctx.fillRect(8, 11, 2, 2);
+      ctx.fillRect(6, 13, 2, 1);
+      ctx.fillStyle = '#f97316';
+      px(ctx, 8, 3, '#f97316');
+      px(ctx, 10, 6, '#f97316');
+      px(ctx, 10, 9, '#f97316');
+      px(ctx, 8, 12, '#f97316');
+      // Golden grip and searing bowstring.
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(9, 7, 2, 2);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(5, 3, 1, 10);
+      ctx.fillStyle = '#f97316';
+      px(ctx, 5, 2, '#f97316');
+      px(ctx, 5, 13, '#f97316');
+      // Flame bursts at both tips.
+      px(ctx, 4, 1, '#fbbf24');
+      px(ctx, 6, 0, '#fde047');
+      px(ctx, 4, 14, '#fbbf24');
+      px(ctx, 3, 13, '#fde047');
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.22)';
+      ctx.fillRect(3, 0, 10, 16);
+      return true;
+    }
+    if (itemId === 'molten_armor') {
+      // Molten hellstone plate with glowing lava seams.
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(4, 3, 3, 2);
+      ctx.fillRect(9, 3, 3, 2);
+      ctx.fillRect(3, 4, 10, 8);
+      ctx.fillRect(4, 12, 3, 2);
+      ctx.fillRect(9, 12, 3, 2);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(4, 5, 3, 5);
+      ctx.fillRect(9, 5, 3, 5);
+      ctx.fillRect(6, 4, 4, 2);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(7, 5, 2, 7);
+      ctx.fillRect(5, 6, 6, 1);
+      ctx.fillRect(4, 11, 8, 1);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(7, 7, 2, 2);
+      ctx.fillRect(5, 10, 2, 1);
+      ctx.fillRect(9, 10, 2, 1);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(8, 7, 1, 1);
+      ctx.fillStyle = '#2b0a07';
+      ctx.fillRect(5, 8, 1, 2);
+      ctx.fillRect(10, 8, 1, 2);
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.26)';
+      ctx.fillRect(2, 2, 12, 13);
       return true;
     }
     return false;

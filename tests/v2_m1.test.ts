@@ -290,8 +290,8 @@ describe('InventorySystem life crystals and chests', () => {
 });
 
 describe('SaveSystem V2', () => {
-  it('uses the V2 storage key and round-trips chests and accessories', () => {
-    expect(SAVE_STORAGE_KEY).toBe('terraria_demo_save_v2');
+  it('uses the V3 storage key and round-trips chests and accessories', () => {
+    expect(SAVE_STORAGE_KEY).toBe('terraria_demo_save_v3');
 
     const state = makeState();
     state.world.corruptionStartX = 31;

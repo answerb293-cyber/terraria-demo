@@ -18,6 +18,18 @@ export const enum TileType {
   DemoniteOre = 15,
   LifeCrystal = 16,
   ChestTile = 17,
+  // v0.2.0 Town & Underworld tiles
+  DoorClosed = 18,
+  DoorOpen = 19,
+  Ash = 20,
+  Hellstone = 21,
+  ObsidianBrick = 22,
+  LavaTile = 23,
+}
+
+export const enum WallType {
+  None = 0,
+  WoodWall = 1,
 }
 
 export type ItemId =
@@ -56,10 +68,22 @@ export type ItemId =
   | 'regen_band'
   | 'magic_mirror'
   | 'life_crystal'
-  | 'worm_bait';
+  | 'worm_bait'
+  // v0.2.0 Town & Underworld items
+  | 'wood_wall'
+  | 'door'
+  | 'bomb'
+  | 'obsidian_skull'
+  | 'voodoo_doll'
+  | 'hellstone'
+  | 'obsidian_brick'
+  | 'molten_sword'
+  | 'molten_bow'
+  | 'molten_armor';
 
 export type ItemCategory =
   | 'block'
+  | 'wall'
   | 'pickaxe'
   | 'weapon'
   | 'bow'
@@ -68,6 +92,7 @@ export type ItemCategory =
   | 'armor'
   | 'accessory'
   | 'tool'
+  | 'throwable'
   | 'consumable'
   | 'summon';
 
@@ -77,6 +102,7 @@ export interface ItemDef {
   category: ItemCategory;
   maxStack: number;
   tileType?: TileType;
+  wallType?: WallType;
   miningPower?: number;
   damage?: number;
   swingDuration?: number;
@@ -116,6 +142,14 @@ export interface RecipeDef {
   requiresWorkbench: boolean;
 }
 
+export interface ShopOffer {
+  id: string;
+  itemId: ItemId;
+  count: number;
+  price: number;
+  description: string;
+}
+
 export interface ChestData {
   tx: number;
   ty: number;
@@ -128,9 +162,11 @@ export interface WorldData {
   height: number;
   seed: number;
   tiles: Uint8Array;
+  walls?: Uint8Array;
   light: Float32Array;
   surfaceHeights: Int16Array;
   corruptionStartX?: number;
+  underworldStartY?: number;
   chests?: ChestData[];
 }
 
@@ -154,6 +190,7 @@ export interface PlayerState {
   maxHp: number;
   mana?: number;
   maxMana?: number;
+  coins?: number;
   invulnTimer: number;
   respawnTimer: number;
   dead: boolean;
@@ -203,6 +240,37 @@ export interface EnemyEntity {
   onGround: boolean;
   aiTimer: number;
   invulnTimer: number;
+}
+
+export type NpcKind = 'guide' | 'merchant';
+
+export interface NpcEntity {
+  id: number;
+  kind: NpcKind;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  width: number;
+  height: number;
+  facing: 1 | -1;
+  onGround: boolean;
+  homeX: number;
+  homeY: number;
+  aiTimer: number;
+  attackCooldown: number;
+  dialogueIndex: number;
+}
+
+export interface BombEntity {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  fuse: number;
+  radius: number;
 }
 
 export type BossAIState = 'hover' | 'dash_prepare' | 'dashing' | 'enrage_transition';
@@ -256,7 +324,24 @@ export interface WormBossState {
   defeatedCount: number;
 }
 
-export type ProjectileKind = 'arrow' | 'fireball' | 'star';
+export interface WallOfFleshState {
+  active: boolean;
+  name: string;
+  x: number;
+  direction: 1 | -1;
+  speed: number;
+  topY: number;
+  bottomY: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  laserTimer: number;
+  invulnTimer: number;
+  defeated: boolean;
+  defeatedCount: number;
+}
+
+export type ProjectileKind = 'arrow' | 'fireball' | 'star' | 'hell_arrow' | 'flesh_laser';
 
 export interface ProjectileEntity {
   id: number;
@@ -314,16 +399,23 @@ export interface GameState {
   player: PlayerState;
   drops: DropEntity[];
   enemies: EnemyEntity[];
+  npcs?: NpcEntity[];
+  bombs?: BombEntity[];
   boss: BossState;
   wormBoss?: WormBossState;
+  wallBoss?: WallOfFleshState;
   projectiles: ProjectileEntity[];
   particles: Particle[];
   floatingTexts: FloatingText[];
   time: GameTime;
   camera: CameraState;
   inventoryOpen: boolean;
+  shopOpen?: boolean;
+  activeDialogue?: { npcName: string; text: string } | null;
   victoryShown: boolean;
   wormVictoryShown?: boolean;
+  wallVictoryShown?: boolean;
+  hardmodeUnlocked?: boolean;
   nextEntityId: number;
   statusMessage: string;
   statusMessageTimer: number;

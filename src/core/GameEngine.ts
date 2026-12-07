@@ -48,10 +48,28 @@ import {
   updateWormBoss,
 } from '../systems/WormBossSystem';
 import {
+  createInitialWallBoss,
+  summonWallBoss,
+  updateLavaHazard,
+  updateWallBoss,
+} from '../systems/WallBossSystem';
+import {
   clearStorage,
   loadFromStorage,
   saveToStorage,
 } from '../systems/SaveSystem';
+import {
+  buyShopOffer,
+  createInitialNpcs,
+  ensureWalls,
+  getWall,
+  interactWithNpc,
+  setWall,
+  throwBomb,
+  updateBombs,
+  updateDoors,
+  updateNpcs,
+} from '../systems/TownSystem';
 import { TileType } from '../types';
 import type { GameState, ItemId } from '../types';
 import { HudOverlay } from '../ui/HudOverlay';
@@ -172,6 +190,14 @@ export class GameEngine {
       onCloseVictory: () => {
         this.state.victoryShown = false;
         this.state.wormVictoryShown = false;
+        this.state.wallVictoryShown = false;
+      },
+      onBuyOffer: (offerId) => this.handleBuyOffer(offerId),
+      onCloseShop: () => {
+        this.state.shopOpen = false;
+      },
+      onCloseDialogue: () => {
+        this.state.activeDialogue = null;
       },
       onGrantV2Kit: () => this.grantV2Kit(),
     });
@@ -223,6 +249,7 @@ export class GameEngine {
     player.hp = 200;
     player.maxMana = 100;
     player.mana = 100;
+    player.coins = (player.coins ?? 0) + 300;
 
     // Put core V2 showcase gear directly on hotbar slots 1..9 for instant play
     const hotbarKit: Array<[number, ItemId, number]> = [
@@ -247,6 +274,15 @@ export class GameEngine {
     addItem(player, 'spark_wand', 1);
     addItem(player, 'life_crystal', 2);
     addItem(player, 'suspicious_eye', 2);
+    addItem(player, 'bomb', 15);
+    addItem(player, 'wood_wall', 40);
+    addItem(player, 'door', 2);
+    addItem(player, 'obsidian_skull', 1);
+    addItem(player, 'voodoo_doll', 2);
+    addItem(player, 'molten_armor', 1);
+    addItem(player, 'molten_sword', 1);
+    addItem(player, 'molten_bow', 1);
+    addItem(player, 'hellstone', 20);
     saveToStorage(this.state);
     this.sound.playVictory();
     this.spawnParticles(
@@ -256,7 +292,20 @@ export class GameEngine {
       24,
       1.3,
     );
-    this.setStatus('已发放 V2 毕业套（魔矿甲+3饰品+魔剑+魔弓+星杖+蠕虫诱饵×3）！', 4.5);
+    this.setStatus(
+      '已发放测试礼包：300 金币 + 魔矿套 + 熔岩套 + 狱石×20 + 炸弹×15 + 护符 + 巫毒娃娃×2！',
+      4.8,
+    );
+  }
+
+  private handleBuyOffer(offerId: string): void {
+    const result = buyShopOffer(this.state, offerId);
+    if (result.ok) {
+      this.sound.playPickup();
+      this.setStatus(result.message, 2.4);
+    } else {
+      this.setStatus(result.message, 1.8);
+    }
   }
 
   resize(width: number, height: number): void {
@@ -314,6 +363,7 @@ export class GameEngine {
 
   private createInitialState(viewWidth: number, viewHeight: number): GameState {
     const world = generateWorld(Math.floor(Math.random() * 0xffffffff));
+    ensureWalls(world);
     const spawnTx = Math.floor(world.width * 0.35);
     const surface = world.surfaceHeights[spawnTx] ?? 60;
     const spawnX = spawnTx * TILE_SIZE + (TILE_SIZE - PLAYER_WIDTH) / 2;
@@ -356,6 +406,7 @@ export class GameEngine {
       maxHp: 100,
       mana: PLAYER_BASE_MAX_MANA,
       maxMana: PLAYER_BASE_MAX_MANA,
+      coins: 0,
       invulnTimer: 0,
       respawnTimer: 0,
       dead: false,
@@ -400,13 +451,18 @@ export class GameEngine {
       defeatedCount: 0,
     };
 
+    const npcs = createInitialNpcs(world, spawnX, spawnY);
+
     return {
       world,
       player,
       drops: [],
       enemies: [],
+      npcs,
+      bombs: [],
       boss,
       wormBoss: createInitialWormBoss(),
+      wallBoss: createInitialWallBoss(),
       projectiles: [],
       particles: [],
       floatingTexts: [],
@@ -424,8 +480,12 @@ export class GameEngine {
         shakeIntensity: 0,
       },
       inventoryOpen: false,
+      shopOpen: false,
+      activeDialogue: null,
       victoryShown: false,
       wormVictoryShown: false,
+      wallVictoryShown: false,
+      hardmodeUnlocked: false,
       nextEntityId: 1,
       statusMessage: '欢迎来到泰拉瑞亚 Demo！左键挖掘，右键放置；向右探索可进入腐化之地。',
       statusMessageTimer: 5,
@@ -434,6 +494,12 @@ export class GameEngine {
 
   private handleFrameInput(): void {
     const player = this.state.player;
+    if (this.input.wasPressed('Escape')) {
+      this.state.inventoryOpen = false;
+      this.state.shopOpen = false;
+      this.state.activeDialogue = null;
+      player.miningTarget = null;
+    }
     if (this.input.wasPressed('KeyE')) {
       this.toggleInventory();
     }
@@ -599,6 +665,12 @@ export class GameEngine {
     const wasDead = this.state.player.dead;
     updateEnemies(this.state, dt, this.combatCallbacks);
     updateProjectiles(this.state, dt, this.combatCallbacks);
+    updateLavaHazard(this.state, dt, this.combatCallbacks);
+    updateDoors(this.state);
+    updateNpcs(this.state, dt, this.combatCallbacks);
+    if (updateBombs(this.state, dt, this.buildBossCallbacks())) {
+      this.lightDirty = true;
+    }
     updateBoss(this.state, dt, this.buildBossCallbacks());
     if (!this.state.player.dead) {
       const player = this.state.player;
@@ -609,6 +681,7 @@ export class GameEngine {
       );
       updateWormBoss(this.state, dt, this.buildBossCallbacks());
     }
+    updateWallBoss(this.state, dt, this.buildBossCallbacks());
     if (!wasDead && this.state.player.dead) {
       this.state.inventoryOpen = false;
       this.setStatus('你已阵亡 — 3 秒后在出生点复活（装备已保留）', 3);
@@ -757,8 +830,10 @@ export class GameEngine {
     if (
       player.dead ||
       state.inventoryOpen ||
+      state.shopOpen === true ||
       state.victoryShown ||
-      state.wormVictoryShown
+      state.wormVictoryShown ||
+      state.wallVictoryShown
     ) {
       player.miningTarget = null;
       return;
@@ -772,6 +847,15 @@ export class GameEngine {
 
     const targetTx = Math.floor(this.mouseWorldX / TILE_SIZE);
     const targetTy = Math.floor(this.mouseWorldY / TILE_SIZE);
+    // NPC clicks take priority over mining/building so interacting with a
+    // guide or merchant never accidentally swings a pickaxe.
+    if (
+      (leftJust || rightJust) &&
+      interactWithNpc(state, this.mouseWorldX, this.mouseWorldY) !== null
+    ) {
+      player.miningTarget = null;
+      return;
+    }
     if (
       (leftJust || rightJust) &&
       inBounds(state.world, targetTx, targetTy) &&
@@ -784,7 +868,11 @@ export class GameEngine {
     }
 
     if (wantPlace && player.useCooldown <= 0) {
-      this.tryPlaceBlock();
+      if (item?.category === 'wall') {
+        this.tryPlaceWall();
+      } else {
+        this.tryPlaceBlock();
+      }
     }
 
     if (!leftHeld && !leftJust) {
@@ -793,6 +881,23 @@ export class GameEngine {
     }
 
     switch (item?.category) {
+      case 'wall':
+        player.miningTarget = null;
+        if ((leftHeld || leftJust || wantPlace) && player.useCooldown <= 0) {
+          this.tryPlaceWall();
+        }
+        return;
+      case 'throwable':
+        player.miningTarget = null;
+        if (leftJust) {
+          throwBomb(
+            state,
+            this.mouseWorldX,
+            this.mouseWorldY,
+            this.combatCallbacks,
+          );
+        }
+        return;
       case 'block':
         if (player.useCooldown <= 0) {
           this.tryPlaceBlock();
@@ -863,6 +968,8 @@ export class GameEngine {
             summonBoss(state, this.buildBossCallbacks());
           } else if (selected?.itemId === 'worm_bait') {
             summonWormBoss(state, this.buildBossCallbacks());
+          } else if (selected?.itemId === 'voodoo_doll') {
+            summonWallBoss(state, this.buildBossCallbacks());
           }
         }
         return;
@@ -1150,6 +1257,45 @@ export class GameEngine {
       item.color,
       5,
       0.6,
+    );
+  }
+
+  private tryPlaceWall(): void {
+    const state = this.state;
+    const player = state.player;
+    const selected = player.inventory[player.selectedSlot];
+    if (!selected || selected.count <= 0) {
+      return;
+    }
+    const item = ITEMS[selected.itemId];
+    const wall = item.wallType;
+    if (wall === undefined) {
+      return;
+    }
+    const tx = Math.floor(this.mouseWorldX / TILE_SIZE);
+    const ty = Math.floor(this.mouseWorldY / TILE_SIZE);
+    if (!inBounds(state.world, tx, ty) || !this.withinReach(tx, ty)) {
+      return;
+    }
+    if (getWall(state.world, tx, ty) === wall) {
+      return;
+    }
+
+    setWall(state.world, tx, ty, wall);
+    selected.count -= 1;
+    if (selected.count <= 0) {
+      player.inventory[player.selectedSlot] = null;
+    }
+    player.useCooldown = 0.09;
+    player.swingDuration = 0.16;
+    player.swingTimer = 0.16;
+    this.sound.playPlace();
+    this.spawnParticles(
+      tx * TILE_SIZE + TILE_SIZE / 2,
+      ty * TILE_SIZE + TILE_SIZE / 2,
+      item.color,
+      4,
+      0.5,
     );
   }
 
@@ -1571,6 +1717,17 @@ export class GameEngine {
         return '#f472b6';
       case TileType.ChestTile:
         return '#d6a84a';
+      case TileType.DoorClosed:
+      case TileType.DoorOpen:
+        return '#8c5528';
+      case TileType.Ash:
+        return '#4a4a50';
+      case TileType.Hellstone:
+        return '#f97316';
+      case TileType.ObsidianBrick:
+        return '#4338ca';
+      case TileType.LavaTile:
+        return '#fb923c';
       default:
         return '#e2e8f0';
     }

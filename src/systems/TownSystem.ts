@@ -1,0 +1,685 @@
+import {
+  GRAVITY,
+  ITEMS,
+  MAX_FALL_SPEED,
+  SHOP_OFFERS,
+  TILE_DEFS,
+  TILE_SIZE,
+} from '../constants';
+import { moveWithCollision, type PhysicsBody } from '../physics/Collision';
+import { TileType, WallType } from '../types';
+import type {
+  BombEntity,
+  EnemyEntity,
+  GameState,
+  ItemId,
+  NpcEntity,
+  NpcKind,
+  PlayerState,
+  ProjectileEntity,
+  WorldData,
+} from '../types';
+import { getTile, setTile } from '../world/WorldGen';
+import { damageBoss } from './BossSystem';
+import type { CombatCallbacks } from './CombatSystem';
+import { addItem, removeItem } from './InventorySystem';
+import { damageWormSegment } from './WormBossSystem';
+
+const NPC_WIDTH = 12;
+const NPC_HEIGHT = 28;
+const NPC_SPEED = 36;
+const NPC_HOME_RANGE = 72;
+const NPC_INTERACT_PADDING = 14;
+
+const GUIDE_RANGE = 240;
+const GUIDE_ARROW_SPEED = 380;
+const GUIDE_ARROW_DAMAGE = 10;
+const GUIDE_ATTACK_COOLDOWN = 1.4;
+
+const BOMB_FUSE = 1.8;
+const BOMB_RADIUS = 3;
+const BOMB_THROW_SPEED = 260;
+const BOMB_USE_COOLDOWN = 0.45;
+const BOMB_SIZE = 8;
+const BOMB_BLAST_RANGE = 68;
+const BOMB_DAMAGE = 65;
+const BOMB_GROUND_FRICTION = 9;
+const BOMB_DROP_CHANCE = 0.65;
+
+const GUIDE_DIALOGUES: string[] = [
+  '先用木材搭一间有木墙、木门和火把的安全屋，攒够 50 金币后商人就会入住你的安全屋。',
+  '带上镐子向下挖矿，收集铜、铁与石头，再回到工作台旁打造更好的武器、护甲和镐子。',
+  '向东一直走就是腐化之地，用铜镐以上的镐子挖黑檀石与魔矿，但要小心噬魂怪的围攻。',
+  '挖穿灰烬层进入地狱前，记得先向商人购买黑曜石护符，否则岩浆会把你烧成灰。',
+  '击败骷髅王后在地狱使用向导巫毒娃娃召唤血肉之墙，先备齐熔岩装备再迎接终局之战！',
+];
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function distanceSquared(ax: number, ay: number, bx: number, by: number): number {
+  const dx = ax - bx;
+  const dy = ay - by;
+  return dx * dx + dy * dy;
+}
+
+export function ensureWalls(world: WorldData): Uint8Array {
+  if (!world.walls) {
+    world.walls = new Uint8Array(world.width * world.height);
+  }
+  return world.walls;
+}
+
+export function getWall(world: WorldData, tx: number, ty: number): WallType {
+  const walls = ensureWalls(world);
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) {
+    return WallType.None;
+  }
+  return walls[ty * world.width + tx] as WallType;
+}
+
+export function setWall(
+  world: WorldData,
+  tx: number,
+  ty: number,
+  wall: WallType,
+): void {
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) {
+    return;
+  }
+  ensureWalls(world)[ty * world.width + tx] = wall;
+}
+
+export function createInitialNpcs(
+  world: WorldData,
+  spawnX: number,
+  spawnY: number,
+): NpcEntity[] {
+  const x = clamp(
+    spawnX + 32,
+    0,
+    Math.max(0, world.width * TILE_SIZE - NPC_WIDTH),
+  );
+  return [
+    {
+      id: 1,
+      kind: 'guide',
+      name: '向导',
+      x,
+      y: spawnY,
+      vx: 0,
+      vy: 0,
+      width: NPC_WIDTH,
+      height: NPC_HEIGHT,
+      facing: 1,
+      onGround: false,
+      homeX: x,
+      homeY: spawnY,
+      aiTimer: 1.5,
+      attackCooldown: 0,
+      dialogueIndex: 0,
+    },
+  ];
+}
+
+function hasSolidRoof(world: WorldData, tx: number, ty: number): boolean {
+  for (let offset = 1; offset <= 6; offset += 1) {
+    if (TILE_DEFS[getTile(world, tx, ty - offset)].solid) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isSafeHouseAt(world: WorldData, tx: number, ty: number): boolean {
+  if (!hasSolidRoof(world, tx, ty)) {
+    return false;
+  }
+
+  let hasTorch = false;
+  let hasDoor = false;
+  let woodWalls = 0;
+
+  for (let wallTy = ty - 8; wallTy <= ty + 8; wallTy += 1) {
+    for (let wallTx = tx - 8; wallTx <= tx + 8; wallTx += 1) {
+      const wall = getWall(world, wallTx, wallTy);
+      if (wall === WallType.WoodWall) {
+        woodWalls += 1;
+      }
+
+      const tile = getTile(world, wallTx, wallTy);
+      if (tile === TileType.Torch) {
+        hasTorch = true;
+      } else if (
+        tile === TileType.DoorClosed ||
+        tile === TileType.DoorOpen
+      ) {
+        hasDoor = true;
+      }
+    }
+  }
+
+  return hasTorch && hasDoor && woodWalls >= 12;
+}
+
+export function findValidHouseNear(
+  world: WorldData,
+  centerTx: number,
+  centerTy: number,
+): { x: number; y: number } | null {
+  const minTx = Math.max(0, centerTx - 40);
+  const maxTx = Math.min(world.width - 1, centerTx + 40);
+  const minTy = Math.max(0, centerTy - 20);
+  const maxTy = Math.min(world.height - 1, centerTy + 20);
+
+  for (let ty = minTy; ty <= maxTy; ty += 1) {
+    for (let tx = minTx; tx <= maxTx; tx += 1) {
+      if (getTile(world, tx, ty) !== TileType.Workbench) {
+        continue;
+      }
+      if (!isSafeHouseAt(world, tx, ty)) {
+        continue;
+      }
+      return { x: tx * TILE_SIZE, y: (ty - 1) * TILE_SIZE };
+    }
+  }
+
+  return null;
+}
+
+export function updateDoors(state: GameState): void {
+  const player = state.player;
+  const centerX = player.x + player.width / 2;
+  const centerY = player.y + player.height / 2;
+  const centerTx = Math.floor(centerX / TILE_SIZE);
+  const centerTy = Math.floor(centerY / TILE_SIZE);
+
+  for (let ty = centerTy - 5; ty <= centerTy + 5; ty += 1) {
+    for (let tx = centerTx - 5; tx <= centerTx + 5; tx += 1) {
+      const tile = getTile(state.world, tx, ty);
+      if (tile !== TileType.DoorClosed && tile !== TileType.DoorOpen) {
+        continue;
+      }
+
+      const doorCenterX = tx * TILE_SIZE + TILE_SIZE / 2;
+      const doorCenterY = ty * TILE_SIZE + TILE_SIZE / 2;
+      const distSq = distanceSquared(
+        centerX,
+        centerY,
+        doorCenterX,
+        doorCenterY,
+      );
+
+      if (tile === TileType.DoorClosed && distSq < 32 * 32) {
+        setTile(state.world, tx, ty, TileType.DoorOpen);
+      } else if (tile === TileType.DoorOpen && distSq > 48 * 48) {
+        setTile(state.world, tx, ty, TileType.DoorClosed);
+      }
+    }
+  }
+}
+
+function findNearestEnemy(
+  state: GameState,
+  x: number,
+  y: number,
+  range: number,
+): EnemyEntity | null {
+  let nearest: EnemyEntity | null = null;
+  let nearestDistSq = range * range;
+
+  for (const enemy of state.enemies) {
+    if (enemy.hp <= 0) {
+      continue;
+    }
+    const enemyX = enemy.x + enemy.width / 2;
+    const enemyY = enemy.y + enemy.height / 2;
+    const distSq = distanceSquared(x, y, enemyX, enemyY);
+    if (distSq <= nearestDistSq) {
+      nearest = enemy;
+      nearestDistSq = distSq;
+    }
+  }
+
+  return nearest;
+}
+
+function guideShootAt(state: GameState, npc: NpcEntity, enemy: EnemyEntity): void {
+  const originX = npc.x + npc.width / 2;
+  const originY = npc.y + npc.height / 2;
+  const targetX = enemy.x + enemy.width / 2;
+  const targetY = enemy.y + enemy.height / 2;
+  let dx = targetX - originX;
+  let dy = targetY - originY;
+  if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) {
+    dx = npc.facing;
+    dy = 0;
+  }
+  const distance = Math.hypot(dx, dy) || 1;
+
+  const arrow: ProjectileEntity = {
+    id: state.nextEntityId,
+    x: originX,
+    y: originY,
+    vx: (dx / distance) * GUIDE_ARROW_SPEED,
+    vy: (dy / distance) * GUIDE_ARROW_SPEED,
+    damage: GUIDE_ARROW_DAMAGE,
+    fromPlayer: true,
+    life: 3,
+    kind: 'arrow',
+    color: '#fde047',
+  };
+  state.nextEntityId += 1;
+  state.projectiles.push(arrow);
+  npc.attackCooldown = GUIDE_ATTACK_COOLDOWN;
+}
+
+function updateNpcMovement(
+  state: GameState,
+  npc: NpcEntity,
+  dt: number,
+): void {
+  npc.aiTimer -= dt;
+  if (npc.aiTimer <= 0) {
+    npc.facing = npc.facing === 1 ? -1 : 1;
+    npc.aiTimer = 1.2 + Math.random() * 1.8;
+  }
+
+  if (npc.x <= npc.homeX - NPC_HOME_RANGE && npc.facing === -1) {
+    npc.facing = 1;
+  } else if (npc.x >= npc.homeX + NPC_HOME_RANGE && npc.facing === 1) {
+    npc.facing = -1;
+  }
+
+  npc.vx = npc.facing * NPC_SPEED;
+  npc.vy = Math.min(MAX_FALL_SPEED, npc.vy + GRAVITY * dt);
+
+  const beforeX = npc.x;
+  moveWithCollision(state.world, npc, dt);
+
+  // Bumping into a wall or ledge flips the stroll direction next frame.
+  if (dt > 0 && npc.onGround && Math.abs(npc.x - beforeX) < 0.01) {
+    npc.facing = npc.facing === 1 ? -1 : 1;
+  }
+}
+
+export function updateNpcs(
+  state: GameState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  if (!state.npcs) {
+    state.npcs = [];
+  }
+  const npcs = state.npcs;
+  const player = state.player;
+
+  if (
+    !npcs.some((npc) => npc.kind === 'merchant') &&
+    (player.coins ?? 0) >= 50
+  ) {
+    const spawnTx = Math.floor(player.spawnX / TILE_SIZE);
+    const spawnTy = Math.floor(player.spawnY / TILE_SIZE);
+    const house = findValidHouseNear(state.world, spawnTx, spawnTy);
+    if (house) {
+      const x = house.x + (TILE_SIZE - NPC_WIDTH) / 2;
+      const merchant: NpcEntity = {
+        id: state.nextEntityId,
+        kind: 'merchant',
+        name: '商人',
+        x,
+        y: house.y,
+        vx: 0,
+        vy: 0,
+        width: NPC_WIDTH,
+        height: NPC_HEIGHT,
+        facing: -1,
+        onGround: false,
+        homeX: x,
+        homeY: house.y,
+        aiTimer: 1.5,
+        attackCooldown: 0,
+        dialogueIndex: 0,
+      };
+      state.nextEntityId += 1;
+      npcs.push(merchant);
+      callbacks?.onStatusMessage?.(
+        '商人已入住你的安全屋！点击他可购买炸弹、护符与巫毒娃娃',
+      );
+    }
+  }
+
+  for (const npc of npcs) {
+    updateNpcMovement(state, npc, dt);
+
+    if (npc.kind !== 'guide') {
+      continue;
+    }
+
+    npc.attackCooldown -= dt;
+    if (npc.attackCooldown > 0) {
+      continue;
+    }
+
+    const centerX = npc.x + npc.width / 2;
+    const centerY = npc.y + npc.height / 2;
+    const target = findNearestEnemy(state, centerX, centerY, GUIDE_RANGE);
+    if (target) {
+      guideShootAt(state, npc, target);
+    }
+  }
+}
+
+export function interactWithNpc(
+  state: GameState,
+  worldX: number,
+  worldY: number,
+): { kind: NpcKind; npc: NpcEntity } | null {
+  if (!state.npcs) {
+    return null;
+  }
+
+  for (const npc of state.npcs) {
+    if (
+      worldX < npc.x - NPC_INTERACT_PADDING ||
+      worldX > npc.x + npc.width + NPC_INTERACT_PADDING ||
+      worldY < npc.y - NPC_INTERACT_PADDING ||
+      worldY > npc.y + npc.height + NPC_INTERACT_PADDING
+    ) {
+      continue;
+    }
+
+    if (npc.kind === 'guide') {
+      const text = GUIDE_DIALOGUES[npc.dialogueIndex % GUIDE_DIALOGUES.length];
+      npc.dialogueIndex =
+        (npc.dialogueIndex + 1) % GUIDE_DIALOGUES.length;
+      state.activeDialogue = { npcName: '向导', text };
+      return { kind: 'guide', npc };
+    }
+
+    state.shopOpen = true;
+    state.inventoryOpen = false;
+    state.activeDialogue = null;
+    return { kind: 'merchant', npc };
+  }
+
+  return null;
+}
+
+function inventoryCanHold(
+  player: PlayerState,
+  itemId: ItemId,
+  count: number,
+): boolean {
+  const simulated: PlayerState = {
+    ...player,
+    inventory: player.inventory.map((slot) =>
+      slot ? { itemId: slot.itemId, count: slot.count } : null,
+    ),
+  };
+  return addItem(simulated, itemId, count) === 0;
+}
+
+export function buyShopOffer(
+  state: GameState,
+  offerId: string,
+): { ok: boolean; message: string } {
+  const offer = SHOP_OFFERS.find((entry) => entry.id === offerId);
+  if (!offer) {
+    return { ok: false, message: '商品不存在' };
+  }
+
+  const player = state.player;
+  const coins = player.coins ?? 0;
+  if (coins < offer.price) {
+    return { ok: false, message: '金币不足，无法购买' };
+  }
+  if (!inventoryCanHold(player, offer.itemId, offer.count)) {
+    return { ok: false, message: '背包已满，无法购买' };
+  }
+
+  player.coins = coins - offer.price;
+  const leftover = addItem(player, offer.itemId, offer.count);
+  if (leftover > 0) {
+    player.coins = coins;
+    return { ok: false, message: '背包已满，无法购买' };
+  }
+
+  return {
+    ok: true,
+    message: `购买成功：${ITEMS[offer.itemId].name} x${offer.count}`,
+  };
+}
+
+export function throwBomb(
+  state: GameState,
+  targetWorldX: number,
+  targetWorldY: number,
+  callbacks?: CombatCallbacks,
+): boolean {
+  const player = state.player;
+  if (player.dead || player.useCooldown > 0) {
+    return false;
+  }
+  if (!removeItem(player, 'bomb', 1)) {
+    callbacks?.onStatusMessage?.('炸弹不足，请向商人购买');
+    return false;
+  }
+
+  const centerX = player.x + player.width / 2;
+  const centerY = player.y + player.height / 2;
+  let dx = targetWorldX - centerX;
+  let dy = targetWorldY - centerY;
+  if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) {
+    dx = player.facing;
+    dy = 0;
+  }
+  const distance = Math.hypot(dx, dy) || 1;
+
+  if (!state.bombs) {
+    state.bombs = [];
+  }
+  const bomb: BombEntity = {
+    id: state.nextEntityId,
+    x: centerX,
+    y: centerY,
+    vx: (dx / distance) * BOMB_THROW_SPEED,
+    vy: (dy / distance) * BOMB_THROW_SPEED,
+    fuse: BOMB_FUSE,
+    radius: BOMB_RADIUS,
+  };
+  state.nextEntityId += 1;
+  state.bombs.push(bomb);
+
+  if (Math.abs(dx) > 0.01) {
+    player.facing = dx < 0 ? -1 : 1;
+  }
+  player.useCooldown = BOMB_USE_COOLDOWN;
+  callbacks?.onSwing?.();
+  return true;
+}
+
+function spawnBombLoot(
+  state: GameState,
+  x: number,
+  y: number,
+  itemId: ItemId,
+  count: number,
+  callbacks?: CombatCallbacks,
+): void {
+  if (callbacks?.onDropItem) {
+    callbacks.onDropItem(x, y, itemId, count);
+    return;
+  }
+
+  state.drops.push({
+    id: state.nextEntityId,
+    x,
+    y,
+    vx: (Math.random() - 0.5) * 90,
+    vy: -60 - Math.random() * 60,
+    itemId,
+    count,
+    pickupDelay: 0.35,
+    life: 120,
+  });
+  state.nextEntityId += 1;
+  if (state.drops.length > 220) {
+    state.drops.splice(0, state.drops.length - 220);
+  }
+}
+
+function damageBombTargets(
+  state: GameState,
+  bomb: BombEntity,
+  callbacks?: CombatCallbacks,
+): void {
+  const maxDistSq = BOMB_BLAST_RANGE * BOMB_BLAST_RANGE;
+
+  for (let index = state.enemies.length - 1; index >= 0; index -= 1) {
+    const enemy = state.enemies[index];
+    const enemyX = enemy.x + enemy.width / 2;
+    const enemyY = enemy.y + enemy.height / 2;
+    if (distanceSquared(bomb.x, bomb.y, enemyX, enemyY) > maxDistSq) {
+      continue;
+    }
+
+    enemy.hp = Math.max(0, enemy.hp - BOMB_DAMAGE);
+    enemy.invulnTimer = Math.max(enemy.invulnTimer, 0.22);
+    if (enemy.hp <= 0) {
+      state.enemies.splice(index, 1);
+    }
+  }
+
+  const boss = state.boss;
+  if (
+    boss.active &&
+    distanceSquared(bomb.x, bomb.y, boss.x, boss.y) <= maxDistSq
+  ) {
+    damageBoss(state, BOMB_DAMAGE, callbacks);
+  }
+
+  const worm = state.wormBoss;
+  if (worm?.active) {
+    for (let index = worm.segments.length - 1; index >= 0; index -= 1) {
+      const segment = worm.segments[index];
+      if (
+        distanceSquared(bomb.x, bomb.y, segment.x, segment.y) > maxDistSq
+      ) {
+        continue;
+      }
+      damageWormSegment(state, index, BOMB_DAMAGE, callbacks);
+    }
+  }
+}
+
+function explodeBomb(
+  state: GameState,
+  bomb: BombEntity,
+  callbacks?: CombatCallbacks,
+): void {
+  const centerTx = Math.floor(bomb.x / TILE_SIZE);
+  const centerTy = Math.floor(bomb.y / TILE_SIZE);
+  const radius = Math.max(0, Math.floor(bomb.radius));
+
+  for (let offsetY = -radius; offsetY <= radius; offsetY += 1) {
+    for (let offsetX = -radius; offsetX <= radius; offsetX += 1) {
+      if (offsetX * offsetX + offsetY * offsetY > radius * radius) {
+        continue;
+      }
+
+      const tx = centerTx + offsetX;
+      const ty = centerTy + offsetY;
+      if (
+        tx < 0 ||
+        ty < 0 ||
+        tx >= state.world.width ||
+        ty >= state.world.height
+      ) {
+        continue;
+      }
+      const tile = getTile(state.world, tx, ty);
+      if (
+        tile === TileType.Air ||
+        tile === TileType.LavaTile ||
+        tile === TileType.ChestTile
+      ) {
+        continue;
+      }
+
+      const def = TILE_DEFS[tile];
+      if (def.minPickaxePower > 2.5) {
+        continue;
+      }
+
+      setTile(state.world, tx, ty, TileType.Air);
+      if (def.dropItem && Math.random() < BOMB_DROP_CHANCE) {
+        spawnBombLoot(
+          state,
+          tx * TILE_SIZE + TILE_SIZE / 2,
+          ty * TILE_SIZE + TILE_SIZE / 2,
+          def.dropItem,
+          Math.max(1, def.minDrop ?? 1),
+          callbacks,
+        );
+      }
+    }
+  }
+
+  damageBombTargets(state, bomb, callbacks);
+
+  callbacks?.onScreenShake?.(0.35, 6);
+  callbacks?.onSpawnParticle?.(bomb.x, bomb.y, '#f97316', 24);
+  callbacks?.onBossRoar?.();
+  callbacks?.onHit?.();
+}
+
+export function updateBombs(
+  state: GameState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): boolean {
+  const bombs = state.bombs;
+  if (!bombs || bombs.length === 0) {
+    return false;
+  }
+
+  let exploded = false;
+
+  for (let index = bombs.length - 1; index >= 0; index -= 1) {
+    const bomb = bombs[index];
+    bomb.vy = Math.min(MAX_FALL_SPEED, bomb.vy + GRAVITY * dt);
+
+    const body: PhysicsBody = {
+      x: bomb.x - BOMB_SIZE / 2,
+      y: bomb.y - BOMB_SIZE / 2,
+      vx: bomb.vx,
+      vy: bomb.vy,
+      width: BOMB_SIZE,
+      height: BOMB_SIZE,
+      onGround: false,
+    };
+    moveWithCollision(state.world, body, dt);
+    bomb.x = body.x + BOMB_SIZE / 2;
+    bomb.y = body.y + BOMB_SIZE / 2;
+    bomb.vx = body.vx;
+    bomb.vy = body.vy;
+
+    if (body.onGround) {
+      bomb.vx *= Math.max(0, 1 - BOMB_GROUND_FRICTION * dt);
+      if (Math.abs(bomb.vx) < 2) {
+        bomb.vx = 0;
+      }
+    }
+
+    bomb.fuse -= dt;
+    if (bomb.fuse <= 0) {
+      explodeBomb(state, bomb, callbacks);
+      bombs.splice(index, 1);
+      exploded = true;
+    }
+  }
+
+  return exploded;
+}

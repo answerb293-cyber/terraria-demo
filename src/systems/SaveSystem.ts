@@ -1,10 +1,17 @@
 import { ACCESSORY_SLOTS, ITEMS } from '../constants';
-import type { ChestData, GameState, InventorySlot, ItemId } from '../types';
+import type {
+  ChestData,
+  GameState,
+  InventorySlot,
+  ItemId,
+  NpcEntity,
+  NpcKind,
+} from '../types';
 import { computeAmbientLight } from '../world/Lighting';
 
-export const SAVE_STORAGE_KEY = 'terraria_demo_save_v2';
+export const SAVE_STORAGE_KEY = 'terraria_demo_save_v3';
 
-const SAVE_VERSION = 2;
+const SAVE_VERSION = 3;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -76,8 +83,12 @@ export function serializeGameState(state: GameState): string {
     width: state.world.width,
     height: state.world.height,
     tilesRLE: encodeTilesRLE(state.world.tiles),
+    wallsRLE: state.world.walls
+      ? encodeTilesRLE(state.world.walls)
+      : undefined,
     surfaceHeights: Array.from(state.world.surfaceHeights),
     corruptionStartX: state.world.corruptionStartX,
+    underworldStartY: state.world.underworldStartY,
     chests: state.world.chests,
     player: {
       x: player.x,
@@ -86,6 +97,7 @@ export function serializeGameState(state: GameState): string {
       maxHp: player.maxHp,
       mana: player.mana,
       maxMana: player.maxMana,
+      coins: player.coins,
       spawnX: player.spawnX,
       spawnY: player.spawnY,
       equippedArmor: player.equippedArmor,
@@ -95,6 +107,24 @@ export function serializeGameState(state: GameState): string {
       ),
       selectedSlot: player.selectedSlot,
     },
+    npcs: (state.npcs ?? []).map((npc) => ({
+      id: npc.id,
+      kind: npc.kind,
+      name: npc.name,
+      x: npc.x,
+      y: npc.y,
+      vx: npc.vx,
+      vy: npc.vy,
+      width: npc.width,
+      height: npc.height,
+      facing: npc.facing,
+      onGround: npc.onGround,
+      homeX: npc.homeX,
+      homeY: npc.homeY,
+      aiTimer: npc.aiTimer,
+      attackCooldown: npc.attackCooldown,
+      dialogueIndex: npc.dialogueIndex,
+    })),
     time: {
       dayTime: state.time.dayTime,
       dayCount: state.time.dayCount,
@@ -110,6 +140,13 @@ export function serializeGameState(state: GameState): string {
           defeatedCount: state.wormBoss.defeatedCount,
         }
       : undefined,
+    wallBoss: state.wallBoss
+      ? {
+          defeated: state.wallBoss.defeated,
+          defeatedCount: state.wallBoss.defeatedCount,
+        }
+      : undefined,
+    hardmodeUnlocked: state.hardmodeUnlocked ?? false,
   });
 }
 
@@ -162,6 +199,91 @@ function parseChests(value: unknown): ChestData[] | null {
     chests.push({ tx, ty, opened, items });
   }
   return chests;
+}
+
+function isNpcKind(value: unknown): value is NpcKind {
+  return value === 'guide' || value === 'merchant';
+}
+
+function parseNpcs(value: unknown): NpcEntity[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  const npcs: NpcEntity[] = [];
+  const entries: unknown[] = value;
+  for (const entry of entries) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+
+    const id = readNumber(entry, 'id');
+    const kind = entry.kind;
+    const name = entry.name;
+    const x = readNumber(entry, 'x');
+    const y = readNumber(entry, 'y');
+    const vx = readNumber(entry, 'vx');
+    const vy = readNumber(entry, 'vy');
+    const width = readNumber(entry, 'width');
+    const height = readNumber(entry, 'height');
+    const facing = readNumber(entry, 'facing');
+    const onGround = entry.onGround;
+    const homeX = readNumber(entry, 'homeX');
+    const homeY = readNumber(entry, 'homeY');
+    const aiTimer = readNumber(entry, 'aiTimer');
+    const attackCooldown = readNumber(entry, 'attackCooldown');
+    const dialogueIndex = readNumber(entry, 'dialogueIndex');
+
+    if (
+      id === null ||
+      !Number.isInteger(id) ||
+      id < 0 ||
+      !isNpcKind(kind) ||
+      typeof name !== 'string' ||
+      x === null ||
+      y === null ||
+      vx === null ||
+      vy === null ||
+      width === null ||
+      height === null ||
+      width <= 0 ||
+      height <= 0 ||
+      (facing !== 1 && facing !== -1) ||
+      typeof onGround !== 'boolean' ||
+      homeX === null ||
+      homeY === null ||
+      aiTimer === null ||
+      aiTimer < 0 ||
+      attackCooldown === null ||
+      attackCooldown < 0 ||
+      dialogueIndex === null ||
+      !Number.isInteger(dialogueIndex) ||
+      dialogueIndex < 0
+    ) {
+      return null;
+    }
+
+    npcs.push({
+      id,
+      kind,
+      name,
+      x,
+      y,
+      vx,
+      vy,
+      width,
+      height,
+      facing: facing === -1 ? -1 : 1,
+      onGround,
+      homeX,
+      homeY,
+      aiTimer,
+      attackCooldown,
+      dialogueIndex,
+    });
+  }
+
+  return npcs;
 }
 
 function parseAccessories(value: unknown): (ItemId | null)[] | null {
@@ -286,6 +408,15 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     return false;
   }
 
+  let walls: Uint8Array | undefined;
+  if (parsed.wallsRLE !== undefined) {
+    const wallsRle = parseTilesRLE(parsed.wallsRLE, expectedLength);
+    if (!wallsRle) {
+      return false;
+    }
+    walls = decodeTilesRLE(wallsRle, expectedLength);
+  }
+
   const surfaceRaw = parsed.surfaceHeights;
   if (!Array.isArray(surfaceRaw) || surfaceRaw.length !== width) {
     return false;
@@ -307,6 +438,20 @@ export function deserializeGameState(json: string, state: GameState): boolean {
       return false;
     }
     corruptionStartX = value;
+  }
+
+  let underworldStartY: number | undefined;
+  if (parsed.underworldStartY !== undefined) {
+    const value = readNumber(parsed, 'underworldStartY');
+    if (
+      value === null ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > height
+    ) {
+      return false;
+    }
+    underworldStartY = value;
   }
 
   let chests: ChestData[] | undefined;
@@ -383,6 +528,24 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     maxMana = value;
   }
 
+  let coins = 0;
+  if (playerRaw.coins !== undefined) {
+    const value = readNumber(playerRaw, 'coins');
+    if (value === null || value < 0) {
+      return false;
+    }
+    coins = Math.floor(value);
+  }
+
+  let npcs: NpcEntity[] | undefined;
+  if (parsed.npcs !== undefined) {
+    const parsedNpcs = parseNpcs(parsed.npcs);
+    if (!parsedNpcs) {
+      return false;
+    }
+    npcs = parsedNpcs;
+  }
+
   let accessories: (ItemId | null)[] | undefined;
   if (playerRaw.accessories !== undefined) {
     const parsedAccessories = parseAccessories(playerRaw.accessories);
@@ -434,15 +597,45 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     wormDefeatedCount = Math.floor(wormCountValue);
   }
 
+  let wallDefeated: boolean | undefined;
+  let wallDefeatedCount: number | undefined;
+  if (parsed.wallBoss !== undefined) {
+    const wallRaw = parsed.wallBoss;
+    if (!isRecord(wallRaw)) {
+      return false;
+    }
+    const wallDefeatedValue = wallRaw.defeated;
+    const wallCountValue = readNumber(wallRaw, 'defeatedCount');
+    if (
+      typeof wallDefeatedValue !== 'boolean' ||
+      wallCountValue === null ||
+      wallCountValue < 0
+    ) {
+      return false;
+    }
+    wallDefeated = wallDefeatedValue;
+    wallDefeatedCount = Math.floor(wallCountValue);
+  }
+
+  let hardmodeUnlocked: boolean | undefined;
+  if (parsed.hardmodeUnlocked !== undefined) {
+    if (typeof parsed.hardmodeUnlocked !== 'boolean') {
+      return false;
+    }
+    hardmodeUnlocked = parsed.hardmodeUnlocked;
+  }
+
   // All validation passed; commit the restored world and player atomically.
   const world = state.world;
   world.seed = seed;
   world.width = width;
   world.height = height;
   world.tiles = decodeTilesRLE(rle, expectedLength);
+  world.walls = walls;
   world.light = new Float32Array(expectedLength);
   world.surfaceHeights = surfaceHeights;
   world.corruptionStartX = corruptionStartX;
+  world.underworldStartY = underworldStartY;
   world.chests = chests;
 
   const player = state.player;
@@ -452,6 +645,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   player.vy = 0;
   player.hp = hp;
   player.maxHp = maxHp;
+  player.coins = coins;
   if (mana !== undefined) {
     player.mana = mana;
   }
@@ -466,6 +660,14 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   }
   player.inventory = inventory;
   player.selectedSlot = selectedSlotRaw;
+  if (npcs !== undefined) {
+    state.npcs = npcs;
+  }
+  if (hardmodeUnlocked !== undefined) {
+    state.hardmodeUnlocked = hardmodeUnlocked;
+  } else {
+    state.hardmodeUnlocked = false;
+  }
   player.dead = false;
   player.respawnTimer = 0;
   player.invulnTimer = 0;
@@ -492,6 +694,16 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     state.wormBoss.defeated = wormDefeated;
     state.wormBoss.defeatedCount = wormDefeatedCount;
     state.wormBoss.active = false;
+  }
+
+  if (
+    state.wallBoss &&
+    wallDefeated !== undefined &&
+    wallDefeatedCount !== undefined
+  ) {
+    state.wallBoss.defeated = wallDefeated;
+    state.wallBoss.defeatedCount = wallDefeatedCount;
+    state.wallBoss.active = false;
   }
 
   state.enemies.length = 0;

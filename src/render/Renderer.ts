@@ -1,10 +1,20 @@
-import { HOTBAR_SIZE, ITEMS, PLAYER_REACH_TILES, TILE_DEFS, TILE_SIZE } from '../constants';
-import { TileType } from '../types';
+import {
+  HOTBAR_SIZE,
+  ITEMS,
+  PLAYER_REACH_TILES,
+  TILE_DEFS,
+  TILE_SIZE,
+  UNDERWORLD_START_Y,
+} from '../constants';
+import { TileType, WallType } from '../types';
 import type {
+  BombEntity,
   BossState,
   EnemyEntity,
   GameState,
+  NpcEntity,
   ProjectileEntity,
+  WallOfFleshState,
   WormSegment,
 } from '../types';
 import { getPlayerDefense } from '../systems/InventorySystem';
@@ -17,8 +27,14 @@ interface Star {
   phase: number;
 }
 
+const WALL_HALF_WIDTH = 34;
+
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
 }
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -146,10 +162,13 @@ export class GameRenderer {
     this.drawHover(state, mouseWorldX, mouseWorldY);
     this.drawDrops(state, now);
     this.drawEnemies(state, now);
+    this.drawNpcs(state, now);
+    this.drawBombs(state, now);
     this.drawProjectiles(state);
     this.drawPlayer(state);
     this.drawBoss(state);
     this.drawWormBoss(state);
+    this.drawWallBoss(state);
     this.drawParticles(state);
     this.drawFloatingTexts(state);
     this.ctx.restore();
@@ -279,6 +298,13 @@ export class GameRenderer {
     );
     const ctx = this.ctx;
     const torchTiles: number[] = [];
+    const lavaTiles: number[] = [];
+    const walls = world.walls;
+    const playerTy = Math.floor(
+      (state.player.y + state.player.height / 2) / TILE_SIZE,
+    );
+    const inUnderworld =
+      playerTy >= (world.underworldStartY ?? UNDERWORLD_START_Y) - 4;
 
     for (let ty = startTy; ty <= endTy; ty += 1) {
       for (let tx = startTx; tx <= endTx; tx += 1) {
@@ -289,16 +315,58 @@ export class GameRenderer {
         const screenX = tx * TILE_SIZE;
         const screenY = ty * TILE_SIZE;
 
+        // Background wood wall: warm dark planks that occlude the sky and make
+        // indoor rooms readable. Drawn before the foreground tile sprite.
+        if (walls !== undefined && walls[index] === WallType.WoodWall) {
+          ctx.fillStyle = '#3a2414';
+          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+          for (let row = 0; row < 4; row += 1) {
+            const plankY = screenY + row * 4;
+            ctx.fillStyle = row % 2 === 0 ? '#4a2e19' : '#422916';
+            ctx.fillRect(screenX, plankY, TILE_SIZE, 3);
+            ctx.fillStyle = row % 2 === 0 ? '#5d3a20' : '#54331d';
+            ctx.fillRect(screenX + ((tx * 3 + row * 5 + ty) % 6), plankY, 5, 1);
+            ctx.fillStyle = '#2a180d';
+            ctx.fillRect(screenX, plankY + 3, TILE_SIZE, 1);
+          }
+          ctx.fillStyle = '#2a180d';
+          ctx.fillRect(screenX + 5, screenY, 1, TILE_SIZE);
+          ctx.fillRect(screenX + 12, screenY, 1, TILE_SIZE);
+          ctx.fillStyle = '#6b4527';
+          ctx.fillRect(screenX + 2, screenY + 2, 1, 1);
+          ctx.fillRect(screenX + 9, screenY + 9, 1, 1);
+          ctx.fillStyle = 'rgba(255, 176, 92, 0.05)';
+          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+        }
+
         if (underground && (tile === TileType.Air || !TILE_DEFS[tile].opaque)) {
           const variation = (tx * 7 + ty * 13) % 3;
-          ctx.fillStyle = variation === 0 ? '#211918' : variation === 1 ? '#281e1c' : '#2e2320';
+          if (inUnderworld) {
+            // Scorched crimson bedrock replaces the ordinary brown cave void.
+            ctx.fillStyle =
+              variation === 0 ? '#2b1111' : variation === 1 ? '#381414' : '#311212';
+          } else {
+            ctx.fillStyle =
+              variation === 0 ? '#211918' : variation === 1 ? '#281e1c' : '#2e2320';
+          }
           ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
           const fleckX = screenX + ((tx * 5 + ty * 3) % 12) + 2;
           const fleckY = screenY + ((tx * 11 + ty * 7) % 11) + 2;
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.028)';
+          ctx.fillStyle = inUnderworld
+            ? 'rgba(255, 118, 64, 0.09)'
+            : 'rgba(255, 255, 255, 0.028)';
           ctx.fillRect(fleckX, fleckY, 2, 1);
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+          ctx.fillStyle = inUnderworld ? 'rgba(0, 0, 0, 0.18)' : 'rgba(0, 0, 0, 0.08)';
           ctx.fillRect(screenX + ((tx * 3 + ty * 9) % 13) + 1, screenY + ((tx * 13 + ty * 5) % 13) + 1, 1, 2);
+          if (inUnderworld) {
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.05)';
+            ctx.fillRect(
+              screenX + ((tx * 17 + ty * 29) % 12),
+              screenY + ((ty * 19 + tx * 23) % 12),
+              3,
+              2,
+            );
+          }
         }
 
         const sprite = this.atlas.getTileSprite(tile);
@@ -308,6 +376,8 @@ export class GameRenderer {
 
         if (tile === TileType.Torch) {
           torchTiles.push(tx, ty);
+        } else if (tile === TileType.LavaTile) {
+          lavaTiles.push(tx, ty);
         }
       }
     }
@@ -374,6 +444,26 @@ export class GameRenderer {
       glow.addColorStop(1, 'rgba(255, 110, 20, 0)');
       ctx.fillStyle = glow;
       ctx.fillRect(cx - 58, cy - 58, 116, 116);
+    }
+
+    // Molten lava breathes with a soft orange pulse; drawn after the darkness
+    // pass so it reads as emitted light instead of a flat tile colour.
+    for (let i = 0; i < lavaTiles.length; i += 2) {
+      const tx = lavaTiles[i];
+      const ty = lavaTiles[i + 1];
+      const pulse = 0.78 + 0.22 * Math.sin(now * 1.1 + tx * 1.9 + ty * 0.7);
+      const cx = tx * TILE_SIZE + TILE_SIZE / 2;
+      const cy = ty * TILE_SIZE + TILE_SIZE / 2;
+      const radius = 34 + pulse * 10;
+      const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, radius);
+      glow.addColorStop(0, 'rgba(255, 190, 90, 0.32)');
+      glow.addColorStop(0.4, 'rgba(251, 146, 60, 0.18)');
+      glow.addColorStop(0.72, 'rgba(239, 68, 68, 0.08)');
+      glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+      ctx.fillStyle = `rgba(253, 224, 71, ${(0.06 + pulse * 0.08).toFixed(3)})`;
+      ctx.fillRect(cx - 5, cy - 2, 10, 4);
     }
     ctx.restore();
   }
@@ -464,6 +554,263 @@ export class GameRenderer {
       }
       this.drawEnemyHealth(enemy);
     }
+  }
+
+  private drawNpcs(state: GameState, now: number): void {
+    const npcs = state.npcs;
+    if (!npcs) {
+      return;
+    }
+    const camera = state.camera;
+    for (const npc of npcs) {
+      if (
+        npc.x + npc.width < camera.x - 64 ||
+        npc.x > camera.x + camera.width + 64 ||
+        npc.y + npc.height < camera.y - 64 ||
+        npc.y > camera.y + camera.height + 64
+      ) {
+        continue;
+      }
+      const ctx = this.ctx;
+      const x = Math.round(npc.x);
+      const y = Math.round(npc.y);
+      const width = Math.max(10, Math.round(npc.width));
+      const height = Math.max(20, Math.round(npc.height));
+      const sprite = this.atlas.getEntitySprite(npc.kind);
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+      ctx.beginPath();
+      ctx.ellipse(x + width / 2, y + height + 1, width * 0.48, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (sprite) {
+        const drawHeight = Math.max(30, Math.round(height * 1.16));
+        const drawWidth = Math.max(
+          1,
+          Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
+        );
+        const bob = Math.sin(now * 0.0035 + npc.id * 1.4) * 1;
+        ctx.translate(x + width / 2, y + height - bob);
+        ctx.scale(npc.facing, 1);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(sprite, -drawWidth / 2, -drawHeight, drawWidth, drawHeight);
+      } else {
+        this.drawNpcFallback(npc, x, y, width, height, now);
+      }
+      ctx.restore();
+      this.drawNpcNameplate(npc);
+    }
+  }
+
+  private drawNpcFallback(
+    npc: NpcEntity,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    now: number,
+  ): void {
+    const ctx = this.ctx;
+    const dir = npc.facing;
+    const bob = Math.sin(now * 0.0035 + npc.id * 1.4) * 1;
+    const baseY = y - bob;
+    const step = npc.onGround && Math.abs(npc.vx) > 4 ? Math.round(Math.sin(npc.aiTimer * 10) * 1) : 0;
+
+    // Shoes.
+    ctx.fillStyle = '#3b2413';
+    ctx.fillRect(x + 2, baseY + height - 4 + step, 4, 3);
+    ctx.fillRect(x + width - 6, baseY + height - 4 - step, 4, 3);
+
+    if (npc.kind === 'guide') {
+      // Green guide tunic and tan trousers.
+      ctx.fillStyle = '#7a5a33';
+      ctx.fillRect(x + 3, baseY + height - 9, 3, 6);
+      ctx.fillRect(x + width - 6, baseY + height - 9, 3, 6);
+      ctx.fillStyle = '#2f7d4d';
+      ctx.fillRect(x + 1, baseY + 9, width - 2, 11);
+      ctx.fillStyle = '#3fa864';
+      ctx.fillRect(x + 2, baseY + 9, width - 4, 3);
+      ctx.fillStyle = '#1f5c38';
+      ctx.fillRect(x + 1, baseY + 17, width - 2, 2);
+      ctx.fillStyle = '#8a5a2b';
+      ctx.fillRect(x + 1, baseY + 16, width - 2, 2);
+      ctx.fillStyle = '#d4a24c';
+      ctx.fillRect(x + width / 2 - 1, baseY + 16, 2, 2);
+      // Arms.
+      ctx.fillStyle = '#287043';
+      ctx.fillRect(x + (dir === 1 ? width - 1 : -1), baseY + 10, 3, 7);
+      ctx.fillStyle = '#e0b184';
+      ctx.fillRect(x + (dir === 1 ? width + 1 : -2), baseY + 16, 2, 2);
+      // Head, hair and eyes.
+      ctx.fillStyle = '#4a2f1d';
+      ctx.fillRect(x + 2, baseY, width - 4, 3);
+      ctx.fillRect(x + 1, baseY + 1, 2, 7);
+      ctx.fillRect(x + width - 3, baseY + 1, 2, 7);
+      ctx.fillStyle = '#e8bb8b';
+      ctx.fillRect(x + 2, baseY + 2, width - 4, 7);
+      ctx.fillStyle = '#d7a578';
+      ctx.fillRect(x + 2, baseY + 8, width - 4, 1);
+      const eyeX = dir === 1 ? x + width - 5 : x + 3;
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(eyeX, baseY + 5, 1, 2);
+      ctx.fillStyle = '#c98f63';
+      ctx.fillRect(x + (dir === 1 ? width - 2 : 1), baseY + 6, 1, 2);
+      // Guiding staff with a small green gem.
+      ctx.fillStyle = '#6b4728';
+      ctx.fillRect(x + (dir === 1 ? width + 1 : -3), baseY + 7, 2, 18);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(x + (dir === 1 ? width : -4), baseY + 5, 3, 3);
+      ctx.fillStyle = '#bbf7d0';
+      ctx.fillRect(x + (dir === 1 ? width : -3), baseY + 5, 1, 1);
+      return;
+    }
+
+    // Merchant: navy-blue robe, wide hat and a long white beard.
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(x + 2, baseY + 12, width - 4, 12);
+    ctx.fillRect(x + 1, baseY + 20, width - 2, 3);
+    ctx.fillStyle = '#2c4a8a';
+    ctx.fillRect(x + 2, baseY + 12, width - 4, 3);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(x + 2, baseY + 19, width - 4, 1);
+    ctx.fillRect(x + 4, baseY + 22, 2, 2);
+    ctx.fillRect(x + width - 6, baseY + 22, 2, 2);
+    // Sleeves and hands.
+    ctx.fillStyle = '#27408b';
+    ctx.fillRect(x + (dir === 1 ? width - 1 : -1), baseY + 13, 3, 7);
+    ctx.fillStyle = '#e0b184';
+    ctx.fillRect(x + (dir === 1 ? width + 1 : -2), baseY + 19, 2, 2);
+    // Face and beard.
+    ctx.fillStyle = '#e8bb8b';
+    ctx.fillRect(x + 3, baseY + 5, width - 6, 7);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(x + 2, baseY + 9, width - 4, 5);
+    ctx.fillRect(x + 4, baseY + 14, width - 8, 2);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(x + 3, baseY + 11, 2, 2);
+    const eyeX = dir === 1 ? x + width - 6 : x + 4;
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(eyeX, baseY + 7, 1, 2);
+    // Blue pointed hat with a gold band.
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(x + 1, baseY + 4, width - 2, 2);
+    ctx.fillRect(x + 3, baseY + 1, width - 6, 3);
+    ctx.fillRect(x + width / 2 - 2, baseY - 2, 4, 3);
+    ctx.fillStyle = '#3b5bdb';
+    ctx.fillRect(x + 3, baseY + 1, width - 7, 1);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(x + 1, baseY + 5, width - 2, 1);
+    // Coin pouch at the belt.
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(x + (dir === 1 ? width - 4 : 2), baseY + 17, 3, 3);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(x + (dir === 1 ? width - 3 : 3), baseY + 18, 1, 1);
+  }
+
+  private drawNpcNameplate(npc: NpcEntity): void {
+    const ctx = this.ctx;
+    const label = npc.kind === 'merchant' ? '商人 · 商店' : '向导';
+    ctx.save();
+    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    const textWidth = ctx.measureText(label).width;
+    const plateWidth = Math.ceil(textWidth) + 10;
+    const plateHeight = 14;
+    const plateX = Math.round(npc.x + npc.width / 2 - plateWidth / 2);
+    const plateY = Math.round(npc.y - 21);
+    ctx.fillStyle = 'rgba(5, 9, 16, 0.8)';
+    roundedRect(ctx, plateX, plateY, plateWidth, plateHeight, 3);
+    ctx.fill();
+    ctx.strokeStyle = npc.kind === 'merchant'
+      ? 'rgba(251, 191, 36, 0.55)'
+      : 'rgba(74, 222, 128, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = npc.kind === 'merchant' ? '#fde68a' : '#86efac';
+    ctx.fillText(label, plateX + plateWidth / 2, plateY + 10);
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  private drawBombs(state: GameState, now: number): void {
+    const bombs = state.bombs;
+    if (!bombs) {
+      return;
+    }
+    const camera = state.camera;
+    const ctx = this.ctx;
+    for (const bomb of bombs) {
+      if (!this.bombVisible(bomb, camera)) {
+        continue;
+      }
+      const x = Math.round(bomb.x);
+      const y = Math.round(bomb.y);
+      const urgent = bomb.fuse <= 0.7;
+      const flicker = Math.sin(now * 0.03 + bomb.id * 2.3) > 0;
+      const pulse = 0.7 + 0.3 * Math.sin(now * 0.018 + bomb.id);
+
+      ctx.save();
+      // Ground shadow.
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 7, 6, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Black iron sphere.
+      const body = ctx.createRadialGradient(x - 2, y - 3, 1, x, y, 7);
+      body.addColorStop(0, urgent ? '#4b5563' : '#374151');
+      body.addColorStop(0.6, urgent ? '#1f2937' : '#111827');
+      body.addColorStop(1, '#030712');
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.beginPath();
+      ctx.arc(x - 2, y - 2.5, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      // Iron cap.
+      ctx.fillStyle = '#4b5563';
+      ctx.fillRect(x - 1, y - 8, 3, 2);
+
+      // Fuse and spark.
+      ctx.strokeStyle = '#78716c';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x + 1, y - 8);
+      ctx.quadraticCurveTo(x + 5, y - 11, x + 7, y - 9);
+      ctx.stroke();
+      if (flicker) {
+        ctx.save();
+        ctx.shadowColor = urgent ? '#ef4444' : '#fb923c';
+        ctx.shadowBlur = 7;
+        ctx.fillStyle = urgent ? '#fca5a5' : '#fde047';
+        ctx.beginPath();
+        ctx.arc(x + 7, y - 9, urgent ? 2.4 : 1.9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = '#fff7ed';
+        ctx.fillRect(x + 6, y - 10, 1, 1);
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.4)';
+        ctx.beginPath();
+        ctx.arc(x + 7, y - 9, 3 + pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  private bombVisible(
+    bomb: BombEntity,
+    camera: GameState['camera'],
+  ): boolean {
+    return !(
+      bomb.x + 16 < camera.x ||
+      bomb.x - 16 > camera.x + camera.width ||
+      bomb.y + 16 < camera.y ||
+      bomb.y - 16 > camera.y + camera.height
+    );
   }
 
   private drawSlime(enemy: EnemyEntity, now: number): void {
@@ -892,6 +1239,12 @@ export class GameRenderer {
         case 'star':
           this.drawStarProjectile(projectile);
           break;
+        case 'hell_arrow':
+          this.drawHellArrow(projectile);
+          break;
+        case 'flesh_laser':
+          this.drawFleshLaser(projectile);
+          break;
         default:
           this.drawArrow(projectile);
           break;
@@ -1005,6 +1358,129 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  private drawHellArrow(projectile: ProjectileEntity): void {
+    const ctx = this.ctx;
+    const now = performance.now();
+    const angle = Math.atan2(projectile.vy, projectile.vx);
+    const pulse = 0.9 + 0.1 * Math.sin(now * 0.02 + projectile.id);
+
+    ctx.save();
+    ctx.translate(Math.round(projectile.x), Math.round(projectile.y));
+    ctx.rotate(angle);
+
+    // Searing bloom around the molten arrow.
+    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 16 * pulse);
+    glow.addColorStop(0, 'rgba(255, 247, 194, 0.8)');
+    glow.addColorStop(0.35, 'rgba(251, 146, 60, 0.5)');
+    glow.addColorStop(0.72, 'rgba(239, 68, 68, 0.18)');
+    glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 16 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Flame tail streaming behind the shaft.
+    ctx.globalCompositeOperation = 'lighter';
+    const tail = ctx.createLinearGradient(-22, 0, 2, 0);
+    tail.addColorStop(0, 'rgba(239, 68, 68, 0)');
+    tail.addColorStop(0.45, 'rgba(249, 115, 22, 0.5)');
+    tail.addColorStop(1, 'rgba(253, 224, 71, 0.8)');
+    ctx.fillStyle = tail;
+    ctx.beginPath();
+    ctx.moveTo(-22 * pulse, 0);
+    ctx.quadraticCurveTo(-8, 4.5 * pulse, 2, 2);
+    ctx.quadraticCurveTo(-8, -4.5 * pulse, -22 * pulse, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+
+    // Charred shaft with an orange-hot core.
+    ctx.fillStyle = '#7c2d12';
+    ctx.fillRect(-10, -1, 16, 2);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(-9, -1, 14, 1);
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(-6, -1, 8, 1);
+
+    // Fletching as licking flames.
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-12, -3, 4, 2);
+    ctx.fillRect(-12, 1, 4, 2);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(-11, -4, 3, 1);
+    ctx.fillRect(-11, 3, 3, 1);
+
+    // Blazing arrowhead.
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(4, -4.5);
+    ctx.lineTo(4, 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fff7c2';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(6, -2);
+    ctx.lineTo(6, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawFleshLaser(projectile: ProjectileEntity): void {
+    const ctx = this.ctx;
+    const now = performance.now();
+    const angle = Math.atan2(projectile.vy, projectile.vx);
+    const length = Math.min(52, Math.max(22, Math.hypot(projectile.vx, projectile.vy) * 0.06));
+    const pulse = 0.85 + 0.15 * Math.sin(now * 0.025 + projectile.id);
+
+    ctx.save();
+    ctx.translate(projectile.x, projectile.y);
+    ctx.rotate(angle);
+
+    // Crimson halo around the beam.
+    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 20 * pulse);
+    glow.addColorStop(0, 'rgba(254, 202, 202, 0.55)');
+    glow.addColorStop(0.35, 'rgba(239, 68, 68, 0.3)');
+    glow.addColorStop(1, 'rgba(127, 29, 29, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 20 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.lineCap = 'round';
+    // Outer hot-red beam.
+    ctx.strokeStyle = 'rgba(220, 38, 38, 0.55)';
+    ctx.lineWidth = 7 * pulse;
+    ctx.beginPath();
+    ctx.moveTo(-length, 0);
+    ctx.lineTo(10, 0);
+    ctx.stroke();
+    // Mid crimson core.
+    ctx.strokeStyle = 'rgba(248, 113, 113, 0.9)';
+    ctx.lineWidth = 3.6;
+    ctx.beginPath();
+    ctx.moveTo(-length, 0);
+    ctx.lineTo(10, 0);
+    ctx.stroke();
+    // White-hot center.
+    ctx.strokeStyle = 'rgba(255, 241, 242, 0.95)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(-length, 0);
+    ctx.lineTo(8, 0);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+
+    // Bright leading tip.
+    ctx.fillStyle = '#fecaca';
+    ctx.beginPath();
+    ctx.arc(9, 0, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   private drawArrow(projectile: ProjectileEntity): void {
     const ctx = this.ctx;
     const angle = Math.atan2(projectile.vy, projectile.vx);
@@ -1098,6 +1574,49 @@ export class GameRenderer {
       aura.addColorStop(1, 'rgba(76, 29, 149, 0)');
       ctx.fillStyle = aura;
       ctx.fillRect(auraCX - 30, auraCY - 30, 60, 60);
+    }
+
+    if (p.equippedArmor === 'molten_armor') {
+      const auraCX = x + p.width / 2;
+      const auraCY = y + p.height / 2;
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.006);
+      const fire = ctx.createRadialGradient(
+        auraCX,
+        auraCY,
+        2,
+        auraCX,
+        auraCY,
+        26 + pulse * 6,
+      );
+      fire.addColorStop(0, 'rgba(254, 240, 138, 0.32)');
+      fire.addColorStop(0.42, 'rgba(249, 115, 22, 0.26)');
+      fire.addColorStop(0.75, 'rgba(220, 38, 38, 0.14)');
+      fire.addColorStop(1, 'rgba(127, 29, 29, 0)');
+      ctx.fillStyle = fire;
+      ctx.fillRect(auraCX - 34, auraCY - 34, 68, 68);
+
+      // Searing fire ring orbiting the body.
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = `rgba(251, 146, 60, ${(0.5 + pulse * 0.3).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(auraCX, auraCY + 5, 15 + pulse * 2, 5.5 + pulse, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.42 + pulse * 0.3).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(auraCX, auraCY + 4, 11 + pulse * 2, 3.5 + pulse * 0.6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // Small flame tongues rising around the ring.
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.72)';
+      for (let i = 0; i < 4; i += 1) {
+        const angle = performance.now() * 0.002 + (i * Math.PI) / 2;
+        const fx = auraCX + Math.cos(angle) * (14 + pulse * 2);
+        const fy = auraCY + 4 + Math.sin(angle) * 5 - 2;
+        ctx.fillRect(Math.round(fx), Math.round(fy), 1, 2);
+      }
+      ctx.restore();
     }
 
     if (sprite) {
@@ -1214,17 +1733,40 @@ export class GameRenderer {
       ctx.scale(p.facing, 1);
       ctx.rotate(angle * p.facing);
       const size =
-        selected.itemId === 'demonite_sword'
-          ? 20
-          : item.category === 'block'
-            ? 8
-            : 14;
+        selected.itemId === 'molten_sword'
+          ? 21
+          : selected.itemId === 'demonite_sword'
+            ? 20
+            : item.category === 'block'
+              ? 8
+              : 14;
       if (selected.itemId === 'demonite_sword' && p.swingTimer > 0 && p.swingDuration > 0) {
         ctx.strokeStyle = 'rgba(192, 132, 252, 0.55)';
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.arc(0, 0, size * 0.95, -Math.PI * 0.65, -Math.PI * 0.1);
         ctx.stroke();
+      }
+      if (selected.itemId === 'molten_sword' && p.swingTimer > 0 && p.swingDuration > 0) {
+        // Blazing swing arc trailing the greatsword.
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.55)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 1.02, -Math.PI * 0.72, -Math.PI * 0.06);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.8)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.94, -Math.PI * 0.68, -Math.PI * 0.1);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.86, -Math.PI * 0.64, -Math.PI * 0.14);
+        ctx.stroke();
+        ctx.restore();
       }
       ctx.drawImage(icon, -size / 2, -size + 2, size, size);
       ctx.restore();
@@ -1704,22 +2246,417 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  private drawWallBoss(state: GameState): void {
+    const wall = state.wallBoss;
+    if (!wall || !wall.active) {
+      return;
+    }
+    const ctx = this.ctx;
+    const camera = state.camera;
+    const now = performance.now();
+    const centerX = wall.x;
+    const topY = Math.max(0, wall.topY);
+    const bottomY = Math.max(topY + 40, wall.bottomY);
+    const halfWidth = WALL_HALF_WIDTH;
+    if (
+      centerX + halfWidth + 90 < camera.x ||
+      centerX - halfWidth - 90 > camera.x + camera.width ||
+      bottomY < camera.y - 40 ||
+      topY > camera.y + camera.height + 40
+    ) {
+      return;
+    }
+
+    const flash = wall.invulnTimer > 0;
+    const flashAlpha = 0.18 + 0.26 * (0.5 + 0.5 * Math.sin(now * 0.055));
+    const bodyPulse = 0.5 + 0.5 * Math.sin(now * 0.0034);
+    const playerCx = state.player.x + state.player.width / 2;
+    const playerCy = state.player.y + state.player.height / 2;
+    const side: 1 | -1 = playerCx >= centerX ? 1 : -1;
+    const minY = topY + 56;
+    const maxY = Math.max(minY, bottomY - 56);
+    const anchorY = clamp(playerCy, minY, maxY);
+    const frontX = centerX + side * (halfWidth - 2);
+
+    // Smouldering crimson aura spilling out of the wall.
+    const auraCX = centerX + side * halfWidth * 0.6;
+    const auraCY = anchorY;
+    const aura = ctx.createRadialGradient(
+      auraCX,
+      auraCY,
+      20,
+      auraCX,
+      auraCY,
+      190 + bodyPulse * 24,
+    );
+    aura.addColorStop(0, 'rgba(220, 38, 38, 0.22)');
+    aura.addColorStop(0.5, 'rgba(127, 29, 29, 0.12)');
+    aura.addColorStop(1, 'rgba(76, 5, 25, 0)');
+    ctx.fillStyle = aura;
+    ctx.fillRect(auraCX - 220, auraCY - 240, 440, 480);
+
+    // Hungry tentacles reach out before the body so they sit behind the face.
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i += 1) {
+      const baseY = clamp(anchorY + (i - 1.5) * 27, topY + 36, bottomY - 36);
+      const startX = centerX + side * halfWidth * 0.72;
+      const length = 66 + i * 9 + Math.sin(now * 0.0031 + i * 1.7) * 10;
+      const sway = Math.sin(now * 0.0062 + i * 1.55) * 17;
+      const endX = startX + side * length;
+      const endY = baseY + sway;
+      ctx.strokeStyle = flash
+        ? 'rgba(255, 255, 255, 0.85)'
+        : i % 2 === 0
+          ? '#7f1d1d'
+          : '#5b1418';
+      ctx.lineWidth = 7.5 - i * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(startX, baseY);
+      ctx.quadraticCurveTo(
+        startX + side * length * 0.5,
+        baseY + sway * 0.55 + (i % 2 === 0 ? 8 : -8),
+        endX,
+        endY,
+      );
+      ctx.stroke();
+      ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.7)' : 'rgba(190, 24, 48, 0.55)';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+
+      // Small chattering mouth at the tentacle tip.
+      ctx.save();
+      ctx.translate(endX, endY);
+      ctx.fillStyle = '#2b0509';
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = flash ? '#ffffff' : '#b91c1c';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      for (let tooth = 0; tooth < 4; tooth += 1) {
+        const angle = (tooth / 4) * Math.PI * 2 + now * 0.002;
+        const tx = Math.cos(angle) * 3.4;
+        const ty = Math.sin(angle) * 3.4;
+        ctx.beginPath();
+        ctx.moveTo(tx - 1.2, ty - 1.2);
+        ctx.lineTo(tx + 1.2, ty + 1.2);
+        ctx.lineTo(tx + Math.cos(angle) * 2.1, ty + Math.sin(angle) * 2.1);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.lineCap = 'butt';
+    ctx.restore();
+
+    // Massive dark-red flesh column with rippling, irregular rims.
+    ctx.save();
+    this.traceWallBody(ctx, centerX, topY, bottomY, now);
+    const flesh = ctx.createLinearGradient(
+      centerX - halfWidth,
+      0,
+      centerX + halfWidth,
+      0,
+    );
+    flesh.addColorStop(0, flash ? '#e2e8f0' : '#3d0a12');
+    flesh.addColorStop(0.22, flash ? '#ffffff' : '#70101c');
+    flesh.addColorStop(0.5, flash ? '#ffffff' : '#9f1424');
+    flesh.addColorStop(0.76, flash ? '#f1f5f9' : '#6b0f1a');
+    flesh.addColorStop(1, flash ? '#cbd5e1' : '#32060d');
+    ctx.fillStyle = flesh;
+    ctx.fill();
+
+    // Clip to the body for veins and muscle striations.
+    ctx.clip();
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.55)' : 'rgba(76, 16, 58, 0.72)';
+    ctx.lineWidth = 2.4;
+    for (let i = 0; i < 7; i += 1) {
+      const veinX = centerX - halfWidth + 8 + i * 9;
+      const drift = Math.sin(now * 0.0018 + i * 1.4) * 5;
+      const startY = topY + 30 + (i % 3) * 24;
+      ctx.beginPath();
+      ctx.moveTo(veinX, startY);
+      ctx.bezierCurveTo(
+        veinX + drift,
+        startY + 70,
+        veinX - drift,
+        startY + 150,
+        veinX + drift * 0.5,
+        bottomY - 24,
+      );
+      ctx.stroke();
+      ctx.strokeStyle = flash
+        ? 'rgba(255, 255, 255, 0.4)'
+        : 'rgba(127, 29, 58, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.55)' : 'rgba(76, 16, 58, 0.72)';
+      ctx.lineWidth = 2.4;
+    }
+    // Darker sinew banding across the flesh.
+    ctx.fillStyle = flash ? 'rgba(255, 255, 255, 0.25)' : 'rgba(45, 6, 14, 0.28)';
+    for (let y = topY + 18; y < bottomY; y += 34) {
+      ctx.fillRect(centerX - halfWidth, y, halfWidth * 2, 3);
+    }
+    ctx.restore();
+
+    // Pulsating fleshy lumps along both edges.
+    ctx.save();
+    for (const edge of [-1, 1] as const) {
+      for (let y = topY + 14; y < bottomY; y += 26) {
+        const wobble =
+          3.5 +
+          Math.sin(now * 0.0026 + y * 0.041 + edge) * 3.2 +
+          Math.sin(y * 0.13) * 1.4;
+        const lumpRadius = 3.6 + wobble * 0.7;
+        ctx.fillStyle = flash
+          ? 'rgba(255, 255, 255, 0.9)'
+          : edge === -1
+            ? '#74111d'
+            : '#5f0c16';
+        ctx.beginPath();
+        ctx.arc(
+          centerX + edge * (halfWidth + wobble * 0.4),
+          y,
+          lumpRadius,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+    }
+    // A darker ridge hints at the wall's thickness toward the player.
+    const ridge = ctx.createLinearGradient(
+      frontX - 18 * side,
+      0,
+      frontX + 18 * side,
+      0,
+    );
+    ridge.addColorStop(0, 'rgba(40, 4, 10, 0.05)');
+    ridge.addColorStop(0.48, 'rgba(40, 4, 10, 0.5)');
+    ridge.addColorStop(1, 'rgba(90, 8, 20, 0.18)');
+    ctx.fillStyle = ridge;
+    ctx.fillRect(frontX - 18, topY + 8, 36, Math.max(0, bottomY - topY - 16));
+    ctx.restore();
+
+    const eyeRadius = 22;
+    const eye1Y = clamp(anchorY - 34, minY, maxY);
+    const eye2Y = clamp(anchorY + 34, minY, maxY);
+    const eyeX = frontX;
+    this.drawWallBossEye(eyeX, eye1Y, eyeRadius, playerCx, playerCy, flash);
+    this.drawWallBossEye(eyeX, eye2Y, eyeRadius, playerCx, playerCy, flash);
+
+    // Central chattering maw, opening and closing with the wall's heartbeat.
+    const open = 0.42 + 0.58 * Math.abs(Math.sin(now * 0.0032 + wall.laserTimer * 1.7));
+    const mouthX = frontX + side * 10;
+    const mouthY = clamp(anchorY, minY, maxY);
+    const mouthW = 54;
+    const mouthH = 15 + open * 24;
+    const maw = ctx.createRadialGradient(
+      mouthX,
+      mouthY,
+      2,
+      mouthX,
+      mouthY,
+      mouthW * 0.6,
+    );
+    maw.addColorStop(0, '#0a0103');
+    maw.addColorStop(0.55, '#3f0a0f');
+    maw.addColorStop(1, '#7f1d1d');
+    ctx.fillStyle = maw;
+    ctx.beginPath();
+    ctx.ellipse(mouthX, mouthY, mouthW / 2, mouthH / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#ffffff' : '#2b0508';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Two rows of jagged ivory fangs.
+    ctx.fillStyle = '#f8fafc';
+    for (let i = 0; i < 6; i += 1) {
+      const t = (i + 0.5) / 6;
+      const toothX = mouthX - mouthW / 2 + t * mouthW;
+      const topBase = mouthY - mouthH * 0.42;
+      const topHeight = mouthH * (0.24 + (i % 2) * 0.08);
+      const halfTooth = mouthW * 0.055;
+      ctx.beginPath();
+      ctx.moveTo(toothX - halfTooth, topBase);
+      ctx.lineTo(toothX + halfTooth, topBase);
+      ctx.lineTo(toothX, topBase + topHeight);
+      ctx.closePath();
+      ctx.fill();
+      const bottomBase = mouthY + mouthH * 0.42;
+      ctx.beginPath();
+      ctx.moveTo(toothX - halfTooth, bottomBase);
+      ctx.lineTo(toothX + halfTooth, bottomBase);
+      ctx.lineTo(toothX, bottomBase - topHeight);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // White hit flash clipped to the silhouette.
+    if (flash) {
+      ctx.save();
+      this.traceWallBody(ctx, centerX, topY, bottomY, now);
+      ctx.globalAlpha = flashAlpha;
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  private traceWallBody(
+    ctx: CanvasRenderingContext2D,
+    centerX: number,
+    topY: number,
+    bottomY: number,
+    now: number,
+  ): void {
+    const halfWidth = WALL_HALF_WIDTH;
+    const top = topY + 8;
+    const bottom = bottomY - 8;
+    ctx.beginPath();
+    ctx.moveTo(centerX - halfWidth, top);
+    for (let y = top; y <= bottom; y += 22) {
+      const wobble =
+        Math.sin(now * 0.0023 + y * 0.045) * 3.6 +
+        Math.sin(y * 0.13 + now * 0.0012) * 1.7;
+      ctx.lineTo(centerX - halfWidth - wobble, y);
+    }
+    ctx.lineTo(centerX - halfWidth + 4, bottom);
+    ctx.quadraticCurveTo(centerX, bottom + 10, centerX + halfWidth - 4, bottom);
+    for (let y = bottom; y >= top; y -= 22) {
+      const wobble =
+        Math.sin(now * 0.0023 + y * 0.045 + 1.7) * 3.6 +
+        Math.sin(y * 0.13 + now * 0.0012 + 0.9) * 1.7;
+      ctx.lineTo(centerX + halfWidth + wobble, y);
+    }
+    ctx.lineTo(centerX + halfWidth, top);
+    ctx.quadraticCurveTo(centerX, top - 10, centerX - halfWidth, top);
+    ctx.closePath();
+  }
+
+  private drawWallBossEye(
+    cx: number,
+    cy: number,
+    radius: number,
+    targetX: number,
+    targetY: number,
+    flash: boolean,
+  ): void {
+    const ctx = this.ctx;
+    const dx = targetX - cx;
+    const dy = targetY - cy;
+    const distance = Math.max(1, Math.hypot(dx, dy));
+    const shiftX = (dx / distance) * radius * 0.3;
+    const shiftY = (dy / distance) * radius * 0.3;
+
+    ctx.save();
+    // Glowing socket rim.
+    const glow = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, radius * 1.85);
+    glow.addColorStop(0, 'rgba(248, 113, 113, 0.4)');
+    glow.addColorStop(0.55, 'rgba(185, 28, 28, 0.22)');
+    glow.addColorStop(1, 'rgba(127, 29, 29, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 1.85, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bloodshot white sclera.
+    const sclera = ctx.createRadialGradient(
+      cx - radius * 0.28,
+      cy - radius * 0.32,
+      radius * 0.12,
+      cx,
+      cy,
+      radius,
+    );
+    sclera.addColorStop(0, '#fff7f5');
+    sclera.addColorStop(0.62, '#f3d6d1');
+    sclera.addColorStop(1, flash ? '#ffffff' : '#a94a44');
+    ctx.fillStyle = sclera;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#ffffff' : '#450a0a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.94, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(185, 28, 28, 0.72)';
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < 7; i += 1) {
+      const angle = (i / 7) * Math.PI * 2 + 0.35;
+      const startX = cx + Math.cos(angle) * radius * 0.94;
+      const startY = cy + Math.sin(angle) * radius * 0.94;
+      const midX = cx + Math.cos(angle + 0.22) * radius * 0.52;
+      const midY = cy + Math.sin(angle + 0.22) * radius * 0.52;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.quadraticCurveTo(midX, midY, cx + shiftX * 0.4, cy + shiftY * 0.4);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Bright crimson iris and pupil that track the player.
+    const iris = ctx.createRadialGradient(
+      cx + shiftX,
+      cy + shiftY,
+      1,
+      cx + shiftX,
+      cy + shiftY,
+      radius * 0.45,
+    );
+    iris.addColorStop(0, '#ff8a7a');
+    iris.addColorStop(0.42, '#ef4444');
+    iris.addColorStop(0.8, '#991b1b');
+    iris.addColorStop(1, '#3f0a0a');
+    ctx.fillStyle = iris;
+    ctx.beginPath();
+    ctx.arc(cx + shiftX, cy + shiftY, radius * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#120304';
+    ctx.beginPath();
+    ctx.arc(cx + shiftX, cy + shiftY, radius * 0.17, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.fillRect(
+      Math.round(cx + shiftX - radius * 0.11),
+      Math.round(cy + shiftY - radius * 0.15),
+      2,
+      2,
+    );
+    ctx.restore();
+  }
+
   private drawBossBar(state: GameState, viewWidth: number): void {
     const eyeActive = state.boss.active;
     const worm = state.wormBoss;
     const wormActive = worm !== undefined && worm.active && worm.segments.length > 0;
-    if (!eyeActive && !wormActive) {
+    const wall = state.wallBoss;
+    const wallActive = wall !== undefined && wall.active;
+    if (!eyeActive && !wormActive && !wallActive) {
       return;
     }
     const barWidth = Math.max(180, Math.min(420, viewWidth - 260));
     const viewHeight = this.canvas.height / this.pixelRatio();
     const baseY = Math.round(viewHeight - 108);
-    const stacked = eyeActive && wormActive;
+    let stackIndex = 0;
     if (eyeActive) {
-      this.drawEyeBossBar(state.boss, barWidth, baseY);
+      this.drawEyeBossBar(state.boss, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
     }
     if (wormActive && worm) {
-      this.drawWormBossBar(worm.segments, barWidth, stacked ? baseY - 54 : baseY);
+      this.drawWormBossBar(worm.segments, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
+    }
+    if (wallActive && wall) {
+      this.drawWallBossBar(wall, barWidth, baseY - stackIndex * 54);
     }
     this.ctx.textAlign = 'left';
   }
@@ -1870,6 +2807,77 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  private drawWallBossBar(
+    wall: WallOfFleshState,
+    barWidth: number,
+    y: number,
+  ): void {
+    const ctx = this.ctx;
+    const viewWidth = this.canvas.width / this.pixelRatio();
+    const barHeight = 13;
+    const x = Math.round((viewWidth - barWidth) / 2);
+    const ratio = clamp01(wall.hp / Math.max(1, wall.maxHp));
+    const frameColor = 'rgba(248, 113, 113, 0.86)';
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(14, 3, 6, 0.9)';
+    roundedRect(ctx, x - 10, y - 25, barWidth + 20, 48, 6);
+    ctx.fill();
+    ctx.strokeStyle = frameColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = '#f87171';
+    for (const cx of [x - 7, x + barWidth + 7]) {
+      ctx.fillRect(cx - 1, y - 22, 2, 2);
+      ctx.fillRect(cx - 1, y + 18, 2, 2);
+    }
+
+    ctx.font = 'bold 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fecaca';
+    ctx.fillText('血肉之墙', x, y - 9);
+
+    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`${Math.ceil(wall.hp)} / ${wall.maxHp}`, x + barWidth, y - 9);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+    roundedRect(ctx, x, y, barWidth, barHeight, 3);
+    ctx.fill();
+
+    if (ratio > 0) {
+      const fillWidth = Math.max(1, (barWidth - 2) * ratio);
+      const gradient = ctx.createLinearGradient(x, 0, x + barWidth, 0);
+      gradient.addColorStop(0, '#450a0a');
+      gradient.addColorStop(0.25, '#991b1b');
+      gradient.addColorStop(0.55, '#dc2626');
+      gradient.addColorStop(0.8, '#f97316');
+      gradient.addColorStop(1, '#fde047');
+      ctx.fillStyle = gradient;
+      roundedRect(ctx, x + 1, y + 1, fillWidth, barHeight - 2, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+      ctx.fillRect(x + 2, y + 2, Math.max(0, fillWidth - 2), 2);
+    }
+
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 10; i += 1) {
+      const tickX = x + (barWidth * i) / 10;
+      ctx.beginPath();
+      ctx.moveTo(tickX, y + 2);
+      ctx.lineTo(tickX, y + barHeight - 2);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = frameColor;
+    roundedRect(ctx, x, y, barWidth, barHeight, 3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   private drawMinimap(state: GameState, viewWidth: number, now: number): void {
     if (viewWidth < 520) {
       return;
@@ -1979,6 +2987,28 @@ export class GameRenderer {
         ctx.fillRect(Math.round(headPx) - 1, Math.round(headPy) - 1, 3, 3);
       }
     }
+
+    const wallBoss = state.wallBoss;
+    if (wallBoss && wallBoss.active) {
+      const wallTx = Math.floor(wallBoss.x / TILE_SIZE);
+      const topTy = Math.floor(wallBoss.topY / TILE_SIZE);
+      const bottomTy = Math.floor(wallBoss.bottomY / TILE_SIZE);
+      const wallPx = mapX + ((wallTx - startTx) * mapW) / gridW;
+      if (wallPx >= mapX && wallPx < mapX + mapW) {
+        const rawTop = mapY + ((topTy - startTy) * mapH) / gridH;
+        const rawBottom = mapY + ((bottomTy - startTy) * mapH) / gridH;
+        const lineTop = Math.max(mapY, Math.min(mapY + mapH, Math.min(rawTop, rawBottom)));
+        const lineBottom = Math.max(mapY, Math.min(mapY + mapH, Math.max(rawTop, rawBottom)));
+        const lineX = Math.round(wallPx);
+        const blink = Math.floor(now / 260) % 2 === 0;
+        ctx.fillStyle = 'rgba(248, 113, 113, 0.32)';
+        ctx.fillRect(lineX - 3, lineTop, 7, Math.max(1, lineBottom - lineTop));
+        ctx.fillStyle = blink ? '#ff3b3b' : '#fca5a5';
+        ctx.fillRect(lineX - 1, lineTop, 3, Math.max(1, lineBottom - lineTop));
+        ctx.fillStyle = '#fff1f2';
+        ctx.fillRect(lineX, lineTop, 1, Math.max(1, lineBottom - lineTop));
+      }
+    }
     ctx.restore();
   }
 
@@ -2079,6 +3109,18 @@ export class GameRenderer {
                 ? '#5b3a1d'
                 : '#8a6a2f';
             break;
+          case TileType.Ash:
+            color = '#4b4246';
+            break;
+          case TileType.Hellstone:
+            color = '#f97316';
+            break;
+          case TileType.ObsidianBrick:
+            color = '#3730a3';
+            break;
+          case TileType.LavaTile:
+            color = '#fb923c';
+            break;
           default:
             break;
         }
@@ -2170,12 +3212,28 @@ export class GameRenderer {
     const playerTile = Math.floor(
       (state.player.x + state.player.width / 2) / TILE_SIZE,
     );
+    const playerTileY = Math.floor(
+      (state.player.y + state.player.height / 2) / TILE_SIZE,
+    );
+    const inUnderworld =
+      playerTileY >=
+      (state.world.underworldStartY ?? UNDERWORLD_START_Y) - 4;
     const corruptionStart = state.world.corruptionStartX;
     const inCorruption =
       corruptionStart !== undefined && playerTile >= corruptionStart;
     ctx.textAlign = 'right';
-    ctx.fillStyle = inCorruption ? '#d8b4fe' : '#86efac';
-    ctx.fillText(inCorruption ? '腐化之地' : '森林', panelX + panelW - 10, panelY + 17);
+    if (inUnderworld) {
+      ctx.save();
+      ctx.font = 'bold 14px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 9;
+      ctx.fillStyle = '#fb923c';
+      ctx.fillText('地狱', panelX + panelW - 10, panelY + 18);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = inCorruption ? '#d8b4fe' : '#86efac';
+      ctx.fillText(inCorruption ? '腐化之地' : '森林', panelX + panelW - 10, panelY + 17);
+    }
     ctx.textAlign = 'left';
 
     const player = state.player;
@@ -2239,6 +3297,9 @@ export class GameRenderer {
     ctx.font = '9px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.fillText(armorText, panelX + 10, panelY + 63);
     ctx.textAlign = 'right';
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillText(`金币 ${player.coins ?? 0}`, panelX + panelW - 62, panelY + 63);
     ctx.fillStyle = defense > 0 ? '#93c5fd' : 'rgba(148, 163, 184, 0.65)';
     ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.fillText(`防御 ${defense}`, panelX + panelW - 10, panelY + 63);
