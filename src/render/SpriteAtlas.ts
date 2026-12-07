@@ -284,6 +284,11 @@ export class SpriteAtlas {
     if (cached) {
       return cached;
     }
+    const hdWeapon = this.paintHighTierWeaponIcon(itemId);
+    if (hdWeapon) {
+      this.itemIcons.set(itemId, hdWeapon);
+      return hdWeapon;
+    }
     if (DETAILED_ITEM_ICONS.has(itemId)) {
       const icon = this.paintItemIcon(itemId);
       this.itemIcons.set(itemId, icon);
@@ -300,6 +305,243 @@ export class SpriteAtlas {
     const icon = this.paintItemIcon(itemId);
     this.itemIcons.set(itemId, icon);
     return icon;
+  }
+
+  /**
+   * 32x32 high-detail pixel art icons for signature Demonite & Molten weapons.
+   */
+  private paintHighTierWeaponIcon(itemId: ItemId): HTMLCanvasElement | null {
+    if (
+      itemId !== 'demonite_sword' &&
+      itemId !== 'molten_sword' &&
+      itemId !== 'demonite_bow' &&
+      itemId !== 'molten_bow' &&
+      itemId !== 'demonite_pickaxe' &&
+      itemId !== 'star_staff'
+    ) {
+      return null;
+    }
+    const { canvas, ctx } = createCanvas(32);
+
+    if (itemId === 'demonite_sword') {
+      // 32x32 Light's Bane style demonic serrated greatsword
+      // Pommel + wrapped grip (bottom-left)
+      ctx.fillStyle = '#4c1d95';
+      ctx.fillRect(2, 26, 4, 4);
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(3, 27, 2, 2);
+      for (let i = 0; i < 6; i += 1) {
+        ctx.fillStyle = i % 2 === 0 ? '#1e1b4b' : '#4338ca';
+        ctx.fillRect(4 + i, 25 - i, 3, 3);
+      }
+      // Bat-wing demonic crossguard
+      ctx.fillStyle = '#1e1033';
+      ctx.fillRect(5, 16, 4, 3);
+      ctx.fillRect(7, 17, 7, 4);
+      ctx.fillRect(11, 20, 4, 4);
+      ctx.fillRect(13, 22, 3, 4);
+      ctx.fillStyle = '#7c3aed';
+      ctx.fillRect(6, 17, 3, 2);
+      ctx.fillRect(8, 18, 5, 2);
+      ctx.fillRect(12, 21, 2, 3);
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(9, 19, 3, 3);
+      ctx.fillStyle = '#fecdd3';
+      px(ctx, 10, 20, '#fecdd3');
+      // Wide jagged shadow blade (bottom-left -> top-right)
+      for (let i = 0; i < 18; i += 1) {
+        const bx = 10 + i;
+        const by = 18 - i;
+        const notch = i === 5 || i === 11 ? 1 : 0;
+        ctx.fillStyle = '#1e1033';
+        ctx.fillRect(bx - 1, by - 1, 6 - notch, 6 - notch);
+        ctx.fillStyle = '#5b21b6';
+        ctx.fillRect(bx, by, 4 - notch, 4 - notch);
+        ctx.fillStyle = '#9333ea';
+        ctx.fillRect(bx + 1, by, 3 - notch, 2);
+        ctx.fillStyle = '#e9d5ff';
+        px(ctx, bx + 2, by, '#e9d5ff');
+        if (i % 3 === 0) {
+          px(ctx, bx + 1, by + 1, '#c4b5fd');
+        }
+      }
+      // Razor tip
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(27, 1, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(29, 1, 2, 2);
+      return canvas;
+    }
+
+    if (itemId === 'molten_sword') {
+      // 32x32 Terraria Fiery Greatsword: huge wavy flame-serrated molten blade
+      // Obsidian pommel & magma grip
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(1, 26, 5, 5);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(2, 27, 3, 3);
+      ctx.fillStyle = '#fde047';
+      px(ctx, 3, 28, '#fde047');
+      for (let i = 0; i < 6; i += 1) {
+        ctx.fillStyle = i % 2 === 0 ? '#292524' : '#7c2d12';
+        ctx.fillRect(4 + i, 25 - i, 3, 3);
+      }
+      // Horned obsidian-gold crossguard
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(4, 14, 5, 4);
+      ctx.fillRect(6, 16, 9, 4);
+      ctx.fillRect(12, 19, 4, 6);
+      ctx.fillRect(14, 22, 4, 5);
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(5, 15, 4, 2);
+      ctx.fillRect(8, 17, 6, 2);
+      ctx.fillRect(13, 20, 2, 4);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(9, 18, 3, 3);
+      // Massive flame-wave blade
+      for (let i = 0; i < 18; i += 1) {
+        const bx = 10 + i;
+        const by = 18 - i;
+        const wave = i % 4 < 2 ? 1 : 0;
+        // Dark volcanic rim
+        ctx.fillStyle = '#450a0a';
+        ctx.fillRect(bx - 1 - wave, by - 1, 8 + wave, 7);
+        // Crimson magma body
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(bx - wave, by, 6 + wave, 5);
+        // Bright orange flame ridge
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(bx + 1, by, 4, 3);
+        // White-hot molten core
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(bx + 2, by + 1, 2, 2);
+        if (i % 2 === 0) {
+          px(ctx, bx + 2, by + 1, '#fffbeb');
+        }
+      }
+      // Blazing tip
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(26, 1, 5, 5);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(28, 1, 3, 3);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 30, 1, '#ffffff');
+      return canvas;
+    }
+
+    if (itemId === 'demonite_bow') {
+      // 32x32 Demon Bow: recurved horned violet bow + glowing string
+      ctx.fillStyle = '#1e1033';
+      ctx.fillRect(9, 2, 6, 4);
+      ctx.fillRect(13, 4, 6, 4);
+      ctx.fillRect(17, 7, 5, 18);
+      ctx.fillRect(13, 24, 6, 4);
+      ctx.fillRect(9, 26, 6, 4);
+      ctx.fillStyle = '#6d28d9';
+      ctx.fillRect(10, 3, 4, 2);
+      ctx.fillRect(14, 5, 4, 3);
+      ctx.fillRect(18, 8, 3, 16);
+      ctx.fillRect(14, 24, 4, 3);
+      ctx.fillRect(10, 27, 4, 2);
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(15, 6, 2, 2);
+      ctx.fillRect(19, 10, 2, 12);
+      ctx.fillRect(15, 24, 2, 2);
+      ctx.fillStyle = '#f5f3ff';
+      px(ctx, 20, 11, '#f5f3ff');
+      px(ctx, 20, 16, '#f5f3ff');
+      px(ctx, 20, 20, '#f5f3ff');
+      // Gold grip & ruby
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(17, 14, 4, 4);
+      ctx.fillStyle = '#f43f5e';
+      ctx.fillRect(18, 15, 2, 2);
+      // Glowing violet bowstring
+      ctx.fillStyle = '#e9d5ff';
+      ctx.fillRect(10, 5, 1, 22);
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.55)';
+      ctx.fillRect(9, 6, 3, 20);
+      return canvas;
+    }
+
+    if (itemId === 'molten_bow') {
+      // 32x32 Molten Fury: winged flame bow + blazing string
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(8, 2, 7, 4);
+      ctx.fillRect(13, 4, 7, 5);
+      ctx.fillRect(18, 8, 5, 16);
+      ctx.fillRect(13, 23, 7, 5);
+      ctx.fillRect(8, 26, 7, 4);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(9, 3, 5, 2);
+      ctx.fillRect(14, 5, 5, 3);
+      ctx.fillRect(19, 9, 3, 14);
+      ctx.fillRect(14, 24, 5, 3);
+      ctx.fillRect(9, 27, 5, 2);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(15, 6, 3, 2);
+      ctx.fillRect(20, 10, 2, 12);
+      ctx.fillRect(15, 24, 3, 2);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(20, 12, 1, 8);
+      ctx.fillRect(18, 14, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 20, 15, '#ffffff');
+      // Blazing energy bowstring
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(10, 5, 1, 22);
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.55)';
+      ctx.fillRect(9, 6, 3, 20);
+      return canvas;
+    }
+
+    if (itemId === 'demonite_pickaxe') {
+      // 32x32 Nightmare Pickaxe
+      for (let i = 0; i < 18; i += 1) {
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(4 + i, 26 - i, 4, 4);
+        ctx.fillStyle = '#4c1d95';
+        ctx.fillRect(5 + i, 26 - i, 2, 2);
+      }
+      ctx.fillStyle = '#1e1033';
+      ctx.fillRect(4, 3, 18, 5);
+      ctx.fillRect(3, 6, 5, 10);
+      ctx.fillRect(19, 5, 6, 13);
+      ctx.fillRect(23, 12, 4, 9);
+      ctx.fillStyle = '#7c3aed';
+      ctx.fillRect(6, 4, 14, 3);
+      ctx.fillRect(4, 7, 3, 7);
+      ctx.fillRect(20, 6, 4, 10);
+      ctx.fillRect(24, 14, 2, 6);
+      ctx.fillStyle = '#d8b4fe';
+      ctx.fillRect(8, 5, 10, 1);
+      ctx.fillRect(21, 7, 2, 7);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(3, 25, 4, 4);
+      return canvas;
+    }
+
+    // star_staff: 32x32 Arcane Star Staff
+    for (let i = 0; i < 17; i += 1) {
+      ctx.fillStyle = '#1e1033';
+      ctx.fillRect(3 + i, 27 - i, 4, 4);
+      ctx.fillStyle = '#6d28d9';
+      ctx.fillRect(4 + i, 27 - i, 2, 2);
+    }
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(17, 10, 5, 5);
+    // Radiant 8-point star crown
+    ctx.fillStyle = '#a855f7';
+    ctx.fillRect(20, 2, 6, 14);
+    ctx.fillRect(16, 6, 14, 6);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(21, 3, 4, 12);
+    ctx.fillRect(17, 7, 12, 4);
+    ctx.fillRect(19, 5, 8, 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(22, 7, 2, 4);
+    ctx.fillRect(21, 8, 4, 2);
+    return canvas;
   }
 
   private loadExternalSprites(): void {

@@ -649,60 +649,28 @@ export function performMeleeAttack(
 
   callbacks?.onSwing?.();
 
-  // Demonite & Molten signature melee weapon specials (sword beams & lava bursts)
+  // Pre-hardmode melee weapons: flashy swing particle trails only (no ranged sword beams)
   if (item.id === 'demonite_sword') {
-    const aimAngle = Math.atan2(targetWorldY - center.y, targetWorldX - center.x);
-    callbacks?.onSpawnParticle?.(
-      center.x + player.facing * 18,
-      center.y - 2,
-      '#c084fc',
-      10,
-    );
-    state.projectiles.push({
-      id: state.nextEntityId,
-      x: center.x + player.facing * 12,
-      y: center.y - 2,
-      vx: Math.cos(aimAngle) * 390,
-      vy: Math.sin(aimAngle) * 390,
-      damage: Math.max(1, Math.round((item.damage ?? 38) * 0.65)),
-      fromPlayer: true,
-      life: 0.36,
-      kind: 'star',
-      homing: false,
-      color: '#c084fc',
-    });
-    state.nextEntityId += 1;
+    for (const step of [-0.55, -0.2, 0.15, 0.45]) {
+      const px = center.x + player.facing * (18 + Math.cos(step) * 20);
+      const py = center.y + Math.sin(step) * 20;
+      callbacks?.onSpawnParticle?.(px, py, '#a855f7', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#e9d5ff', 2);
+    }
   } else if (item.id === 'molten_sword') {
-    const baseAngle = Math.atan2(targetWorldY - center.y, targetWorldX - center.x);
-    callbacks?.onSpawnParticle?.(
-      center.x + player.facing * 20,
-      center.y - 2,
-      '#fb923c',
-      14,
-    );
-    for (const spread of [-0.14, 0.14]) {
-      const ang = baseAngle + spread;
-      state.projectiles.push({
-        id: state.nextEntityId,
-        x: center.x + player.facing * 14,
-        y: center.y - 2,
-        vx: Math.cos(ang) * 340,
-        vy: Math.sin(ang) * 340,
-        damage: Math.max(1, Math.round((item.damage ?? 54) * 0.52)),
-        fromPlayer: true,
-        life: 0.48,
-        kind: 'fireball',
-        homing: false,
-        color: '#fb923c',
-      });
-      state.nextEntityId += 1;
+    for (const step of [-0.6, -0.25, 0.1, 0.45]) {
+      const px = center.x + player.facing * (20 + Math.cos(step) * 22);
+      const py = center.y + Math.sin(step) * 22;
+      callbacks?.onSpawnParticle?.(px, py, '#ef4444', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#f97316', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#fde047', 2);
     }
   } else if (item.id === 'demonite_pickaxe') {
     callbacks?.onSpawnParticle?.(
-      center.x + player.facing * 14,
-      center.y,
-      '#a855f7',
-      4,
+      center.x + player.facing * 16,
+      center.y - 2,
+      '#c084fc',
+      5,
     );
   }
 
