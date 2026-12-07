@@ -124,8 +124,9 @@ export function createInitialNpcs(
 }
 
 function hasSolidRoof(world: WorldData, tx: number, ty: number): boolean {
-  for (let offset = 1; offset <= 6; offset += 1) {
-    if (TILE_DEFS[getTile(world, tx, ty - offset)].solid) {
+  for (let offset = 1; offset <= 12; offset += 1) {
+    const def = TILE_DEFS[getTile(world, tx, ty - offset)];
+    if (def.solid || def.platform) {
       return true;
     }
   }
@@ -141,8 +142,8 @@ function isSafeHouseAt(world: WorldData, tx: number, ty: number): boolean {
   let hasDoor = false;
   let woodWalls = 0;
 
-  for (let wallTy = ty - 8; wallTy <= ty + 8; wallTy += 1) {
-    for (let wallTx = tx - 8; wallTx <= tx + 8; wallTx += 1) {
+  for (let wallTy = ty - 10; wallTy <= ty + 10; wallTy += 1) {
+    for (let wallTx = tx - 10; wallTx <= tx + 10; wallTx += 1) {
       const wall = getWall(world, wallTx, wallTy);
       if (wall === WallType.WoodWall) {
         woodWalls += 1;
@@ -161,6 +162,52 @@ function isSafeHouseAt(world: WorldData, tx: number, ty: number): boolean {
   }
 
   return hasTorch && hasDoor && woodWalls >= 12;
+}
+
+function diagnoseHouseNear(
+  world: WorldData,
+  player: PlayerState,
+): string | null {
+  const centerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
+  const centerTy = Math.floor((player.y + player.height / 2) / TILE_SIZE);
+  let bestBench: { tx: number; ty: number; distSq: number } | null = null;
+  for (let ty = Math.max(0, centerTy - 25); ty <= Math.min(world.height - 1, centerTy + 25); ty += 1) {
+    for (let tx = Math.max(0, centerTx - 50); tx <= Math.min(world.width - 1, centerTx + 50); tx += 1) {
+      if (getTile(world, tx, ty) === TileType.Workbench) {
+        const d = (tx - centerTx) ** 2 + (ty - centerTy) ** 2;
+        if (!bestBench || d < bestBench.distSq) {
+          bestBench = { tx, ty, distSq: d };
+        }
+      }
+    }
+  }
+  if (!bestBench) {
+    return '商人入住诊断：附近没有找到【工作台】，请先在屋内放一个工作台！';
+  }
+  const missing: string[] = [];
+  if (!hasSolidRoof(world, bestBench.tx, bestBench.ty)) {
+    missing.push('工作台正上方缺少屋顶');
+  }
+  let hasTorch = false;
+  let hasDoor = false;
+  let woodWalls = 0;
+  for (let wy = bestBench.ty - 10; wy <= bestBench.ty + 10; wy += 1) {
+    for (let wx = bestBench.tx - 10; wx <= bestBench.tx + 10; wx += 1) {
+      if (getWall(world, wx, wy) === WallType.WoodWall) woodWalls += 1;
+      const t = getTile(world, wx, wy);
+      if (t === TileType.Torch) hasTorch = true;
+      if (t === TileType.DoorClosed || t === TileType.DoorOpen) hasDoor = true;
+    }
+  }
+  if (!hasTorch) missing.push('缺少火把');
+  if (!hasDoor) missing.push('缺少木门');
+  if (woodWalls < 12) missing.push(`背景木墙不足（当前 ${woodWalls}/12 格）`);
+  const coins = player.coins ?? 0;
+  if (coins < 50) missing.push(`金币不足（当前 ${coins}/50）`);
+  if (missing.length === 0) {
+    return '安全屋已达标，商人马上就会入住！';
+  }
+  return `商人入住诊断：${missing.join('、')}。`;
 }
 
 export function findValidHouseNear(
@@ -319,9 +366,13 @@ export function updateNpcs(
     !npcs.some((npc) => npc.kind === 'merchant') &&
     (player.coins ?? 0) >= 50
   ) {
+    const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
+    const playerTy = Math.floor((player.y + player.height / 2) / TILE_SIZE);
     const spawnTx = Math.floor(player.spawnX / TILE_SIZE);
     const spawnTy = Math.floor(player.spawnY / TILE_SIZE);
-    const house = findValidHouseNear(state.world, spawnTx, spawnTy);
+    const house =
+      findValidHouseNear(state.world, playerTx, playerTy) ??
+      findValidHouseNear(state.world, spawnTx, spawnTy);
     if (house) {
       const x = house.x + (TILE_SIZE - NPC_WIDTH) / 2;
       const merchant: NpcEntity = {
@@ -391,7 +442,10 @@ export function interactWithNpc(
     }
 
     if (npc.kind === 'guide') {
-      const text = GUIDE_DIALOGUES[npc.dialogueIndex % GUIDE_DIALOGUES.length];
+      const hasMerchant = state.npcs.some((entry) => entry.kind === 'merchant');
+      const idx = npc.dialogueIndex % GUIDE_DIALOGUES.length;
+      const diag = !hasMerchant && idx === 0 ? diagnoseHouseNear(state.world, state.player) : null;
+      const text = diag ?? GUIDE_DIALOGUES[idx];
       npc.dialogueIndex =
         (npc.dialogueIndex + 1) % GUIDE_DIALOGUES.length;
       state.activeDialogue = { npcName: '向导', text };
