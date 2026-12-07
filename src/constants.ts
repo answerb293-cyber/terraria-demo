@@ -18,6 +18,7 @@ export const ACCESSORY_SLOTS = 3;
 
 export const DAY_LENGTH_SECONDS = 240; // 4 minutes per full day-night cycle
 export const INVENTORY_SIZE = 36;
+export const STORAGE_CHEST_SIZE = 20;
 export const HOTBAR_SIZE = 9;
 
 export const TILE_DEFS: Record<TileType, TileDef> = {
@@ -284,6 +285,17 @@ export const TILE_DEFS: Record<TileType, TileDef> = {
     hardness: 999,
     minPickaxePower: 99,
     dropItem: null,
+  },
+  [TileType.StorageChest]: {
+    type: TileType.StorageChest,
+    name: '储物木箱',
+    solid: false,
+    platform: true,
+    opaque: false,
+    lightEmit: 0,
+    hardness: 0.55,
+    minPickaxePower: 1,
+    dropItem: 'storage_chest',
   },
 };
 
@@ -751,6 +763,16 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#fca5a5',
     description: '在地狱层使用后召唤肉前终极 Boss「血肉之墙」！',
   },
+  storage_chest: {
+    id: 'storage_chest',
+    name: '储物木箱',
+    category: 'block',
+    maxStack: 99,
+    tileType: TileType.StorageChest,
+    color: '#b47338',
+    accentColor: '#fbbf24',
+    description: '放置后点击打开 20 格专属储物箱，永久保存你的装备与矿石。',
+  },
 };
 
 export const SHOP_OFFERS: ShopOffer[] = [
@@ -827,6 +849,15 @@ export const RECIPES: RecipeDef[] = [
     id: 'craft_door',
     result: { itemId: 'door', count: 1 },
     ingredients: [{ itemId: 'wood', count: 4 }],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_storage_chest',
+    result: { itemId: 'storage_chest', count: 1 },
+    ingredients: [
+      { itemId: 'wood', count: 8 },
+      { itemId: 'iron_ore', count: 2 },
+    ],
     requiresWorkbench: true,
   },
   {

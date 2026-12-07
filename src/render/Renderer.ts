@@ -590,11 +590,19 @@ export class GameRenderer {
           1,
           Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
         );
-        const bob = Math.sin(now * 0.0035 + npc.id * 1.4) * 1;
-        ctx.translate(x + width / 2, y + height - bob);
-        ctx.scale(npc.facing, 1);
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(sprite, -drawWidth / 2, -drawHeight, drawWidth, drawHeight);
+        const moving = npc.onGround && Math.abs(npc.vx) > 4;
+        this.drawArticulatedHumanoid(
+          sprite,
+          x + width / 2,
+          y + height,
+          drawWidth,
+          drawHeight,
+          npc.facing,
+          moving,
+          npc.onGround,
+          npc.vy,
+          npc.aiTimer,
+        );
       } else {
         this.drawNpcFallback(npc, x, y, width, height, now);
       }
@@ -922,15 +930,23 @@ export class GameRenderer {
         1,
         Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
       );
-      const bob = walking ? Math.abs(Math.sin(enemy.aiTimer * 11)) * 2 : 0;
-      ctx.translate(x + width / 2, y + height - bob);
-      ctx.scale(enemy.facing, 1);
       ctx.globalAlpha = flash ? 0.96 : 1;
       ctx.imageSmoothingEnabled = false;
       if (flash) {
         ctx.filter = 'brightness(0) invert(1)';
       }
-      ctx.drawImage(sprite, -drawWidth / 2, -drawHeight, drawWidth, drawHeight);
+      this.drawArticulatedHumanoid(
+        sprite,
+        x + width / 2,
+        y + height,
+        drawWidth,
+        drawHeight,
+        enemy.facing,
+        walking,
+        enemy.onGround,
+        enemy.vy,
+        enemy.aiTimer,
+      );
       ctx.filter = 'none';
       ctx.restore();
       return;
@@ -1538,6 +1554,108 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  /**
+   * Draws a sprite-backed humanoid with a real articulated gait. The sprite is
+   * sliced into an upper body and a lower-limb strip; walking rotates each leg
+   * slice around a hip pivot in opposite directions, while the upper body bobs
+   * and leans with the stride. Airborne poses reach forward/back naturally.
+   */
+  private drawArticulatedHumanoid(
+    sprite: HTMLImageElement,
+    cx: number,
+    bottomY: number,
+    drawWidth: number,
+    drawHeight: number,
+    facing: 1 | -1,
+    moving: boolean,
+    onGround: boolean,
+    vy: number,
+    animTimer: number,
+  ): void {
+    const naturalWidth = sprite.naturalWidth;
+    const naturalHeight = sprite.naturalHeight;
+    if (naturalWidth <= 0 || naturalHeight <= 0 || drawWidth <= 0 || drawHeight <= 0) {
+      return;
+    }
+    const ctx = this.ctx;
+    const halfWidth = drawWidth / 2;
+    const baseFilter = ctx.filter;
+    ctx.save();
+    ctx.translate(cx, bottomY);
+    ctx.scale(facing, 1);
+    ctx.imageSmoothingEnabled = false;
+
+    if (!moving && onGround) {
+      // Clean, unsliced sprite at rest with a barely perceptible breath.
+      const breath = Math.sin(animTimer * 2.4) * 0.35;
+      ctx.drawImage(sprite, -halfWidth, -drawHeight + breath, drawWidth, drawHeight);
+      ctx.restore();
+      return;
+    }
+
+    const legRatioTop = 0.68;
+    const upperRatioBottom = 0.7;
+    const legHeight = drawHeight * (1 - legRatioTop);
+    const upperHeight = drawHeight * upperRatioBottom;
+    const legSrcY = naturalHeight * legRatioTop;
+    const legSrcHeight = naturalHeight - legSrcY;
+    const upperSrcHeight = naturalHeight * upperRatioBottom;
+    const hipY = -legHeight;
+    const phase = animTimer * 12;
+    const swing = Math.sin(phase) * 0.44;
+    const stride = moving ? Math.sin(phase) * 1.5 : 0;
+    const backAngle = moving ? swing : 0.24;
+    const frontAngle = moving ? -swing : -0.28;
+
+    const drawLeg = (angle: number, offsetX: number, back: boolean): void => {
+      ctx.save();
+      ctx.translate(offsetX, hipY);
+      ctx.rotate(angle);
+      ctx.filter =
+        back && baseFilter !== 'none' && baseFilter.length > 0
+          ? `${baseFilter} brightness(0.66)`
+          : back
+            ? 'brightness(0.66)'
+            : baseFilter;
+      ctx.drawImage(
+        sprite,
+        0,
+        legSrcY,
+        naturalWidth,
+        legSrcHeight,
+        -halfWidth,
+        0,
+        drawWidth,
+        legHeight,
+      );
+      ctx.filter = baseFilter;
+      ctx.restore();
+    };
+
+    // Back leg first (darkened), then the front leg so it reads as overlap.
+    drawLeg(backAngle, -stride, true);
+    drawLeg(frontAngle, stride, false);
+
+    const stepBob = moving ? -Math.abs(Math.sin(phase)) * 1.2 : 0;
+    const lean = moving ? 0.05 : onGround ? 0 : vy < 0 ? -0.04 : 0.05;
+    ctx.save();
+    ctx.translate(0, hipY + stepBob);
+    ctx.rotate(lean);
+    ctx.drawImage(
+      sprite,
+      0,
+      0,
+      naturalWidth,
+      upperSrcHeight,
+      -halfWidth,
+      -(drawHeight - legHeight),
+      drawWidth,
+      upperHeight,
+    );
+    ctx.restore();
+    ctx.restore();
+  }
+
   private drawPlayer(state: GameState): void {
     const p = state.player;
     if (p.dead) {
@@ -1625,18 +1743,18 @@ export class GameRenderer {
         1,
         Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
       );
-      const walkPhase = p.animTimer * 10;
-      const stepBob = moving ? -Math.abs(Math.sin(walkPhase)) * 1.1 : 0;
-      const walkTilt = moving ? 0.055 + Math.sin(walkPhase) * 0.065 : !p.onGround ? (p.vy < 0 ? -0.05 : 0.06) : 0;
-      const squashY = moving ? 1 + Math.sin(walkPhase * 2) * 0.035 : 1;
-      const squashX = moving ? 1 - Math.sin(walkPhase * 2) * 0.03 : 1;
-      ctx.save();
-      ctx.translate(x + p.width / 2, y + p.height + stepBob);
-      ctx.scale(p.facing * squashX, squashY);
-      ctx.rotate(walkTilt);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(sprite, -drawWidth / 2, -drawHeight, drawWidth, drawHeight);
-      ctx.restore();
+      this.drawArticulatedHumanoid(
+        sprite,
+        x + p.width / 2,
+        y + p.height,
+        drawWidth,
+        drawHeight,
+        p.facing,
+        moving,
+        p.onGround,
+        p.vy,
+        p.animTimer,
+      );
     } else {
       const stride = moving ? Math.sin(p.animTimer * 13) * 2 : 0;
       const airborne = !p.onGround;

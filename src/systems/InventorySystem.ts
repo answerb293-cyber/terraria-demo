@@ -2,13 +2,16 @@ import {
   ACCESSORY_SLOTS,
   ITEMS,
   PLAYER_MAX_HP_CAP,
+  STORAGE_CHEST_SIZE,
   TILE_SIZE,
 } from '../constants';
 import { TileType } from '../types';
 import type {
+  InventorySlot,
   ItemId,
   PlayerState,
   RecipeDef,
+  StorageChestData,
   WorldData,
 } from '../types';
 import { getTile, setTile } from '../world/WorldGen';
@@ -417,4 +420,189 @@ export function openChestAt(
   chest.opened = true;
   setTile(world, tx, ty, TileType.Air);
   return loot;
+}
+
+/**
+ * Moves the whole stack in `slotIndex` into the player's trash slot, replacing
+ * whatever was there before. Returns false when the slot is invalid or empty.
+ */
+export function trashInventorySlot(
+  player: PlayerState,
+  slotIndex: number,
+): boolean {
+  if (
+    !Number.isInteger(slotIndex) ||
+    slotIndex < 0 ||
+    slotIndex >= player.inventory.length
+  ) {
+    return false;
+  }
+
+  const slot = player.inventory[slotIndex];
+  if (!slot || slot.count <= 0) {
+    return false;
+  }
+
+  player.trashSlot = { itemId: slot.itemId, count: slot.count };
+  player.inventory[slotIndex] = null;
+  return true;
+}
+
+/**
+ * Attempts to undo a trash action by returning the trashed stack to the
+ * inventory. A partial restore keeps the leftover items in the trash slot.
+ */
+export function restoreTrashSlot(player: PlayerState): boolean {
+  const trashSlot = player.trashSlot;
+  if (!trashSlot) {
+    return false;
+  }
+
+  const remaining = addItem(player, trashSlot.itemId, trashSlot.count);
+  if (remaining === 0) {
+    player.trashSlot = null;
+    return true;
+  }
+  if (remaining >= trashSlot.count) {
+    return false;
+  }
+
+  trashSlot.count = remaining;
+  return true;
+}
+
+/**
+ * Returns the storage chest at `(tx, ty)`, creating an empty 20-slot chest when
+ * none exists. `world.storageChests` is initialised on demand.
+ */
+export function getOrCreateStorageChest(
+  world: WorldData,
+  tx: number,
+  ty: number,
+): StorageChestData {
+  if (!world.storageChests) {
+    world.storageChests = [];
+  }
+
+  const existing = world.storageChests.find(
+    (chest) => chest.tx === tx && chest.ty === ty,
+  );
+  if (existing) {
+    return existing;
+  }
+
+  const chest: StorageChestData = {
+    tx,
+    ty,
+    slots: Array.from(
+      { length: STORAGE_CHEST_SIZE },
+      (): InventorySlot | null => null,
+    ),
+  };
+  world.storageChests.push(chest);
+  return chest;
+}
+
+export function findStorageChest(
+  world: WorldData,
+  tx: number,
+  ty: number,
+): StorageChestData | null {
+  return (
+    world.storageChests?.find(
+      (chest) => chest.tx === tx && chest.ty === ty,
+    ) ?? null
+  );
+}
+
+export function isStorageChestEmpty(chest: StorageChestData): boolean {
+  return chest.slots.every((slot) => !slot || slot.count <= 0);
+}
+
+export function removeStorageChest(
+  world: WorldData,
+  tx: number,
+  ty: number,
+): void {
+  if (!world.storageChests) {
+    return;
+  }
+
+  const index = world.storageChests.findIndex(
+    (chest) => chest.tx === tx && chest.ty === ty,
+  );
+  if (index >= 0) {
+    world.storageChests.splice(index, 1);
+  }
+}
+
+/**
+ * Moves as much as possible from an inventory slot into the chest, stacking
+ * into matching chest slots before using empty ones. Returns true when at least
+ * one item was deposited.
+ */
+export function depositToChest(
+  player: PlayerState,
+  chest: StorageChestData,
+  invSlotIndex: number,
+): boolean {
+  if (
+    !Number.isInteger(invSlotIndex) ||
+    invSlotIndex < 0 ||
+    invSlotIndex >= player.inventory.length
+  ) {
+    return false;
+  }
+
+  const slot = player.inventory[invSlotIndex];
+  if (!slot || slot.count <= 0) {
+    return false;
+  }
+
+  const remaining = addToInventory(chest.slots, slot.itemId, slot.count);
+  if (remaining >= slot.count) {
+    return false;
+  }
+
+  if (remaining > 0) {
+    slot.count = remaining;
+  } else {
+    player.inventory[invSlotIndex] = null;
+  }
+  return true;
+}
+
+/**
+ * Moves as much as possible from a chest slot into the player's inventory.
+ * Returns true when at least one item was withdrawn.
+ */
+export function withdrawFromChest(
+  player: PlayerState,
+  chest: StorageChestData,
+  chestSlotIndex: number,
+): boolean {
+  if (
+    !Number.isInteger(chestSlotIndex) ||
+    chestSlotIndex < 0 ||
+    chestSlotIndex >= chest.slots.length
+  ) {
+    return false;
+  }
+
+  const slot = chest.slots[chestSlotIndex];
+  if (!slot || slot.count <= 0) {
+    return false;
+  }
+
+  const remaining = addToInventory(player.inventory, slot.itemId, slot.count);
+  if (remaining >= slot.count) {
+    return false;
+  }
+
+  if (remaining > 0) {
+    slot.count = remaining;
+  } else {
+    chest.slots[chestSlotIndex] = null;
+  }
+  return true;
 }

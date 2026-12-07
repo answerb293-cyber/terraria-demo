@@ -96,10 +96,10 @@ const DETAILED_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'molten_armor',
 ]);
 
-function createCanvas(): CanvasPair {
+function createCanvas(size = SPRITE_SIZE): CanvasPair {
   const canvas = document.createElement('canvas');
-  canvas.width = SPRITE_SIZE;
-  canvas.height = SPRITE_SIZE;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     throw new Error('Canvas 2D context is unavailable');
@@ -246,6 +246,7 @@ export class SpriteAtlas {
       TileType.Hellstone,
       TileType.ObsidianBrick,
       TileType.LavaTile,
+      TileType.StorageChest,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -308,9 +309,11 @@ export class SpriteAtlas {
         if (image.naturalWidth <= 0 || image.naturalHeight <= 0) {
           return;
         }
-        const { canvas, ctx } = createCanvas();
+        // Keep external ComfyUI terrain art at 32x32 so high-DPI screens can
+        // resolve twice as many detail pixels as the legacy 16x16 bake.
+        const { canvas, ctx } = createCanvas(SPRITE_SIZE * 2);
         ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(image, 0, 0, SPRITE_SIZE, SPRITE_SIZE);
+        ctx.drawImage(image, 0, 0, SPRITE_SIZE * 2, SPRITE_SIZE * 2);
         this.tileSprites.set(spec.tile, canvas);
         if (spec.itemId !== null) {
           // Block icons and world tiles share the freshly loaded canvas so
@@ -667,6 +670,65 @@ export class SpriteAtlas {
       ctx.fillRect(7, 11, 1, 2);
       ctx.fillStyle = '#fff7c2';
       px(ctx, 7, 12, '#fff7c2');
+      return canvas;
+    }
+    if (tile === TileType.StorageChest) {
+      // Refined oak storage chest: warm wood, dark iron bands and a gold lock.
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.fillRect(2, 14, 12, 2);
+      ctx.fillStyle = '#3a2412';
+      ctx.fillRect(1, 4, 14, 11);
+      ctx.fillStyle = '#8f5a2d';
+      ctx.fillRect(2, 5, 12, 9);
+      // Domed oak lid with a lighter top highlight.
+      ctx.fillStyle = '#a86a35';
+      ctx.fillRect(2, 4, 12, 3);
+      ctx.fillRect(3, 3, 10, 1);
+      ctx.fillStyle = '#c98a4b';
+      ctx.fillRect(3, 3, 9, 1);
+      ctx.fillStyle = '#b97a3f';
+      ctx.fillRect(2, 5, 12, 1);
+      // Vertical oak planks.
+      ctx.fillStyle = '#7a4a24';
+      ctx.fillRect(5, 6, 1, 8);
+      ctx.fillRect(10, 6, 1, 8);
+      ctx.fillStyle = '#c2854a';
+      ctx.fillRect(4, 6, 1, 8);
+      ctx.fillRect(9, 6, 1, 8);
+      // Lid seam.
+      ctx.fillStyle = '#4a2c14';
+      ctx.fillRect(2, 7, 12, 1);
+      ctx.fillStyle = '#d19a5c';
+      ctx.fillRect(2, 6, 12, 1);
+      // Dark iron corner bands and rivets.
+      ctx.fillStyle = '#2f2a26';
+      ctx.fillRect(1, 4, 2, 11);
+      ctx.fillRect(13, 4, 2, 11);
+      ctx.fillRect(1, 13, 14, 2);
+      ctx.fillStyle = '#4b443d';
+      ctx.fillRect(1, 4, 1, 11);
+      ctx.fillRect(13, 4, 1, 11);
+      ctx.fillRect(2, 13, 12, 1);
+      ctx.fillStyle = '#8b8178';
+      px(ctx, 2, 5, '#8b8178');
+      px(ctx, 13, 5, '#8b8178');
+      px(ctx, 2, 12, '#8b8178');
+      px(ctx, 13, 12, '#8b8178');
+      // Gold lock plate with a dark keyhole.
+      ctx.fillStyle = '#d6a84a';
+      ctx.fillRect(6, 8, 4, 4);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(6, 8, 4, 1);
+      ctx.fillRect(7, 8, 2, 5);
+      ctx.fillStyle = '#fde68a';
+      px(ctx, 7, 8, '#fde68a');
+      ctx.fillStyle = '#3a2412';
+      ctx.fillRect(7, 9, 2, 2);
+      px(ctx, 7, 11, '#3a2412');
+      px(ctx, 8, 11, '#3a2412');
+      // Warm rim light from the top-left.
+      ctx.fillStyle = 'rgba(255, 214, 150, 0.16)';
+      ctx.fillRect(2, 4, 12, 1);
       return canvas;
     }
     if (tile === TileType.DoorClosed) {

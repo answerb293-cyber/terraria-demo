@@ -25,12 +25,20 @@ import {
   consumeHealingItem,
   consumeLifeCrystal,
   craftRecipe,
+  depositToChest,
   ensureAccessories,
   equipAccessory,
   equipArmor,
+  findStorageChest,
+  getOrCreateStorageChest,
   hasAccessory,
+  isStorageChestEmpty,
   openChestAt,
+  removeStorageChest,
+  restoreTrashSlot,
+  trashInventorySlot,
   unequipAccessory,
+  withdrawFromChest,
 } from '../systems/InventorySystem';
 import {
   castMagicWeapon,
@@ -178,6 +186,12 @@ export class GameEngine {
       this.refreshLighting(true);
     }
     ensureAccessories(this.state.player);
+    if (this.state.player.trashSlot === undefined) {
+      this.state.player.trashSlot = null;
+    }
+    if (this.state.openStorageChest === undefined) {
+      this.state.openStorageChest = null;
+    }
 
     this.hud = new HudOverlay({
       onToggleInventory: () => this.toggleInventory(),
@@ -200,6 +214,13 @@ export class GameEngine {
         this.state.activeDialogue = null;
       },
       onGrantV2Kit: () => this.grantV2Kit(),
+      onTrashSlot: (slotIndex) => this.handleTrashSlot(slotIndex),
+      onRestoreTrash: () => this.handleRestoreTrash(),
+      onDepositToChest: (invSlotIndex) => this.handleDepositToChest(invSlotIndex),
+      onWithdrawFromChest: (chestSlotIndex) => this.handleWithdrawFromChest(chestSlotIndex),
+      onCloseStorageChest: () => {
+        this.state.openStorageChest = null;
+      },
     });
     this.hud.sync(this.state, this.sound.muted);
 
@@ -283,6 +304,7 @@ export class GameEngine {
     addItem(player, 'molten_sword', 1);
     addItem(player, 'molten_bow', 1);
     addItem(player, 'hellstone', 20);
+    addItem(player, 'storage_chest', 2);
     saveToStorage(this.state);
     this.sound.playVictory();
     this.spawnParticles(
@@ -293,7 +315,7 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放测试礼包：300 金币 + 魔矿套 + 熔岩套 + 狱石×20 + 炸弹×15 + 护符 + 巫毒娃娃×2！',
+      '已发放测试礼包：300 金币 + 魔矿套 + 熔岩套 + 狱石×20 + 炸弹×15 + 储物木箱×2 + 护符 + 巫毒娃娃×2！',
       4.8,
     );
   }
@@ -417,6 +439,7 @@ export class GameEngine {
       doubleJumpAvailable: false,
       regenAccumulator: 0,
       inventory,
+      trashSlot: null,
       selectedSlot: 0,
       swingTimer: 0,
       swingDuration: 0.28,
@@ -481,6 +504,7 @@ export class GameEngine {
       },
       inventoryOpen: false,
       shopOpen: false,
+      openStorageChest: null,
       activeDialogue: null,
       victoryShown: false,
       wormVictoryShown: false,
@@ -497,11 +521,17 @@ export class GameEngine {
     if (this.input.wasPressed('Escape')) {
       this.state.inventoryOpen = false;
       this.state.shopOpen = false;
+      this.state.openStorageChest = null;
       this.state.activeDialogue = null;
       player.miningTarget = null;
     }
     if (this.input.wasPressed('KeyE')) {
-      this.toggleInventory();
+      if (this.state.openStorageChest) {
+        this.state.openStorageChest = null;
+        player.miningTarget = null;
+      } else {
+        this.toggleInventory();
+      }
     }
     for (let index = 0; index < HOTBAR_SIZE; index += 1) {
       if (this.input.wasPressed(`Digit${index + 1}`)) {
@@ -532,7 +562,124 @@ export class GameEngine {
 
   private toggleInventory(): void {
     this.state.inventoryOpen = !this.state.inventoryOpen;
+    this.state.openStorageChest = null;
     this.state.player.miningTarget = null;
+  }
+
+  private handleTrashSlot(slotIndex: number): void {
+    const player = this.state.player;
+    if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= player.inventory.length) {
+      return;
+    }
+    const slot = player.inventory[slotIndex];
+    if (!slot) {
+      this.setStatus('该槽位没有可丢弃的物品', 1.4);
+      return;
+    }
+    const itemId = slot.itemId;
+    const before = slot.count;
+    trashInventorySlot(player, slotIndex);
+    const after = player.inventory[slotIndex];
+    const remaining = after && after.itemId === itemId ? after.count : 0;
+    if (remaining >= before) {
+      this.setStatus('垃圾桶已满，无法丢弃该物品', 1.8);
+      return;
+    }
+    this.sound.playBreak();
+    this.setStatus(
+      `已丢弃 ${ITEMS[itemId].name} ×${before - remaining} 到垃圾桶`,
+      2.2,
+    );
+  }
+
+  private handleRestoreTrash(): void {
+    const player = this.state.player;
+    const trash = player.trashSlot;
+    if (!trash) {
+      this.setStatus('垃圾桶是空的', 1.4);
+      return;
+    }
+    const itemId = trash.itemId;
+    const before = trash.count;
+    restoreTrashSlot(player);
+    const after = player.trashSlot;
+    const remaining = after && after.itemId === itemId ? after.count : 0;
+    if (remaining >= before) {
+      this.setStatus('背包已满，无法从垃圾桶取回物品', 2);
+      return;
+    }
+    this.sound.playPickup();
+    this.setStatus(
+      `已从垃圾桶取回 ${ITEMS[itemId].name} ×${before - remaining}`,
+      2.2,
+    );
+  }
+
+  private handleDepositToChest(invSlotIndex: number): void {
+    const open = this.state.openStorageChest;
+    if (!open) {
+      return;
+    }
+    const player = this.state.player;
+    if (
+      !Number.isInteger(invSlotIndex) ||
+      invSlotIndex < 0 ||
+      invSlotIndex >= player.inventory.length
+    ) {
+      return;
+    }
+    const slot = player.inventory[invSlotIndex];
+    if (!slot) {
+      return;
+    }
+    const itemId = slot.itemId;
+    const before = slot.count;
+    const chest = getOrCreateStorageChest(this.state.world, open.tx, open.ty);
+    depositToChest(player, chest, invSlotIndex);
+    const after = player.inventory[invSlotIndex];
+    const remaining = after && after.itemId === itemId ? after.count : 0;
+    if (remaining >= before) {
+      this.setStatus('储物木箱已满，无法存入该物品', 1.8);
+      return;
+    }
+    this.sound.playPlace();
+    this.setStatus(
+      `已存入储物木箱：${ITEMS[itemId].name} ×${before - remaining}`,
+      2,
+    );
+  }
+
+  private handleWithdrawFromChest(chestSlotIndex: number): void {
+    const open = this.state.openStorageChest;
+    if (!open) {
+      return;
+    }
+    const chest = getOrCreateStorageChest(this.state.world, open.tx, open.ty);
+    if (
+      !Number.isInteger(chestSlotIndex) ||
+      chestSlotIndex < 0 ||
+      chestSlotIndex >= chest.slots.length
+    ) {
+      return;
+    }
+    const slot = chest.slots[chestSlotIndex];
+    if (!slot) {
+      return;
+    }
+    const itemId = slot.itemId;
+    const before = slot.count;
+    withdrawFromChest(this.state.player, chest, chestSlotIndex);
+    const after = chest.slots[chestSlotIndex];
+    const remaining = after && after.itemId === itemId ? after.count : 0;
+    if (remaining >= before) {
+      this.setStatus('背包已满，无法从储物木箱取回物品', 1.8);
+      return;
+    }
+    this.sound.playPickup();
+    this.setStatus(
+      `已取回：${ITEMS[itemId].name} ×${before - remaining}`,
+      2,
+    );
   }
 
   private handleCraft(recipeId: string): void {
@@ -831,6 +978,7 @@ export class GameEngine {
       player.dead ||
       state.inventoryOpen ||
       state.shopOpen === true ||
+      (state.openStorageChest ?? null) !== null ||
       state.victoryShown ||
       state.wormVictoryShown ||
       state.wallVictoryShown
@@ -864,6 +1012,21 @@ export class GameEngine {
       this.tryOpenChest(targetTx, targetTy)
     ) {
       player.miningTarget = null;
+      return;
+    }
+    if (
+      (leftJust || rightJust) &&
+      inBounds(state.world, targetTx, targetTy) &&
+      getTile(state.world, targetTx, targetTy) === TileType.StorageChest &&
+      this.withinReach(targetTx, targetTy)
+    ) {
+      getOrCreateStorageChest(state.world, targetTx, targetTy);
+      state.openStorageChest = { tx: targetTx, ty: targetTy };
+      state.inventoryOpen = false;
+      state.shopOpen = false;
+      player.miningTarget = null;
+      this.sound.playPickup();
+      this.setStatus('打开了储物木箱 — 点击物品即可存入或取回', 2.2);
       return;
     }
 
@@ -1242,6 +1405,9 @@ export class GameEngine {
     }
 
     setTile(state.world, tx, ty, tile);
+    if (tile === TileType.StorageChest) {
+      getOrCreateStorageChest(state.world, tx, ty);
+    }
     selected.count -= 1;
     if (selected.count <= 0) {
       player.inventory[player.selectedSlot] = null;
@@ -1306,7 +1472,18 @@ export class GameEngine {
     if (tile === TileType.Air) {
       return;
     }
+    if (tile === TileType.StorageChest) {
+      const chest = findStorageChest(world, tx, ty);
+      if (chest && !isStorageChestEmpty(chest)) {
+        state.player.miningTarget = null;
+        this.setStatus('木箱内还有物品，请先取出再拆走！', 2.4);
+        return;
+      }
+    }
     setTile(world, tx, ty, TileType.Air);
+    if (tile === TileType.StorageChest) {
+      removeStorageChest(world, tx, ty);
+    }
     this.lightDirty = true;
     const def = TILE_DEFS[tile];
     this.spawnParticles(
@@ -1717,6 +1894,8 @@ export class GameEngine {
         return '#f472b6';
       case TileType.ChestTile:
         return '#d6a84a';
+      case TileType.StorageChest:
+        return '#b47338';
       case TileType.DoorClosed:
       case TileType.DoorOpen:
         return '#8c5528';

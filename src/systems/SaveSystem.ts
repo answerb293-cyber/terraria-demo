@@ -1,4 +1,4 @@
-import { ACCESSORY_SLOTS, ITEMS } from '../constants';
+import { ACCESSORY_SLOTS, ITEMS, STORAGE_CHEST_SIZE } from '../constants';
 import type {
   ChestData,
   GameState,
@@ -6,6 +6,7 @@ import type {
   ItemId,
   NpcEntity,
   NpcKind,
+  StorageChestData,
 } from '../types';
 import { computeAmbientLight } from '../world/Lighting';
 
@@ -90,6 +91,7 @@ export function serializeGameState(state: GameState): string {
     corruptionStartX: state.world.corruptionStartX,
     underworldStartY: state.world.underworldStartY,
     chests: state.world.chests,
+    storageChests: state.world.storageChests,
     player: {
       x: player.x,
       y: player.y,
@@ -105,6 +107,7 @@ export function serializeGameState(state: GameState): string {
       inventory: player.inventory.map((slot) =>
         slot ? { itemId: slot.itemId, count: slot.count } : null,
       ),
+      trashSlot: player.trashSlot ?? null,
       selectedSlot: player.selectedSlot,
     },
     npcs: (state.npcs ?? []).map((npc) => ({
@@ -197,6 +200,50 @@ function parseChests(value: unknown): ChestData[] | null {
     }
 
     chests.push({ tx, ty, opened, items });
+  }
+  return chests;
+}
+
+function parseStorageChests(value: unknown): StorageChestData[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  const chests: StorageChestData[] = [];
+  const entries: unknown[] = value;
+  for (const entry of entries) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    const tx = readNumber(entry, 'tx');
+    const ty = readNumber(entry, 'ty');
+    if (
+      tx === null ||
+      ty === null ||
+      !Number.isInteger(tx) ||
+      !Number.isInteger(ty)
+    ) {
+      return null;
+    }
+
+    const slotsRaw = entry.slots;
+    if (
+      !Array.isArray(slotsRaw) ||
+      slotsRaw.length !== STORAGE_CHEST_SIZE
+    ) {
+      return null;
+    }
+    const slotEntries: unknown[] = slotsRaw;
+    const slots: (InventorySlot | null)[] = [];
+    for (let index = 0; index < STORAGE_CHEST_SIZE; index += 1) {
+      const slot = parseInventorySlot(slotEntries[index]);
+      if (slot === undefined) {
+        return null;
+      }
+      slots.push(slot);
+    }
+
+    chests.push({ tx, ty, slots });
   }
   return chests;
 }
@@ -307,6 +354,27 @@ function parseAccessories(value: unknown): (ItemId | null)[] | null {
   return accessories;
 }
 
+function parseInventorySlot(
+  value: unknown,
+): InventorySlot | null | undefined {
+  if (value === null) {
+    return null;
+  }
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const itemId = value.itemId;
+  const count = value.count;
+  if (
+    !isItemId(itemId) ||
+    !Number.isInteger(count) ||
+    (count as number) <= 0
+  ) {
+    return undefined;
+  }
+  return { itemId, count: count as number };
+}
+
 function parseInventory(value: unknown): (InventorySlot | null)[] | null {
   if (!Array.isArray(value) || value.length === 0) {
     return null;
@@ -315,23 +383,11 @@ function parseInventory(value: unknown): (InventorySlot | null)[] | null {
   const inventory: (InventorySlot | null)[] = [];
   const entries: unknown[] = value;
   for (const entry of entries) {
-    if (entry === null) {
-      inventory.push(null);
-      continue;
-    }
-    if (!isRecord(entry)) {
+    const slot = parseInventorySlot(entry);
+    if (slot === undefined) {
       return null;
     }
-    const itemId = entry.itemId;
-    const count = entry.count;
-    if (
-      !isItemId(itemId) ||
-      !Number.isInteger(count) ||
-      (count as number) <= 0
-    ) {
-      return null;
-    }
-    inventory.push({ itemId, count: count as number });
+    inventory.push(slot);
   }
   return inventory;
 }
@@ -463,6 +519,15 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     chests = parsedChests;
   }
 
+  let storageChests: StorageChestData[] | undefined;
+  if (parsed.storageChests !== undefined) {
+    const parsedStorageChests = parseStorageChests(parsed.storageChests);
+    if (!parsedStorageChests) {
+      return false;
+    }
+    storageChests = parsedStorageChests;
+  }
+
   const playerRaw = parsed.player;
   if (!isRecord(playerRaw)) {
     return false;
@@ -488,6 +553,18 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   const inventory = parseInventory(playerRaw.inventory);
   if (!inventory) {
     return false;
+  }
+
+  let trashSlot: InventorySlot | null = null;
+  if (
+    playerRaw.trashSlot !== undefined &&
+    playerRaw.trashSlot !== null
+  ) {
+    const parsedTrashSlot = parseInventorySlot(playerRaw.trashSlot);
+    if (parsedTrashSlot === undefined || parsedTrashSlot === null) {
+      return false;
+    }
+    trashSlot = parsedTrashSlot;
   }
 
   const selectedSlotRaw = readNumber(playerRaw, 'selectedSlot');
@@ -637,6 +714,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.corruptionStartX = corruptionStartX;
   world.underworldStartY = underworldStartY;
   world.chests = chests;
+  world.storageChests = storageChests;
 
   const player = state.player;
   player.x = x;
@@ -659,6 +737,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     player.accessories = accessories;
   }
   player.inventory = inventory;
+  player.trashSlot = trashSlot;
   player.selectedSlot = selectedSlotRaw;
   if (npcs !== undefined) {
     state.npcs = npcs;

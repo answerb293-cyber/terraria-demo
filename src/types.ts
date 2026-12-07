@@ -25,6 +25,7 @@ export const enum TileType {
   Hellstone = 21,
   ObsidianBrick = 22,
   LavaTile = 23,
+  StorageChest = 24,
 }
 
 export const enum WallType {
@@ -79,7 +80,8 @@ export type ItemId =
   | 'obsidian_brick'
   | 'molten_sword'
   | 'molten_bow'
-  | 'molten_armor';
+  | 'molten_armor'
+  | 'storage_chest';
 
 export type ItemCategory =
   | 'block'
@@ -157,6 +159,12 @@ export interface ChestData {
   items: { itemId: ItemId; count: number }[];
 }
 
+export interface StorageChestData {
+  tx: number;
+  ty: number;
+  slots: (InventorySlot | null)[]; // length 20
+}
+
 export interface WorldData {
   width: number;
   height: number;
@@ -168,6 +176,7 @@ export interface WorldData {
   corruptionStartX?: number;
   underworldStartY?: number;
   chests?: ChestData[];
+  storageChests?: StorageChestData[];
 }
 
 export interface MiningTarget {
@@ -201,6 +210,7 @@ export interface PlayerState {
   doubleJumpAvailable?: boolean;
   regenAccumulator?: number;
   inventory: (InventorySlot | null)[]; // length 36, 0..8 = hotbar
+  trashSlot?: InventorySlot | null;
   selectedSlot: number; // 0..8
   swingTimer: number;
   swingDuration: number;
@@ -411,6 +421,7 @@ export interface GameState {
   camera: CameraState;
   inventoryOpen: boolean;
   shopOpen?: boolean;
+  openStorageChest?: { tx: number; ty: number } | null;
   activeDialogue?: { npcName: string; text: string } | null;
   victoryShown: boolean;
   wormVictoryShown?: boolean;

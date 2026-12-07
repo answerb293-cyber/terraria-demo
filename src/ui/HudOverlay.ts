@@ -1,8 +1,23 @@
-import { ACCESSORY_SLOTS, INVENTORY_SIZE, ITEMS, RECIPES, SHOP_OFFERS } from '../constants';
-import type { GameState, InventorySlot, ItemId, PlayerState, RecipeDef } from '../types';
+import {
+  ACCESSORY_SLOTS,
+  INVENTORY_SIZE,
+  ITEMS,
+  RECIPES,
+  SHOP_OFFERS,
+  STORAGE_CHEST_SIZE,
+} from '../constants';
+import type {
+  GameState,
+  InventorySlot,
+  ItemId,
+  PlayerState,
+  RecipeDef,
+  StorageChestData,
+} from '../types';
 import {
   canCraft,
   countItem,
+  findStorageChest,
   getPlayerDefense,
   isNearWorkbench,
 } from '../systems/InventorySystem';
@@ -20,6 +35,11 @@ export interface HudActions {
   onCloseShop: () => void;
   onCloseDialogue: () => void;
   onGrantV2Kit?: () => void;
+  onTrashSlot: (slotIndex: number) => void;
+  onRestoreTrash: () => void;
+  onDepositToChest: (invSlotIndex: number) => void;
+  onWithdrawFromChest: (chestSlotIndex: number) => void;
+  onCloseStorageChest: () => void;
 }
 
 const HUD_CSS = `
@@ -326,6 +346,203 @@ const HUD_CSS = `
   font-size: 10px;
 }
 .tr-inv-hint b { color: #94a3b8; font-weight: 600; }
+.tr-trash-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  margin-top: 8px;
+}
+.tr-trash-btn {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid rgba(248, 113, 113, 0.46);
+  border-radius: 5px;
+  background: rgba(69, 21, 23, 0.62);
+  color: #fecaca;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+.tr-trash-btn:hover {
+  border-color: #f87171;
+  background: rgba(127, 29, 29, 0.78);
+  color: #fff1f2;
+}
+.tr-trash-slot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px dashed rgba(248, 113, 113, 0.5);
+  border-radius: 5px;
+  background: rgba(45, 16, 20, 0.44);
+  color: #fca5a5;
+  font-family: inherit;
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-trash-slot.is-filled {
+  border-style: solid;
+  border-color: rgba(248, 113, 113, 0.72);
+  background: rgba(87, 25, 31, 0.62);
+}
+.tr-trash-slot:hover {
+  border-color: #fca5a5;
+  background: rgba(120, 34, 40, 0.7);
+}
+.tr-trash-swatch {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #fff7ed;
+  font-size: 9px;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+.tr-trash-main { min-width: 0; display: flex; flex-direction: column; }
+.tr-trash-title {
+  color: #fecaca;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tr-trash-hint { color: #b77b7b; font-size: 9px; white-space: nowrap; }
+.tr-trash-empty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  color: #a86b6b;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+.tr-chest {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  pointer-events: auto;
+  background:
+    radial-gradient(ellipse at center, rgba(38, 26, 10, 0.28) 0%, rgba(2, 4, 8, 0.7) 100%),
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.14) 0 2px, transparent 2px 4px);
+  backdrop-filter: blur(2px);
+}
+.tr-chest-panel {
+  width: min(920px, 95vw);
+  max-height: min(86vh, 780px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 2px solid #6b4a1d;
+  outline: 1px solid rgba(251, 191, 36, 0.18);
+  outline-offset: 3px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(27, 21, 12, 0.99) 0%, rgba(9, 8, 5, 0.99) 100%);
+  box-shadow:
+    0 22px 60px rgba(0, 0, 0, 0.72),
+    inset 0 0 46px rgba(120, 80, 20, 0.16),
+    inset 0 1px 0 rgba(253, 230, 138, 0.16);
+}
+.tr-chest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(182, 134, 60, 0.34);
+  background: rgba(12, 9, 4, 0.72);
+}
+.tr-chest-title {
+  color: #ffe9a8;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 14px rgba(251, 191, 36, 0.18), 0 2px 0 #2b1c07;
+}
+.tr-chest-title small {
+  margin-left: 10px;
+  color: #a08a63;
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+}
+.tr-chest-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0;
+  min-height: 0;
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+}
+.tr-chest-column { min-width: 0; padding-right: 12px; }
+.tr-chest-column + .tr-chest-column {
+  padding-right: 0;
+  padding-left: 12px;
+  border-left: 1px solid rgba(182, 134, 60, 0.24);
+}
+.tr-chest-subtitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: #d9c294;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.tr-chest-subtitle span { color: #8c7551; font-size: 9px; font-weight: 400; letter-spacing: 0; }
+.tr-chest-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(32px, 1fr));
+  gap: 4px;
+}
+.tr-chest-inv-grid { grid-template-columns: repeat(9, minmax(30px, 1fr)); }
+.tr-chest .tr-slot {
+  border-color: rgba(182, 134, 60, 0.28);
+  background: rgba(31, 23, 12, 0.72);
+}
+.tr-chest .tr-slot:hover {
+  border-color: rgba(251, 191, 36, 0.72);
+  background: rgba(62, 44, 18, 0.9);
+}
+.tr-chest .tr-slot:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+.tr-chest .tr-slot:disabled:hover {
+  border-color: rgba(182, 134, 60, 0.28);
+  background: rgba(31, 23, 12, 0.72);
+}
+.tr-chest-hint {
+  margin-top: 9px;
+  color: #857252;
+  font-size: 9px;
+  line-height: 1.5;
+}
+@media (max-width: 720px) {
+  .tr-chest-body { grid-template-columns: 1fr; }
+  .tr-chest-column { padding-right: 0; }
+  .tr-chest-column + .tr-chest-column {
+    padding-left: 0;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-left: 0;
+    border-top: 1px solid rgba(182, 134, 60, 0.24);
+  }
+}
 .tr-craft-head {
   display: flex;
   align-items: center;
@@ -882,6 +1099,7 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   molten_sword: '炎剑',
   molten_bow: '炎弓',
   molten_armor: '熔甲',
+  storage_chest: '木箱',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -915,10 +1133,13 @@ export class HudOverlay {
   private readonly shop: HTMLDivElement;
   private readonly shopCoins: HTMLSpanElement;
   private readonly shopBody: HTMLDivElement;
+  private readonly chest: HTMLDivElement;
+  private readonly chestBody: HTMLDivElement;
   private readonly dialogue: HTMLDivElement;
   private readonly dialogueName: HTMLDivElement;
   private readonly dialogueText: HTMLDivElement;
   private lastShopSignature = '';
+  private lastChestSignature = '';
   private lastDialogueSignature = '';
   private lastInventorySignature = '';
   private lastMuted: boolean | null = null;
@@ -1081,6 +1302,30 @@ export class HudOverlay {
     shopPanel.append(shopHead, this.shopBody);
     this.shop.appendChild(shopPanel);
 
+    this.chest = document.createElement('div');
+    this.chest.className = 'tr-chest';
+    this.chest.hidden = true;
+    this.chest.addEventListener('click', this.handleChestClick);
+    this.chest.addEventListener('contextmenu', (event) => event.preventDefault());
+    const chestPanel = document.createElement('div');
+    chestPanel.className = 'tr-chest-panel';
+    const chestHead = document.createElement('div');
+    chestHead.className = 'tr-chest-head';
+    const chestTitle = document.createElement('div');
+    chestTitle.className = 'tr-chest-title';
+    chestTitle.innerHTML = '储物木箱 · STORAGE CHEST<small>20 SLOTS</small>';
+    const chestClose = document.createElement('button');
+    chestClose.type = 'button';
+    chestClose.className = 'tr-close';
+    chestClose.textContent = '×';
+    chestClose.title = '关闭储物箱 (Esc / E)';
+    chestClose.addEventListener('click', this.actions.onCloseStorageChest);
+    chestHead.append(chestTitle, chestClose);
+    this.chestBody = document.createElement('div');
+    this.chestBody.className = 'tr-chest-body';
+    chestPanel.append(chestHead, this.chestBody);
+    this.chest.appendChild(chestPanel);
+
     this.dialogue = document.createElement('div');
     this.dialogue.className = 'tr-dialogue';
     this.dialogue.hidden = true;
@@ -1100,6 +1345,7 @@ export class HudOverlay {
       toolbar,
       this.inventory,
       this.shop,
+      this.chest,
       this.dialogue,
       this.toast,
       this.death,
@@ -1143,6 +1389,32 @@ export class HudOverlay {
       this.shopCoins.textContent = `金币 ${coins}`;
       if (shopOpen) {
         this.shopBody.innerHTML = this.renderShop(state);
+      }
+    }
+
+    const openStorage = state.openStorageChest ?? null;
+    const openChest = openStorage
+      ? (findStorageChest(state.world, openStorage.tx, openStorage.ty) ?? null)
+      : null;
+    const chestSignature = openStorage
+      ? [
+          openStorage.tx,
+          openStorage.ty,
+          state.player.inventory
+            .map((slot) => (slot ? `${slot.itemId}:${slot.count}` : '-'))
+            .join(','),
+          openChest
+            ? openChest.slots
+                .map((slot) => (slot ? `${slot.itemId}:${slot.count}` : '-'))
+                .join(',')
+            : 'missing',
+        ].join('|')
+      : '';
+    if (chestSignature !== this.lastChestSignature) {
+      this.lastChestSignature = chestSignature;
+      this.chest.hidden = openStorage === null;
+      if (openStorage !== null) {
+        this.chestBody.innerHTML = this.renderStorageChest(state, openChest);
       }
     }
 
@@ -1215,7 +1487,7 @@ export class HudOverlay {
     // Canvas toasts sit underneath the inventory/shop modals, so mirror
     // important craft/save/purchase messages in a DOM toast while one is open.
     const showToast =
-      (state.inventoryOpen || shopOpen) &&
+      (state.inventoryOpen || shopOpen || openStorage !== null) &&
       state.statusMessageTimer > 0 &&
       state.statusMessage.length > 0;
     if (showToast) {
@@ -1235,6 +1507,7 @@ export class HudOverlay {
   destroy(): void {
     this.inventory.removeEventListener('click', this.handleInventoryClick);
     this.shop.removeEventListener('click', this.handleShopClick);
+    this.chest.removeEventListener('click', this.handleChestClick);
     this.root.remove();
     this.style.remove();
   }
@@ -1264,11 +1537,27 @@ export class HudOverlay {
       }
       return;
     }
+    const trashSelected = target.closest<HTMLElement>('[data-trash-selected]');
+    if (trashSelected) {
+      const index = Number(trashSelected.dataset.trashSelected);
+      if (Number.isInteger(index) && index >= 0) {
+        this.actions.onTrashSlot(index);
+      }
+      return;
+    }
+    if (target.closest<HTMLElement>('[data-trash]')) {
+      this.actions.onRestoreTrash();
+      return;
+    }
     const slotButton = target.closest<HTMLElement>('[data-slot]');
     if (slotButton) {
       const index = Number(slotButton.dataset.slot);
       if (Number.isInteger(index) && index >= 0) {
-        this.actions.onSlotClick(index);
+        if (event.shiftKey) {
+          this.actions.onTrashSlot(index);
+        } else {
+          this.actions.onSlotClick(index);
+        }
       }
       return;
     }
@@ -1295,6 +1584,32 @@ export class HudOverlay {
       const offerId = buyButton.dataset.offer;
       if (offerId) {
         this.actions.onBuyOffer(offerId);
+      }
+    }
+  };
+
+  private readonly handleChestClick = (event: MouseEvent): void => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    if (target === this.chest) {
+      this.actions.onCloseStorageChest();
+      return;
+    }
+    const depositButton = target.closest<HTMLElement>('[data-deposit]');
+    if (depositButton) {
+      const index = Number(depositButton.dataset.deposit);
+      if (Number.isInteger(index) && index >= 0) {
+        this.actions.onDepositToChest(index);
+      }
+      return;
+    }
+    const withdrawButton = target.closest<HTMLElement>('[data-withdraw]');
+    if (withdrawButton) {
+      const index = Number(withdrawButton.dataset.withdraw);
+      if (Number.isInteger(index) && index >= 0) {
+        this.actions.onWithdrawFromChest(index);
       }
     }
   };
@@ -1326,6 +1641,9 @@ export class HudOverlay {
     const accessories = (player.accessories ?? [])
       .map((itemId) => itemId ?? '-')
       .join(',');
+    const trash = player.trashSlot
+      ? `${player.trashSlot.itemId}:${player.trashSlot.count}`
+      : '-';
     return [
       player.selectedSlot,
       player.equippedArmor ?? 'none',
@@ -1333,6 +1651,7 @@ export class HudOverlay {
       getPlayerDefense(player),
       nearWorkbench ? 'bench' : 'nobench',
       slots,
+      trash,
     ].join('|');
   }
 
@@ -1361,6 +1680,24 @@ export class HudOverlay {
 
     const workbenchClass = nearWorkbench ? 'tr-workbench is-ready' : 'tr-workbench';
     const workbenchText = nearWorkbench ? '工作台就绪' : '需靠近工作台';
+    const trash = player.trashSlot ?? null;
+    let trashMarkup: string;
+    if (trash) {
+      const trashItem = ITEMS[trash.itemId];
+      const trashShort = SLOT_SHORT_NAMES[trash.itemId];
+      const trashAccent = itemAccent(trash.itemId);
+      trashMarkup = `<button type="button" class="tr-trash-slot is-filled" data-trash="1" title="垃圾桶暂存：${escapeHtml(trashItem.name)} ×${trash.count}，点击取回">
+        <span class="tr-trash-swatch" style="background:linear-gradient(145deg, ${trashItem.color}, ${trashAccent})">${escapeHtml(trashShort)}</span>
+        <span class="tr-trash-main">
+          <span class="tr-trash-title">${escapeHtml(trashItem.name)} ×${trash.count}</span>
+          <span class="tr-trash-hint">点击取回</span>
+        </span>
+      </button>`;
+    } else {
+      trashMarkup = `<button type="button" class="tr-trash-slot" data-trash="1" title="垃圾桶为空">
+        <span class="tr-trash-empty">🗑 垃圾桶（Shift+点槽秒扔）</span>
+      </button>`;
+    }
 
     return `
       <section class="tr-left">
@@ -1379,8 +1716,12 @@ export class HudOverlay {
           ${hotbarSlots.join('')}
           ${backpackSlots.join('')}
         </div>
+        <div class="tr-trash-row">
+          <button type="button" class="tr-trash-btn" data-trash-selected="${player.selectedSlot}" title="把当前选中的快捷栏物品丢进垃圾桶">🗑 丢弃选中</button>
+          ${trashMarkup}
+        </div>
         <div class="tr-inv-hint">
-          第 1 行为<b>快捷栏 1-9</b>。点击槽位：盔甲直接穿戴，饰品装入上方 3 格饰品栏，回复品直接使用，其余与当前选中快捷栏交换。
+          第 1 行为<b>快捷栏 1-9</b>。点击槽位：盔甲直接穿戴，饰品装入上方 3 格饰品栏，回复品直接使用，其余与当前选中快捷栏交换。<b>Shift + 点击任意槽位</b>可秒扔进垃圾桶，点击垃圾桶可取回。
         </div>
       </section>
       <section class="tr-right">
@@ -1391,6 +1732,55 @@ export class HudOverlay {
         <div class="tr-recipe-list">${recipes}</div>
       </section>
     `;
+  }
+
+  private renderStorageChest(
+    state: GameState,
+    chest: StorageChestData | null,
+  ): string {
+    const player = state.player;
+    const inventorySlots = player.inventory
+      .map((slot, index) => this.renderTransferSlot(slot, 'deposit', index))
+      .join('');
+    const chestSlots: string[] = [];
+    for (let index = 0; index < STORAGE_CHEST_SIZE; index += 1) {
+      chestSlots.push(this.renderTransferSlot(chest?.slots[index] ?? null, 'withdraw', index));
+    }
+    const usedSlots = chest
+      ? chest.slots.filter((slot) => slot !== null).length
+      : 0;
+    return `
+      <section class="tr-chest-column">
+        <div class="tr-chest-subtitle">背包 · 点击存入<span>36 格 · 一键转移</span></div>
+        <div class="tr-chest-grid tr-chest-inv-grid">${inventorySlots}</div>
+        <div class="tr-chest-hint">点击背包中有物品的槽位，整组存入右侧木箱；木箱装满时会保留剩余物品。</div>
+      </section>
+      <section class="tr-chest-column">
+        <div class="tr-chest-subtitle">储物箱 · 点击取回<span>${usedSlots}/${STORAGE_CHEST_SIZE} 格已用</span></div>
+        <div class="tr-chest-grid">${chestSlots.join('')}</div>
+        <div class="tr-chest-hint">点击木箱中的物品可整组取回背包；按 Esc 或 E 关闭木箱。</div>
+      </section>
+    `;
+  }
+
+  private renderTransferSlot(
+    slot: InventorySlot | null,
+    mode: 'deposit' | 'withdraw',
+    index: number,
+  ): string {
+    const action = mode === 'deposit' ? 'data-deposit' : 'data-withdraw';
+    if (!slot) {
+      return `<button type="button" class="tr-slot" ${action}="${index}" title="空槽位" disabled><span class="tr-slot-empty">·</span></button>`;
+    }
+    const item = ITEMS[slot.itemId];
+    const shortName = SLOT_SHORT_NAMES[slot.itemId];
+    const iconClass = shortName.length > 2 ? 'tr-slot-icon is-long' : 'tr-slot-icon';
+    const accent = itemAccent(slot.itemId);
+    const hint = mode === 'deposit' ? '点击存入' : '点击取回';
+    return `<button type="button" class="tr-slot" ${action}="${index}" title="${escapeHtml(item.name)} ×${slot.count} · ${hint}">
+      <span class="${iconClass}" style="background:linear-gradient(145deg, ${item.color}, ${accent})">${escapeHtml(shortName)}</span>
+      ${slot.count > 1 ? `<span class="tr-slot-count">${slot.count}</span>` : ''}
+    </button>`;
   }
 
   private renderVictoryStats(state: GameState): string {
