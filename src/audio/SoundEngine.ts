@@ -110,7 +110,8 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
     state.skeletron?.active ||
     state.twinsBoss?.active ||
     state.destroyerBoss?.active ||
-    state.skeletronPrime?.active
+    state.skeletronPrime?.active ||
+    state.moonLord?.active
   ) {
     return 'boss_epic';
   }

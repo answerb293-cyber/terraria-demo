@@ -46,6 +46,11 @@ import {
   drawSkeletronPrime,
   drawSkeletronPrimeBossBar,
 } from '../systems/SkeletronPrimeSystem';
+import {
+  drawMoonLord,
+  drawMoonLordBossBar,
+} from '../systems/MoonLordSystem';
+import { drawSolarWings } from './ZenithVfx';
 import { SpriteAtlas } from './SpriteAtlas';
 
 interface Star {
@@ -242,6 +247,7 @@ export class GameRenderer {
     this.drawTwinsBoss(state);
     drawDestroyerBoss(this.ctx, state, now);
     drawSkeletronPrime(this.ctx, state, now);
+    drawMoonLord(this.ctx, state, now);
     this.drawWormBoss(state);
     this.drawWallBoss(state);
     this.drawParticles(state);
@@ -2537,7 +2543,9 @@ export class GameRenderer {
       this.drawSlimeMount(x + p.width / 2, footY, p);
     }
 
-    if (hasAccessory(p, 'angel_wings')) {
+    if (hasAccessory(p, 'solar_wings')) {
+      drawSolarWings(ctx, x + p.width / 2, y + p.height * 0.44, p, performance.now());
+    } else if (hasAccessory(p, 'angel_wings')) {
       this.drawAngelWings(x + p.width / 2, y + p.height * 0.44, p);
     }
 
@@ -2770,8 +2778,10 @@ export class GameRenderer {
       ctx.scale(p.facing, 1);
       ctx.rotate(angle * p.facing);
       const size =
-        selected.itemId === 'terra_blade'
-          ? 29
+        selected.itemId === 'zenith'
+          ? 31
+          : selected.itemId === 'terra_blade'
+            ? 29
           : selected.itemId === 'excalibur'
             ? 27
           : selected.itemId === 'molten_sword'
@@ -4722,6 +4732,8 @@ export class GameRenderer {
     const destroyerActive = destroyer !== undefined && destroyer.active;
     const prime = state.skeletronPrime;
     const primeActive = prime !== undefined && prime.active;
+    const moonLord = state.moonLord;
+    const moonLordActive = moonLord !== undefined && moonLord.active;
     if (
       !eyeActive &&
       !wormActive &&
@@ -4730,7 +4742,8 @@ export class GameRenderer {
       !skeletronActive &&
       !twinsActive &&
       !destroyerActive &&
-      !primeActive
+      !primeActive &&
+      !moonLordActive
     ) {
       return;
     }
@@ -4768,6 +4781,10 @@ export class GameRenderer {
     }
     if (primeActive && prime) {
       drawSkeletronPrimeBossBar(this.ctx, prime, viewWidth, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
+    }
+    if (moonLordActive && moonLord) {
+      drawMoonLordBossBar(this.ctx, moonLord, viewWidth, barWidth, baseY - 18 - stackIndex * 54);
       stackIndex += 1;
     }
     this.ctx.textAlign = 'left';

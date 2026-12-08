@@ -28,12 +28,18 @@ import { damageSkeletronPart } from './SkeletronSystem';
 import { damageTwinEye } from './TwinsBossSystem';
 import { damageDestroyer, damageDestroyerProbe } from './DestroyerSystem';
 import { damageSkeletronPrimePart } from './SkeletronPrimeSystem';
+import { damageMoonLordPart } from './MoonLordSystem';
+import {
+  getMaxWingFlightTime,
+  hasAnyWings,
+  spawnZenithVolley,
+} from '../render/ZenithVfx';
 
 export const MAX_WING_FLIGHT_TIME = 1.8;
 
 /**
- * Pure step for Angel Wings flight & slow-fall gliding so both GameEngine and
- * unit tests share identical flight semantics.
+ * Pure step for Angel Wings / Solar Wings flight & slow-fall gliding so both
+ * GameEngine and unit tests share identical flight semantics.
  * Returns true when active upward thrust is applied (for wing sparkle VFX).
  */
 export function applyWingFlightStep(
@@ -41,21 +47,22 @@ export function applyWingFlightStep(
   jumpHeld: boolean,
   dt: number,
 ): boolean {
+  const maxFlight = getMaxWingFlightTime(player) || MAX_WING_FLIGHT_TIME;
   if (player.onGround) {
-    player.wingFlightTime = MAX_WING_FLIGHT_TIME;
+    player.wingFlightTime = maxFlight;
     player.isGliding = false;
     return false;
   }
 
-  if (!hasAccessory(player, 'angel_wings') || !jumpHeld) {
+  if (!hasAnyWings(player) || !jumpHeld) {
     player.isGliding = false;
     return false;
   }
 
-  const remaining = player.wingFlightTime ?? MAX_WING_FLIGHT_TIME;
+  const remaining = player.wingFlightTime ?? maxFlight;
   if (remaining > 0) {
     player.wingFlightTime = Math.max(0, remaining - dt);
-    const targetVy = -245;
+    const targetVy = hasAccessory(player, 'solar_wings') ? -290 : -245;
     player.vy += (targetVy - player.vy) * Math.min(1, dt * 11);
     player.isGliding = true;
     return true;
@@ -893,6 +900,15 @@ export function performMeleeAttack(
       color: '#34d399',
     });
     state.nextEntityId += 1;
+  } else if (item.id === 'zenith') {
+    for (const step of [-0.7, -0.3, 0.1, 0.5]) {
+      const px = center.x + player.facing * (26 + Math.cos(step) * 28);
+      const py = center.y + Math.sin(step) * 28;
+      callbacks?.onSpawnParticle?.(px, py, '#38bdf8', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#c084fc', 2);
+      callbacks?.onSpawnParticle?.(px, py, '#34d399', 2);
+    }
+    spawnZenithVolley(state, targetWorldX, targetWorldY);
   }
 
   const range = item.range ?? 48;
@@ -1047,6 +1063,24 @@ export function performMeleeAttack(
         circleIntersectsRect(limb.x, limb.y, limb.radius + 6, minX, minY, maxX - minX, maxY - minY)
       ) {
         damageSkeletronPrimePart(state, limb.kind, damage, callbacks);
+      }
+    }
+  }
+
+  const moonLord = state.moonLord;
+  if (moonLord?.active) {
+    for (const part of [
+      moonLord.leftHand,
+      moonLord.rightHand,
+      moonLord.forehead,
+      moonLord.core,
+    ] as const) {
+      if (
+        part.alive &&
+        part.open &&
+        circleIntersectsRect(part.x, part.y, part.radius + 8, minX, minY, maxX - minX, maxY - minY)
+      ) {
+        damageMoonLordPart(state, part.id, damage, callbacks);
       }
     }
   }
@@ -1264,7 +1298,9 @@ export function updateProjectiles(
       projectile.kind === 'fireball' ||
       projectile.kind === 'star' ||
       projectile.kind === 'excalibur_beam' ||
-      projectile.kind === 'terra_beam';
+      projectile.kind === 'terra_beam' ||
+      projectile.kind === 'zenith_blade';
+    const isPiercing = projectile.kind === 'zenith_blade';
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
     } else if (!projectile.fromPlayer && projectile.kind === 'prime_bomb') {
@@ -1314,7 +1350,7 @@ export function updateProjectiles(
 
       const tx = Math.floor(projectile.x / TILE_SIZE);
       const ty = Math.floor(projectile.y / TILE_SIZE);
-      if (TILE_DEFS[getTile(world, tx, ty)].solid) {
+      if (!isPiercing && TILE_DEFS[getTile(world, tx, ty)].solid) {
         const wallParticleColor = isMagicProjectile
           ? (projectile.color ?? '#cbd5e1')
           : '#cbd5e1';
@@ -1470,8 +1506,34 @@ export function updateProjectiles(
           const rL = limb.radius + 4;
           if (dxL * dxL + dyL * dyL <= rL * rL) {
             if (damageSkeletronPrimePart(state, limb.kind, projectile.damage, callbacks)) {
-              destroyed = true;
+              if (!isPiercing) {
+                destroyed = true;
+              }
               break;
+            }
+          }
+        }
+        if (destroyed) break;
+      }
+
+      const moonLord = state.moonLord;
+      if (moonLord?.active) {
+        for (const part of [
+          moonLord.leftHand,
+          moonLord.rightHand,
+          moonLord.forehead,
+          moonLord.core,
+        ] as const) {
+          if (!part.alive || !part.open) continue;
+          const dxM = projectile.x - part.x;
+          const dyM = projectile.y - part.y;
+          const rM = part.radius + 6;
+          if (dxM * dxM + dyM * dyM <= rM * rM) {
+            if (damageMoonLordPart(state, part.id, projectile.damage, callbacks)) {
+              if (!isPiercing) {
+                destroyed = true;
+                break;
+              }
             }
           }
         }
@@ -1524,8 +1586,10 @@ export function updateProjectiles(
 
         const knockback = projectile.vx < 0 ? -190 : 190;
         hurtEnemy(state, enemy, projectile.damage, knockback, callbacks);
-        destroyed = true;
-        break;
+        if (!isPiercing) {
+          destroyed = true;
+          break;
+        }
       }
     }
 

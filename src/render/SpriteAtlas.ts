@@ -3162,6 +3162,10 @@ export class SpriteAtlas {
       'soul_of_fright',
       'hallowed_armor',
       'terra_blade',
+      'celestial_sigil',
+      'luminite_bar',
+      'solar_wings',
+      'zenith',
     ]);
     if (!hardmodeSet.has(itemId)) {
       return null;
@@ -3474,6 +3478,185 @@ export class SpriteAtlas {
       ctx.stroke();
       ctx.fillStyle = '#34d399';
       ctx.fillRect(9, 20, 3, 3);
+      return canvas;
+    }
+
+    if (itemId === 'celestial_sigil') {
+      // Moon Lord summoning sigil: four-pillar cosmic medallion with teal core
+      const halo = ctx.createRadialGradient(16, 16, 2, 16, 16, 15);
+      halo.addColorStop(0, 'rgba(94, 234, 212, 0.75)');
+      halo.addColorStop(0.6, 'rgba(20, 184, 166, 0.25)');
+      halo.addColorStop(1, 'rgba(20, 184, 166, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Outer celestial ring
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(16, 16, 11, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#5eead4';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // 4 pillar jewels (Solar, Vortex, Nebula, Stardust)
+      const jewels: Array<[number, number, string]> = [
+        [16, 5, '#f97316'],
+        [27, 16, '#2dd4bf'],
+        [16, 27, '#e879f9'],
+        [5, 16, '#38bdf8'],
+      ];
+      for (const [jx, jy, col] of jewels) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(jx, jy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(jx - 1, jy - 1, 1.5, 1.5);
+      }
+
+      // Central True Eye sigil
+      ctx.fillStyle = '#042f2e';
+      ctx.beginPath();
+      ctx.arc(16, 16, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2dd4bf';
+      ctx.beginPath();
+      ctx.ellipse(16, 16, 4.5, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(15, 14, 2, 4);
+      return canvas;
+    }
+
+    if (itemId === 'luminite_bar') {
+      // Moon Lord iridescent cyan-silver ingot
+      ctx.fillStyle = '#0f766e';
+      ctx.fillRect(5, 11, 22, 12);
+      const grad = ctx.createLinearGradient(6, 12, 26, 21);
+      grad.addColorStop(0, '#99f6e4');
+      grad.addColorStop(0.5, '#2dd4bf');
+      grad.addColorStop(1, '#0d9488');
+      ctx.fillStyle = grad;
+      ctx.fillRect(6, 12, 20, 9);
+      ctx.fillStyle = '#ecfeff';
+      ctx.fillRect(8, 13, 14, 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(10, 13, 6, 2);
+      ctx.fillStyle = '#5eead4';
+      ctx.fillRect(7, 18, 18, 2);
+      return canvas;
+    }
+
+    if (itemId === 'solar_wings') {
+      // Blazing fiery Solar Flare wings
+      const glow = ctx.createRadialGradient(16, 16, 2, 16, 16, 15);
+      glow.addColorStop(0, 'rgba(251, 146, 60, 0.5)');
+      glow.addColorStop(1, 'rgba(234, 88, 12, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 32, 32);
+
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(16, 19);
+        ctx.scale(side, 1);
+        // Outer flame silhouette
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(1, 0);
+        ctx.quadraticCurveTo(10, -15, 15, -7);
+        ctx.lineTo(13, -1);
+        ctx.lineTo(14, 3);
+        ctx.quadraticCurveTo(9, 7, 2, 6);
+        ctx.closePath();
+        ctx.fill();
+        // Mid solar orange
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(2, 0);
+        ctx.quadraticCurveTo(9, -12, 13, -6);
+        ctx.quadraticCurveTo(11, 3, 2, 4);
+        ctx.closePath();
+        ctx.fill();
+        // Molten gold core
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(3, 0);
+        ctx.quadraticCurveTo(8, -7, 10, -3);
+        ctx.quadraticCurveTo(8, 2, 3, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      return canvas;
+    }
+
+    if (itemId === 'zenith') {
+      // Ultimate Zenith greatsword: cosmic cyan/emerald/magenta prismatic blade
+      const aura = ctx.createRadialGradient(18, 14, 2, 18, 14, 15);
+      aura.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
+      aura.addColorStop(0.55, 'rgba(192, 132, 252, 0.2)');
+      aura.addColorStop(1, 'rgba(16, 185, 129, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Dark cosmic edge
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 8.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(8, 24);
+      ctx.lineTo(28, 4);
+      ctx.stroke();
+
+      // Prismatic blade gradient
+      const bladeGrad = ctx.createLinearGradient(8, 24, 28, 4);
+      bladeGrad.addColorStop(0, '#a855f7');
+      bladeGrad.addColorStop(0.38, '#38bdf8');
+      bladeGrad.addColorStop(0.72, '#34d399');
+      bladeGrad.addColorStop(1, '#fef08a');
+      ctx.strokeStyle = bladeGrad;
+      ctx.lineWidth = 5.2;
+      ctx.beginPath();
+      ctx.moveTo(9, 23);
+      ctx.lineTo(28, 4);
+      ctx.stroke();
+
+      // Razor white-cyan core line
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(11, 21);
+      ctx.lineTo(28, 4);
+      ctx.stroke();
+
+      // Winged prismatic crossguard
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(5, 16);
+      ctx.lineTo(16, 27);
+      ctx.stroke();
+      ctx.strokeStyle = '#5eead4';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(5.5, 16.5);
+      ctx.lineTo(15.5, 26.5);
+      ctx.stroke();
+
+      // Pommel & gem
+      ctx.strokeStyle = '#6366f1';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(4, 28);
+      ctx.lineTo(9, 23);
+      ctx.stroke();
+      ctx.fillStyle = '#f0abfc';
+      ctx.fillRect(9, 20, 3, 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(25, 5, 2, 2);
+      ctx.lineCap = 'butt';
       return canvas;
     }
 

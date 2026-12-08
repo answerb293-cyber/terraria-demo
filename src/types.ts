@@ -124,7 +124,12 @@ export type ItemId =
   | 'soul_of_might'
   | 'soul_of_fright'
   | 'hallowed_armor'
-  | 'terra_blade';
+  | 'terra_blade'
+  // v0.7.0 Moon Lord Finale, Zenith & Solar Wings
+  | 'celestial_sigil'
+  | 'luminite_bar'
+  | 'solar_wings'
+  | 'zenith';
 
 export type ItemCategory =
   | 'block'
@@ -606,6 +611,43 @@ export interface SkeletronPrimeState {
   defeatedCount: number;
 }
 
+export type MoonLordPartId = 'left_hand' | 'right_hand' | 'forehead' | 'core';
+
+export interface MoonLordEyePart {
+  id: MoonLordPartId;
+  name: string;
+  alive: boolean;
+  open: boolean;
+  openTimer: number;
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  shootTimer: number;
+  invulnTimer: number;
+}
+
+export interface MoonLordState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  coreExposed: boolean;
+  rayState: 'idle' | 'telegraph' | 'firing';
+  rayTimer: number;
+  rayAngle: number;
+  raySweepDir: 1 | -1;
+  leftHand: MoonLordEyePart;
+  rightHand: MoonLordEyePart;
+  forehead: MoonLordEyePart;
+  core: MoonLordEyePart;
+  defeated: boolean;
+  defeatedCount: number;
+}
+
 export type ProjectileKind =
   | 'arrow'
   | 'fireball'
@@ -616,7 +658,10 @@ export type ProjectileKind =
   | 'twin_laser'
   | 'excalibur_beam'
   | 'terra_beam'
-  | 'prime_bomb';
+  | 'prime_bomb'
+  | 'phantasmal_sphere'
+  | 'phantasmal_bolt'
+  | 'zenith_blade';
 
 export interface ProjectileEntity {
   id: number;
@@ -698,6 +743,7 @@ export interface GameState {
   twinsBoss?: TwinsBossState;
   destroyerBoss?: DestroyerBossState;
   skeletronPrime?: SkeletronPrimeState;
+  moonLord?: MoonLordState;
   grapple?: GrappleHookState | null;
   projectiles: ProjectileEntity[];
   particles: Particle[];
@@ -705,6 +751,7 @@ export interface GameState {
   time: GameTime;
   camera: CameraState;
   inventoryOpen: boolean;
+  checklistOpen?: boolean;
   shopOpen?: boolean;
   openStorageChest?: { tx: number; ty: number } | null;
   activeDialogue?: { npcName: string; text: string } | null;
@@ -716,6 +763,7 @@ export interface GameState {
   twinsVictoryShown?: boolean;
   destroyerVictoryShown?: boolean;
   primeVictoryShown?: boolean;
+  moonLordVictoryShown?: boolean;
   dungeonGuardianCooldown?: number;
   hardmodeUnlocked?: boolean;
   hardmodeOresBlessed?: boolean;

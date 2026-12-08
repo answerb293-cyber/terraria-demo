@@ -50,6 +50,9 @@ type GlowSpriteKey =
   | 'laser_red'
   | 'cursed_flame'
   | 'angel_wings'
+  | 'solar_wings'
+  | 'zenith'
+  | 'phantasmal'
   | 'treasure';
 
 const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
@@ -142,6 +145,24 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
     { offset: 0.74, color: 'rgba(253, 224, 71, 0.10)' },
     { offset: 1, color: 'rgba(253, 224, 71, 0)' },
   ],
+  solar_wings: [
+    { offset: 0, color: 'rgba(255, 247, 210, 0.88)' },
+    { offset: 0.34, color: 'rgba(251, 146, 60, 0.48)' },
+    { offset: 0.7, color: 'rgba(220, 38, 38, 0.16)' },
+    { offset: 1, color: 'rgba(220, 38, 38, 0)' },
+  ],
+  zenith: [
+    { offset: 0, color: 'rgba(248, 250, 252, 0.94)' },
+    { offset: 0.3, color: 'rgba(56, 189, 248, 0.56)' },
+    { offset: 0.62, color: 'rgba(192, 132, 252, 0.24)' },
+    { offset: 1, color: 'rgba(16, 185, 129, 0)' },
+  ],
+  phantasmal: [
+    { offset: 0, color: 'rgba(236, 254, 255, 0.88)' },
+    { offset: 0.35, color: 'rgba(45, 212, 191, 0.52)' },
+    { offset: 0.72, color: 'rgba(13, 148, 136, 0.16)' },
+    { offset: 1, color: 'rgba(15, 118, 110, 0)' },
+  ],
   treasure: [
     { offset: 0, color: 'rgba(254, 240, 138, 0.52)' },
     { offset: 0.45, color: 'rgba(245, 158, 11, 0.22)' },
@@ -226,6 +247,19 @@ function getHeldItemId(player: PlayerState): ItemId | null {
   return slot ? slot.itemId : null;
 }
 
+function hasSolarWingsEquipped(player: PlayerState): boolean {
+  const acc = player.accessories;
+  if (!acc) {
+    return false;
+  }
+  for (let i = 0; i < acc.length; i += 1) {
+    if (acc[i] === 'solar_wings') {
+      return true;
+    }
+  }
+  return false;
+}
+
 function hasAngelWingsEquipped(player: PlayerState): boolean {
   const acc = player.accessories;
   if (!acc) {
@@ -239,8 +273,8 @@ function hasAngelWingsEquipped(player: PlayerState): boolean {
   return false;
 }
 
-function isAngelWingsFlying(player: PlayerState): boolean {
-  if (!hasAngelWingsEquipped(player) || player.onGround) {
+function isWingsFlying(player: PlayerState): boolean {
+  if ((!hasAngelWingsEquipped(player) && !hasSolarWingsEquipped(player)) || player.onGround) {
     return false;
   }
   return (player.wingFlightTime ?? 0) > 0 || player.isGliding === true;
@@ -262,6 +296,14 @@ function getHeldItemLightSpec(
         bloomAlpha: 0.72 * flicker,
       };
     }
+    case 'zenith':
+      return {
+        radius: swinging ? 10.8 : 8.6,
+        strength: swinging ? 1.0 : 0.94,
+        sprite: 'zenith',
+        bloomRadius: swinging ? 92 : 64,
+        bloomAlpha: swinging ? 0.88 : 0.58,
+      };
     case 'terra_blade':
       return {
         radius: swinging ? 9.6 : 7.8,
@@ -402,6 +444,27 @@ const PROJ_SPEC_PRIME_BOMB: DynamicLightBloomSpec = {
   bloomRadius: 34,
   bloomAlpha: 0.55,
 };
+const PROJ_SPEC_ZENITH_BLADE: DynamicLightBloomSpec = {
+  radius: 7.4,
+  strength: 0.96,
+  sprite: 'zenith',
+  bloomRadius: 60,
+  bloomAlpha: 0.84,
+};
+const PROJ_SPEC_PHANTASMAL_SPHERE: DynamicLightBloomSpec = {
+  radius: 7.0,
+  strength: 0.94,
+  sprite: 'phantasmal',
+  bloomRadius: 56,
+  bloomAlpha: 0.82,
+};
+const PROJ_SPEC_PHANTASMAL_BOLT: DynamicLightBloomSpec = {
+  radius: 5.2,
+  strength: 0.84,
+  sprite: 'phantasmal',
+  bloomRadius: 38,
+  bloomAlpha: 0.70,
+};
 
 function getProjectileLightSpec(
   kind: ProjectileKind | undefined,
@@ -425,6 +488,12 @@ function getProjectileLightSpec(
       return PROJ_SPEC_TERRA_BEAM;
     case 'prime_bomb':
       return PROJ_SPEC_PRIME_BOMB;
+    case 'zenith_blade':
+      return PROJ_SPEC_ZENITH_BLADE;
+    case 'phantasmal_sphere':
+      return PROJ_SPEC_PHANTASMAL_SPHERE;
+    case 'phantasmal_bolt':
+      return PROJ_SPEC_PHANTASMAL_BOLT;
     default:
       return null;
   }
@@ -511,11 +580,12 @@ function collectDynamicLights(
       playerStrength = Math.max(playerStrength, 0.40);
     }
 
-    // Angel wings radiance during active flight / gliding
-    if (isAngelWingsFlying(player)) {
-      const wingPulse = 0.94 + 0.06 * Math.sin(tSec * 8.5);
-      playerRadius = Math.max(playerRadius, 6.8 * wingPulse);
-      playerStrength = Math.max(playerStrength, 0.80);
+    // Wings radiance during active flight / gliding
+    if (isWingsFlying(player)) {
+      const hasSolar = hasSolarWingsEquipped(player);
+      const wingPulse = 0.94 + 0.06 * Math.sin(tSec * (hasSolar ? 11.0 : 8.5));
+      playerRadius = Math.max(playerRadius, (hasSolar ? 8.2 : 6.8) * wingPulse);
+      playerStrength = Math.max(playerStrength, hasSolar ? 0.92 : 0.80);
     }
 
     if (playerRadius > 0) {
@@ -902,9 +972,19 @@ export function renderColoredLightBlooms(
       drawGlowStamp(ctx, 'demonite', px, py, 34 + armorPulse * 5, 0.22 + armorPulse * 0.06);
     }
 
-    // Angel Wings deployed / flight radiance
-    if (hasAngelWingsEquipped(player)) {
-      const flying = isAngelWingsFlying(player);
+    // Solar Wings / Angel Wings deployed & flight radiance
+    if (hasSolarWingsEquipped(player)) {
+      const flying = isWingsFlying(player);
+      const wingPulse = 0.5 + 0.5 * Math.sin(tSec * (flying ? 11.5 : 4.2));
+      const wx = px - player.facing * 4;
+      const wy = py - 2;
+      if (flying) {
+        drawGlowStamp(ctx, 'solar_wings', wx, wy, 68 + wingPulse * 14, 0.68 + wingPulse * 0.16);
+      } else {
+        drawGlowStamp(ctx, 'solar_wings', wx, wy, 36 + wingPulse * 6, 0.24 + wingPulse * 0.08);
+      }
+    } else if (hasAngelWingsEquipped(player)) {
+      const flying = isWingsFlying(player);
       const wingPulse = 0.5 + 0.5 * Math.sin(tSec * (flying ? 9.0 : 3.2));
       const wx = px - player.facing * 4;
       const wy = py - 2;

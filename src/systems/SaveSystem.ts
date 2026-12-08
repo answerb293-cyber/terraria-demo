@@ -14,6 +14,7 @@ import { createInitialSkeletron } from './SkeletronSystem';
 import { createInitialTwinsBoss } from './TwinsBossSystem';
 import { createInitialDestroyer } from './DestroyerSystem';
 import { createInitialSkeletronPrime } from './SkeletronPrimeSystem';
+import { createInitialMoonLord } from './MoonLordSystem';
 
 export const SAVE_STORAGE_KEY = 'terraria_demo_save_v3';
 
@@ -185,6 +186,12 @@ export function serializeGameState(state: GameState): string {
       ? {
           defeated: state.skeletronPrime.defeated,
           defeatedCount: state.skeletronPrime.defeatedCount,
+        }
+      : undefined,
+    moonLord: state.moonLord
+      ? {
+          defeated: state.moonLord.defeated,
+          defeatedCount: state.moonLord.defeatedCount,
         }
       : undefined,
     hardmodeUnlocked: state.hardmodeUnlocked ?? false,
@@ -853,6 +860,18 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     primeDefeatedCount = Math.floor(cnt);
   }
 
+  let moonLordDefeated: boolean | undefined;
+  let moonLordDefeatedCount: number | undefined;
+  if (parsed.moonLord !== undefined) {
+    const raw = parsed.moonLord;
+    if (!isRecord(raw)) return false;
+    const def = raw.defeated;
+    const cnt = readNumber(raw, 'defeatedCount');
+    if (typeof def !== 'boolean' || cnt === null || cnt < 0) return false;
+    moonLordDefeated = def;
+    moonLordDefeatedCount = Math.floor(cnt);
+  }
+
   let hardmodeUnlocked: boolean | undefined;
   if (parsed.hardmodeUnlocked !== undefined) {
     if (typeof parsed.hardmodeUnlocked !== 'boolean') {
@@ -1003,6 +1022,13 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   restoredPrime.defeatedCount = primeDefeatedCount ?? 0;
   state.skeletronPrime = restoredPrime;
   state.primeVictoryShown = false;
+
+  const restoredMoonLord = createInitialMoonLord();
+  restoredMoonLord.defeated = moonLordDefeated ?? false;
+  restoredMoonLord.defeatedCount = moonLordDefeatedCount ?? 0;
+  state.moonLord = restoredMoonLord;
+  state.moonLordVictoryShown = false;
+  state.checklistOpen = false;
   state.grapple = null;
 
   state.enemies.length = 0;

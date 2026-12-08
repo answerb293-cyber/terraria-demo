@@ -1,4 +1,9 @@
 import type { ItemId, Particle, ProjectileEntity } from '../types';
+import {
+  drawCelestialProjectile,
+  drawZenithHeldAura,
+  drawZenithSwingArc,
+} from './ZenithVfx';
 
 const TAU = Math.PI * 2;
 const HALF_PI = Math.PI * 0.5;
@@ -183,6 +188,10 @@ export function drawHeldWeaponAura(
   const tipY = -size * 0.86;
 
   switch (itemId) {
+    case 'zenith': {
+      drawZenithHeldAura(ctx, size, now);
+      return;
+    }
     case 'terra_blade': {
       const breathe = 0.9 + 0.14 * Math.sin(t * 4.8);
       ctx.save();
@@ -657,6 +666,10 @@ export function drawWeaponSwingVfx(
   const t = now * 0.001;
 
   switch (itemId) {
+    case 'zenith': {
+      drawZenithSwingArc(ctx, size, progress, now);
+      return;
+    }
     case 'wood_sword':
     case 'copper_sword':
     case 'iron_sword': {
@@ -2085,6 +2098,9 @@ export function drawEnhancedProjectile(
   projectile: ProjectileEntity,
   now: number,
 ): void {
+  if (drawCelestialProjectile(ctx, projectile, now)) {
+    return;
+  }
   switch (projectile.kind) {
     case 'fireball':
       drawFireballProjectile(ctx, projectile, now);

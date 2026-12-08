@@ -106,6 +106,12 @@ import {
   updateSkeletronPrime,
 } from '../systems/SkeletronPrimeSystem';
 import {
+  createInitialMoonLord,
+  summonMoonLord,
+  updateMoonLord,
+} from '../systems/MoonLordSystem';
+import { getMaxWingFlightTime } from '../render/ZenithVfx';
+import {
   fireGrappleHook,
   releaseGrappleHook,
   updateGrappleHook,
@@ -287,6 +293,10 @@ export class GameEngine {
 
     this.hud = new HudOverlay({
       onToggleInventory: () => this.toggleInventory(),
+      onToggleChecklist: () => this.toggleChecklist(),
+      onCloseChecklist: () => {
+        this.state.checklistOpen = false;
+      },
       onCraft: (recipeId) => this.handleCraft(recipeId),
       onSlotClick: (slotIndex) => this.handleSlotClick(slotIndex),
       onUnequipAccessory: (accIndex) => this.handleUnequipAccessory(accIndex),
@@ -303,6 +313,7 @@ export class GameEngine {
         this.state.twinsVictoryShown = false;
         this.state.destroyerVictoryShown = false;
         this.state.primeVictoryShown = false;
+        this.state.moonLordVictoryShown = false;
       },
       onBuyOffer: (offerId) => this.handleBuyOffer(offerId),
       onCloseShop: () => {
@@ -370,21 +381,21 @@ export class GameEngine {
 
   private grantV2Kit(): void {
     const player = this.state.player;
-    player.equippedArmor = 'demonite_armor';
-    player.accessories = ['cloud_bottle', 'hermes_boots', 'regen_band'];
+    player.equippedArmor = 'hallowed_armor';
+    player.accessories = ['solar_wings', 'hermes_boots', 'regen_band'];
     player.maxHp = 200;
     player.hp = 200;
     player.maxMana = 100;
     player.mana = 100;
     player.coins = (player.coins ?? 0) + 300;
 
-    // Put core V2 showcase gear directly on hotbar slots 1..9 for instant play
+    // Put flagship endgame showcase gear directly on hotbar slots 1..9 for instant play
     const hotbarKit: Array<[number, ItemId, number]> = [
-      [0, 'demonite_pickaxe', 1],
-      [1, 'demonite_sword', 1],
-      [2, 'star_staff', 1],
-      [3, 'demonite_bow', 1],
-      [4, 'worm_bait', 3],
+      [0, 'zenith', 1],
+      [1, 'celestial_sigil', 2],
+      [2, 'terra_blade', 1],
+      [3, 'grappling_hook', 1],
+      [4, 'mythril_pickaxe', 1],
       [5, 'magic_mirror', 1],
       [6, 'healing_potion', 10],
       [7, 'platform', 50],
@@ -398,7 +409,9 @@ export class GameEngine {
       player.inventory[slotIdx] = { itemId, count };
     }
     addItem(player, 'arrow', 99);
-    addItem(player, 'spark_wand', 1);
+    addItem(player, 'star_staff', 1);
+    addItem(player, 'demonite_bow', 1);
+    addItem(player, 'worm_bait', 3);
     addItem(player, 'life_crystal', 2);
     addItem(player, 'suspicious_eye', 2);
     addItem(player, 'slime_crown', 2);
@@ -406,22 +419,13 @@ export class GameEngine {
     addItem(player, 'fishing_rod', 1);
     addItem(player, 'angel_wings', 1);
     addItem(player, 'excalibur', 1);
-    addItem(player, 'mythril_pickaxe', 1);
     addItem(player, 'mechanical_eye', 2);
-    addItem(player, 'grappling_hook', 1);
-    addItem(player, 'terra_blade', 1);
-    addItem(player, 'hallowed_armor', 1);
     addItem(player, 'mechanical_worm', 2);
     addItem(player, 'mechanical_skull', 2);
+    addItem(player, 'luminite_bar', 15);
     addItem(player, 'bomb', 15);
-    addItem(player, 'wood_wall', 40);
-    addItem(player, 'door', 2);
-    addItem(player, 'obsidian_skull', 1);
     addItem(player, 'voodoo_doll', 2);
-    addItem(player, 'molten_armor', 1);
-    addItem(player, 'molten_sword', 1);
-    addItem(player, 'molten_bow', 1);
-    addItem(player, 'hellstone', 20);
+    addItem(player, 'obsidian_skull', 1);
     addItem(player, 'storage_chest', 2);
     saveToStorage(this.state);
     this.sound.playVictory();
@@ -433,7 +437,7 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放测试礼包：300 金币 + 魔矿套 + 熔岩套 + 狱石×20 + 炸弹×15 + 储物木箱×2 + 护符 + 巫毒娃娃×2！',
+      '已发放全阶段测试礼包：天顶剑 + 泰拉刃 + 日耀之翼 + 神圣套 + 天界符×2 + 机械三王召唤物 + 300金币！',
       4.8,
     );
   }
@@ -615,6 +619,7 @@ export class GameEngine {
       twinsBoss: createInitialTwinsBoss(),
       destroyerBoss: createInitialDestroyer(),
       skeletronPrime: createInitialSkeletronPrime(),
+      moonLord: createInitialMoonLord(),
       grapple: null,
       projectiles: [],
       particles: [],
@@ -633,6 +638,7 @@ export class GameEngine {
         shakeIntensity: 0,
       },
       inventoryOpen: false,
+      checklistOpen: false,
       shopOpen: false,
       openStorageChest: null,
       activeDialogue: null,
@@ -644,6 +650,7 @@ export class GameEngine {
       twinsVictoryShown: false,
       destroyerVictoryShown: false,
       primeVictoryShown: false,
+      moonLordVictoryShown: false,
       dungeonGuardianCooldown: 0,
       hardmodeUnlocked: false,
       hardmodeOresBlessed: false,
@@ -657,10 +664,14 @@ export class GameEngine {
     const player = this.state.player;
     if (this.input.wasPressed('Escape')) {
       this.state.inventoryOpen = false;
+      this.state.checklistOpen = false;
       this.state.shopOpen = false;
       this.state.openStorageChest = null;
       this.state.activeDialogue = null;
       player.miningTarget = null;
+    }
+    if (this.input.wasPressed('KeyB')) {
+      this.toggleChecklist();
     }
     if (this.input.wasPressed('KeyE')) {
       if (this.state.openStorageChest) {
@@ -689,6 +700,7 @@ export class GameEngine {
     }
     const uiOpen =
       this.state.inventoryOpen ||
+      this.state.checklistOpen === true ||
       this.state.shopOpen === true ||
       (this.state.openStorageChest ?? null) !== null ||
       (this.state.activeDialogue ?? null) !== null ||
@@ -699,7 +711,8 @@ export class GameEngine {
       this.state.skeletronVictoryShown ||
       this.state.twinsVictoryShown ||
       this.state.destroyerVictoryShown ||
-      this.state.primeVictoryShown;
+      this.state.primeVictoryShown ||
+      this.state.moonLordVictoryShown;
     if (this.input.wasPressed('KeyR') && !uiOpen && !player.dead) {
       this.toggleSlimeMount();
     }
@@ -730,7 +743,20 @@ export class GameEngine {
 
   private toggleInventory(): void {
     this.state.inventoryOpen = !this.state.inventoryOpen;
+    if (this.state.inventoryOpen) {
+      this.state.checklistOpen = false;
+    }
     this.state.openStorageChest = null;
+    this.state.player.miningTarget = null;
+  }
+
+  private toggleChecklist(): void {
+    this.state.checklistOpen = !(this.state.checklistOpen === true);
+    if (this.state.checklistOpen) {
+      this.state.inventoryOpen = false;
+      this.state.shopOpen = false;
+      this.state.openStorageChest = null;
+    }
     this.state.player.miningTarget = null;
   }
 
@@ -1050,6 +1076,7 @@ export class GameEngine {
     updateTwinsBoss(this.state, dt, this.buildBossCallbacks());
     updateDestroyer(this.state, dt, this.buildBossCallbacks());
     updateSkeletronPrime(this.state, dt, this.buildBossCallbacks());
+    updateMoonLord(this.state, dt, this.buildBossCallbacks());
     updateDungeonCurse(this.state, dt, this.buildBossCallbacks());
     if (this.state.player.dead) {
       this.state.player.mountedSlime = false;
@@ -1230,19 +1257,26 @@ export class GameEngine {
       this.input.isDown('ArrowUp');
     const wingThrust = applyWingFlightStep(player, jumpHeld, dt);
     if (wingThrust && Math.random() < 0.55) {
+      const solar = hasAccessory(player, 'solar_wings');
       this.spawnParticles(
         player.x + player.width / 2 - player.facing * 6,
         player.y + player.height * 0.55,
-        Math.random() > 0.4 ? '#fef9c3' : '#f8fafc',
-        1,
-        0.35,
+        solar
+          ? Math.random() > 0.45
+            ? '#f97316'
+            : '#fef08a'
+          : Math.random() > 0.4
+            ? '#fef9c3'
+            : '#f8fafc',
+        solar ? 2 : 1,
+        solar ? 0.55 : 0.35,
       );
     }
 
     moveWithCollision(this.state.world, player, dt, dropThrough);
     if (player.onGround) {
       player.doubleJumpAvailable = true;
-      player.wingFlightTime = MAX_WING_FLIGHT_TIME;
+      player.wingFlightTime = getMaxWingFlightTime(player) || MAX_WING_FLIGHT_TIME;
       player.isGliding = false;
     }
 
@@ -1283,6 +1317,7 @@ export class GameEngine {
     if (
       player.dead ||
       state.inventoryOpen ||
+      state.checklistOpen === true ||
       state.shopOpen === true ||
       (state.openStorageChest ?? null) !== null ||
       state.victoryShown ||
@@ -1292,7 +1327,8 @@ export class GameEngine {
       state.skeletronVictoryShown ||
       state.twinsVictoryShown ||
       state.destroyerVictoryShown ||
-      state.primeVictoryShown
+      state.primeVictoryShown ||
+      state.moonLordVictoryShown
     ) {
       player.miningTarget = null;
       return;
@@ -1487,6 +1523,10 @@ export class GameEngine {
             });
           } else if (selected?.itemId === 'mechanical_skull') {
             summonSkeletronPrime(state, this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'celestial_sigil') {
+            summonMoonLord(state, this.buildBossCallbacks(), {
               consumeItem: true,
             });
           }

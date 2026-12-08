@@ -22,9 +22,12 @@ import {
   getPlayerDefense,
   isNearWorkbench,
 } from '../systems/InventorySystem';
+import { renderBossChecklistHtml } from './BossChecklist';
 
 export interface HudActions {
   onToggleInventory: () => void;
+  onToggleChecklist?: () => void;
+  onCloseChecklist?: () => void;
   onCraft: (recipeId: string) => void;
   onSlotClick: (slotIndex: number) => void;
   onUnequipAccessory: (accIndex: number) => void;
@@ -1180,6 +1183,55 @@ const HUD_CSS = `
   .tr-shop-price, .tr-shop-buy { min-width: 0; }
   .tr-dialogue { bottom: 80px; }
 }
+.tr-checklist-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  pointer-events: auto;
+  background: rgba(2, 6, 14, 0.68);
+  backdrop-filter: blur(4px);
+}
+.tr-checklist-shell {
+  position: relative;
+  width: min(820px, 95vw);
+  max-height: min(86vh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(45, 212, 191, 0.36);
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(13, 21, 36, 0.98), rgba(7, 11, 20, 0.99));
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(94, 234, 212, 0.14);
+}
+.tr-checklist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(4, 9, 18, 0.72);
+}
+.tr-checklist-title {
+  color: #f0fdfa;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.tr-checklist-title small {
+  margin-left: 8px;
+  color: #5eead4;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+.tr-checklist-body {
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+}
 @media (max-width: 820px) {
   .tr-panel-body { grid-template-columns: 1fr; }
   .tr-left { border-right: 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
@@ -1271,6 +1323,10 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   soul_of_fright: '恐之魂',
   hallowed_armor: '神圣甲',
   terra_blade: '泰拉刃',
+  celestial_sigil: '天界符',
+  luminite_bar: '夜明锭',
+  solar_wings: '日耀翼',
+  zenith: '天顶剑',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1294,8 +1350,11 @@ export class HudOverlay {
   private readonly bgmButton: HTMLButtonElement;
   private readonly nowPlaying: HTMLDivElement;
   private readonly inventoryButton: HTMLButtonElement;
+  private readonly checklistButton: HTMLButtonElement;
   private readonly inventory: HTMLDivElement;
   private readonly inventoryContent: HTMLDivElement;
+  private readonly checklist: HTMLDivElement;
+  private readonly checklistBody: HTMLDivElement;
   private readonly statusStack: HTMLDivElement;
   private readonly toast: HTMLDivElement;
   private readonly death: HTMLDivElement;
@@ -1316,6 +1375,7 @@ export class HudOverlay {
   private lastChestSignature = '';
   private lastDialogueSignature = '';
   private lastInventorySignature = '';
+  private lastChecklistSignature = '';
   private lastStatusSignature = '';
   private lastMuted: boolean | null = null;
   private lastBgmMuted: boolean | null = null;
@@ -1345,12 +1405,15 @@ export class HudOverlay {
     toolbar.className = 'tr-toolbar';
     this.inventoryButton = this.createToolbarButton('背包(E)', 'inventory');
     this.inventoryButton.addEventListener('click', this.actions.onToggleInventory);
+    this.checklistButton = this.createToolbarButton('图鉴(B)', 'checklist');
+    this.checklistButton.title = '查看 9 大 Boss 冒险进度图鉴与召唤指南 (B)';
+    this.checklistButton.addEventListener('click', () => this.actions.onToggleChecklist?.());
     const saveButton = this.createToolbarButton('保存', 'save');
     saveButton.addEventListener('click', this.actions.onSave);
     const newWorldButton = this.createToolbarButton('新世界', 'new-world');
     newWorldButton.addEventListener('click', this.actions.onNewWorld);
     const kitButton = this.createToolbarButton('测试礼包', 'v2-kit');
-    kitButton.title = '一键领取 V2 魔矿与熔岩装备、狱石、村庄建材、炸弹、金币与地狱终局道具';
+    kitButton.title = '一键领取全阶段测试装备、翅膀、天顶剑与 Boss 召唤物';
     kitButton.addEventListener('click', () => this.actions.onGrantV2Kit?.());
     this.muteButton = this.createToolbarButton('音效', 'mute');
     this.muteButton.addEventListener('click', this.actions.onToggleMute);
@@ -1359,6 +1422,7 @@ export class HudOverlay {
     this.bgmButton.addEventListener('click', this.actions.onToggleBgm);
     toolbar.append(
       kitButton,
+      this.checklistButton,
       this.inventoryButton,
       saveButton,
       newWorldButton,
@@ -1551,11 +1615,35 @@ export class HudOverlay {
     dialogueClose.addEventListener('click', this.actions.onCloseDialogue);
     this.dialogue.append(this.dialogueName, this.dialogueText, dialogueClose);
 
+    this.checklist = document.createElement('div');
+    this.checklist.className = 'tr-checklist-modal';
+    this.checklist.hidden = true;
+    this.checklist.addEventListener('click', this.handleChecklistClick);
+    const checklistShell = document.createElement('div');
+    checklistShell.className = 'tr-checklist-shell';
+    const checklistHead = document.createElement('div');
+    checklistHead.className = 'tr-checklist-head';
+    const checklistTitle = document.createElement('div');
+    checklistTitle.className = 'tr-checklist-title';
+    checklistTitle.innerHTML = '冒险进度图鉴 · 9 大 BOSS<small>BOSS CHECKLIST (B)</small>';
+    const checklistClose = document.createElement('button');
+    checklistClose.type = 'button';
+    checklistClose.className = 'tr-close';
+    checklistClose.textContent = '×';
+    checklistClose.title = '关闭图鉴 (B / Esc)';
+    checklistClose.addEventListener('click', () => this.actions.onCloseChecklist?.());
+    checklistHead.append(checklistTitle, checklistClose);
+    this.checklistBody = document.createElement('div');
+    this.checklistBody.className = 'tr-checklist-body';
+    checklistShell.append(checklistHead, this.checklistBody);
+    this.checklist.appendChild(checklistShell);
+
     this.root.append(
       toolbar,
       this.nowPlaying,
       this.statusStack,
       this.inventory,
+      this.checklist,
       this.shop,
       this.chest,
       this.dialogue,
@@ -1652,6 +1740,48 @@ export class HudOverlay {
       }
     }
 
+    const checklistOpen = state.checklistOpen === true;
+    const checklistSignature = checklistOpen
+      ? [
+          'open',
+          state.kingSlime?.defeated ? 1 : 0,
+          state.kingSlime?.defeatedCount ?? 0,
+          state.kingSlime?.active ? 1 : 0,
+          state.boss.defeated ? 1 : 0,
+          state.boss.defeatedCount,
+          state.boss.active ? 1 : 0,
+          state.wormBoss?.defeated ? 1 : 0,
+          state.wormBoss?.defeatedCount ?? 0,
+          state.wormBoss?.active ? 1 : 0,
+          state.skeletron?.defeated ? 1 : 0,
+          state.skeletron?.defeatedCount ?? 0,
+          state.skeletron?.active ? 1 : 0,
+          state.wallBoss?.defeated ? 1 : 0,
+          state.wallBoss?.defeatedCount ?? 0,
+          state.wallBoss?.active ? 1 : 0,
+          state.twinsBoss?.defeated ? 1 : 0,
+          state.twinsBoss?.defeatedCount ?? 0,
+          state.twinsBoss?.active ? 1 : 0,
+          state.destroyerBoss?.defeated ? 1 : 0,
+          state.destroyerBoss?.defeatedCount ?? 0,
+          state.destroyerBoss?.active ? 1 : 0,
+          state.skeletronPrime?.defeated ? 1 : 0,
+          state.skeletronPrime?.defeatedCount ?? 0,
+          state.skeletronPrime?.active ? 1 : 0,
+          state.moonLord?.defeated ? 1 : 0,
+          state.moonLord?.defeatedCount ?? 0,
+          state.moonLord?.active ? 1 : 0,
+        ].join('|')
+      : 'closed';
+    if (checklistSignature !== this.lastChecklistSignature) {
+      this.lastChecklistSignature = checklistSignature;
+      this.checklist.hidden = !checklistOpen;
+      this.checklistButton.classList.toggle('is-active', checklistOpen);
+      if (checklistOpen) {
+        this.checklistBody.innerHTML = renderBossChecklistHtml(state);
+      }
+    }
+
     const shopOpen = state.shopOpen === true;
     const coins = state.player.coins ?? 0;
     const shopSignature = `${shopOpen ? 'open' : 'closed'}|${coins}`;
@@ -1726,26 +1856,35 @@ export class HudOverlay {
       state.skeletronVictoryShown === true ||
       state.twinsVictoryShown === true ||
       state.destroyerVictoryShown === true ||
-      state.primeVictoryShown === true;
+      state.primeVictoryShown === true ||
+      state.moonLordVictoryShown === true;
     if (this.lastVictoryShown !== victoryVisible) {
       this.lastVictoryShown = victoryVisible;
       this.victory.hidden = !victoryVisible;
       this.lastVictorySignature = '';
     }
     if (victoryVisible) {
-      const primeVictory = state.primeVictoryShown === true;
-      const destroyerVictory = !primeVictory && state.destroyerVictoryShown === true;
+      const moonLordVictory = state.moonLordVictoryShown === true;
+      const primeVictory = !moonLordVictory && state.primeVictoryShown === true;
+      const destroyerVictory =
+        !moonLordVictory && !primeVictory && state.destroyerVictoryShown === true;
       const twinsVictory =
-        !primeVictory && !destroyerVictory && state.twinsVictoryShown === true;
+        !moonLordVictory && !primeVictory && !destroyerVictory && state.twinsVictoryShown === true;
       const wallVictory =
-        !primeVictory && !destroyerVictory && !twinsVictory && state.wallVictoryShown === true;
+        !moonLordVictory &&
+        !primeVictory &&
+        !destroyerVictory &&
+        !twinsVictory &&
+        state.wallVictoryShown === true;
       const kingVictory =
+        !moonLordVictory &&
         !primeVictory &&
         !destroyerVictory &&
         !twinsVictory &&
         !wallVictory &&
         state.kingSlimeVictoryShown === true;
       const wormVictory =
+        !moonLordVictory &&
         !primeVictory &&
         !destroyerVictory &&
         !twinsVictory &&
@@ -1753,6 +1892,7 @@ export class HudOverlay {
         !kingVictory &&
         state.wormVictoryShown === true;
       const skeletronVictory =
+        !moonLordVictory &&
         !primeVictory &&
         !destroyerVictory &&
         !twinsVictory &&
@@ -1761,21 +1901,23 @@ export class HudOverlay {
         !wormVictory &&
         state.skeletronVictoryShown === true;
       const signature = [
-        primeVictory
-          ? 'prime'
-          : destroyerVictory
-            ? 'destroyer'
-            : twinsVictory
-              ? 'twins'
-              : wallVictory
-                ? 'wall'
-                : kingVictory
-                  ? 'king'
-                  : wormVictory
-                    ? 'worm'
-                    : skeletronVictory
-                      ? 'skeletron'
-                      : 'eye',
+        moonLordVictory
+          ? 'moonlord'
+          : primeVictory
+            ? 'prime'
+            : destroyerVictory
+              ? 'destroyer'
+              : twinsVictory
+                ? 'twins'
+                : wallVictory
+                  ? 'wall'
+                  : kingVictory
+                    ? 'king'
+                    : wormVictory
+                      ? 'worm'
+                      : skeletronVictory
+                        ? 'skeletron'
+                        : 'eye',
         state.time.dayCount,
         state.player.equippedArmor ?? 'none',
         getPlayerDefense(state.player),
@@ -1788,39 +1930,44 @@ export class HudOverlay {
         state.twinsBoss?.defeatedCount ?? 0,
         state.destroyerBoss?.defeatedCount ?? 0,
         state.skeletronPrime?.defeatedCount ?? 0,
+        state.moonLord?.defeatedCount ?? 0,
       ].join('|');
       if (signature !== this.lastVictorySignature) {
         this.lastVictorySignature = signature;
-        this.victoryTitle.textContent = primeVictory
-          ? '摧毁机械骷髅王 · 机械三王终结！'
-          : destroyerVictory
-            ? '粉碎毁灭者 · 钢铁巨虫陨落！'
-            : twinsVictory
-              ? '击毁双子魔眼 · 机械纪元征服！'
-              : wallVictory
-                ? '击败血肉之墙 · 肉前大结局达成！'
-                : kingVictory
-                  ? '击败史莱姆王 · 凝胶征服达成！'
-                  : wormVictory
-                    ? '全歼噬地巨虫 · 腐化征服达成！'
-                    : skeletronVictory
-                      ? '击败骷髅王 · 地牢诅咒解除！'
-                      : '击败暗夜之眼 · 通关达成！';
-        this.victorySub.textContent = primeVictory
-          ? '你获得了恐惧之魂与神圣锭，快去锻造终局传说神兵「泰拉刃」与神圣护甲！'
-          : destroyerVictory
-            ? '你获得了力量之魂与神圣锭，距离终局神兵「泰拉刃」更进一步！'
-            : twinsVictory
-              ? '你获得了神圣锭与飞翔之魂，可锻造传奇断钢圣剑与天使之翼！'
-              : wallVictory
-                ? '古老的光明与黑暗之魂已释放 — 地下涌现出秘银与精金矿脉！'
-                : kingVictory
-                  ? '你获得了史莱姆鞍与皇家凝胶，史莱姆雨已停歇'
-                  : wormVictory
-                    ? '你已征服腐化深渊，成为微缩泰拉瑞亚传奇冒险者'
-                    : skeletronVictory
-                      ? '地牢的古老诅咒已经消散，村正与钴护盾等你取回'
-                      : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
+        this.victoryTitle.textContent = moonLordVictory
+          ? '弑杀月亮领主 · 终局大圆满！'
+          : primeVictory
+            ? '摧毁机械骷髅王 · 机械三王终结！'
+            : destroyerVictory
+              ? '粉碎毁灭者 · 钢铁巨虫陨落！'
+              : twinsVictory
+                ? '击毁双子魔眼 · 机械纪元征服！'
+                : wallVictory
+                  ? '击败血肉之墙 · 肉前大结局达成！'
+                  : kingVictory
+                    ? '击败史莱姆王 · 凝胶征服达成！'
+                    : wormVictory
+                      ? '全歼噬地巨虫 · 腐化征服达成！'
+                      : skeletronVictory
+                        ? '击败骷髅王 · 地牢诅咒解除！'
+                        : '击败暗夜之眼 · 通关达成！';
+        this.victorySub.textContent = moonLordVictory
+          ? '星界陨落，你获得了夜明锭与日耀之翼！快去锻造终极神兵「天顶剑」，按 B 查看全 Boss 图鉴！'
+          : primeVictory
+            ? '你获得了恐惧之魂与神圣锭，快去锻造终局传说神兵「泰拉刃」与神圣护甲！'
+            : destroyerVictory
+              ? '你获得了力量之魂与神圣锭，距离终局神兵「泰拉刃」更进一步！'
+              : twinsVictory
+                ? '你获得了神圣锭与飞翔之魂，可锻造传奇断钢圣剑与天使之翼！'
+                : wallVictory
+                  ? '古老的光明与黑暗之魂已释放 — 地下涌现出秘银与精金矿脉！'
+                  : kingVictory
+                    ? '你获得了史莱姆鞍与皇家凝胶，史莱姆雨已停歇'
+                    : wormVictory
+                      ? '你已征服腐化深渊，成为微缩泰拉瑞亚传奇冒险者'
+                      : skeletronVictory
+                        ? '地牢的古老诅咒已经消散，村正与钴护盾等你取回'
+                        : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
         this.victoryStats.innerHTML = this.renderVictoryStats(state);
       }
     }
@@ -1847,11 +1994,18 @@ export class HudOverlay {
 
   destroy(): void {
     this.inventory.removeEventListener('click', this.handleInventoryClick);
+    this.checklist.removeEventListener('click', this.handleChecklistClick);
     this.shop.removeEventListener('click', this.handleShopClick);
     this.chest.removeEventListener('click', this.handleChestClick);
     this.root.remove();
     this.style.remove();
   }
+
+  private readonly handleChecklistClick = (event: MouseEvent): void => {
+    if (event.target === this.checklist) {
+      this.actions.onCloseChecklist?.();
+    }
+  };
 
   private createToolbarButton(label: string, action: string): HTMLButtonElement {
     const button = document.createElement('button');
@@ -2136,6 +2290,7 @@ export class HudOverlay {
     const twinsCount = state.twinsBoss?.defeatedCount ?? 0;
     const destroyerCount = state.destroyerBoss?.defeatedCount ?? 0;
     const primeCount = state.skeletronPrime?.defeatedCount ?? 0;
+    const moonLordCount = state.moonLord?.defeatedCount ?? 0;
     return `
       <div class="tr-victory-stat">
         <span>当前天数</span>
@@ -2176,6 +2331,10 @@ export class HudOverlay {
       <div class="tr-victory-stat">
         <span>机械骷髅王击败</span>
         <b>已击败 ${primeCount} 次</b>
+      </div>
+      <div class="tr-victory-stat">
+        <span>月亮领主击败</span>
+        <b>已击败 ${moonLordCount} 次</b>
       </div>
     `;
   }
