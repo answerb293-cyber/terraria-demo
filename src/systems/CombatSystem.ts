@@ -25,6 +25,47 @@ import { getPlayerDefense, hasAccessory, removeItem } from './InventorySystem';
 import { damageWallBoss } from './WallBossSystem';
 import { damageWormSegment } from './WormBossSystem';
 import { damageSkeletronPart } from './SkeletronSystem';
+import { damageTwinEye } from './TwinsBossSystem';
+
+export const MAX_WING_FLIGHT_TIME = 1.8;
+
+/**
+ * Pure step for Angel Wings flight & slow-fall gliding so both GameEngine and
+ * unit tests share identical flight semantics.
+ * Returns true when active upward thrust is applied (for wing sparkle VFX).
+ */
+export function applyWingFlightStep(
+  player: GameState['player'],
+  jumpHeld: boolean,
+  dt: number,
+): boolean {
+  if (player.onGround) {
+    player.wingFlightTime = MAX_WING_FLIGHT_TIME;
+    player.isGliding = false;
+    return false;
+  }
+
+  if (!hasAccessory(player, 'angel_wings') || !jumpHeld) {
+    player.isGliding = false;
+    return false;
+  }
+
+  const remaining = player.wingFlightTime ?? MAX_WING_FLIGHT_TIME;
+  if (remaining > 0) {
+    player.wingFlightTime = Math.max(0, remaining - dt);
+    const targetVy = -245;
+    player.vy += (targetVy - player.vy) * Math.min(1, dt * 11);
+    player.isGliding = true;
+    return true;
+  }
+
+  // Flight bar depleted: hold Space to glide gently with zero fall damage.
+  if (player.vy > 95) {
+    player.vy = 95;
+  }
+  player.isGliding = true;
+  return false;
+}
 
 export interface CombatCallbacks {
   onHit?: () => void;
@@ -476,6 +517,9 @@ function killEnemy(
   callbacks?.onFloatingText?.(center.x, center.y - 18, `+${reward}金`, '#facc15');
   callbacks?.onSpawnParticle?.(center.x, center.y, '#f97316', 12);
   dropEnemyLoot(state, enemy, callbacks);
+  if (state.hardmodeUnlocked && Math.random() < 0.25) {
+    spawnLoot(state, center.x, center.y - 4, 'soul_of_flight', 1, callbacks);
+  }
   if (enemy.kind === 'slime') {
     onSlimeKilledDuringRain(state, callbacks);
   }
@@ -778,6 +822,38 @@ export function performMeleeAttack(
       '#c084fc',
       5,
     );
+  } else if (item.id === 'mythril_sword') {
+    for (const step of [-0.55, -0.2, 0.15, 0.45]) {
+      const px = center.x + player.facing * (20 + Math.cos(step) * 22);
+      const py = center.y + Math.sin(step) * 22;
+      callbacks?.onSpawnParticle?.(px, py, '#14b8a6', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#ccfbf1', 2);
+    }
+  } else if (item.id === 'excalibur') {
+    for (const step of [-0.6, -0.2, 0.2, 0.55]) {
+      const px = center.x + player.facing * (22 + Math.cos(step) * 24);
+      const py = center.y + Math.sin(step) * 24;
+      callbacks?.onSpawnParticle?.(px, py, '#facc15', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#fef9c3', 2);
+    }
+    const beamDx = targetWorldX - center.x;
+    const beamDy = targetWorldY - center.y;
+    const beamDist = Math.hypot(beamDx, beamDy);
+    const bvx = beamDist > 1e-4 ? (beamDx / beamDist) * 460 : player.facing * 460;
+    const bvy = beamDist > 1e-4 ? (beamDy / beamDist) * 460 : 0;
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 14,
+      y: center.y - 2,
+      vx: bvx,
+      vy: bvy,
+      damage: 34,
+      fromPlayer: true,
+      life: 1.4,
+      kind: 'excalibur_beam',
+      color: '#fde047',
+    });
+    state.nextEntityId += 1;
   }
 
   const range = item.range ?? 48;
@@ -876,6 +952,26 @@ export function performMeleeAttack(
     )
   ) {
     damageWallBoss(state, damage, callbacks);
+  }
+
+  const twins = state.twinsBoss;
+  if (twins?.active) {
+    for (const eye of [twins.retinazer, twins.spazmatism] as const) {
+      if (
+        eye.alive &&
+        circleIntersectsRect(
+          eye.x,
+          eye.y,
+          eye.radius + 8,
+          minX,
+          minY,
+          maxX - minX,
+          maxY - minY,
+        )
+      ) {
+        damageTwinEye(state, eye.id, damage, callbacks);
+      }
+    }
   }
 
   const worm = state.wormBoss;
@@ -1088,7 +1184,9 @@ export function updateProjectiles(
     }
 
     const isMagicProjectile =
-      projectile.kind === 'fireball' || projectile.kind === 'star';
+      projectile.kind === 'fireball' ||
+      projectile.kind === 'star' ||
+      projectile.kind === 'excalibur_beam';
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
     }
@@ -1220,6 +1318,25 @@ export function updateProjectiles(
             ))
         ) {
           destroyed = true;
+          break;
+        }
+      }
+
+      const twins = state.twinsBoss;
+      if (twins?.active) {
+        for (const eye of [twins.retinazer, twins.spazmatism] as const) {
+          if (!eye.alive) continue;
+          const dxEye = projectile.x - eye.x;
+          const dyEye = projectile.y - eye.y;
+          const rEye = eye.radius + 4;
+          if (dxEye * dxEye + dyEye * dyEye <= rEye * rEye) {
+            if (damageTwinEye(state, eye.id, projectile.damage, callbacks)) {
+              destroyed = true;
+              break;
+            }
+          }
+        }
+        if (destroyed) {
           break;
         }
       }

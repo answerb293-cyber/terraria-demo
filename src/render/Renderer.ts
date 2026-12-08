@@ -17,10 +17,13 @@ import type {
   ProjectileEntity,
   SkeletronHandState,
   SkeletronState,
+  TwinEyeState,
+  TwinsBossState,
   WallOfFleshState,
   WormSegment,
 } from '../types';
-import { getPlayerDefense } from '../systems/InventorySystem';
+import { getPlayerDefense, hasAccessory } from '../systems/InventorySystem';
+import { MAX_WING_FLIGHT_TIME } from '../systems/CombatSystem';
 import {
   computeLayerOffset,
   computeParallaxWeights,
@@ -218,6 +221,7 @@ export class GameRenderer {
     this.drawBoss(state);
     this.drawKingSlime(state);
     this.drawSkeletron(state);
+    this.drawTwinsBoss(state);
     this.drawWormBoss(state);
     this.drawWallBoss(state);
     this.drawParticles(state);
@@ -2136,11 +2140,87 @@ export class GameRenderer {
         case 'flesh_laser':
           this.drawFleshLaser(projectile);
           break;
+        case 'twin_laser':
+          this.drawTwinLaser(projectile);
+          break;
+        case 'cursed_flame':
+          this.drawCursedFlame(projectile);
+          break;
+        case 'excalibur_beam':
+          this.drawExcaliburBeam(projectile);
+          break;
         default:
           this.drawArrow(projectile);
           break;
       }
     }
+  }
+
+  private drawTwinLaser(projectile: ProjectileEntity): void {
+    const ctx = this.ctx;
+    const angle = Math.atan2(projectile.vy, projectile.vx);
+    ctx.save();
+    ctx.translate(projectile.x, projectile.y);
+    ctx.rotate(angle);
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(10, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#fecdd3';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-12, 0);
+    ctx.lineTo(10, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawCursedFlame(projectile: ProjectileEntity): void {
+    const ctx = this.ctx;
+    const now = performance.now();
+    const pulse = 1 + 0.14 * Math.sin(now * 0.025 + projectile.id);
+    ctx.save();
+    ctx.translate(projectile.x, projectile.y);
+    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 16 * pulse);
+    glow.addColorStop(0, 'rgba(220, 252, 231, 0.95)');
+    glow.addColorStop(0.42, 'rgba(34, 197, 94, 0.72)');
+    glow.addColorStop(1, 'rgba(22, 163, 74, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 16 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#86efac';
+    ctx.beginPath();
+    ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawExcaliburBeam(projectile: ProjectileEntity): void {
+    const ctx = this.ctx;
+    const angle = Math.atan2(projectile.vy, projectile.vx);
+    ctx.save();
+    ctx.translate(projectile.x, projectile.y);
+    ctx.rotate(angle);
+    // Radiant golden crescent slash wave
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.arc(-6, 0, 15, -Math.PI * 0.42, Math.PI * 0.42);
+    ctx.stroke();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(-6, 0, 15, -Math.PI * 0.38, Math.PI * 0.38);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(-5, 0, 15, -Math.PI * 0.3, Math.PI * 0.3);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawFireball(projectile: ProjectileEntity): void {
@@ -2669,6 +2749,29 @@ export class GameRenderer {
 
     if (mounted) {
       this.drawSlimeMount(x + p.width / 2, footY, p);
+    }
+
+    if (hasAccessory(p, 'angel_wings')) {
+      this.drawAngelWings(x + p.width / 2, y + p.height * 0.44, p);
+    }
+
+    if (p.equippedArmor === 'adamantite_armor') {
+      const auraCX = x + p.width / 2;
+      const auraCY = y + p.height / 2;
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.005);
+      const aura = ctx.createRadialGradient(
+        auraCX,
+        auraCY,
+        2,
+        auraCX,
+        auraCY,
+        24 + pulse * 4,
+      );
+      aura.addColorStop(0, 'rgba(251, 113, 133, 0.3)');
+      aura.addColorStop(0.55, 'rgba(225, 29, 72, 0.16)');
+      aura.addColorStop(1, 'rgba(136, 19, 55, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(auraCX - 30, auraCY - 30, 60, 60);
     }
 
     if (p.equippedArmor === 'demonite_armor') {
@@ -3696,6 +3799,190 @@ export class GameRenderer {
       }
     }
     this.drawSkeletronHead(skeletron, enraged, spinning, now);
+  }
+
+  private drawAngelWings(
+    cx: number,
+    cy: number,
+    player: GameState['player'],
+  ): void {
+    const ctx = this.ctx;
+    const now = performance.now();
+    const flying = player.isGliding === true && !player.onGround;
+    const flap = flying
+      ? Math.sin(now * 0.026) * 0.55
+      : !player.onGround
+        ? 0.25
+        : -0.35;
+    const spread = flying ? 1.15 : !player.onGround ? 0.95 : 0.65;
+
+    ctx.save();
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(cx - player.facing * 2, cy);
+      ctx.scale(side, 1);
+      ctx.rotate(flap);
+      // Outer golden halo rim
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.72)';
+      ctx.beginPath();
+      ctx.moveTo(1, 0);
+      ctx.quadraticCurveTo(10 * spread, -13 * spread, 16 * spread, -5 * spread);
+      ctx.quadraticCurveTo(13 * spread, 5 * spread, 2, 7);
+      ctx.closePath();
+      ctx.fill();
+      // Pure white feather body
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(2, 0);
+      ctx.quadraticCurveTo(9 * spread, -10 * spread, 14 * spread, -4 * spread);
+      ctx.quadraticCurveTo(11 * spread, 3 * spread, 2, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Compact flight meter under feet while airborne & draining
+    const remaining = player.wingFlightTime ?? MAX_WING_FLIGHT_TIME;
+    if (!player.onGround && remaining < MAX_WING_FLIGHT_TIME - 0.01) {
+      const ratio = clamp01(remaining / MAX_WING_FLIGHT_TIME);
+      const bw = 24;
+      const bx = Math.round(cx - bw / 2);
+      const by = Math.round(cy + 20);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+      ctx.fillRect(bx - 1, by - 1, bw + 2, 4);
+      ctx.fillStyle = ratio > 0.25 ? '#fef08a' : '#fb7185';
+      ctx.fillRect(bx, by, Math.round(bw * ratio), 2);
+    }
+    ctx.restore();
+  }
+
+  private drawTwinsBoss(state: GameState): void {
+    const twins = state.twinsBoss;
+    if (!twins?.active) {
+      return;
+    }
+    const ctx = this.ctx;
+    const ret = twins.retinazer;
+    const spaz = twins.spazmatism;
+
+    // Draw mechanical tendril tether when both eyes are alive
+    if (ret.alive && spaz.alive) {
+      const midX = (ret.x + spaz.x) / 2;
+      const midY = (ret.y + spaz.y) / 2 + 24;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(ret.x, ret.y);
+      ctx.quadraticCurveTo(midX, midY, spaz.x, spaz.y);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (ret.alive) {
+      this.drawSingleTwinEye(ret);
+    }
+    if (spaz.alive) {
+      this.drawSingleTwinEye(spaz);
+    }
+  }
+
+  private drawSingleTwinEye(eye: TwinEyeState): void {
+    const ctx = this.ctx;
+    const isRetinazer = eye.id === 'retinazer';
+    const accent = isRetinazer ? '#ef4444' : '#22c55e';
+    const glowColor = isRetinazer ? 'rgba(239, 68, 68, 0.35)' : 'rgba(34, 197, 94, 0.35)';
+    const r = eye.radius;
+
+    ctx.save();
+    ctx.translate(eye.x, eye.y);
+    ctx.rotate(eye.rotation);
+
+    // Aura glow
+    const glow = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, r * 1.6);
+    glow.addColorStop(0, glowColor);
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Mechanical trailing cables behind the eye
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 3;
+    for (const dy of [-12, 0, 12]) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.85, dy);
+      ctx.quadraticCurveTo(-r * 1.35, dy * 1.25, -r * 1.65, dy * 0.9);
+      ctx.stroke();
+    }
+
+    // Armored mechanical sclera
+    ctx.fillStyle = eye.phase === 2 ? '#94a3b8' : '#e2e8f0';
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Metallic seam plating
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.78, Math.PI * 0.65, Math.PI * 1.35);
+    ctx.stroke();
+
+    if (eye.phase === 1) {
+      // Phase 1: glowing mechanical iris
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.arc(r * 0.46, 0, r * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(r * 0.56, 0, r * 0.19, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(r * 0.44, -r * 0.16, 4, 4);
+    } else if (isRetinazer) {
+      // Phase 2 Retinazer: armored laser cannon barrel
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(r * 0.35, -9, r * 0.85, 18);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(r * 0.95, -5, 10, 10);
+      ctx.fillStyle = '#fecaca';
+      ctx.fillRect(r * 1.0, -2, 6, 4);
+    } else {
+      // Phase 2 Spazmatism: jagged mechanical maw glowing with cursed green flame
+      ctx.fillStyle = '#052e16';
+      ctx.beginPath();
+      ctx.moveTo(r * 0.15, 0);
+      ctx.lineTo(r * 1.05, -r * 0.58);
+      ctx.lineTo(r * 1.05, r * 0.58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.arc(r * 0.42, 0, r * 0.24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e2e8f0';
+      for (let t = -3; t <= 3; t += 1) {
+        const ty = t * 5;
+        ctx.fillRect(r * 0.85, ty - 2, 5, 3);
+      }
+    }
+
+    if (eye.invulnTimer > 0) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   private drawSkeletronSpinAura(
@@ -4726,7 +5013,16 @@ export class GameRenderer {
     const kingActive = king !== undefined && king.active;
     const skeletron = state.skeletron;
     const skeletronActive = skeletron !== undefined && skeletron.active;
-    if (!eyeActive && !wormActive && !wallActive && !kingActive && !skeletronActive) {
+    const twins = state.twinsBoss;
+    const twinsActive = twins !== undefined && twins.active;
+    if (
+      !eyeActive &&
+      !wormActive &&
+      !wallActive &&
+      !kingActive &&
+      !skeletronActive &&
+      !twinsActive
+    ) {
       return;
     }
     const barWidth = Math.max(180, Math.min(420, viewWidth - 260));
@@ -4753,7 +5049,54 @@ export class GameRenderer {
       this.drawSkeletronBossBar(skeletron, barWidth, baseY - stackIndex * 54);
       stackIndex += 1;
     }
+    if (twinsActive && twins) {
+      this.drawTwinsBossBar(twins, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
+    }
     this.ctx.textAlign = 'left';
+  }
+
+  private drawTwinsBossBar(
+    twins: TwinsBossState,
+    barWidth: number,
+    y: number,
+  ): void {
+    const ctx = this.ctx;
+    const viewWidth = this.canvas.width / this.pixelRatio();
+    const x = Math.round((viewWidth - barWidth) / 2);
+    const halfW = Math.floor((barWidth - 8) / 2);
+    const ret = twins.retinazer;
+    const spaz = twins.spazmatism;
+
+    const drawSub = (
+      eye: TwinEyeState,
+      bx: number,
+      c1: string,
+      c2: string,
+    ): void => {
+      const ratio = eye.alive ? clamp01(eye.hp / Math.max(1, eye.maxHp)) : 0;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(bx - 2, y - 2, halfW + 4, 17);
+      const grad = ctx.createLinearGradient(bx, y, bx + halfW, y);
+      grad.addColorStop(0, c1);
+      grad.addColorStop(1, c2);
+      ctx.fillStyle = grad;
+      ctx.fillRect(bx, y, Math.round(halfW * ratio), 13);
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx - 1.5, y - 1.5, halfW + 3, 16);
+
+      ctx.font = 'bold 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      const label = eye.alive
+        ? `${eye.name}${eye.phase === 2 ? '·狂暴' : ''} ${Math.ceil(eye.hp)}/${eye.maxHp}`
+        : `${eye.name} · 已击毁`;
+      ctx.fillText(label, bx + halfW / 2, y - 6);
+    };
+
+    drawSub(ret, x, '#b91c1c', '#f43f5e');
+    drawSub(spaz, x + halfW + 8, '#15803d', '#4ade80');
   }
 
   private drawSkeletronBossBar(
@@ -5412,6 +5755,12 @@ export class GameRenderer {
             break;
           case TileType.WaterTile:
             color = '#38bdf8';
+            break;
+          case TileType.MythrilOre:
+            color = '#2dd4bf';
+            break;
+          case TileType.AdamantiteOre:
+            color = '#fb7185';
             break;
           default:
             break;

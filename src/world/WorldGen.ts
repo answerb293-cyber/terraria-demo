@@ -1005,3 +1005,82 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
 
   return world;
 }
+
+/**
+ * Blesses an existing world with Hardmode Mythril and Adamantite ore veins
+ * after defeating the Wall of Flesh. Deterministic per world seed and only
+ * replaces plain underground Stone tiles.
+ */
+export function blessWorldWithHardmodeOres(world: WorldData): {
+  mythrilPlaced: number;
+  adamantitePlaced: number;
+} {
+  const rng = mulberry32(((world.seed || 2026) ^ 0x517cc1b7) >>> 0);
+  const underworldStart = world.underworldStartY ?? UNDERWORLD_START_Y;
+  const maxX = Math.max(4, world.width - 4);
+
+  const placeHardmodeOre = (
+    tileType: TileType.MythrilOre | TileType.AdamantiteOre,
+    minDepthBelowSurface: number,
+    maxY: number,
+    targetTiles: number,
+    minVein: number,
+    maxVein: number,
+  ): number => {
+    let placed = 0;
+    let attempts = 0;
+    const maxAttempts = targetTiles * 12;
+
+    while (placed < targetTiles && attempts < maxAttempts) {
+      attempts += 1;
+      const startX = 3 + Math.floor(rng() * (maxX - 3));
+      const surfaceY = world.surfaceHeights[startX] ?? 56;
+      const minY = Math.min(maxY - 2, surfaceY + minDepthBelowSurface);
+      if (minY >= maxY) continue;
+      const startY = minY + Math.floor(rng() * (maxY - minY));
+
+      if (getTile(world, startX, startY) !== TileType.Stone) {
+        continue;
+      }
+
+      const veinSize = minVein + Math.floor(rng() * (maxVein - minVein + 1));
+      let vx = startX;
+      let vy = startY;
+      for (let step = 0; step < veinSize * 3 && placed < targetTiles; step += 1) {
+        if (
+          vx >= 2 &&
+          vx < world.width - 2 &&
+          vy >= minY &&
+          vy < maxY &&
+          getTile(world, vx, vy) === TileType.Stone
+        ) {
+          setTile(world, vx, vy, tileType);
+          placed += 1;
+        }
+        vx += Math.floor(rng() * 3) - 1;
+        vy += Math.floor(rng() * 3) - 1;
+      }
+    }
+
+    return placed;
+  };
+
+  const mythrilPlaced = placeHardmodeOre(
+    TileType.MythrilOre,
+    18,
+    Math.max(40, underworldStart - 10),
+    130,
+    4,
+    8,
+  );
+  const adamantitePlaced = placeHardmodeOre(
+    TileType.AdamantiteOre,
+    38,
+    Math.max(55, underworldStart - 3),
+    95,
+    4,
+    7,
+  );
+
+  return { mythrilPlaced, adamantitePlaced };
+}

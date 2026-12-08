@@ -30,6 +30,9 @@ export const enum TileType {
   DungeonBrick = 25,
   // v0.4.0 Natural water pools & fishing
   WaterTile = 26,
+  // v0.5.0 Hardmode ores
+  MythrilOre = 27,
+  AdamantiteOre = 28,
 }
 
 export const enum WallType {
@@ -102,7 +105,18 @@ export type ItemId =
   | 'fishing_rod'
   | 'bass'
   | 'golden_carp'
-  | 'wooden_crate';
+  | 'wooden_crate'
+  // v0.5.0 Hardmode ores, gear, wings & Twins boss
+  | 'mythril_ore'
+  | 'adamantite_ore'
+  | 'mythril_pickaxe'
+  | 'mythril_sword'
+  | 'adamantite_armor'
+  | 'soul_of_flight'
+  | 'angel_wings'
+  | 'mechanical_eye'
+  | 'hallowed_bar'
+  | 'excalibur';
 
 export type ItemCategory =
   | 'block'
@@ -232,6 +246,8 @@ export interface PlayerState {
   equippedArmor: ItemId | null;
   accessories?: (ItemId | null)[]; // length 3
   doubleJumpAvailable?: boolean;
+  wingFlightTime?: number;
+  isGliding?: boolean;
   regenAccumulator?: number;
   inventory: (InventorySlot | null)[]; // length 36, 0..8 = hotbar
   trashSlot?: InventorySlot | null;
@@ -459,7 +475,47 @@ export interface SkeletronState {
   defeatedCount: number;
 }
 
-export type ProjectileKind = 'arrow' | 'fireball' | 'star' | 'hell_arrow' | 'flesh_laser';
+export interface TwinEyeState {
+  id: 'retinazer' | 'spazmatism';
+  name: string;
+  alive: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  phase: 1 | 2;
+  aiState: 'hover' | 'dash_prepare' | 'dashing' | 'flame_breath';
+  aiTimer: number;
+  shootTimer: number;
+  dashCount: number;
+  dashTargetX: number;
+  dashTargetY: number;
+  rotation: number;
+  invulnTimer: number;
+}
+
+export interface TwinsBossState {
+  active: boolean;
+  name: string;
+  retinazer: TwinEyeState;
+  spazmatism: TwinEyeState;
+  defeated: boolean;
+  defeatedCount: number;
+}
+
+export type ProjectileKind =
+  | 'arrow'
+  | 'fireball'
+  | 'star'
+  | 'hell_arrow'
+  | 'flesh_laser'
+  | 'cursed_flame'
+  | 'twin_laser'
+  | 'excalibur_beam';
 
 export interface ProjectileEntity {
   id: number;
@@ -538,6 +594,7 @@ export interface GameState {
   kingSlime?: KingSlimeState;
   slimeRain?: SlimeRainState;
   skeletron?: SkeletronState;
+  twinsBoss?: TwinsBossState;
   projectiles: ProjectileEntity[];
   particles: Particle[];
   floatingTexts: FloatingText[];
@@ -552,8 +609,10 @@ export interface GameState {
   wallVictoryShown?: boolean;
   kingSlimeVictoryShown?: boolean;
   skeletronVictoryShown?: boolean;
+  twinsVictoryShown?: boolean;
   dungeonGuardianCooldown?: number;
   hardmodeUnlocked?: boolean;
+  hardmodeOresBlessed?: boolean;
   nextEntityId: number;
   statusMessage: string;
   statusMessageTimer: number;

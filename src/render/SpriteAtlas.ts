@@ -253,6 +253,8 @@ export class SpriteAtlas {
       TileType.LavaTile,
       TileType.StorageChest,
       TileType.DungeonBrick,
+      TileType.MythrilOre,
+      TileType.AdamantiteOre,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -316,6 +318,11 @@ export class SpriteAtlas {
     if (fishingIcon) {
       this.itemIcons.set(itemId, fishingIcon);
       return fishingIcon;
+    }
+    const hardmodeIcon = this.paintHardmodeItemIcon(itemId);
+    if (hardmodeIcon) {
+      this.itemIcons.set(itemId, hardmodeIcon);
+      return hardmodeIcon;
     }
     if (DETAILED_ITEM_ICONS.has(itemId)) {
       const icon = this.paintItemIcon(itemId);
@@ -1950,6 +1957,50 @@ export class SpriteAtlas {
       ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
       return canvas;
     }
+    if (tile === TileType.MythrilOre) {
+      const rng = mulberry32(509);
+      ctx.fillStyle = '#5a6372';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#4b5463', '#667080', '#3f4756'], 65);
+      // Emerald-teal Mythril crystal clusters embedded in stone
+      const specks: Array<[number, number, number, number]> = [
+        [2, 2, 4, 3],
+        [9, 3, 5, 4],
+        [4, 8, 5, 4],
+        [10, 10, 4, 4],
+      ];
+      for (const [ox, oy, ow, oh] of specks) {
+        ctx.fillStyle = '#0f766e';
+        ctx.fillRect(ox, oy, ow, oh);
+        ctx.fillStyle = '#14b8a6';
+        ctx.fillRect(ox + 1, oy, Math.max(1, ow - 2), Math.max(1, oh - 1));
+        ctx.fillStyle = '#99f6e4';
+        ctx.fillRect(ox + 1, oy, 2, 1);
+      }
+      return canvas;
+    }
+    if (tile === TileType.AdamantiteOre) {
+      const rng = mulberry32(521);
+      ctx.fillStyle = '#545c6b';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#434b59', '#626b7a', '#39404d'], 65);
+      // Crimson-rose Adamantite crystal veins
+      const specks: Array<[number, number, number, number]> = [
+        [2, 3, 4, 4],
+        [8, 2, 5, 3],
+        [5, 8, 5, 4],
+        [11, 9, 3, 5],
+      ];
+      for (const [ox, oy, ow, oh] of specks) {
+        ctx.fillStyle = '#9f1239';
+        ctx.fillRect(ox, oy, ow, oh);
+        ctx.fillStyle = '#e11d48';
+        ctx.fillRect(ox + 1, oy + 1, Math.max(1, ow - 2), Math.max(1, oh - 2));
+        ctx.fillStyle = '#fda4af';
+        ctx.fillRect(ox + 1, oy + 1, 2, 1);
+      }
+      return canvas;
+    }
     if (tile === TileType.LavaTile) {
       const rng = mulberry32(349);
       ctx.fillStyle = '#ea580c';
@@ -3086,6 +3137,237 @@ export class SpriteAtlas {
     ctx.fillRect(11, 10, 2, 1);
     ctx.fillStyle = '#5c1919';
     ctx.fillRect(12, 8, 1, 2);
+    return canvas;
+  }
+
+  /**
+   * 32x32 HD procedural icons for v0.5.0 Hardmode items, Angel Wings & Twins loot.
+   */
+  private paintHardmodeItemIcon(itemId: ItemId): HTMLCanvasElement | null {
+    const hardmodeSet = new Set<ItemId>([
+      'mythril_ore',
+      'adamantite_ore',
+      'mythril_pickaxe',
+      'mythril_sword',
+      'adamantite_armor',
+      'soul_of_flight',
+      'angel_wings',
+      'mechanical_eye',
+      'hallowed_bar',
+      'excalibur',
+    ]);
+    if (!hardmodeSet.has(itemId)) {
+      return null;
+    }
+
+    const { canvas, ctx } = createCanvas(32, 32);
+    ctx.imageSmoothingEnabled = false;
+
+    if (itemId === 'mythril_ore' || itemId === 'adamantite_ore') {
+      const dark = itemId === 'mythril_ore' ? '#0f766e' : '#9f1239';
+      const mid = itemId === 'mythril_ore' ? '#14b8a6' : '#e11d48';
+      const hi = itemId === 'mythril_ore' ? '#99f6e4' : '#fda4af';
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.moveTo(7, 24);
+      ctx.lineTo(5, 14);
+      ctx.lineTo(13, 6);
+      ctx.lineTo(24, 9);
+      ctx.lineTo(27, 20);
+      ctx.lineTo(18, 27);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = dark;
+      ctx.fillRect(8, 10, 16, 14);
+      ctx.fillStyle = mid;
+      ctx.fillRect(9, 9, 12, 11);
+      ctx.fillRect(15, 15, 9, 8);
+      ctx.fillStyle = hi;
+      ctx.fillRect(11, 10, 5, 3);
+      ctx.fillRect(18, 16, 3, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(12, 10, 2, 1);
+      return canvas;
+    }
+
+    if (itemId === 'mythril_pickaxe') {
+      // Handle
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(6, 26);
+      ctx.lineTo(22, 10);
+      ctx.stroke();
+      // Teal crescent pick head
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(10, 6);
+      ctx.quadraticCurveTo(22, 6, 26, 20);
+      ctx.stroke();
+      ctx.strokeStyle = '#14b8a6';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(11, 6);
+      ctx.quadraticCurveTo(22, 7, 25, 19);
+      ctx.stroke();
+      ctx.fillStyle = '#99f6e4';
+      ctx.fillRect(18, 7, 4, 2);
+      return canvas;
+    }
+
+    if (itemId === 'mythril_sword') {
+      ctx.strokeStyle = '#0f766e';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(9, 23);
+      ctx.lineTo(27, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#14b8a6';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(10, 22);
+      ctx.lineTo(27, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#ccfbf1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(12, 20);
+      ctx.lineTo(26, 6);
+      ctx.stroke();
+      // Crossguard & hilt
+      ctx.strokeStyle = '#0d9488';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(6, 17);
+      ctx.lineTo(15, 26);
+      ctx.stroke();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(5, 27);
+      ctx.lineTo(10, 22);
+      ctx.stroke();
+      return canvas;
+    }
+
+    if (itemId === 'adamantite_armor') {
+      ctx.fillStyle = '#881337';
+      ctx.fillRect(6, 7, 20, 20);
+      ctx.fillStyle = '#be123c';
+      ctx.fillRect(8, 8, 16, 17);
+      ctx.fillRect(4, 9, 5, 8);
+      ctx.fillRect(23, 9, 5, 8);
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(10, 10, 12, 3);
+      ctx.fillRect(14, 13, 4, 9);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(14, 14, 4, 3);
+      return canvas;
+    }
+
+    if (itemId === 'soul_of_flight') {
+      const grad = ctx.createRadialGradient(16, 16, 2, 16, 16, 13);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.45, '#7dd3fc');
+      grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(2, 2, 28, 28);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(16, 16, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(14, 13, 4, 4);
+      return canvas;
+    }
+
+    if (itemId === 'angel_wings') {
+      // Twin feathered angelic wings with gold rim
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(16, 18);
+        ctx.scale(side, 1);
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.moveTo(1, 0);
+        ctx.quadraticCurveTo(11, -13, 15, -5);
+        ctx.quadraticCurveTo(13, 3, 2, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(2, 0);
+        ctx.quadraticCurveTo(10, -10, 13, -4);
+        ctx.quadraticCurveTo(11, 2, 2, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(5, -2, 6, 2);
+        ctx.restore();
+      }
+      return canvas;
+    }
+
+    if (itemId === 'mechanical_eye') {
+      ctx.fillStyle = '#475569';
+      ctx.beginPath();
+      ctx.arc(16, 16, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.arc(16, 16, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(6, 15, 20, 2);
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(19, 16, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fecaca';
+      ctx.fillRect(17, 14, 2, 2);
+      return canvas;
+    }
+
+    if (itemId === 'hallowed_bar') {
+      ctx.fillStyle = '#a16207';
+      ctx.fillRect(5, 11, 22, 12);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(6, 12, 20, 9);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(8, 13, 14, 3);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(10, 13, 5, 2);
+      return canvas;
+    }
+
+    // Excalibur: gleaming gold/white holy greatsword
+    ctx.strokeStyle = '#a16207';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(8, 24);
+    ctx.lineTo(28, 4);
+    ctx.stroke();
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(9, 23);
+    ctx.lineTo(27, 5);
+    ctx.stroke();
+    ctx.strokeStyle = '#fefce8';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(11, 21);
+    ctx.lineTo(27, 5);
+    ctx.stroke();
+    ctx.strokeStyle = '#ca8a04';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(5, 16);
+    ctx.lineTo(16, 27);
+    ctx.stroke();
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(9, 20, 3, 3);
     return canvas;
   }
 }

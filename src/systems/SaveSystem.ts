@@ -11,6 +11,7 @@ import type {
 import { computeAmbientLight } from '../world/Lighting';
 import { createInitialKingSlime } from './KingSlimeSystem';
 import { createInitialSkeletron } from './SkeletronSystem';
+import { createInitialTwinsBoss } from './TwinsBossSystem';
 
 export const SAVE_STORAGE_KEY = 'terraria_demo_save_v3';
 
@@ -166,7 +167,14 @@ export function serializeGameState(state: GameState): string {
           defeatedCount: state.skeletron.defeatedCount,
         }
       : undefined,
+    twinsBoss: state.twinsBoss
+      ? {
+          defeated: state.twinsBoss.defeated,
+          defeatedCount: state.twinsBoss.defeatedCount,
+        }
+      : undefined,
     hardmodeUnlocked: state.hardmodeUnlocked ?? false,
+    hardmodeOresBlessed: state.hardmodeOresBlessed ?? false,
   });
 }
 
@@ -787,12 +795,40 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     skeletronDefeatedCount = Math.floor(countValue);
   }
 
+  let twinsDefeated: boolean | undefined;
+  let twinsDefeatedCount: number | undefined;
+  if (parsed.twinsBoss !== undefined) {
+    const twinsRaw = parsed.twinsBoss;
+    if (!isRecord(twinsRaw)) {
+      return false;
+    }
+    const defeatedValue = twinsRaw.defeated;
+    const countValue = readNumber(twinsRaw, 'defeatedCount');
+    if (
+      typeof defeatedValue !== 'boolean' ||
+      countValue === null ||
+      countValue < 0
+    ) {
+      return false;
+    }
+    twinsDefeated = defeatedValue;
+    twinsDefeatedCount = Math.floor(countValue);
+  }
+
   let hardmodeUnlocked: boolean | undefined;
   if (parsed.hardmodeUnlocked !== undefined) {
     if (typeof parsed.hardmodeUnlocked !== 'boolean') {
       return false;
     }
     hardmodeUnlocked = parsed.hardmodeUnlocked;
+  }
+
+  let hardmodeOresBlessed: boolean | undefined;
+  if (parsed.hardmodeOresBlessed !== undefined) {
+    if (typeof parsed.hardmodeOresBlessed !== 'boolean') {
+      return false;
+    }
+    hardmodeOresBlessed = parsed.hardmodeOresBlessed;
   }
 
   // All validation passed; commit the restored world and player atomically.
@@ -843,6 +879,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   } else {
     state.hardmodeUnlocked = false;
   }
+  state.hardmodeOresBlessed = hardmodeOresBlessed ?? false;
   player.dead = false;
   player.respawnTimer = 0;
   player.invulnTimer = 0;
@@ -910,6 +947,12 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   state.skeletron = restoredSkeletron;
   state.skeletronVictoryShown = false;
   state.dungeonGuardianCooldown = 0;
+
+  const restoredTwins = createInitialTwinsBoss();
+  restoredTwins.defeated = twinsDefeated ?? false;
+  restoredTwins.defeatedCount = twinsDefeatedCount ?? 0;
+  state.twinsBoss = restoredTwins;
+  state.twinsVictoryShown = false;
 
   state.enemies.length = 0;
   state.projectiles.length = 0;

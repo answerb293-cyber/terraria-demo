@@ -44,6 +44,8 @@ import {
   withdrawFromChest,
 } from '../systems/InventorySystem';
 import {
+  MAX_WING_FLIGHT_TIME,
+  applyWingFlightStep,
   castMagicWeapon,
   fireBow,
   performMeleeAttack,
@@ -88,6 +90,11 @@ import {
   updateDungeonCurse,
   updateSkeletron,
 } from '../systems/SkeletronSystem';
+import {
+  createInitialTwinsBoss,
+  summonTwinsBoss,
+  updateTwinsBoss,
+} from '../systems/TwinsBossSystem';
 import {
   clearStorage,
   loadFromStorage,
@@ -278,6 +285,7 @@ export class GameEngine {
         this.state.wallVictoryShown = false;
         this.state.kingSlimeVictoryShown = false;
         this.state.skeletronVictoryShown = false;
+        this.state.twinsVictoryShown = false;
       },
       onBuyOffer: (offerId) => this.handleBuyOffer(offerId),
       onCloseShop: () => {
@@ -376,6 +384,13 @@ export class GameEngine {
     addItem(player, 'spark_wand', 1);
     addItem(player, 'life_crystal', 2);
     addItem(player, 'suspicious_eye', 2);
+    addItem(player, 'slime_crown', 2);
+    addItem(player, 'slime_saddle', 1);
+    addItem(player, 'fishing_rod', 1);
+    addItem(player, 'angel_wings', 1);
+    addItem(player, 'excalibur', 1);
+    addItem(player, 'mythril_pickaxe', 1);
+    addItem(player, 'mechanical_eye', 2);
     addItem(player, 'bomb', 15);
     addItem(player, 'wood_wall', 40);
     addItem(player, 'door', 2);
@@ -518,6 +533,8 @@ export class GameEngine {
       equippedArmor: null,
       accessories: [null, null, null],
       doubleJumpAvailable: false,
+      wingFlightTime: MAX_WING_FLIGHT_TIME,
+      isGliding: false,
       regenAccumulator: 0,
       inventory,
       trashSlot: null,
@@ -571,6 +588,7 @@ export class GameEngine {
       kingSlime: createInitialKingSlime(),
       slimeRain: createInitialSlimeRain(),
       skeletron: createInitialSkeletron(),
+      twinsBoss: createInitialTwinsBoss(),
       projectiles: [],
       particles: [],
       floatingTexts: [],
@@ -596,8 +614,10 @@ export class GameEngine {
       wallVictoryShown: false,
       kingSlimeVictoryShown: false,
       skeletronVictoryShown: false,
+      twinsVictoryShown: false,
       dungeonGuardianCooldown: 0,
       hardmodeUnlocked: false,
+      hardmodeOresBlessed: false,
       nextEntityId: 1,
       statusMessage: '欢迎来到泰拉瑞亚 Demo！左键挖掘，右键放置；向右探索可进入腐化之地。',
       statusMessageTimer: 5,
@@ -647,7 +667,8 @@ export class GameEngine {
       this.state.wormVictoryShown ||
       this.state.wallVictoryShown ||
       this.state.kingSlimeVictoryShown ||
-      this.state.skeletronVictoryShown;
+      this.state.skeletronVictoryShown ||
+      this.state.twinsVictoryShown;
     if (this.input.wasPressed('KeyR') && !uiOpen && !player.dead) {
       this.toggleSlimeMount();
     }
@@ -981,6 +1002,7 @@ export class GameEngine {
     updateSlimeRain(this.state, dt, this.buildBossCallbacks());
     updateKingSlime(this.state, dt, this.buildBossCallbacks());
     updateSkeletron(this.state, dt, this.buildBossCallbacks());
+    updateTwinsBoss(this.state, dt, this.buildBossCallbacks());
     updateDungeonCurse(this.state, dt, this.buildBossCallbacks());
     if (this.state.player.dead) {
       this.state.player.mountedSlime = false;
@@ -1116,9 +1138,27 @@ export class GameEngine {
       fallSpeedCap,
       player.vy + GRAVITY * gravityScale * dt,
     );
+
+    const jumpHeld =
+      this.input.isDown('Space') ||
+      this.input.isDown('KeyW') ||
+      this.input.isDown('ArrowUp');
+    const wingThrust = applyWingFlightStep(player, jumpHeld, dt);
+    if (wingThrust && Math.random() < 0.55) {
+      this.spawnParticles(
+        player.x + player.width / 2 - player.facing * 6,
+        player.y + player.height * 0.55,
+        Math.random() > 0.4 ? '#fef9c3' : '#f8fafc',
+        1,
+        0.35,
+      );
+    }
+
     moveWithCollision(this.state.world, player, dt, dropThrough);
     if (player.onGround) {
       player.doubleJumpAvailable = true;
+      player.wingFlightTime = MAX_WING_FLIGHT_TIME;
+      player.isGliding = false;
     }
 
     if (hasHermes && player.onGround && Math.abs(player.vx) > PLAYER_SPEED * 1.1) {
@@ -1164,7 +1204,8 @@ export class GameEngine {
       state.wormVictoryShown ||
       state.wallVictoryShown ||
       state.kingSlimeVictoryShown ||
-      state.skeletronVictoryShown
+      state.skeletronVictoryShown ||
+      state.twinsVictoryShown
     ) {
       player.miningTarget = null;
       return;
@@ -1336,6 +1377,10 @@ export class GameEngine {
             summonKingSlime(state, this.buildBossCallbacks());
           } else if (selected?.itemId === 'skeletron_skull') {
             summonSkeletron(state, this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'mechanical_eye') {
+            summonTwinsBoss(state, this.buildBossCallbacks(), {
               consumeItem: true,
             });
           }
@@ -2267,6 +2312,10 @@ export class GameEngine {
         return '#38bdf8';
       case TileType.LavaTile:
         return '#fb923c';
+      case TileType.MythrilOre:
+        return '#2dd4bf';
+      case TileType.AdamantiteOre:
+        return '#fb7185';
       default:
         return '#e2e8f0';
     }

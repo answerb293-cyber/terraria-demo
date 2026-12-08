@@ -1,6 +1,6 @@
 import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
 import { TileType, type GameState, type ItemId, type WallOfFleshState } from '../types';
-import { getTile } from '../world/WorldGen';
+import { blessWorldWithHardmodeOres, getTile } from '../world/WorldGen';
 import type { BossCallbacks } from './BossSystem';
 import { damagePlayer, type CombatCallbacks } from './CombatSystem';
 import { hasAccessory, removeItem } from './InventorySystem';
@@ -162,8 +162,14 @@ export function damageWallBoss(
     state.wallVictoryShown = true;
     state.player.coins = (state.player.coins ?? 0) + 250;
 
+    if (!state.hardmodeOresBlessed) {
+      blessWorldWithHardmodeOres(state.world);
+      state.hardmodeOresBlessed = true;
+    }
+
     spawnLoot(state, wall.x, midY, 'hellstone', 16, callbacks);
     spawnLoot(state, wall.x + 18, midY, 'healing_potion', 4, callbacks);
+    spawnLoot(state, wall.x - 16, midY - 6, 'soul_of_flight', 6, callbacks);
 
     callbacks?.onVictory?.();
     callbacks?.onScreenShake?.(1.0, 12);

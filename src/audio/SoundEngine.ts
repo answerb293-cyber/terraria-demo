@@ -107,7 +107,8 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
     state.wormBoss?.active ||
     state.wallBoss?.active ||
     state.kingSlime?.active ||
-    state.skeletron?.active
+    state.skeletron?.active ||
+    state.twinsBoss?.active
   ) {
     return 'boss_epic';
   }
