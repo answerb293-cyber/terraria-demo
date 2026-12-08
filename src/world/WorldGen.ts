@@ -11,7 +11,7 @@ export const DUNGEON_X = Math.floor(WORLD_WIDTH * 0.12);
 const SPAWN_FLAT_RADIUS = 5;
 const SPAWN_FLAT_CORE = 6;
 const SPAWN_BLEND_RADIUS = 18;
-const DUNGEON_TEMPLE_HALF_WIDTH = 6;
+const DUNGEON_TEMPLE_HALF_WIDTH = 14;
 const DUNGEON_ROOM_WIDTH = 9;
 const DUNGEON_ROOM_HEIGHT = 5;
 const MIN_SURFACE = 48;
@@ -258,9 +258,14 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   const dungeonSurfaceY = Math.max(52, Math.min(62, heights[DUNGEON_X]));
   const dungeonLeft = DUNGEON_X - DUNGEON_TEMPLE_HALF_WIDTH;
   const dungeonRight = DUNGEON_X + DUNGEON_TEMPLE_HALF_WIDTH;
+  // A tall stepped roof leaves a bright, open surface hall underneath.
+  const dungeonRoofY = dungeonSurfaceY - 9;
+  // The descent sits on the right-hand side of the hall so the left/centre
+  // floor stays a continuous, safe surface platform for the old man.
+  const shaftLeft = DUNGEON_X + 6;
+  const shaftRight = DUNGEON_X + 9;
 
-  // Flatten the entrance plateau and rebuild its surface out of dungeon brick.
-  for (let x = dungeonLeft; x <= dungeonRight; x++) {
+  const flattenDungeonColumn = (x: number): void => {
     heights[x] = dungeonSurfaceY;
     world.surfaceHeights[x] = dungeonSurfaceY;
     for (let y = 0; y < dungeonSurfaceY; y++) {
@@ -269,29 +274,58 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     for (let y = dungeonSurfaceY; y <= dungeonSurfaceY + 3; y++) {
       setTile(world, x, y, TileType.DungeonBrick);
     }
-    for (let y = dungeonSurfaceY - 6; y < dungeonSurfaceY; y++) {
+  };
+
+  // Flatten the hall and rebuild its surface out of dungeon brick.
+  for (let x = dungeonLeft; x <= dungeonRight; x++) {
+    flattenDungeonColumn(x);
+    for (let y = dungeonRoofY; y < dungeonSurfaceY; y++) {
       setDungeonWall(x, y);
     }
   }
 
-  // Twin pillars, a stepped arch roof and warm entrance torches.
-  const dungeonRoofY = dungeonSurfaceY - 7;
+  // Clear the dirt/tree apron on both outside flanks so the doorways always
+  // connect smoothly to the natural surface instead of being walled off.
+  for (let x = dungeonLeft - 4; x <= dungeonLeft - 1; x++) {
+    if (x >= 0) {
+      flattenDungeonColumn(x);
+    }
+  }
+  for (let x = dungeonRight + 1; x <= dungeonRight + 4; x++) {
+    if (x < WORLD_WIDTH) {
+      flattenDungeonColumn(x);
+    }
+  }
+
+  // Twin pillar arches and a stepped roof. Only the upper half of the outer
+  // columns is built: the bottom four rows stay open as grand walk-in doors.
   for (let x = dungeonLeft; x <= dungeonRight; x++) {
     setTile(world, x, dungeonRoofY, TileType.DungeonBrick);
     if (x >= dungeonLeft + 2 && x <= dungeonRight - 2) {
       setTile(world, x, dungeonRoofY - 1, TileType.DungeonBrick);
     }
   }
-  for (let y = dungeonSurfaceY - 6; y < dungeonSurfaceY; y++) {
-    for (const pillarX of [dungeonLeft, dungeonLeft + 1, dungeonRight - 1, dungeonRight]) {
+  const outerPillars = [
+    dungeonLeft,
+    dungeonLeft + 1,
+    dungeonRight - 1,
+    dungeonRight,
+  ];
+  for (let y = dungeonSurfaceY - 8; y <= dungeonSurfaceY - 5; y++) {
+    for (const pillarX of outerPillars) {
       setTile(world, pillarX, y, TileType.DungeonBrick);
     }
   }
+  // Guarantee a four-tile-high opening on both sides of the hall.
+  for (let y = dungeonSurfaceY - 4; y <= dungeonSurfaceY - 1; y++) {
+    for (const pillarX of outerPillars) {
+      setTile(world, pillarX, y, TileType.Air);
+    }
+  }
+
   setTile(world, dungeonLeft + 3, dungeonSurfaceY - 1, TileType.Torch);
   setTile(world, dungeonRight - 3, dungeonSurfaceY - 1, TileType.Torch);
-  for (let x = DUNGEON_X - 1; x <= DUNGEON_X + 1; x++) {
-    setTile(world, x, dungeonSurfaceY, TileType.Air);
-  }
+  setTile(world, shaftLeft - 2, dungeonSurfaceY - 1, TileType.Torch);
 
   const buildDungeonRoom = (
     x0: number,
@@ -324,7 +358,9 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
 
   const roomAX = DUNGEON_X - 18;
   const roomAY = dungeonSurfaceY + 12;
-  const roomBX = DUNGEON_X + 10;
+  // Shift the east vault right by two tiles so the wider entry shaft does not
+  // clip into its interior.
+  const roomBX = DUNGEON_X + 12;
   const roomBY = dungeonSurfaceY + 26;
 
   buildDungeonRoom(roomAX, roomAY, [
@@ -340,24 +376,13 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
 
   const corridorAY = roomAY + 2;
   const corridorBY = roomBY + 2;
-  const shaftLeft = DUNGEON_X - 1;
-  const shaftRight = DUNGEON_X + 1;
 
   const carveDungeonTile = (tx: number, ty: number): void => {
     setTile(world, tx, ty, TileType.Air);
     setDungeonWall(tx, ty);
   };
 
-  // Entrance shaft descending from the temple doorway.
-  for (let y = dungeonSurfaceY; y <= corridorAY + 2; y++) {
-    for (let x = shaftLeft; x <= shaftRight; x++) {
-      carveDungeonTile(x, y);
-    }
-    setTile(world, shaftLeft - 1, y, TileType.DungeonBrick);
-    setTile(world, shaftRight + 1, y, TileType.DungeonBrick);
-  }
-
-  // Upper corridor: entrance shaft -> west vault.
+  // Upper corridor: west vault -> grand entrance shaft.
   for (let x = roomAX + DUNGEON_ROOM_WIDTH; x <= shaftRight; x++) {
     for (let y = corridorAY; y <= corridorAY + 2; y++) {
       carveDungeonTile(x, y);
@@ -388,9 +413,39 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     setTile(world, x, corridorBY + 3, TileType.DungeonBrick);
   }
 
+  // Grand four-tile entrance shaft. It is carved last so it punches straight
+  // through both corridor levels, then its side walls are laid down.
+  for (let y = dungeonSurfaceY; y <= corridorBY + 2; y++) {
+    for (let x = shaftLeft; x <= shaftRight; x++) {
+      carveDungeonTile(x, y);
+    }
+    setTile(world, shaftLeft - 1, y, TileType.DungeonBrick);
+    setTile(world, shaftRight + 1, y, TileType.DungeonBrick);
+  }
+
+  // Re-open the junctions that the shaft side walls just covered.
+  for (let y = corridorAY; y <= corridorAY + 2; y++) {
+    carveDungeonTile(shaftLeft - 1, y);
+  }
+  for (let y = corridorBY; y <= corridorBY + 2; y++) {
+    carveDungeonTile(shaftLeft - 1, y);
+    for (let x = shaftRight + 1; x <= roomBX - 1; x++) {
+      carveDungeonTile(x, y);
+    }
+  }
+
+  // One-way platforms every four tiles: stand and walk at the surface mouth,
+  // then tap S to descend naturally layer by layer through the whole shaft.
+  for (let y = dungeonSurfaceY; y <= corridorBY; y += 4) {
+    for (let x = shaftLeft; x <= shaftRight; x++) {
+      setTile(world, x, y, TileType.Platform);
+    }
+  }
+
   // Shaft lighting so the descent never becomes an invisible pit.
-  setTile(world, DUNGEON_X, dungeonSurfaceY + 3, TileType.Torch);
-  setTile(world, DUNGEON_X, dungeonSurfaceY + 9, TileType.Torch);
+  setTile(world, shaftLeft, dungeonSurfaceY + 3, TileType.Torch);
+  setTile(world, shaftRight, dungeonSurfaceY + 9, TileType.Torch);
+  setTile(world, lowerShaftLeft, corridorBY, TileType.Torch);
 
   world.dungeonEntranceX = DUNGEON_X;
   world.dungeonEntranceY = dungeonSurfaceY;
@@ -650,7 +705,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     if (Math.abs(x - SPAWN_CENTER) <= 10 || x >= CORRUPTION_START_X) {
       continue;
     }
-    if (Math.abs(x - DUNGEON_X) <= DUNGEON_TEMPLE_HALF_WIDTH + 2) {
+    if (Math.abs(x - DUNGEON_X) <= DUNGEON_TEMPLE_HALF_WIDTH + 6) {
       continue;
     }
     const groundY = heights[x];

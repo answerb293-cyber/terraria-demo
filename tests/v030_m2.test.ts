@@ -13,7 +13,7 @@ import {
   type PlayerState,
   type WorldData,
 } from '../src/types';
-import { generateWorld } from '../src/world/WorldGen';
+import { DUNGEON_X, generateWorld, getTile } from '../src/world/WorldGen';
 import { createInitialNpcs, interactWithNpc } from '../src/systems/TownSystem';
 import { addItem, countItem } from '../src/systems/InventorySystem';
 import {
@@ -212,6 +212,59 @@ describe('v0.3-M2 deterministic dungeon generation', () => {
     expect(shieldChests).toHaveLength(1);
     expect(muramasaChests[0]).not.toBe(shieldChests[0]);
   });
+
+  it('builds a wide surface hall with open side doorways and a solid old-man floor', () => {
+    const world = generateWorld(2026);
+    const entranceY = world.dungeonEntranceY;
+    if (entranceY === undefined) {
+      throw new Error('dungeon entrance missing');
+    }
+    const left = DUNGEON_X - 14;
+    const right = DUNGEON_X + 14;
+    expect(right - left + 1).toBeGreaterThanOrEqual(25);
+
+    for (let y = entranceY - 4; y <= entranceY - 1; y += 1) {
+      for (const x of [left, left + 1, right - 1, right]) {
+        expect(getTile(world, x, y)).toBe(TileType.Air);
+      }
+    }
+
+    // The left/centre hall floor is continuous brick for the old man.
+    for (let x = DUNGEON_X - 12; x <= DUNGEON_X + 4; x += 1) {
+      expect(getTile(world, x, entranceY)).toBe(TileType.DungeonBrick);
+    }
+  });
+
+  it('carves a four-tile entrance shaft with walkable platforms into the dungeon', () => {
+    const world = generateWorld(2026);
+    const entranceY = world.dungeonEntranceY;
+    if (entranceY === undefined) {
+      throw new Error('dungeon entrance missing');
+    }
+    for (let x = DUNGEON_X + 6; x <= DUNGEON_X + 9; x += 1) {
+      expect(getTile(world, x, entranceY)).toBe(TileType.Platform);
+      expect(getTile(world, x, entranceY + 1)).toBe(TileType.Air);
+    }
+
+    // Platform layers continue every four tiles down the open shaft.
+    expect(getTile(world, DUNGEON_X + 7, entranceY + 4)).toBe(
+      TileType.Platform,
+    );
+    expect(getTile(world, DUNGEON_X + 7, entranceY + 8)).toBe(
+      TileType.Platform,
+    );
+    expect(getTile(world, DUNGEON_X + 7, entranceY + 12)).toBe(
+      TileType.Platform,
+    );
+    expect(getTile(world, DUNGEON_X + 7, entranceY + 16)).toBe(
+      TileType.Platform,
+    );
+    expect(getTile(world, DUNGEON_X + 7, entranceY + 28)).toBe(
+      TileType.Platform,
+    );
+    // The shaft opens into the lower corridor underneath the last platform.
+    expect(getTile(world, DUNGEON_X + 7, entranceY + 29)).toBe(TileType.Air);
+  });
 });
 
 describe('v0.3-M2 old man and Skeletron summoning', () => {
@@ -224,6 +277,9 @@ describe('v0.3-M2 old man and Skeletron summoning', () => {
       throw new Error('old man missing');
     }
     expect(oldMan.y).toBe((world.dungeonEntranceY ?? 0) * TILE_SIZE - oldMan.height);
+    expect(
+      Math.floor((oldMan.x + oldMan.width / 2) / TILE_SIZE),
+    ).toBe((world.dungeonEntranceX ?? 0) - 2);
 
     const state = makeState(world);
     state.npcs = npcs;
@@ -242,6 +298,33 @@ describe('v0.3-M2 old man and Skeletron summoning', () => {
     expect(state.skeletron?.active).toBe(true);
     expect(state.skeletron?.hands).toHaveLength(2);
     expect(state.skeletron?.hands.every((hand) => hand.alive)).toBe(true);
+  });
+
+  it('spawns the old man on solid surface brick without triggering the curse', () => {
+    const world = generateWorld(2026);
+    const npcs = createInitialNpcs(world, 200, 800);
+    const oldMan = npcs.find((npc) => npc.kind === 'old_man');
+    if (!oldMan) {
+      throw new Error('old man missing');
+    }
+    const entranceY = world.dungeonEntranceY ?? 0;
+    const footTx = Math.floor((oldMan.x + oldMan.width / 2) / TILE_SIZE);
+    expect(oldMan.y).toBe(entranceY * TILE_SIZE - oldMan.height);
+    expect(getTile(world, footTx, entranceY)).toBe(TileType.DungeonBrick);
+    expect(getTile(world, footTx, entranceY - 1)).toBe(TileType.Air);
+
+    const state = makeState(world);
+    state.npcs = npcs;
+    state.player.x = oldMan.x;
+    state.player.y = oldMan.y;
+    state.player.invulnTimer = 0;
+    state.dungeonGuardianCooldown = 0;
+    const hp = state.player.hp;
+
+    updateDungeonCurse(state, 0.1);
+    expect(state.player.hp).toBe(hp);
+    expect(state.camera.shakeTimer).toBe(0);
+    expect(state.statusMessage).toBe('');
   });
 
   it('rejects a daytime item summon and consumes the cursed skull at night', () => {
@@ -341,7 +424,7 @@ describe('v0.3-M2 Skeletron AI and dungeon curse', () => {
     state.world.dungeonEntranceX = 10;
     state.world.dungeonEntranceY = 20;
     state.player.x = 10 * TILE_SIZE;
-    state.player.y = 32 * TILE_SIZE;
+    state.player.y = (20 + 15) * TILE_SIZE;
     state.player.invulnTimer = 0;
     state.dungeonGuardianCooldown = 0;
 
@@ -357,6 +440,29 @@ describe('v0.3-M2 Skeletron AI and dungeon curse', () => {
     state.dungeonGuardianCooldown = 0;
     updateDungeonCurse(state, 0.1);
     expect(state.player.hp).toBe(cursedHp);
+  });
+
+  it('never curses the surface hall, shallow entrance or old man area', () => {
+    const state = makeState();
+    state.world.dungeonEntranceX = 10;
+    state.world.dungeonEntranceY = 20;
+    state.player.x = (10 - 2) * TILE_SIZE;
+    state.player.invulnTimer = 0;
+    const hp = state.player.hp;
+
+    // Surface row just above the temple floor.
+    state.player.y = (20 - 1) * TILE_SIZE;
+    state.dungeonGuardianCooldown = 0;
+    updateDungeonCurse(state, 0.1);
+    expect(state.player.hp).toBe(hp);
+    expect(state.camera.shakeTimer).toBe(0);
+    expect(state.statusMessage).toBe('');
+
+    // Two rows above the curse threshold (entranceY + 14).
+    state.player.y = (20 + 13) * TILE_SIZE;
+    state.dungeonGuardianCooldown = 0;
+    updateDungeonCurse(state, 0.1);
+    expect(state.player.hp).toBe(hp);
   });
 });
 

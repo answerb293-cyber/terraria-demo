@@ -34,7 +34,7 @@ const PART_INVULN_TIME = 0.12;
 const CURSE_DAMAGE = 45;
 const CURSE_COOLDOWN = 2.5;
 const CURSE_RANGE_TILES = 24;
-const CURSE_DEPTH_OFFSET = 12;
+const CURSE_DEPTH_OFFSET = 14;
 
 function playerCenterX(state: GameState): number {
   return state.player.x + state.player.width / 2;

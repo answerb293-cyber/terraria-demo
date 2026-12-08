@@ -30,6 +30,7 @@ const NPC_WIDTH = 12;
 const NPC_HEIGHT = 28;
 const NPC_SPEED = 36;
 const NPC_HOME_RANGE = 72;
+const OLD_MAN_HOME_RANGE = 64;
 const NPC_INTERACT_PADDING = 14;
 
 const GUIDE_RANGE = 240;
@@ -129,8 +130,10 @@ export function createInitialNpcs(
       world.dungeonEntranceY ??
       world.surfaceHeights[entranceX] ??
       Math.floor(spawnY / TILE_SIZE);
+    // The old man stands two tiles left of the dungeon entrance: that is the
+    // continuous solid floor of the surface hall, away from the descent shaft.
     const oldManX = clamp(
-      (entranceX + 3) * TILE_SIZE + (TILE_SIZE - NPC_WIDTH) / 2,
+      (entranceX - 2) * TILE_SIZE + (TILE_SIZE - NPC_WIDTH) / 2,
       0,
       Math.max(0, world.width * TILE_SIZE - NPC_WIDTH),
     );
@@ -368,9 +371,14 @@ function updateNpcMovement(
     npc.aiTimer = 1.2 + Math.random() * 1.8;
   }
 
-  if (npc.x <= npc.homeX - NPC_HOME_RANGE && npc.facing === -1) {
+  // The old man is anchored to the solid surface hall and never strolls far
+  // enough right to reach the dungeon descent shaft.
+  const homeRange =
+    npc.kind === 'old_man' ? OLD_MAN_HOME_RANGE : NPC_HOME_RANGE;
+
+  if (npc.x <= npc.homeX - homeRange && npc.facing === -1) {
     npc.facing = 1;
-  } else if (npc.x >= npc.homeX + NPC_HOME_RANGE && npc.facing === 1) {
+  } else if (npc.x >= npc.homeX + homeRange && npc.facing === 1) {
     npc.facing = -1;
   }
 
@@ -379,6 +387,14 @@ function updateNpcMovement(
 
   const beforeX = npc.x;
   moveWithCollision(state.world, npc, dt);
+
+  // Hard clamp as a safety net: the old man may never leave the solid hall.
+  if (npc.kind === 'old_man') {
+    npc.x = Math.max(
+      npc.homeX - OLD_MAN_HOME_RANGE,
+      Math.min(npc.homeX + OLD_MAN_HOME_RANGE, npc.x),
+    );
+  }
 
   // Bumping into a wall or ledge flips the stroll direction next frame.
   if (dt > 0 && npc.onGround && Math.abs(npc.x - beforeX) < 0.01) {
