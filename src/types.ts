@@ -129,7 +129,14 @@ export type ItemId =
   | 'celestial_sigil'
   | 'luminite_bar'
   | 'solar_wings'
-  | 'zenith';
+  | 'zenith'
+  // v0.8.0 Queen Bee, Plantera & Town Expansion
+  | 'abeemination'
+  | 'bee_gun'
+  | 'honey_comb'
+  | 'plantera_bulb'
+  | 'seedler'
+  | 'spore_sac';
 
 export type ItemCategory =
   | 'block'
@@ -263,6 +270,7 @@ export interface PlayerState {
   isGliding?: boolean;
   holyDodgeCooldown?: number;
   holyDodgeReady?: boolean;
+  dryadBlessingTimer?: number;
   regenAccumulator?: number;
   inventory: (InventorySlot | null)[]; // length 36, 0..8 = hotbar
   trashSlot?: InventorySlot | null;
@@ -308,7 +316,13 @@ export interface EnemyEntity {
   invulnTimer: number;
 }
 
-export type NpcKind = 'guide' | 'merchant' | 'old_man';
+export type NpcKind =
+  | 'guide'
+  | 'merchant'
+  | 'old_man'
+  | 'nurse'
+  | 'demolitionist'
+  | 'dryad';
 
 export interface NpcEntity {
   id: number;
@@ -648,6 +662,76 @@ export interface MoonLordState {
   defeatedCount: number;
 }
 
+export type QueenBeeAIState = 'hover_bees' | 'charge_prepare' | 'charging';
+
+export interface QueenBeeState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  facing: 1 | -1;
+  enraged: boolean;
+  aiState: QueenBeeAIState;
+  aiTimer: number;
+  chargeCount: number;
+  chargeDir: 1 | -1;
+  shootTimer: number;
+  wingPhase: number;
+  invulnTimer: number;
+  trail: { x: number; y: number; alpha: number }[];
+  defeated: boolean;
+  defeatedCount: number;
+}
+
+export interface PlanteraHookState {
+  x: number;
+  y: number;
+  targetX: number;
+  targetY: number;
+  reanchorTimer: number;
+}
+
+export interface PlanteraTentacleState {
+  x: number;
+  y: number;
+  angle: number;
+  alive: boolean;
+  hp: number;
+  maxHp: number;
+  radius: number;
+  invulnTimer: number;
+}
+
+export interface PlanteraState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  phase: 1 | 2;
+  aiTimer: number;
+  shootTimer: number;
+  thornTimer: number;
+  rotation: number;
+  jawOpen: number;
+  invulnTimer: number;
+  hooks: PlanteraHookState[];
+  tentacles: PlanteraTentacleState[];
+  defeated: boolean;
+  defeatedCount: number;
+}
+
 export type ProjectileKind =
   | 'arrow'
   | 'fireball'
@@ -661,7 +745,14 @@ export type ProjectileKind =
   | 'prime_bomb'
   | 'phantasmal_sphere'
   | 'phantasmal_bolt'
-  | 'zenith_blade';
+  | 'zenith_blade'
+  | 'bee_stinger'
+  | 'homing_bee'
+  | 'plantera_seed'
+  | 'thorn_ball'
+  | 'seedler_nut'
+  | 'seedler_shard'
+  | 'spore_orb';
 
 export interface ProjectileEntity {
   id: number;
@@ -744,6 +835,8 @@ export interface GameState {
   destroyerBoss?: DestroyerBossState;
   skeletronPrime?: SkeletronPrimeState;
   moonLord?: MoonLordState;
+  queenBee?: QueenBeeState;
+  plantera?: PlanteraState;
   grapple?: GrappleHookState | null;
   projectiles: ProjectileEntity[];
   particles: Particle[];
@@ -753,6 +846,7 @@ export interface GameState {
   inventoryOpen: boolean;
   checklistOpen?: boolean;
   shopOpen?: boolean;
+  activeShopNpc?: 'merchant' | 'demolitionist' | 'dryad';
   openStorageChest?: { tx: number; ty: number } | null;
   activeDialogue?: { npcName: string; text: string } | null;
   victoryShown: boolean;
@@ -764,6 +858,8 @@ export interface GameState {
   destroyerVictoryShown?: boolean;
   primeVictoryShown?: boolean;
   moonLordVictoryShown?: boolean;
+  queenBeeVictoryShown?: boolean;
+  planteraVictoryShown?: boolean;
   dungeonGuardianCooldown?: number;
   hardmodeUnlocked?: boolean;
   hardmodeOresBlessed?: boolean;

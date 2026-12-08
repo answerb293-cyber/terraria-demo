@@ -50,6 +50,18 @@ import {
   drawMoonLord,
   drawMoonLordBossBar,
 } from '../systems/MoonLordSystem';
+import {
+  drawQueenBee,
+  drawQueenBeeBossBar,
+} from '../systems/QueenBeeSystem';
+import {
+  drawPlantera,
+  drawPlanteraBossBar,
+} from '../systems/PlanteraSystem';
+import {
+  drawDryadBlessingAura,
+  drawExtraNpc,
+} from '../systems/TownNpcExtras';
 import { drawSolarWings } from './ZenithVfx';
 import { SpriteAtlas } from './SpriteAtlas';
 
@@ -247,6 +259,8 @@ export class GameRenderer {
     this.drawTwinsBoss(state);
     drawDestroyerBoss(this.ctx, state, now);
     drawSkeletronPrime(this.ctx, state, now);
+    drawQueenBee(this.ctx, state, now);
+    drawPlantera(this.ctx, state, now);
     drawMoonLord(this.ctx, state, now);
     this.drawWormBoss(state);
     this.drawWallBoss(state);
@@ -1568,8 +1582,14 @@ export class GameRenderer {
       const y = Math.round(npc.y);
       const width = Math.max(10, Math.round(npc.width));
       const height = Math.max(20, Math.round(npc.height));
-      const sprite = this.atlas.getEntitySprite(npc.kind);
-      const proceduralSprite = this.atlas.getEntitySpriteCanvas(npc.kind);
+      const sprite =
+        npc.kind === 'guide' || npc.kind === 'merchant' || npc.kind === 'old_man'
+          ? this.atlas.getEntitySprite(npc.kind)
+          : null;
+      const proceduralSprite =
+        npc.kind === 'guide' || npc.kind === 'merchant' || npc.kind === 'old_man'
+          ? this.atlas.getEntitySpriteCanvas(npc.kind)
+          : null;
       const npcSprite: CanvasImageSource | null = sprite ?? proceduralSprite;
 
       ctx.save();
@@ -1603,7 +1623,7 @@ export class GameRenderer {
           npc.vy,
           npc.aiTimer,
         );
-      } else {
+      } else if (!drawExtraNpc(ctx, npc, x, y, width, height, now)) {
         this.drawNpcFallback(npc, x, y, width, height, now);
       }
       ctx.restore();
@@ -1755,14 +1775,38 @@ export class GameRenderer {
 
   private drawNpcNameplate(npc: NpcEntity): void {
     const ctx = this.ctx;
-    const label =
-      npc.kind === 'merchant'
-        ? '商人 · 商店'
-        : npc.kind === 'old_man'
-          ? '老人 · 地牢守卫'
-          : '向导';
-    const isMerchant = npc.kind === 'merchant';
-    const isOldMan = npc.kind === 'old_man';
+    let label = '向导';
+    let borderColor = 'rgba(74, 222, 128, 0.55)';
+    let textColor = '#86efac';
+    switch (npc.kind) {
+      case 'merchant':
+        label = '商人 · 商店';
+        borderColor = 'rgba(251, 191, 36, 0.55)';
+        textColor = '#fde68a';
+        break;
+      case 'old_man':
+        label = '老人 · 地牢守卫';
+        borderColor = 'rgba(125, 211, 252, 0.55)';
+        textColor = '#bae6fd';
+        break;
+      case 'nurse':
+        label = '护士 · 治愈';
+        borderColor = 'rgba(244, 114, 182, 0.65)';
+        textColor = '#fbcfe8';
+        break;
+      case 'demolitionist':
+        label = '爆破专家 · 军火';
+        borderColor = 'rgba(251, 146, 60, 0.65)';
+        textColor = '#fed7aa';
+        break;
+      case 'dryad':
+        label = '树妖 · 祝福';
+        borderColor = 'rgba(52, 211, 153, 0.65)';
+        textColor = '#a7f3d0';
+        break;
+      default:
+        break;
+    }
     ctx.save();
     ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
     const textWidth = ctx.measureText(label).width;
@@ -1773,15 +1817,11 @@ export class GameRenderer {
     ctx.fillStyle = 'rgba(5, 9, 16, 0.8)';
     roundedRect(ctx, plateX, plateY, plateWidth, plateHeight, 3);
     ctx.fill();
-    ctx.strokeStyle = isMerchant
-      ? 'rgba(251, 191, 36, 0.55)'
-      : isOldMan
-        ? 'rgba(125, 211, 252, 0.55)'
-        : 'rgba(74, 222, 128, 0.55)';
+    ctx.strokeStyle = borderColor;
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.textAlign = 'center';
-    ctx.fillStyle = isMerchant ? '#fde68a' : isOldMan ? '#bae6fd' : '#86efac';
+    ctx.fillStyle = textColor;
     ctx.fillText(label, plateX + plateWidth / 2, plateY + 10);
     ctx.textAlign = 'left';
     ctx.restore();
@@ -2549,6 +2589,10 @@ export class GameRenderer {
       this.drawAngelWings(x + p.width / 2, y + p.height * 0.44, p);
     }
 
+    if ((p.dryadBlessingTimer ?? 0) > 0) {
+      drawDryadBlessingAura(ctx, x + p.width / 2, y + p.height / 2, p, performance.now());
+    }
+
     if (p.equippedArmor === 'hallowed_armor') {
       const auraCX = x + p.width / 2;
       const auraCY = y + p.height / 2;
@@ -2782,8 +2826,12 @@ export class GameRenderer {
           ? 31
           : selected.itemId === 'terra_blade'
             ? 29
-          : selected.itemId === 'excalibur'
-            ? 27
+            : selected.itemId === 'seedler'
+              ? 28
+              : selected.itemId === 'excalibur'
+                ? 27
+                : selected.itemId === 'bee_gun'
+                  ? 20
           : selected.itemId === 'molten_sword'
             ? 25
             : selected.itemId === 'mythril_sword'
@@ -4734,6 +4782,10 @@ export class GameRenderer {
     const primeActive = prime !== undefined && prime.active;
     const moonLord = state.moonLord;
     const moonLordActive = moonLord !== undefined && moonLord.active;
+    const queenBee = state.queenBee;
+    const queenBeeActive = queenBee !== undefined && queenBee.active;
+    const plantera = state.plantera;
+    const planteraActive = plantera !== undefined && plantera.active;
     if (
       !eyeActive &&
       !wormActive &&
@@ -4743,7 +4795,9 @@ export class GameRenderer {
       !twinsActive &&
       !destroyerActive &&
       !primeActive &&
-      !moonLordActive
+      !moonLordActive &&
+      !queenBeeActive &&
+      !planteraActive
     ) {
       return;
     }
@@ -4781,6 +4835,14 @@ export class GameRenderer {
     }
     if (primeActive && prime) {
       drawSkeletronPrimeBossBar(this.ctx, prime, viewWidth, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
+    }
+    if (queenBeeActive && queenBee) {
+      drawQueenBeeBossBar(this.ctx, queenBee, viewWidth, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
+    }
+    if (planteraActive && plantera) {
+      drawPlanteraBossBar(this.ctx, plantera, viewWidth, barWidth, baseY - stackIndex * 54);
       stackIndex += 1;
     }
     if (moonLordActive && moonLord) {

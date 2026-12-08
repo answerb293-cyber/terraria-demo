@@ -3166,6 +3166,12 @@ export class SpriteAtlas {
       'luminite_bar',
       'solar_wings',
       'zenith',
+      'abeemination',
+      'bee_gun',
+      'honey_comb',
+      'plantera_bulb',
+      'seedler',
+      'spore_sac',
     ]);
     if (!hardmodeSet.has(itemId)) {
       return null;
@@ -3657,6 +3663,162 @@ export class SpriteAtlas {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(25, 5, 2, 2);
       ctx.lineCap = 'butt';
+      return canvas;
+    }
+
+    if (itemId === 'abeemination') {
+      // Golden-black larval Queen Bee summon talisman
+      const glow = ctx.createRadialGradient(16, 16, 2, 16, 16, 14);
+      glow.addColorStop(0, 'rgba(250, 204, 21, 0.55)');
+      glow.addColorStop(1, 'rgba(245, 158, 11, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 32, 32);
+      // Translucent wings
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(10, 10, 6, 4, -0.5, 0, Math.PI * 2);
+      ctx.ellipse(22, 10, 6, 4, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Striped bee body
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.ellipse(16, 18, 9, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(9, 15, 14, 3);
+      ctx.fillRect(10, 21, 12, 3);
+      // Red eyes
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(12, 12, 2, 2);
+      ctx.fillRect(18, 12, 2, 2);
+      return canvas;
+    }
+
+    if (itemId === 'bee_gun') {
+      // Golden honeycomb-patterned magic bee blaster
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(4, 13, 22, 9);
+      ctx.fillRect(7, 20, 6, 7);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(6, 14, 19, 6);
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(10, 14, 3, 6);
+      ctx.fillRect(17, 14, 3, 6);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(24, 15, 4, 4);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(7, 15, 16, 1.5);
+      return canvas;
+    }
+
+    if (itemId === 'honey_comb') {
+      // Hexagonal golden honeycomb accessory dripping honey
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath();
+      ctx.arc(16, 15, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(16, 15, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#78350f';
+      for (const [hx, hy] of [
+        [12, 11],
+        [19, 11],
+        [15.5, 15.5],
+        [11.5, 19.5],
+        [19.5, 19.5],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(hx, hy, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(14, 24, 3, 5);
+      ctx.fillRect(11, 8, 4, 2);
+      return canvas;
+    }
+
+    if (itemId === 'plantera_bulb') {
+      // Glowing magenta Plantera bulb nestled in emerald jungle leaves
+      const glow = ctx.createRadialGradient(16, 14, 2, 16, 14, 15);
+      glow.addColorStop(0, 'rgba(244, 114, 182, 0.72)');
+      glow.addColorStop(1, 'rgba(236, 72, 153, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 32, 32);
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.ellipse(10, 23, 7, 4, -0.35, 0, Math.PI * 2);
+      ctx.ellipse(22, 23, 7, 4, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#db2777';
+      ctx.beginPath();
+      ctx.arc(16, 14, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.arc(16, 13, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fdf2f8';
+      ctx.beginPath();
+      ctx.arc(14, 11, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      return canvas;
+    }
+
+    if (itemId === 'seedler') {
+      // Jungle emerald & magenta thorn greatsword
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 7.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(8, 24);
+      ctx.lineTo(28, 4);
+      ctx.stroke();
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(9, 23);
+      ctx.lineTo(27, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#bbf7d0';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(11, 21);
+      ctx.lineTo(27, 5);
+      ctx.stroke();
+      // Pink floral crossguard
+      ctx.strokeStyle = '#ec4899';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(5, 16);
+      ctx.lineTo(16, 27);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(9, 20, 3, 3);
+      ctx.lineCap = 'butt';
+      return canvas;
+    }
+
+    if (itemId === 'spore_sac') {
+      // Bioluminescent toxic-lime jungle spore sac
+      const glow = ctx.createRadialGradient(16, 16, 2, 16, 16, 14);
+      glow.addColorStop(0, 'rgba(190, 242, 100, 0.7)');
+      glow.addColorStop(1, 'rgba(22, 163, 74, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 32, 32);
+      ctx.fillStyle = '#15803d';
+      ctx.beginPath();
+      ctx.ellipse(16, 17, 9, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath();
+      ctx.ellipse(15, 16, 6.5, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(12, 12, 2.5, 2.5);
+      ctx.fillRect(18, 17, 2.5, 2.5);
+      ctx.fillRect(14, 21, 2, 2);
       return canvas;
     }
 

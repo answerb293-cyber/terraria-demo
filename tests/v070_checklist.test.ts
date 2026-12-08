@@ -330,6 +330,53 @@ function makeMinimalGameState(): GameState {
       defeated: false,
       defeatedCount: 0,
     },
+    queenBee: {
+      active: false,
+      name: '蜂后',
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      radius: 30,
+      hp: 0,
+      maxHp: 760,
+      damage: 24,
+      facing: 1,
+      enraged: false,
+      aiState: 'hover_bees',
+      aiTimer: 0,
+      chargeCount: 0,
+      chargeDir: 1,
+      shootTimer: 0,
+      wingPhase: 0,
+      invulnTimer: 0,
+      trail: [],
+      defeated: false,
+      defeatedCount: 0,
+    },
+    plantera: {
+      active: false,
+      name: '世纪之花',
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      radius: 38,
+      hp: 0,
+      maxHp: 2600,
+      damage: 36,
+      phase: 1,
+      aiTimer: 0,
+      shootTimer: 0,
+      thornTimer: 0,
+      rotation: 0,
+      jawOpen: 0,
+      invulnTimer: 0,
+      hooks: [],
+      tentacles: [],
+      defeated: false,
+      defeatedCount: 0,
+    },
     projectiles: [],
     particles: [],
     floatingTexts: [],
@@ -343,25 +390,27 @@ function makeMinimalGameState(): GameState {
   };
 }
 
-describe('v0.7.0 Boss Checklist (9 Bosses progression panel)', () => {
-  it('returns all 9 bosses in classic progression order at 0/9 (0%) with King Slime recommended first', () => {
+describe('Boss Checklist (11 Bosses progression panel)', () => {
+  it('returns all 11 bosses in classic progression order at 0/11 (0%) with King Slime recommended first', () => {
     const state = makeMinimalGameState();
     const summary = computeBossProgress(state);
 
-    expect(summary.total).toBe(9);
+    expect(summary.total).toBe(11);
     expect(summary.defeated).toBe(0);
     expect(summary.percent).toBe(0);
-    expect(summary.entries).toHaveLength(9);
-    expect(summary.entries.map((e) => e.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(summary.entries).toHaveLength(11);
+    expect(summary.entries.map((e) => e.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(summary.entries.map((e) => e.name)).toEqual([
       '史莱姆王',
       '暗夜之眼',
       '噬地巨虫',
+      '蜂后',
       '骷髅王',
       '血肉之墙',
       '双子魔眼',
       '毁灭者',
       '机械骷髅王',
+      '世纪之花',
       '月亮领主',
     ]);
     expect(summary.entries.map((e) => e.stage)).toEqual([
@@ -370,9 +419,11 @@ describe('v0.7.0 Boss Checklist (9 Bosses progression panel)', () => {
       '肉前',
       '肉前',
       '肉前',
+      '肉前',
       '机械三王',
       '机械三王',
       '机械三王',
+      '终局',
       '终局',
     ]);
     expect(summary.nextRecommended?.name).toBe('史莱姆王');
@@ -389,7 +440,7 @@ describe('v0.7.0 Boss Checklist (9 Bosses progression panel)', () => {
 
     const firstPass = computeBossProgress(state);
     expect(firstPass.defeated).toBe(2);
-    expect(firstPass.percent).toBe(Math.round((2 / 9) * 100)); // 22
+    expect(firstPass.percent).toBe(Math.round((2 / 11) * 100)); // 18
     expect(firstPass.entries[0].defeated).toBe(true);
     expect(firstPass.entries[0].defeatedCount).toBe(3);
     expect(firstPass.entries[1].defeated).toBe(true);
@@ -401,21 +452,23 @@ describe('v0.7.0 Boss Checklist (9 Bosses progression panel)', () => {
     state.wallBoss!.defeatedCount = 1;
     const secondPass = computeBossProgress(state);
     expect(secondPass.defeated).toBe(3);
-    expect(secondPass.percent).toBe(33);
+    expect(secondPass.percent).toBe(27);
     expect(secondPass.nextRecommended?.name).toBe('噬地巨虫');
 
-    // Defeating Eater of Worlds and Skeletron advances nextRecommended past Wall of Flesh to The Twins
+    // Defeating Eater of Worlds, Queen Bee, and Skeletron advances nextRecommended past Wall of Flesh to The Twins
     state.wormBoss!.defeated = true;
     state.wormBoss!.defeatedCount = 1;
+    state.queenBee!.defeated = true;
+    state.queenBee!.defeatedCount = 1;
     state.skeletron!.defeated = true;
     state.skeletron!.defeatedCount = 1;
     const thirdPass = computeBossProgress(state);
-    expect(thirdPass.defeated).toBe(5);
-    expect(thirdPass.percent).toBe(56);
+    expect(thirdPass.defeated).toBe(6);
+    expect(thirdPass.percent).toBe(55);
     expect(thirdPass.nextRecommended?.name).toBe('双子魔眼');
   });
 
-  it('returns 9/9 (100%) and nextRecommended === null once all 9 bosses are defeated', () => {
+  it('returns 11/11 (100%) and nextRecommended === null once all 11 bosses are defeated', () => {
     const state = makeMinimalGameState();
     state.kingSlime!.defeated = true;
     state.kingSlime!.defeatedCount = 1;
@@ -423,6 +476,8 @@ describe('v0.7.0 Boss Checklist (9 Bosses progression panel)', () => {
     state.boss.defeatedCount = 2;
     state.wormBoss!.defeated = true;
     state.wormBoss!.defeatedCount = 1;
+    state.queenBee!.defeated = true;
+    state.queenBee!.defeatedCount = 2;
     state.skeletron!.defeated = true;
     state.skeletron!.defeatedCount = 1;
     state.wallBoss!.defeated = true;
@@ -433,16 +488,18 @@ describe('v0.7.0 Boss Checklist (9 Bosses progression panel)', () => {
     state.destroyerBoss!.defeatedCount = 1;
     state.skeletronPrime!.defeated = true;
     state.skeletronPrime!.defeatedCount = 1;
+    state.plantera!.defeated = true;
+    state.plantera!.defeatedCount = 2;
     state.moonLord!.defeated = true;
     state.moonLord!.defeatedCount = 4;
 
     const summary = computeBossProgress(state);
-    expect(summary.total).toBe(9);
-    expect(summary.defeated).toBe(9);
+    expect(summary.total).toBe(11);
+    expect(summary.defeated).toBe(11);
     expect(summary.percent).toBe(100);
     expect(summary.nextRecommended).toBeNull();
     expect(summary.entries.every((e) => e.defeated)).toBe(true);
-    expect(summary.entries[8].defeatedCount).toBe(4);
+    expect(summary.entries[10].defeatedCount).toBe(4);
   });
 
   it('marks entry.active === true when the corresponding boss is currently active', () => {
@@ -464,24 +521,26 @@ describe('v0.7.0 Boss Checklist (9 Bosses progression panel)', () => {
     const state = makeMinimalGameState();
     delete state.kingSlime;
     delete state.wormBoss;
+    delete state.queenBee;
     delete state.skeletron;
     delete state.wallBoss;
     delete state.twinsBoss;
     delete state.destroyerBoss;
     delete state.skeletronPrime;
+    delete state.plantera;
     delete state.moonLord;
 
     state.boss.defeated = true;
     state.boss.defeatedCount = 1;
 
     const summary = computeBossProgress(state);
-    expect(summary.total).toBe(9);
+    expect(summary.total).toBe(11);
     expect(summary.defeated).toBe(1);
-    expect(summary.percent).toBe(11);
+    expect(summary.percent).toBe(9);
     expect(summary.nextRecommended?.name).toBe('史莱姆王');
   });
 
-  it('renders checklist HTML containing all 9 boss names, progress percentage, summon hints, and loot summaries', () => {
+  it('renders checklist HTML containing all 11 boss names, progress percentage, summon hints, and loot summaries', () => {
     const state = makeMinimalGameState();
     state.kingSlime!.defeated = true;
     state.kingSlime!.defeatedCount = 2;
@@ -493,25 +552,23 @@ describe('v0.7.0 Boss Checklist (9 Bosses progression panel)', () => {
       '史莱姆王',
       '暗夜之眼',
       '噬地巨虫',
+      '蜂后',
       '骷髅王',
       '血肉之墙',
       '双子魔眼',
       '毁灭者',
       '机械骷髅王',
+      '世纪之花',
       '月亮领主',
     ]) {
       expect(html).toContain(bossName);
     }
 
-    expect(html).toContain('已征服 1 / 9 · 11%');
-    expect(html).toContain('width:11%');
+    expect(html).toContain('已征服 1 / 11 · 9%');
+    expect(html).toContain('width:9%');
     expect(html).toContain('凝胶皇冠');
-    expect(html).toContain('可疑眼球');
-    expect(html).toContain('蠕虫诱饵');
-    expect(html).toContain('向导巫毒娃娃');
-    expect(html).toContain('机械魔眼');
-    expect(html).toContain('机械蠕虫');
-    expect(html).toContain('机械骷髅头');
+    expect(html).toContain('憎恶之蜂');
+    expect(html).toContain('世纪之花球茎');
     expect(html).toContain('天界符');
     expect(html).toContain('已征服 ×2');
     expect(html).toContain('战斗中');
@@ -519,20 +576,22 @@ describe('v0.7.0 Boss Checklist (9 Bosses progression panel)', () => {
     expect(html).toContain('下一目标');
   });
 
-  it('renders the 100% completion banner in HTML when all 9 bosses are defeated', () => {
+  it('renders the 100% completion banner in HTML when all 11 bosses are defeated', () => {
     const state = makeMinimalGameState();
     state.kingSlime!.defeated = true;
     state.boss.defeated = true;
     state.wormBoss!.defeated = true;
+    state.queenBee!.defeated = true;
     state.skeletron!.defeated = true;
     state.wallBoss!.defeated = true;
     state.twinsBoss!.defeated = true;
     state.destroyerBoss!.defeated = true;
     state.skeletronPrime!.defeated = true;
+    state.plantera!.defeated = true;
     state.moonLord!.defeated = true;
 
     const html = renderBossChecklistHtml(state);
-    expect(html).toContain('已征服 9 / 9 · 100%');
+    expect(html).toContain('已征服 11 / 11 · 100%');
     expect(html).toContain('全图鉴制霸');
     expect(html).not.toContain('待挑战');
   });

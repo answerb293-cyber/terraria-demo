@@ -304,6 +304,22 @@ function getHeldItemLightSpec(
         bloomRadius: swinging ? 92 : 64,
         bloomAlpha: swinging ? 0.88 : 0.58,
       };
+    case 'seedler':
+      return {
+        radius: swinging ? 9.2 : 7.2,
+        strength: swinging ? 0.96 : 0.84,
+        sprite: 'terra',
+        bloomRadius: swinging ? 78 : 54,
+        bloomAlpha: swinging ? 0.74 : 0.46,
+      };
+    case 'bee_gun':
+      return {
+        radius: swinging ? 6.2 : 4.8,
+        strength: swinging ? 0.82 : 0.64,
+        sprite: 'excalibur',
+        bloomRadius: swinging ? 52 : 36,
+        bloomAlpha: swinging ? 0.54 : 0.32,
+      };
     case 'terra_blade':
       return {
         radius: swinging ? 9.6 : 7.8,
@@ -465,6 +481,27 @@ const PROJ_SPEC_PHANTASMAL_BOLT: DynamicLightBloomSpec = {
   bloomRadius: 38,
   bloomAlpha: 0.70,
 };
+const PROJ_SPEC_BEE: DynamicLightBloomSpec = {
+  radius: 3.6,
+  strength: 0.64,
+  sprite: 'excalibur',
+  bloomRadius: 24,
+  bloomAlpha: 0.48,
+};
+const PROJ_SPEC_PLANTERA_PROJ: DynamicLightBloomSpec = {
+  radius: 5.2,
+  strength: 0.82,
+  sprite: 'terra',
+  bloomRadius: 40,
+  bloomAlpha: 0.66,
+};
+const PROJ_SPEC_THORN_BALL: DynamicLightBloomSpec = {
+  radius: 5.6,
+  strength: 0.84,
+  sprite: 'life_crystal',
+  bloomRadius: 44,
+  bloomAlpha: 0.68,
+};
 
 function getProjectileLightSpec(
   kind: ProjectileKind | undefined,
@@ -494,6 +531,16 @@ function getProjectileLightSpec(
       return PROJ_SPEC_PHANTASMAL_SPHERE;
     case 'phantasmal_bolt':
       return PROJ_SPEC_PHANTASMAL_BOLT;
+    case 'homing_bee':
+    case 'bee_stinger':
+      return PROJ_SPEC_BEE;
+    case 'plantera_seed':
+    case 'seedler_nut':
+    case 'seedler_shard':
+    case 'spore_orb':
+      return PROJ_SPEC_PLANTERA_PROJ;
+    case 'thorn_ball':
+      return PROJ_SPEC_THORN_BALL;
     default:
       return null;
   }

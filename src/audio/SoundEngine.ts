@@ -111,7 +111,9 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
     state.twinsBoss?.active ||
     state.destroyerBoss?.active ||
     state.skeletronPrime?.active ||
-    state.moonLord?.active
+    state.moonLord?.active ||
+    state.queenBee?.active ||
+    state.plantera?.active
   ) {
     return 'boss_epic';
   }

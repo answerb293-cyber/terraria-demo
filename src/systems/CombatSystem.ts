@@ -29,6 +29,8 @@ import { damageTwinEye } from './TwinsBossSystem';
 import { damageDestroyer, damageDestroyerProbe } from './DestroyerSystem';
 import { damageSkeletronPrimePart } from './SkeletronPrimeSystem';
 import { damageMoonLordPart } from './MoonLordSystem';
+import { damageQueenBee } from './QueenBeeSystem';
+import { damagePlantera, damagePlanteraTentacle } from './PlanteraSystem';
 import {
   getMaxWingFlightTime,
   hasAnyWings,
@@ -236,6 +238,40 @@ function findHomingTarget(
     const dy = targetY - projectile.y;
     if (dx * dx + dy * dy <= nearestDistanceSquared) {
       nearest = { x: wall.x, y: targetY };
+      nearestDistanceSquared = dx * dx + dy * dy;
+    }
+  }
+
+  const qb = state.queenBee;
+  if (qb?.active) {
+    const dx = qb.x - projectile.x;
+    const dy = qb.y - projectile.y;
+    if (dx * dx + dy * dy <= nearestDistanceSquared) {
+      nearest = { x: qb.x, y: qb.y };
+      nearestDistanceSquared = dx * dx + dy * dy;
+    }
+  }
+
+  const plantera = state.plantera;
+  if (plantera?.active) {
+    const dx = plantera.x - projectile.x;
+    const dy = plantera.y - projectile.y;
+    if (dx * dx + dy * dy <= nearestDistanceSquared) {
+      nearest = { x: plantera.x, y: plantera.y };
+      nearestDistanceSquared = dx * dx + dy * dy;
+    }
+  }
+
+  const ml = state.moonLord;
+  if (ml?.active) {
+    for (const part of [ml.leftHand, ml.rightHand, ml.forehead, ml.core] as const) {
+      if (!part.alive || !part.open) continue;
+      const dx = part.x - projectile.x;
+      const dy = part.y - projectile.y;
+      if (dx * dx + dy * dy <= nearestDistanceSquared) {
+        nearest = { x: part.x, y: part.y };
+        nearestDistanceSquared = dx * dx + dy * dy;
+      }
     }
   }
 
@@ -306,6 +342,29 @@ export function damagePlayer(
   callbacks?.onHurt?.();
   callbacks?.onSpawnParticle?.(center.x, center.y, '#ef4444', 8);
   callbacks?.onFloatingText?.(center.x, player.y - 4, `-${damage}`, '#fca5a5');
+
+  // Honey Comb accessory: release 4 homing counter-attack bees & honey heal on damage.
+  if (player.hp > 0 && hasAccessory(player, 'honey_comb')) {
+    player.hp = Math.min(player.maxHp, player.hp + 4);
+    for (let b = 0; b < 4; b += 1) {
+      const ang = (b * Math.PI) / 2 + Math.random() * 0.6;
+      state.projectiles.push({
+        id: state.nextEntityId,
+        x: center.x,
+        y: center.y,
+        vx: Math.cos(ang) * 260,
+        vy: Math.sin(ang) * 260,
+        damage: 18,
+        fromPlayer: true,
+        life: 3.4,
+        kind: 'homing_bee',
+        homing: true,
+        color: '#facc15',
+      });
+      state.nextEntityId += 1;
+    }
+    callbacks?.onSpawnParticle?.(center.x, center.y, '#fde047', 10);
+  }
 
   if (player.hp <= 0) {
     player.hp = 0;
@@ -909,6 +968,31 @@ export function performMeleeAttack(
       callbacks?.onSpawnParticle?.(px, py, '#34d399', 2);
     }
     spawnZenithVolley(state, targetWorldX, targetWorldY);
+  } else if (item.id === 'seedler') {
+    for (const step of [-0.6, -0.2, 0.2, 0.55]) {
+      const px = center.x + player.facing * (24 + Math.cos(step) * 24);
+      const py = center.y + Math.sin(step) * 24;
+      callbacks?.onSpawnParticle?.(px, py, '#22c55e', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#f472b6', 2);
+    }
+    const dxN = targetWorldX - center.x;
+    const dyN = targetWorldY - center.y;
+    const distN = Math.hypot(dxN, dyN);
+    const nvx = distN > 1e-4 ? (dxN / distN) * 470 : player.facing * 470;
+    const nvy = distN > 1e-4 ? (dyN / distN) * 470 : 0;
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 16,
+      y: center.y - 2,
+      vx: nvx,
+      vy: nvy,
+      damage: 54,
+      fromPlayer: true,
+      life: 0.95,
+      kind: 'seedler_nut',
+      color: '#4ade80',
+    });
+    state.nextEntityId += 1;
   }
 
   const range = item.range ?? 48;
@@ -1085,6 +1169,48 @@ export function performMeleeAttack(
     }
   }
 
+  const queenBee = state.queenBee;
+  if (
+    queenBee?.active &&
+    circleIntersectsRect(
+      queenBee.x,
+      queenBee.y,
+      queenBee.radius + 8,
+      minX,
+      minY,
+      maxX - minX,
+      maxY - minY,
+    )
+  ) {
+    damageQueenBee(state, damage, callbacks);
+  }
+
+  const plantera = state.plantera;
+  if (plantera?.active) {
+    if (
+      circleIntersectsRect(
+        plantera.x,
+        plantera.y,
+        plantera.radius + 8,
+        minX,
+        minY,
+        maxX - minX,
+        maxY - minY,
+      )
+    ) {
+      damagePlantera(state, damage, callbacks);
+    }
+    for (let tIdx = 0; tIdx < plantera.tentacles.length; tIdx += 1) {
+      const tent = plantera.tentacles[tIdx];
+      if (
+        tent.alive &&
+        circleIntersectsRect(tent.x, tent.y, tent.radius + 6, minX, minY, maxX - minX, maxY - minY)
+      ) {
+        damagePlanteraTentacle(state, tIdx, damage, callbacks);
+      }
+    }
+  }
+
   const worm = state.wormBoss;
   if (worm?.active) {
     let segmentHits = 0;
@@ -1241,6 +1367,39 @@ export function castMagicWeapon(
     dy = 0;
   }
   const distance = Math.hypot(dx, dy);
+  if (item.id === 'bee_gun') {
+    player.mana = mana - cost;
+    const swingDuration = item.swingDuration ?? 0.22;
+    player.swingDuration = swingDuration;
+    player.swingTimer = swingDuration;
+    player.useCooldown = swingDuration;
+    const baseAngle = Math.atan2(dy, dx);
+    player.swingAngle = baseAngle;
+    if (Math.abs(dx) > 0.01) {
+      player.facing = dx < 0 ? -1 : 1;
+    }
+    for (const spread of [-0.18, 0, 0.18]) {
+      const ang = baseAngle + spread;
+      state.projectiles.push({
+        id: state.nextEntityId,
+        x: center.x + player.facing * 10,
+        y: center.y - 2,
+        vx: Math.cos(ang) * 320,
+        vy: Math.sin(ang) * 320,
+        damage: item.damage ?? 22,
+        fromPlayer: true,
+        life: 3.2,
+        kind: 'homing_bee',
+        homing: true,
+        color: '#facc15',
+      });
+      state.nextEntityId += 1;
+    }
+    callbacks?.onSpawnParticle?.(center.x + player.facing * 12, center.y - 2, '#facc15', 8);
+    callbacks?.onBow?.();
+    return true;
+  }
+
   const isSparkWand = item.id === 'spark_wand';
   const speed = isSparkWand ? 380 : 340;
 
@@ -1299,11 +1458,18 @@ export function updateProjectiles(
       projectile.kind === 'star' ||
       projectile.kind === 'excalibur_beam' ||
       projectile.kind === 'terra_beam' ||
-      projectile.kind === 'zenith_blade';
+      projectile.kind === 'zenith_blade' ||
+      projectile.kind === 'homing_bee' ||
+      projectile.kind === 'seedler_nut' ||
+      projectile.kind === 'seedler_shard' ||
+      projectile.kind === 'spore_orb';
     const isPiercing = projectile.kind === 'zenith_blade';
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
-    } else if (!projectile.fromPlayer && projectile.kind === 'prime_bomb') {
+    } else if (
+      !projectile.fromPlayer &&
+      (projectile.kind === 'prime_bomb' || projectile.kind === 'thorn_ball')
+    ) {
       projectile.vy += GRAVITY * 0.55 * dt;
     }
 
@@ -1540,6 +1706,52 @@ export function updateProjectiles(
         if (destroyed) break;
       }
 
+      const queenBee = state.queenBee;
+      if (queenBee?.active) {
+        const dxQ = projectile.x - queenBee.x;
+        const dyQ = projectile.y - queenBee.y;
+        const rQ = queenBee.radius + 5;
+        if (dxQ * dxQ + dyQ * dyQ <= rQ * rQ) {
+          if (damageQueenBee(state, projectile.damage, callbacks)) {
+            if (!isPiercing) {
+              destroyed = true;
+              break;
+            }
+          }
+        }
+      }
+
+      const plantera = state.plantera;
+      if (plantera?.active) {
+        const dxP = projectile.x - plantera.x;
+        const dyP = projectile.y - plantera.y;
+        const rP = plantera.radius + 5;
+        if (dxP * dxP + dyP * dyP <= rP * rP) {
+          if (damagePlantera(state, projectile.damage, callbacks)) {
+            if (!isPiercing) {
+              destroyed = true;
+              break;
+            }
+          }
+        }
+        for (let tIdx = 0; tIdx < plantera.tentacles.length; tIdx += 1) {
+          const tent = plantera.tentacles[tIdx];
+          if (!tent.alive) continue;
+          const dxT = projectile.x - tent.x;
+          const dyT = projectile.y - tent.y;
+          const rT = tent.radius + 4;
+          if (dxT * dxT + dyT * dyT <= rT * rT) {
+            if (damagePlanteraTentacle(state, tIdx, projectile.damage, callbacks)) {
+              if (!isPiercing) {
+                destroyed = true;
+                break;
+              }
+            }
+          }
+        }
+        if (destroyed) break;
+      }
+
       const worm = state.wormBoss;
       if (worm?.active) {
         for (
@@ -1598,6 +1810,27 @@ export function updateProjectiles(
     }
 
     if (destroyed) {
+      if (projectile.kind === 'seedler_nut') {
+        callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#f472b6', 10);
+        callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#4ade80', 8);
+        for (let s = 0; s < 3; s += 1) {
+          const ang = (s * Math.PI * 2) / 3 + Math.random() * 0.5;
+          state.projectiles.push({
+            id: state.nextEntityId,
+            x: projectile.x,
+            y: projectile.y,
+            vx: Math.cos(ang) * 340,
+            vy: Math.sin(ang) * 340,
+            damage: 28,
+            fromPlayer: true,
+            life: 1.5,
+            kind: 'seedler_shard',
+            homing: true,
+            color: '#f472b6',
+          });
+          state.nextEntityId += 1;
+        }
+      }
       if (projectile.kind === 'hell_arrow') {
         callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#f97316', 14);
         callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#fde047', 6);
@@ -1613,4 +1846,52 @@ export function updateProjectiles(
       state.projectiles.splice(index, 1);
     }
   }
+}
+
+const sporeSacTimers = new WeakMap<GameState, number>();
+
+/** Spore Sac accessory: periodically spawns homing toxic spore orbs around the player. */
+export function updateSporeSac(
+  state: GameState,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const player = state.player;
+  if (player.dead || !hasAccessory(player, 'spore_sac')) {
+    return;
+  }
+  const timer = (sporeSacTimers.get(state) ?? 0.6) - dt;
+  if (timer > 0) {
+    sporeSacTimers.set(state, timer);
+    return;
+  }
+  sporeSacTimers.set(state, 1.25);
+
+  let activeSpores = 0;
+  for (const p of state.projectiles) {
+    if (p.kind === 'spore_orb') activeSpores += 1;
+  }
+  if (activeSpores >= 5) {
+    return;
+  }
+
+  const angle = Math.random() * Math.PI * 2;
+  const dist = 28 + Math.random() * 44;
+  const sx = player.x + player.width / 2 + Math.cos(angle) * dist;
+  const sy = player.y + player.height / 2 + Math.sin(angle) * dist;
+  state.projectiles.push({
+    id: state.nextEntityId,
+    x: sx,
+    y: sy,
+    vx: Math.cos(angle) * 140,
+    vy: Math.sin(angle) * 140,
+    damage: 34,
+    fromPlayer: true,
+    life: 5.0,
+    kind: 'spore_orb',
+    homing: true,
+    color: '#84cc16',
+  });
+  state.nextEntityId += 1;
+  callbacks?.onSpawnParticle?.(sx, sy, '#bef264', 5);
 }

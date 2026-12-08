@@ -1,8 +1,6 @@
 import {
   GRAVITY,
-  ITEMS,
   MAX_FALL_SPEED,
-  SHOP_OFFERS,
   TILE_DEFS,
   TILE_SIZE,
 } from '../constants';
@@ -22,9 +20,14 @@ import type {
 import { getTile, setTile } from '../world/WorldGen';
 import { damageBoss } from './BossSystem';
 import type { CombatCallbacks } from './CombatSystem';
-import { addItem, removeItem } from './InventorySystem';
+import { removeItem } from './InventorySystem';
 import { damageWormSegment } from './WormBossSystem';
 import { summonSkeletron } from './SkeletronSystem';
+import {
+  buyAnyNpcShopOffer,
+  interactWithExtraNpc,
+  updateExtraNpcArrivals,
+} from './TownNpcExtras';
 
 const NPC_WIDTH = 12;
 const NPC_HEIGHT = 28;
@@ -452,6 +455,8 @@ export function updateNpcs(
     }
   }
 
+  updateExtraNpcArrivals(state, callbacks);
+
   for (const npc of npcs) {
     updateNpcMovement(state, npc, dt);
 
@@ -522,6 +527,11 @@ export function interactWithNpc(
       return { kind: 'guide', npc };
     }
 
+    if (interactWithExtraNpc(state, npc, callbacks)) {
+      return { kind: npc.kind, npc };
+    }
+
+    state.activeShopNpc = 'merchant';
     state.shopOpen = true;
     state.inventoryOpen = false;
     state.activeDialogue = null;
@@ -531,49 +541,11 @@ export function interactWithNpc(
   return null;
 }
 
-function inventoryCanHold(
-  player: PlayerState,
-  itemId: ItemId,
-  count: number,
-): boolean {
-  const simulated: PlayerState = {
-    ...player,
-    inventory: player.inventory.map((slot) =>
-      slot ? { itemId: slot.itemId, count: slot.count } : null,
-    ),
-  };
-  return addItem(simulated, itemId, count) === 0;
-}
-
 export function buyShopOffer(
   state: GameState,
   offerId: string,
 ): { ok: boolean; message: string } {
-  const offer = SHOP_OFFERS.find((entry) => entry.id === offerId);
-  if (!offer) {
-    return { ok: false, message: '商品不存在' };
-  }
-
-  const player = state.player;
-  const coins = player.coins ?? 0;
-  if (coins < offer.price) {
-    return { ok: false, message: '金币不足，无法购买' };
-  }
-  if (!inventoryCanHold(player, offer.itemId, offer.count)) {
-    return { ok: false, message: '背包已满，无法购买' };
-  }
-
-  player.coins = coins - offer.price;
-  const leftover = addItem(player, offer.itemId, offer.count);
-  if (leftover > 0) {
-    player.coins = coins;
-    return { ok: false, message: '背包已满，无法购买' };
-  }
-
-  return {
-    ok: true,
-    message: `购买成功：${ITEMS[offer.itemId].name} x${offer.count}`,
-  };
+  return buyAnyNpcShopOffer(state, offerId);
 }
 
 export function throwBomb(

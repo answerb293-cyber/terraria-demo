@@ -3,7 +3,6 @@ import {
   INVENTORY_SIZE,
   ITEMS,
   RECIPES,
-  SHOP_OFFERS,
   STORAGE_CHEST_SIZE,
 } from '../constants';
 import type {
@@ -23,6 +22,10 @@ import {
   isNearWorkbench,
 } from '../systems/InventorySystem';
 import { renderBossChecklistHtml } from './BossChecklist';
+import {
+  getShopOffersForNpc,
+  getShopTitleForNpc,
+} from '../systems/TownNpcExtras';
 
 export interface HudActions {
   onToggleInventory: () => void;
@@ -135,7 +138,7 @@ const HUD_CSS = `
 }
 .tr-status-stack {
   position: absolute;
-  top: 46px;
+  top: 146px;
   left: 12px;
   z-index: 35;
   display: flex;
@@ -1327,6 +1330,12 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   luminite_bar: '夜明锭',
   solar_wings: '日耀翼',
   zenith: '天顶剑',
+  abeemination: '憎恶蜂',
+  bee_gun: '蜂枪',
+  honey_comb: '蜂巢',
+  plantera_bulb: '花球茎',
+  seedler: '种子剑',
+  spore_sac: '孢子囊',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1364,6 +1373,7 @@ export class HudOverlay {
   private readonly victoryTitle: HTMLHeadingElement;
   private readonly victorySub: HTMLParagraphElement;
   private readonly shop: HTMLDivElement;
+  private readonly shopTitle: HTMLDivElement;
   private readonly shopCoins: HTMLSpanElement;
   private readonly shopBody: HTMLDivElement;
   private readonly chest: HTMLDivElement;
@@ -1558,6 +1568,7 @@ export class HudOverlay {
     const shopTitle = document.createElement('div');
     shopTitle.className = 'tr-shop-title';
     shopTitle.innerHTML = '商人商店 · MERCHANT<small>MERCHANT SHOP</small>';
+    this.shopTitle = shopTitle;
     const shopHeadActions = document.createElement('div');
     shopHeadActions.className = 'tr-shop-head-actions';
     this.shopCoins = document.createElement('span');
@@ -1625,7 +1636,7 @@ export class HudOverlay {
     checklistHead.className = 'tr-checklist-head';
     const checklistTitle = document.createElement('div');
     checklistTitle.className = 'tr-checklist-title';
-    checklistTitle.innerHTML = '冒险进度图鉴 · 9 大 BOSS<small>BOSS CHECKLIST (B)</small>';
+    checklistTitle.innerHTML = '冒险进度图鉴 · 11 大 BOSS<small>BOSS CHECKLIST (B)</small>';
     const checklistClose = document.createElement('button');
     checklistClose.type = 'button';
     checklistClose.className = 'tr-close';
@@ -1688,12 +1699,14 @@ export class HudOverlay {
       rainActive &&
       (rain.bossSummoned === true || state.kingSlime?.active === true);
     const mounted = state.player.mountedSlime === true;
+    const blessingSecs = Math.ceil(Math.max(0, state.player.dryadBlessingTimer ?? 0));
     const statusSignature = [
       rainActive ? 'rain' : 'dry',
       rain?.kills ?? 0,
       rain?.targetKills ?? 15,
       kingArrived ? 'boss' : 'normal',
       mounted ? 'mount' : 'walk',
+      blessingSecs,
     ].join('|');
     if (statusSignature !== this.lastStatusSignature) {
       this.lastStatusSignature = statusSignature;
@@ -1717,6 +1730,11 @@ export class HudOverlay {
       }
       if (mounted) {
         capsules.push('<div class="tr-mount-badge">史莱姆坐骑 (R 下马)</div>');
+      }
+      if (blessingSecs > 0) {
+        capsules.push(
+          `<div class="tr-mount-badge" style="border-color:rgba(74,222,128,0.5);background:rgba(20,83,45,0.88);color:#bbf7d0">🌿 树妖的祝福 +8防御 · ${blessingSecs}s</div>`,
+        );
       }
       this.statusStack.innerHTML = capsules.join('');
       this.statusStack.hidden = capsules.length === 0;
@@ -1771,6 +1789,12 @@ export class HudOverlay {
           state.moonLord?.defeated ? 1 : 0,
           state.moonLord?.defeatedCount ?? 0,
           state.moonLord?.active ? 1 : 0,
+          state.queenBee?.defeated ? 1 : 0,
+          state.queenBee?.defeatedCount ?? 0,
+          state.queenBee?.active ? 1 : 0,
+          state.plantera?.defeated ? 1 : 0,
+          state.plantera?.defeatedCount ?? 0,
+          state.plantera?.active ? 1 : 0,
         ].join('|')
       : 'closed';
     if (checklistSignature !== this.lastChecklistSignature) {
@@ -1783,13 +1807,16 @@ export class HudOverlay {
     }
 
     const shopOpen = state.shopOpen === true;
+    const shopNpc = state.activeShopNpc ?? 'merchant';
     const coins = state.player.coins ?? 0;
-    const shopSignature = `${shopOpen ? 'open' : 'closed'}|${coins}`;
+    const shopSignature = `${shopOpen ? 'open' : 'closed'}|${shopNpc}|${coins}`;
     if (shopSignature !== this.lastShopSignature) {
       this.lastShopSignature = shopSignature;
       this.shop.hidden = !shopOpen;
       this.shopCoins.textContent = `金币 ${coins}`;
       if (shopOpen) {
+        const meta = getShopTitleForNpc(shopNpc);
+        this.shopTitle.innerHTML = `${escapeHtml(meta.title)}<small>${escapeHtml(meta.subtitle)}</small>`;
         this.shopBody.innerHTML = this.renderShop(state);
       }
     }
@@ -1857,7 +1884,9 @@ export class HudOverlay {
       state.twinsVictoryShown === true ||
       state.destroyerVictoryShown === true ||
       state.primeVictoryShown === true ||
-      state.moonLordVictoryShown === true;
+      state.moonLordVictoryShown === true ||
+      state.queenBeeVictoryShown === true ||
+      state.planteraVictoryShown === true;
     if (this.lastVictoryShown !== victoryVisible) {
       this.lastVictoryShown = victoryVisible;
       this.victory.hidden = !victoryVisible;
@@ -1865,19 +1894,36 @@ export class HudOverlay {
     }
     if (victoryVisible) {
       const moonLordVictory = state.moonLordVictoryShown === true;
-      const primeVictory = !moonLordVictory && state.primeVictoryShown === true;
+      const planteraVictory = !moonLordVictory && state.planteraVictoryShown === true;
+      const queenBeeVictory =
+        !moonLordVictory && !planteraVictory && state.queenBeeVictoryShown === true;
+      const primeVictory =
+        !moonLordVictory && !planteraVictory && !queenBeeVictory && state.primeVictoryShown === true;
       const destroyerVictory =
-        !moonLordVictory && !primeVictory && state.destroyerVictoryShown === true;
+        !moonLordVictory &&
+        !planteraVictory &&
+        !queenBeeVictory &&
+        !primeVictory &&
+        state.destroyerVictoryShown === true;
       const twinsVictory =
-        !moonLordVictory && !primeVictory && !destroyerVictory && state.twinsVictoryShown === true;
+        !moonLordVictory &&
+        !planteraVictory &&
+        !queenBeeVictory &&
+        !primeVictory &&
+        !destroyerVictory &&
+        state.twinsVictoryShown === true;
       const wallVictory =
         !moonLordVictory &&
+        !planteraVictory &&
+        !queenBeeVictory &&
         !primeVictory &&
         !destroyerVictory &&
         !twinsVictory &&
         state.wallVictoryShown === true;
       const kingVictory =
         !moonLordVictory &&
+        !planteraVictory &&
+        !queenBeeVictory &&
         !primeVictory &&
         !destroyerVictory &&
         !twinsVictory &&
@@ -1885,6 +1931,8 @@ export class HudOverlay {
         state.kingSlimeVictoryShown === true;
       const wormVictory =
         !moonLordVictory &&
+        !planteraVictory &&
+        !queenBeeVictory &&
         !primeVictory &&
         !destroyerVictory &&
         !twinsVictory &&
@@ -1893,6 +1941,8 @@ export class HudOverlay {
         state.wormVictoryShown === true;
       const skeletronVictory =
         !moonLordVictory &&
+        !planteraVictory &&
+        !queenBeeVictory &&
         !primeVictory &&
         !destroyerVictory &&
         !twinsVictory &&
@@ -1903,21 +1953,25 @@ export class HudOverlay {
       const signature = [
         moonLordVictory
           ? 'moonlord'
-          : primeVictory
-            ? 'prime'
-            : destroyerVictory
-              ? 'destroyer'
-              : twinsVictory
-                ? 'twins'
-                : wallVictory
-                  ? 'wall'
-                  : kingVictory
-                    ? 'king'
-                    : wormVictory
-                      ? 'worm'
-                      : skeletronVictory
-                        ? 'skeletron'
-                        : 'eye',
+          : planteraVictory
+            ? 'plantera'
+            : queenBeeVictory
+              ? 'queenbee'
+              : primeVictory
+                ? 'prime'
+                : destroyerVictory
+                  ? 'destroyer'
+                  : twinsVictory
+                    ? 'twins'
+                    : wallVictory
+                      ? 'wall'
+                      : kingVictory
+                        ? 'king'
+                        : wormVictory
+                          ? 'worm'
+                          : skeletronVictory
+                            ? 'skeletron'
+                            : 'eye',
         state.time.dayCount,
         state.player.equippedArmor ?? 'none',
         getPlayerDefense(state.player),
@@ -1925,35 +1979,45 @@ export class HudOverlay {
         state.boss.defeatedCount,
         state.kingSlime?.defeatedCount ?? 0,
         state.wormBoss?.defeatedCount ?? 0,
+        state.queenBee?.defeatedCount ?? 0,
         state.wallBoss?.defeatedCount ?? 0,
         state.skeletron?.defeatedCount ?? 0,
         state.twinsBoss?.defeatedCount ?? 0,
         state.destroyerBoss?.defeatedCount ?? 0,
         state.skeletronPrime?.defeatedCount ?? 0,
+        state.plantera?.defeatedCount ?? 0,
         state.moonLord?.defeatedCount ?? 0,
       ].join('|');
       if (signature !== this.lastVictorySignature) {
         this.lastVictorySignature = signature;
         this.victoryTitle.textContent = moonLordVictory
           ? '弑杀月亮领主 · 终局大圆满！'
-          : primeVictory
-            ? '摧毁机械骷髅王 · 机械三王终结！'
-            : destroyerVictory
-              ? '粉碎毁灭者 · 钢铁巨虫陨落！'
-              : twinsVictory
-                ? '击毁双子魔眼 · 机械纪元征服！'
-                : wallVictory
-                  ? '击败血肉之墙 · 肉前大结局达成！'
-                  : kingVictory
-                    ? '击败史莱姆王 · 凝胶征服达成！'
-                    : wormVictory
-                      ? '全歼噬地巨虫 · 腐化征服达成！'
-                      : skeletronVictory
-                        ? '击败骷髅王 · 地牢诅咒解除！'
-                        : '击败暗夜之眼 · 通关达成！';
+          : planteraVictory
+            ? '斩杀世纪之花 · 丛林霸主陨落！'
+            : queenBeeVictory
+              ? '击败蜂后 · 丛林蜂巢制霸！'
+              : primeVictory
+                ? '摧毁机械骷髅王 · 机械三王终结！'
+                : destroyerVictory
+                  ? '粉碎毁灭者 · 钢铁巨虫陨落！'
+                  : twinsVictory
+                    ? '击毁双子魔眼 · 机械纪元征服！'
+                    : wallVictory
+                      ? '击败血肉之墙 · 肉前大结局达成！'
+                      : kingVictory
+                        ? '击败史莱姆王 · 凝胶征服达成！'
+                        : wormVictory
+                          ? '全歼噬地巨虫 · 腐化征服达成！'
+                          : skeletronVictory
+                            ? '击败骷髅王 · 地牢诅咒解除！'
+                            : '击败暗夜之眼 · 通关达成！';
         this.victorySub.textContent = moonLordVictory
           ? '星界陨落，你获得了夜明锭与日耀之翼！快去锻造终极神兵「天顶剑」，按 B 查看全 Boss 图鉴！'
-          : primeVictory
+          : planteraVictory
+            ? '丛林的怒火已平息，你获得了「种子弯刀」与「孢子囊」饰品！'
+            : queenBeeVictory
+              ? '蜂群已臣服，你获得了自动追踪「蜂枪」与反击「蜂巢」饰品！'
+              : primeVictory
             ? '你获得了恐惧之魂与神圣锭，快去锻造终局传说神兵「泰拉刃」与神圣护甲！'
             : destroyerVictory
               ? '你获得了力量之魂与神圣锭，距离终局神兵「泰拉刃」更进一步！'
@@ -2111,7 +2175,8 @@ export class HudOverlay {
 
   private renderShop(state: GameState): string {
     const coins = state.player.coins ?? 0;
-    return SHOP_OFFERS.map((offer) => {
+    const offers = getShopOffersForNpc(state.activeShopNpc);
+    return offers.map((offer) => {
       const item = ITEMS[offer.itemId];
       const affordable = coins >= offer.price;
       const accent = itemAccent(offer.itemId);
@@ -2291,6 +2356,8 @@ export class HudOverlay {
     const destroyerCount = state.destroyerBoss?.defeatedCount ?? 0;
     const primeCount = state.skeletronPrime?.defeatedCount ?? 0;
     const moonLordCount = state.moonLord?.defeatedCount ?? 0;
+    const queenBeeCount = state.queenBee?.defeatedCount ?? 0;
+    const planteraCount = state.plantera?.defeatedCount ?? 0;
     return `
       <div class="tr-victory-stat">
         <span>当前天数</span>
@@ -2331,6 +2398,10 @@ export class HudOverlay {
       <div class="tr-victory-stat">
         <span>机械骷髅王击败</span>
         <b>已击败 ${primeCount} 次</b>
+      </div>
+      <div class="tr-victory-stat">
+        <span>蜂后 / 世纪之花击败</span>
+        <b>${queenBeeCount} / ${planteraCount} 次</b>
       </div>
       <div class="tr-victory-stat">
         <span>月亮领主击败</span>

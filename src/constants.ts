@@ -1147,6 +1147,66 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#34d399',
     description: '全泰拉终极毕业神兵（伤害 95）：挥舞释放漫天历代名剑流光回旋斩！',
   },
+  abeemination: {
+    id: 'abeemination',
+    name: '憎恶之蜂',
+    category: 'summon',
+    maxStack: 20,
+    color: '#f59e0b',
+    accentColor: '#1f2937',
+    description: '散发出浓烈蜂蜜气息的召唤物：全时段使用召唤 Boss「蜂后」',
+  },
+  bee_gun: {
+    id: 'bee_gun',
+    name: '蜂枪',
+    category: 'magic',
+    maxStack: 1,
+    damage: 22,
+    manaCost: 6,
+    swingDuration: 0.22,
+    color: '#eab308',
+    accentColor: '#fef08a',
+    description: '蜂后掉落魔法武器（伤害 22，消耗 6 魔力）：每次发射 3 只自动追踪小蜜蜂',
+  },
+  honey_comb: {
+    id: 'honey_comb',
+    name: '蜂巢',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#d97706',
+    accentColor: '#fde047',
+    description: '蜂后掉落饰品：受到伤害时自动释放 4 只追踪小蜜蜂反击并获得蜂蜜回复',
+  },
+  plantera_bulb: {
+    id: 'plantera_bulb',
+    name: '世纪之花球茎',
+    category: 'summon',
+    maxStack: 20,
+    color: '#ec4899',
+    accentColor: '#4ade80',
+    description: '散发奇异花香的粉红球茎：全时段使用召唤困难模式 Boss「世纪之花」',
+  },
+  seedler: {
+    id: 'seedler',
+    name: '种子弯刀',
+    category: 'weapon',
+    maxStack: 1,
+    damage: 74,
+    swingDuration: 0.18,
+    range: 84,
+    color: '#22c55e',
+    accentColor: '#f472b6',
+    description: '世纪之花掉落神剑（伤害 74）：挥砍发射爆裂坚果，碎裂成 3 枚追踪花瓣破片',
+  },
+  spore_sac: {
+    id: 'spore_sac',
+    name: '孢子囊',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#16a34a',
+    accentColor: '#bef264',
+    description: '世纪之花掉落饰品：持续在玩家周围漂浮生成自动索敌的爆裂毒孢子',
+  },
 };
 
 export const SHOP_OFFERS: ShopOffer[] = [
@@ -1191,6 +1251,82 @@ export const SHOP_OFFERS: ShopOffer[] = [
     count: 1,
     price: 100,
     description: '在地狱召唤终极 Boss「血肉之墙」',
+  },
+];
+
+export const DEMOLITIONIST_SHOP_OFFERS: ShopOffer[] = [
+  {
+    id: 'demo_bombs_pack',
+    itemId: 'bomb',
+    count: 10,
+    price: 45,
+    description: '爆破专家特惠大箱炸弹 ×10，拆矿清怪神器',
+  },
+  {
+    id: 'demo_bombs_mega',
+    itemId: 'bomb',
+    count: 25,
+    price: 100,
+    description: '超值军火补给箱：炸弹 ×25',
+  },
+  {
+    id: 'demo_hellstone',
+    itemId: 'hellstone',
+    count: 10,
+    price: 90,
+    description: '地狱火药副产物：精炼狱石 ×10',
+  },
+  {
+    id: 'demo_iron_ore',
+    itemId: 'iron_ore',
+    count: 15,
+    price: 50,
+    description: '矿坑爆破回收铁矿 ×15',
+  },
+  {
+    id: 'demo_grappling_hook',
+    itemId: 'grappling_hook',
+    count: 1,
+    price: 120,
+    description: '矿洞探险专用精钢抓钩（按 F 飞荡）',
+  },
+];
+
+export const DRYAD_SHOP_OFFERS: ShopOffer[] = [
+  {
+    id: 'dryad_abeemination',
+    itemId: 'abeemination',
+    count: 1,
+    price: 60,
+    description: '丛林蜂巢引诱物：召唤 Boss「蜂后」',
+  },
+  {
+    id: 'dryad_plantera_bulb',
+    itemId: 'plantera_bulb',
+    count: 1,
+    price: 160,
+    description: '丛林异变球茎：召唤困难模式 Boss「世纪之花」',
+  },
+  {
+    id: 'dryad_mushroom',
+    itemId: 'mushroom',
+    count: 10,
+    price: 20,
+    description: '新鲜采集的森林生命蘑菇 ×10',
+  },
+  {
+    id: 'dryad_life_crystal',
+    itemId: 'life_crystal',
+    count: 1,
+    price: 150,
+    description: '自然结晶生命水晶：永久提升 +20 生命上限',
+  },
+  {
+    id: 'dryad_healing_potion',
+    itemId: 'healing_potion',
+    count: 5,
+    price: 55,
+    description: '草药提炼治疗药水 ×5',
   },
 ];
 
@@ -1544,6 +1680,26 @@ export const RECIPES: RecipeDef[] = [
     ingredients: [
       { itemId: 'terra_blade', count: 1 },
       { itemId: 'luminite_bar', count: 15 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_abeemination',
+    result: { itemId: 'abeemination', count: 1 },
+    ingredients: [
+      { itemId: 'wood', count: 12 },
+      { itemId: 'gel', count: 10 },
+      { itemId: 'iron_ore', count: 5 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_plantera_bulb',
+    result: { itemId: 'plantera_bulb', count: 1 },
+    ingredients: [
+      { itemId: 'hallowed_bar', count: 8 },
+      { itemId: 'soul_of_might', count: 3 },
+      { itemId: 'soul_of_fright', count: 3 },
     ],
     requiresWorkbench: true,
   },

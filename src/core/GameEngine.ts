@@ -52,6 +52,7 @@ import {
   performMountedStomp,
   updateEnemies,
   updateProjectiles,
+  updateSporeSac,
 } from '../systems/CombatSystem';
 import type { CombatCallbacks } from '../systems/CombatSystem';
 import {
@@ -110,6 +111,20 @@ import {
   summonMoonLord,
   updateMoonLord,
 } from '../systems/MoonLordSystem';
+import {
+  createInitialQueenBee,
+  summonQueenBee,
+  updateQueenBee,
+} from '../systems/QueenBeeSystem';
+import {
+  createInitialPlantera,
+  summonPlantera,
+  updatePlantera,
+} from '../systems/PlanteraSystem';
+import {
+  spawnAllTownNpcsForKit,
+  updateDryadBlessing,
+} from '../systems/TownNpcExtras';
 import { getMaxWingFlightTime } from '../render/ZenithVfx';
 import {
   fireGrappleHook,
@@ -314,6 +329,8 @@ export class GameEngine {
         this.state.destroyerVictoryShown = false;
         this.state.primeVictoryShown = false;
         this.state.moonLordVictoryShown = false;
+        this.state.queenBeeVictoryShown = false;
+        this.state.planteraVictoryShown = false;
       },
       onBuyOffer: (offerId) => this.handleBuyOffer(offerId),
       onCloseShop: () => {
@@ -393,12 +410,12 @@ export class GameEngine {
     const hotbarKit: Array<[number, ItemId, number]> = [
       [0, 'zenith', 1],
       [1, 'celestial_sigil', 2],
-      [2, 'terra_blade', 1],
-      [3, 'grappling_hook', 1],
-      [4, 'mythril_pickaxe', 1],
-      [5, 'magic_mirror', 1],
-      [6, 'healing_potion', 10],
-      [7, 'platform', 50],
+      [2, 'plantera_bulb', 2],
+      [3, 'abeemination', 2],
+      [4, 'seedler', 1],
+      [5, 'bee_gun', 1],
+      [6, 'grappling_hook', 1],
+      [7, 'healing_potion', 10],
       [8, 'torch', 50],
     ];
     for (const [slotIdx, itemId, count] of hotbarKit) {
@@ -408,25 +425,27 @@ export class GameEngine {
       }
       player.inventory[slotIdx] = { itemId, count };
     }
+    addItem(player, 'terra_blade', 1);
+    addItem(player, 'mythril_pickaxe', 1);
+    addItem(player, 'magic_mirror', 1);
+    addItem(player, 'honey_comb', 1);
+    addItem(player, 'spore_sac', 1);
+    addItem(player, 'platform', 50);
     addItem(player, 'arrow', 99);
     addItem(player, 'star_staff', 1);
-    addItem(player, 'demonite_bow', 1);
     addItem(player, 'worm_bait', 3);
     addItem(player, 'life_crystal', 2);
     addItem(player, 'suspicious_eye', 2);
     addItem(player, 'slime_crown', 2);
     addItem(player, 'slime_saddle', 1);
     addItem(player, 'fishing_rod', 1);
-    addItem(player, 'angel_wings', 1);
-    addItem(player, 'excalibur', 1);
     addItem(player, 'mechanical_eye', 2);
     addItem(player, 'mechanical_worm', 2);
     addItem(player, 'mechanical_skull', 2);
     addItem(player, 'luminite_bar', 15);
     addItem(player, 'bomb', 15);
     addItem(player, 'voodoo_doll', 2);
-    addItem(player, 'obsidian_skull', 1);
-    addItem(player, 'storage_chest', 2);
+    spawnAllTownNpcsForKit(this.state);
     saveToStorage(this.state);
     this.sound.playVictory();
     this.spawnParticles(
@@ -437,7 +456,7 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放全阶段测试礼包：天顶剑 + 泰拉刃 + 日耀之翼 + 神圣套 + 天界符×2 + 机械三王召唤物 + 300金币！',
+      '已发放 v0.8 终局礼包（天顶剑/种子弯刀/蜂枪/全Boss召唤物/日耀之翼），且商人、护士、爆破专家、树妖已集结营地！',
       4.8,
     );
   }
@@ -620,6 +639,8 @@ export class GameEngine {
       destroyerBoss: createInitialDestroyer(),
       skeletronPrime: createInitialSkeletronPrime(),
       moonLord: createInitialMoonLord(),
+      queenBee: createInitialQueenBee(),
+      plantera: createInitialPlantera(),
       grapple: null,
       projectiles: [],
       particles: [],
@@ -651,6 +672,8 @@ export class GameEngine {
       destroyerVictoryShown: false,
       primeVictoryShown: false,
       moonLordVictoryShown: false,
+      queenBeeVictoryShown: false,
+      planteraVictoryShown: false,
       dungeonGuardianCooldown: 0,
       hardmodeUnlocked: false,
       hardmodeOresBlessed: false,
@@ -712,7 +735,9 @@ export class GameEngine {
       this.state.twinsVictoryShown ||
       this.state.destroyerVictoryShown ||
       this.state.primeVictoryShown ||
-      this.state.moonLordVictoryShown;
+      this.state.moonLordVictoryShown ||
+      this.state.queenBeeVictoryShown ||
+      this.state.planteraVictoryShown;
     if (this.input.wasPressed('KeyR') && !uiOpen && !player.dead) {
       this.toggleSlimeMount();
     }
@@ -1076,7 +1101,11 @@ export class GameEngine {
     updateTwinsBoss(this.state, dt, this.buildBossCallbacks());
     updateDestroyer(this.state, dt, this.buildBossCallbacks());
     updateSkeletronPrime(this.state, dt, this.buildBossCallbacks());
+    updateQueenBee(this.state, dt, this.buildBossCallbacks());
+    updatePlantera(this.state, dt, this.buildBossCallbacks());
     updateMoonLord(this.state, dt, this.buildBossCallbacks());
+    updateDryadBlessing(this.state, dt);
+    updateSporeSac(this.state, dt, this.combatCallbacks);
     updateDungeonCurse(this.state, dt, this.buildBossCallbacks());
     if (this.state.player.dead) {
       this.state.player.mountedSlime = false;
@@ -1328,7 +1357,9 @@ export class GameEngine {
       state.twinsVictoryShown ||
       state.destroyerVictoryShown ||
       state.primeVictoryShown ||
-      state.moonLordVictoryShown
+      state.moonLordVictoryShown ||
+      state.queenBeeVictoryShown ||
+      state.planteraVictoryShown
     ) {
       player.miningTarget = null;
       return;
@@ -1527,6 +1558,14 @@ export class GameEngine {
             });
           } else if (selected?.itemId === 'celestial_sigil') {
             summonMoonLord(state, this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'abeemination') {
+            summonQueenBee(state, this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'plantera_bulb') {
+            summonPlantera(state, this.buildBossCallbacks(), {
               consumeItem: true,
             });
           }

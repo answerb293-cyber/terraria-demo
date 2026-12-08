@@ -15,6 +15,8 @@ import { createInitialTwinsBoss } from './TwinsBossSystem';
 import { createInitialDestroyer } from './DestroyerSystem';
 import { createInitialSkeletronPrime } from './SkeletronPrimeSystem';
 import { createInitialMoonLord } from './MoonLordSystem';
+import { createInitialQueenBee } from './QueenBeeSystem';
+import { createInitialPlantera } from './PlanteraSystem';
 
 export const SAVE_STORAGE_KEY = 'terraria_demo_save_v3';
 
@@ -194,6 +196,18 @@ export function serializeGameState(state: GameState): string {
           defeatedCount: state.moonLord.defeatedCount,
         }
       : undefined,
+    queenBee: state.queenBee
+      ? {
+          defeated: state.queenBee.defeated,
+          defeatedCount: state.queenBee.defeatedCount,
+        }
+      : undefined,
+    plantera: state.plantera
+      ? {
+          defeated: state.plantera.defeated,
+          defeatedCount: state.plantera.defeatedCount,
+        }
+      : undefined,
     hardmodeUnlocked: state.hardmodeUnlocked ?? false,
     hardmodeOresBlessed: state.hardmodeOresBlessed ?? false,
   });
@@ -295,7 +309,14 @@ function parseStorageChests(value: unknown): StorageChestData[] | null {
 }
 
 function isNpcKind(value: unknown): value is NpcKind {
-  return value === 'guide' || value === 'merchant' || value === 'old_man';
+  return (
+    value === 'guide' ||
+    value === 'merchant' ||
+    value === 'old_man' ||
+    value === 'nurse' ||
+    value === 'demolitionist' ||
+    value === 'dryad'
+  );
 }
 
 function parseNpcs(value: unknown): NpcEntity[] | null {
@@ -872,6 +893,30 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     moonLordDefeatedCount = Math.floor(cnt);
   }
 
+  let queenBeeDefeated: boolean | undefined;
+  let queenBeeDefeatedCount: number | undefined;
+  if (parsed.queenBee !== undefined) {
+    const raw = parsed.queenBee;
+    if (!isRecord(raw)) return false;
+    const def = raw.defeated;
+    const cnt = readNumber(raw, 'defeatedCount');
+    if (typeof def !== 'boolean' || cnt === null || cnt < 0) return false;
+    queenBeeDefeated = def;
+    queenBeeDefeatedCount = Math.floor(cnt);
+  }
+
+  let planteraDefeated: boolean | undefined;
+  let planteraDefeatedCount: number | undefined;
+  if (parsed.plantera !== undefined) {
+    const raw = parsed.plantera;
+    if (!isRecord(raw)) return false;
+    const def = raw.defeated;
+    const cnt = readNumber(raw, 'defeatedCount');
+    if (typeof def !== 'boolean' || cnt === null || cnt < 0) return false;
+    planteraDefeated = def;
+    planteraDefeatedCount = Math.floor(cnt);
+  }
+
   let hardmodeUnlocked: boolean | undefined;
   if (parsed.hardmodeUnlocked !== undefined) {
     if (typeof parsed.hardmodeUnlocked !== 'boolean') {
@@ -1028,6 +1073,19 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   restoredMoonLord.defeatedCount = moonLordDefeatedCount ?? 0;
   state.moonLord = restoredMoonLord;
   state.moonLordVictoryShown = false;
+
+  const restoredQueenBee = createInitialQueenBee();
+  restoredQueenBee.defeated = queenBeeDefeated ?? false;
+  restoredQueenBee.defeatedCount = queenBeeDefeatedCount ?? 0;
+  state.queenBee = restoredQueenBee;
+  state.queenBeeVictoryShown = false;
+
+  const restoredPlantera = createInitialPlantera();
+  restoredPlantera.defeated = planteraDefeated ?? false;
+  restoredPlantera.defeatedCount = planteraDefeatedCount ?? 0;
+  state.plantera = restoredPlantera;
+  state.planteraVictoryShown = false;
+
   state.checklistOpen = false;
   state.grapple = null;
 

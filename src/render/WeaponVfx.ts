@@ -192,6 +192,7 @@ export function drawHeldWeaponAura(
       drawZenithHeldAura(ctx, size, now);
       return;
     }
+    case 'seedler':
     case 'terra_blade': {
       const breathe = 0.9 + 0.14 * Math.sin(t * 4.8);
       ctx.save();
@@ -1071,6 +1072,7 @@ export function drawWeaponSwingVfx(
       return;
     }
 
+    case 'seedler':
     case 'terra_blade': {
       // Ultimate emerald-and-gold Terra Blade grand crescent slash
       const a0 = -Math.PI * (0.9 + sweepExpand * 1.2);
@@ -2120,6 +2122,128 @@ export function drawEnhancedProjectile(
     case 'prime_bomb':
       drawPrimeBombProjectile(ctx, projectile, now);
       return;
+    case 'bee_stinger': {
+      const ang = Math.atan2(projectile.vy, projectile.vx);
+      ctx.save();
+      ctx.translate(projectile.x, projectile.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(-5, -2.6);
+      ctx.lineTo(-3, 0);
+      ctx.lineTo(-5, 2.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(-3, -1.5, 4, 3);
+      ctx.restore();
+      return;
+    }
+    case 'homing_bee': {
+      const flap = Math.sin(now * 0.06 + projectile.id * 2) * 3;
+      ctx.save();
+      ctx.translate(projectile.x, projectile.y);
+      if (projectile.vx < 0) ctx.scale(-1, 1);
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(-1, -4 + flap * 0.4, 3.5, 2, -0.3, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 4.5, 3, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#18181b';
+      ctx.fillRect(-1.5, -2.5, 2, 5);
+      ctx.restore();
+      return;
+    }
+    case 'plantera_seed':
+    case 'seedler_shard': {
+      const ang = Math.atan2(projectile.vy, projectile.vx);
+      const isPink = projectile.kind === 'seedler_shard';
+      ctx.save();
+      ctx.translate(projectile.x, projectile.y);
+      ctx.rotate(ang);
+      ctx.globalCompositeOperation = 'lighter';
+      drawRadialGlow(
+        ctx,
+        0,
+        0,
+        10,
+        isPink ? 'rgba(253, 242, 248, 0.8)' : 'rgba(220, 252, 231, 0.8)',
+        isPink ? 'rgba(236, 72, 153, 0.45)' : 'rgba(74, 222, 128, 0.45)',
+        'rgba(0, 0, 0, 0)',
+        0.45,
+      );
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = isPink ? '#f472b6' : '#4ade80';
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.lineTo(-4, -3.2);
+      ctx.lineTo(-6, 0);
+      ctx.lineTo(-4, 3.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, -1, 4, 2);
+      ctx.restore();
+      return;
+    }
+    case 'thorn_ball':
+    case 'seedler_nut': {
+      const spin = now * 0.012 + projectile.id;
+      const isThorn = projectile.kind === 'thorn_ball';
+      ctx.save();
+      ctx.translate(projectile.x, projectile.y);
+      ctx.rotate(spin);
+      ctx.fillStyle = isThorn ? '#db2777' : '#15803d';
+      ctx.beginPath();
+      ctx.arc(0, 0, isThorn ? 7 : 6, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = isThorn ? '#fbcfe8' : '#bbf7d0';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i * TAU) / 6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 5, Math.sin(a) * 5);
+        ctx.lineTo(Math.cos(a) * 10, Math.sin(a) * 10);
+        ctx.stroke();
+      }
+      ctx.fillStyle = isThorn ? '#f472b6' : '#4ade80';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.5, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+    case 'spore_orb': {
+      const pulse = 0.8 + 0.25 * Math.sin(now * 0.01 + projectile.id);
+      ctx.save();
+      ctx.translate(projectile.x, projectile.y);
+      ctx.globalCompositeOperation = 'lighter';
+      drawRadialGlow(
+        ctx,
+        0,
+        0,
+        14 * pulse,
+        'rgba(236, 252, 203, 0.85)',
+        'rgba(132, 204, 22, 0.45)',
+        'rgba(22, 163, 74, 0)',
+        0.45,
+      );
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = '#84cc16';
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#fef9c3';
+      ctx.beginPath();
+      ctx.arc(-1, -1, 1.8, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
     case 'flesh_laser':
       drawEnergyLaserProjectile(ctx, projectile, now, false);
       return;
