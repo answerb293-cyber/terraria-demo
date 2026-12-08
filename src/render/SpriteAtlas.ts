@@ -312,6 +312,11 @@ export class SpriteAtlas {
       this.itemIcons.set(itemId, dungeonIcon);
       return dungeonIcon;
     }
+    const fishingIcon = this.paintFishingItemIcon(itemId);
+    if (fishingIcon) {
+      this.itemIcons.set(itemId, fishingIcon);
+      return fishingIcon;
+    }
     if (DETAILED_ITEM_ICONS.has(itemId)) {
       const icon = this.paintItemIcon(itemId);
       this.itemIcons.set(itemId, icon);
@@ -2691,6 +2696,237 @@ export class SpriteAtlas {
       return true;
     }
     return false;
+  }
+
+  /**
+   * 32x32 fishing rewards: a lacquered wooden rod, a sleek blue bass, a radiant
+   * golden carp and a banded wooden crate.
+   */
+  private paintFishingItemIcon(itemId: ItemId): HTMLCanvasElement | null {
+    if (
+      itemId !== 'fishing_rod' &&
+      itemId !== 'bass' &&
+      itemId !== 'golden_carp' &&
+      itemId !== 'wooden_crate'
+    ) {
+      return null;
+    }
+    const { canvas, ctx } = createCanvas(32);
+    ctx.imageSmoothingEnabled = false;
+
+    if (itemId === 'fishing_rod') {
+      // Bamboo shaft running from the grip (bottom-left) to the flexible tip.
+      for (let i = 0; i < 24; i += 1) {
+        const x = 5 + i;
+        const y = 27 - Math.round(i * 0.92);
+        ctx.fillStyle = i % 4 === 0 ? '#fcd34d' : '#b45309';
+        ctx.fillRect(x, y, 2, 2);
+        ctx.fillStyle = 'rgba(253, 230, 138, 0.65)';
+        ctx.fillRect(x, y, 1, 1);
+      }
+      // Dark leather grip and golden reel seat.
+      ctx.fillStyle = '#4b2a12';
+      ctx.fillRect(3, 25, 6, 4);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(4, 25, 4, 3);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(9, 23, 3, 2);
+      // Spinning reel and crank.
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.arc(12, 26, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.arc(12, 26, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(13, 27, 3, 1);
+      ctx.fillRect(15, 26, 1, 2);
+      // Thin white line trailing off the tip.
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(29, 4);
+      ctx.quadraticCurveTo(31, 12, 25, 19);
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(25, 19, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(24, 19, 2, 1);
+      return canvas;
+    }
+
+    if (itemId === 'bass') {
+      // Body silhouette and blue back.
+      ctx.fillStyle = '#0284c7';
+      ctx.beginPath();
+      ctx.ellipse(15, 16, 11, 6.5, -0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.ellipse(15, 15, 10, 5.2, -0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.ellipse(15, 18, 8.5, 3.4, -0.1, 0, Math.PI * 2);
+      ctx.fill();
+      // Forked tail.
+      ctx.fillStyle = '#0369a1';
+      ctx.beginPath();
+      ctx.moveTo(26, 15);
+      ctx.lineTo(31, 9);
+      ctx.lineTo(30, 16);
+      ctx.lineTo(31, 23);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#7dd3fc';
+      ctx.beginPath();
+      ctx.moveTo(26, 15);
+      ctx.lineTo(30, 12);
+      ctx.lineTo(29, 16);
+      ctx.closePath();
+      ctx.fill();
+      // Dorsal and belly fins.
+      ctx.fillStyle = '#075985';
+      ctx.beginPath();
+      ctx.moveTo(10, 10);
+      ctx.lineTo(16, 6);
+      ctx.lineTo(20, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#0ea5e9';
+      ctx.beginPath();
+      ctx.moveTo(13, 21);
+      ctx.lineTo(17, 24);
+      ctx.lineTo(19, 20);
+      ctx.closePath();
+      ctx.fill();
+      // Gill, eye and lateral shine.
+      ctx.strokeStyle = '#075985';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(8, 16, 3.2, -1.1, 1.1);
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(21, 14, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(21, 13, 1, 1);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.beginPath();
+      ctx.moveTo(9, 14);
+      ctx.quadraticCurveTo(15, 12, 22, 13);
+      ctx.stroke();
+      return canvas;
+    }
+
+    if (itemId === 'golden_carp') {
+      const body = ctx.createLinearGradient(0, 8, 0, 26);
+      body.addColorStop(0, '#fef08a');
+      body.addColorStop(0.45, '#facc15');
+      body.addColorStop(1, '#b45309');
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.ellipse(14, 16, 11, 7, -0.08, 0, Math.PI * 2);
+      ctx.fill();
+      // Flowing tail and fins.
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.moveTo(25, 15);
+      ctx.quadraticCurveTo(32, 8, 29, 17);
+      ctx.quadraticCurveTo(32, 25, 24, 19);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.moveTo(11, 9);
+      ctx.quadraticCurveTo(15, 3, 18, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(12, 22);
+      ctx.quadraticCurveTo(15, 28, 19, 22);
+      ctx.closePath();
+      ctx.fill();
+      // Scales.
+      ctx.strokeStyle = 'rgba(180, 83, 9, 0.65)';
+      ctx.lineWidth = 1;
+      for (let row = 0; row < 3; row += 1) {
+        for (let col = 0; col < 4; col += 1) {
+          ctx.beginPath();
+          ctx.arc(9 + col * 3 + (row % 2), 13 + row * 3, 1.5, -0.4, Math.PI - 0.4);
+          ctx.stroke();
+        }
+      }
+      // Eye and bright highlight.
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.arc(6, 15, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(6, 14, 1, 1);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.beginPath();
+      ctx.ellipse(12, 11, 4, 1.2, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      return canvas;
+    }
+
+    // Wooden crate: plank body, iron corner brackets and a warm gold latch.
+    ctx.fillStyle = '#4b2a12';
+    ctx.fillRect(4, 6, 24, 22);
+    const planks = ['#a16207', '#b7791f', '#8a5209', '#a16207'];
+    for (let row = 0; row < 4; row += 1) {
+      ctx.fillStyle = planks[row];
+      ctx.fillRect(5, 7 + row * 5, 22, 4);
+      ctx.fillStyle = 'rgba(253, 230, 138, 0.32)';
+      ctx.fillRect(5, 7 + row * 5, 22, 1);
+      ctx.fillStyle = 'rgba(69, 26, 3, 0.5)';
+      ctx.fillRect(5, 10 + row * 5, 22, 1);
+    }
+    // Diagonal reinforcing brace.
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(6, 25);
+    ctx.lineTo(26, 8);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(6, 24);
+    ctx.lineTo(25, 8);
+    ctx.stroke();
+    // Iron corner brackets.
+    ctx.fillStyle = '#78716c';
+    ctx.fillRect(3, 5, 6, 3);
+    ctx.fillRect(23, 5, 6, 3);
+    ctx.fillRect(3, 27, 6, 3);
+    ctx.fillRect(23, 27, 6, 3);
+    ctx.fillStyle = '#d6d3d1';
+    ctx.fillRect(4, 5, 4, 1);
+    ctx.fillRect(24, 5, 4, 1);
+    // Golden latch and nails.
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillRect(14, 14, 4, 6);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(15, 15, 2, 3);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(15, 18, 2, 2);
+    for (const [nx, ny] of [
+      [6, 7],
+      [25, 7],
+      [6, 26],
+      [25, 26],
+    ]) {
+      ctx.fillStyle = '#e7e5e4';
+      ctx.fillRect(nx, ny, 1, 1);
+    }
+    return canvas;
   }
 
   private paintItemIcon(itemId: ItemId): HTMLCanvasElement {

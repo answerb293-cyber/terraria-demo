@@ -308,6 +308,17 @@ export const TILE_DEFS: Record<TileType, TileDef> = {
     minPickaxePower: 3,
     dropItem: 'dungeon_brick',
   },
+  [TileType.WaterTile]: {
+    type: TileType.WaterTile,
+    name: '清水',
+    solid: false,
+    platform: false,
+    opaque: false,
+    lightEmit: 0,
+    hardness: 99,
+    minPickaxePower: 999,
+    dropItem: null,
+  },
 };
 
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -870,6 +881,43 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#ef4444',
     description: '夜晚使用可再次召唤骷髅王',
   },
+  fishing_rod: {
+    id: 'fishing_rod',
+    name: '木钓竿',
+    category: 'tool',
+    maxStack: 1,
+    color: '#b45309',
+    accentColor: '#fde68a',
+    description: '在水池边点击抛竿，浮漂剧烈抖动出现 ! 时再次点击收杆钓鱼',
+  },
+  bass: {
+    id: 'bass',
+    name: '鲈鱼',
+    category: 'consumable',
+    maxStack: 30,
+    healAmount: 35,
+    color: '#38bdf8',
+    accentColor: '#e0f2fe',
+    description: '新鲜渔获：食用回复 35 点生命值',
+  },
+  golden_carp: {
+    id: 'golden_carp',
+    name: '金鲤鱼',
+    category: 'consumable',
+    maxStack: 30,
+    color: '#facc15',
+    accentColor: '#fef08a',
+    description: '稀有金色渔获：使用可直接兑换 80 金币',
+  },
+  wooden_crate: {
+    id: 'wooden_crate',
+    name: '木匣',
+    category: 'consumable',
+    maxStack: 30,
+    color: '#a16207',
+    accentColor: '#fbbf24',
+    description: '钓鱼宝藏箱：使用打开随机获得矿石、药水与金币',
+  },
 };
 
 export const SHOP_OFFERS: ShopOffer[] = [
@@ -1150,6 +1198,12 @@ export const RECIPES: RecipeDef[] = [
       { itemId: 'bone', count: 10 },
       { itemId: 'stone', count: 10 },
     ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_fishing_rod',
+    result: { itemId: 'fishing_rod', count: 1 },
+    ingredients: [{ itemId: 'wood', count: 8 }],
     requiresWorkbench: true,
   },
 ];

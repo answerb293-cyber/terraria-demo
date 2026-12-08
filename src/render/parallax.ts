@@ -1,0 +1,154 @@
+import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
+import type { GameState } from '../types';
+
+/**
+ * Blend weights for the day/night and biome parallax backdrop.
+ *
+ * The module is intentionally DOM-free: the renderer only consumes these
+ * numbers, while unit tests can exercise the whole transition logic directly.
+ */
+export interface ParallaxWeights {
+  /** 0..1, 1 at the surface / shallow caves, fading out with depth. */
+  surfaceVisibility: number;
+  /** 0..1, smoothly rising as the camera approaches the corruption. */
+  corruptionWeight: number;
+  /** 0..1, 1 near the dungeon entrance, fading over 32 tiles. */
+  dungeonWeight: number;
+  /** 0..1, smoothly rising just above the underworld ceiling. */
+  underworldWeight: number;
+  /** 0..1, warm dusk/dawn tint. */
+  duskFactor: number;
+  /** 0..1, full night factor. */
+  nightFactor: number;
+}
+
+const SURFACE_FADE_START = 4;
+const SURFACE_FADE_END = 22;
+const CORRUPTION_HALF_BAND = 18;
+const DUNGEON_FULL_RADIUS = 16;
+const DUNGEON_FADE_RADIUS = 32;
+const UNDERWORLD_FADE_START = 14;
+const UNDERWORLD_FADE_END = 2;
+const NIGHT_START = 0.6;
+const NIGHT_FULL = 0.7;
+const DAWN_START = 0.95;
+const DUSK_HALF_WIDTH = 0.12;
+const DAWN_WARM_START = 0.94;
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function smoothstep(value: number): number {
+  const t = clamp01(value);
+  return t * t * (3 - 2 * t);
+}
+
+function wrap01(value: number): number {
+  const wrapped = value % 1;
+  return wrapped < 0 ? wrapped + 1 : wrapped;
+}
+
+/**
+ * Pure, allocation-free computation of every parallax blend weight.
+ * Camera-centre tile coordinates are used so the backdrop follows the view,
+ * with a player-position fallback for camera-less test harnesses.
+ */
+export function computeParallaxWeights(state: GameState): ParallaxWeights {
+  const camera = state.camera;
+  const camTx =
+    camera.width > 0
+      ? Math.floor((camera.x + camera.width * 0.5) / TILE_SIZE)
+      : Math.floor((state.player.x + state.player.width * 0.5) / TILE_SIZE);
+  const camTy =
+    camera.height > 0
+      ? Math.floor((camera.y + camera.height * 0.5) / TILE_SIZE)
+      : Math.floor((state.player.y + state.player.height * 0.5) / TILE_SIZE);
+
+  const surfaceHeights = state.world.surfaceHeights;
+  let surfaceY = state.world.height;
+  if (surfaceHeights.length > 0) {
+    const index = Math.max(0, Math.min(surfaceHeights.length - 1, camTx));
+    surfaceY = surfaceHeights[index] ?? state.world.height;
+  }
+
+  // Surface visibility: full above the fade start, linear fade to zero.
+  const surfaceVisibility = clamp01(
+    1 -
+      (camTy - (surfaceY + SURFACE_FADE_START)) /
+        (SURFACE_FADE_END - SURFACE_FADE_START),
+  );
+
+  // Corruption: a symmetric 36-tile transition band around its start column.
+  const corruptionStartX = state.world.corruptionStartX;
+  const corruptionWeight =
+    corruptionStartX === undefined
+      ? 0
+      : smoothstep(
+          (camTx - (corruptionStartX - CORRUPTION_HALF_BAND)) /
+            (CORRUPTION_HALF_BAND * 2),
+        );
+
+  // Dungeon: 1 within 16 tiles of the entrance, smooth fade to zero at 32.
+  const dungeonEntranceX = state.world.dungeonEntranceX;
+  let dungeonWeight = 0;
+  if (dungeonEntranceX !== undefined) {
+    const distance = Math.abs(camTx - dungeonEntranceX);
+    dungeonWeight = smoothstep(
+      (DUNGEON_FADE_RADIUS - distance) /
+        (DUNGEON_FADE_RADIUS - DUNGEON_FULL_RADIUS),
+    );
+  }
+
+  // Underworld: rises across the last 12 rows above the hell ceiling.
+  const underworldStartY =
+    state.world.underworldStartY ?? UNDERWORLD_START_Y;
+  const underworldWeight = smoothstep(
+    (camTy - (underworldStartY - UNDERWORLD_FADE_START)) /
+      (UNDERWORLD_FADE_START - UNDERWORLD_FADE_END),
+  );
+
+  const t = wrap01(state.time.dayTime);
+
+  // Night is full between 0.70 and 0.95, easing in at dusk and out at dawn.
+  const nightIn = smoothstep((t - NIGHT_START) / (NIGHT_FULL - NIGHT_START));
+  const nightOut = smoothstep((t - DAWN_START) / (1 - DAWN_START));
+  const nightFactor = clamp01(nightIn * (1 - nightOut));
+
+  // Warm light peaks at dusk (0.6) and again just before the day wraps.
+  const duskDistance = Math.abs(t - NIGHT_START);
+  const duskPeak = smoothstep(1 - duskDistance / DUSK_HALF_WIDTH);
+  const dawnPeak = smoothstep((t - DAWN_WARM_START) / (1 - DAWN_WARM_START));
+  const duskFactor = clamp01(Math.max(duskPeak, dawnPeak));
+
+  return {
+    surfaceVisibility: clamp01(surfaceVisibility),
+    corruptionWeight: clamp01(corruptionWeight),
+    dungeonWeight: clamp01(dungeonWeight),
+    underworldWeight: clamp01(underworldWeight),
+    duskFactor,
+    nightFactor,
+  };
+}
+
+/**
+ * Wraps a parallax scroll distance into `[0, period)`.
+ * The double modulo keeps negative camera coordinates positive so tiled
+ * layers seam perfectly no matter how large the world coordinate becomes.
+ */
+export function computeLayerOffset(
+  cameraX: number,
+  factor: number,
+  period: number,
+): number {
+  if (
+    !Number.isFinite(cameraX) ||
+    !Number.isFinite(factor) ||
+    !Number.isFinite(period) ||
+    period <= 0
+  ) {
+    return 0;
+  }
+  const raw = cameraX * factor;
+  return ((raw % period) + period) % period;
+}

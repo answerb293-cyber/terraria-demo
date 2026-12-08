@@ -21,6 +21,11 @@ import type {
   WormSegment,
 } from '../types';
 import { getPlayerDefense } from '../systems/InventorySystem';
+import {
+  computeLayerOffset,
+  computeParallaxWeights,
+  type ParallaxWeights,
+} from './parallax';
 import { SpriteAtlas } from './SpriteAtlas';
 
 interface Star {
@@ -64,6 +69,43 @@ function mixColor(from: string, to: string, t: number): string {
   const g = Math.round(a[1] + (b[1] - a[1]) * amount);
   const bl = Math.round(a[2] + (b[2] - a[2]) * amount);
   return `rgb(${r}, ${g}, ${bl})`;
+}
+
+function rgba(color: string, alpha: number): string {
+  const [r, g, b] = hexToRgb(color);
+  return `rgba(${r}, ${g}, ${b}, ${clamp01(alpha).toFixed(3)})`;
+}
+
+/** Cheap deterministic hash used by decorative silhouettes. */
+function hash01(value: number): number {
+  const raw = Math.sin(value * 12.9898 + 78.233) * 43758.5453;
+  return raw - Math.floor(raw);
+}
+
+const TAU = Math.PI * 2;
+
+/** Normalised far-mountain ridge height (0..~1) for a seamless period. */
+function mountainProfile(phase: number, corruption: number): number {
+  const forest =
+    0.52 +
+    0.18 * Math.sin(phase) +
+    0.11 * Math.sin(phase * 2 + 1.2) +
+    0.07 * Math.sin(phase * 3 + 0.6);
+  const jagged =
+    0.46 +
+    0.34 * Math.pow(Math.abs(Math.sin(phase * 3 + 0.4)), 1.55) +
+    0.12 * Math.sin(phase * 5 + 2.1);
+  return Math.max(0.1, forest + (jagged - forest) * corruption);
+}
+
+/** Normalised gentle-hill profile (0..~1) for a seamless period. */
+function hillProfile(phase: number): number {
+  return (
+    0.5 +
+    0.18 * Math.sin(phase) +
+    0.1 * Math.sin(phase * 2 + 0.9) +
+    0.06 * Math.sin(phase * 3 + 2.3)
+  );
 }
 
 function roundedRect(
@@ -149,6 +191,7 @@ export class GameRenderer {
     this.ctx.clearRect(0, 0, viewWidth, viewHeight);
 
     this.drawSky(state, viewWidth, viewHeight, now);
+    this.drawParallaxBackground(state, viewWidth, viewHeight, now);
 
     const camera = state.camera;
     let shakeX = 0;
@@ -171,6 +214,7 @@ export class GameRenderer {
     this.drawBombs(state, now);
     this.drawProjectiles(state);
     this.drawPlayer(state);
+    this.drawFishingBobber(state, now);
     this.drawBoss(state);
     this.drawKingSlime(state);
     this.drawSkeletron(state);
@@ -355,6 +399,632 @@ export class GameRenderer {
     ctx.globalAlpha = 1;
   }
 
+  /**
+   * Biome / day-night parallax backdrop. It is painted in screen space right
+   * after the sky, so terrain walls and tiles always occlude it and the
+   * foreground stays perfectly readable.
+   */
+  private drawParallaxBackground(
+    state: GameState,
+    width: number,
+    height: number,
+    now: number,
+  ): void {
+    const weights = computeParallaxWeights(state);
+    const camX = state.camera.x;
+    if (weights.surfaceVisibility > 0.02) {
+      const camTx = Math.floor(
+        (state.camera.x + state.camera.width / 2) / TILE_SIZE,
+      );
+      const surfaceHeights = state.world.surfaceHeights;
+      const surfaceIndex = Math.max(
+        0,
+        Math.min(surfaceHeights.length - 1, camTx),
+      );
+      const surfaceTile =
+        surfaceHeights[surfaceIndex] ?? state.world.height;
+      const horizon = clamp(
+        surfaceTile * TILE_SIZE - state.camera.y,
+        height * 0.34,
+        height * 0.78,
+      );
+      this.drawParallaxClouds(weights, width, height, now, camX);
+      this.drawFarMountains(weights, width, height, horizon, camX);
+      this.drawMidgroundForest(weights, width, height, horizon, camX);
+      this.drawNearMist(weights, width, height, horizon, camX);
+    }
+    if (weights.underworldWeight > 0.02) {
+      this.drawUnderworldParallax(weights, width, height, now, camX);
+    }
+  }
+
+  /** Eleven softly layered pixel clouds tinted by time of day and biome. */
+  private drawParallaxClouds(
+    weights: ParallaxWeights,
+    width: number,
+    height: number,
+    now: number,
+    camX: number,
+  ): void {
+    const ctx = this.ctx;
+    const period = width + 320;
+    const offset = computeLayerOffset(camX, 0.06, period);
+    const drift = (now * 0.004) % period;
+    let color = mixColor('#eef7ff', '#ffb27a', weights.duskFactor * 0.9);
+    color = mixColor(color, '#26324f', weights.nightFactor * 0.86);
+    color = mixColor(color, '#594768', weights.corruptionWeight * 0.8);
+    const baseAlpha =
+      weights.surfaceVisibility * (0.5 - weights.nightFactor * 0.16);
+    if (baseAlpha <= 0.01) {
+      return;
+    }
+
+    ctx.save();
+    ctx.fillStyle = color;
+    for (let i = 0; i < 11; i += 1) {
+      let x =
+        i * (period / 11) +
+        hash01(i * 3.7) * 54 +
+        drift -
+        offset;
+      if (x < -240) {
+        x += period;
+      } else if (x > width + 240) {
+        x -= period;
+      }
+      const y =
+        height * (0.1 + hash01(i * 7.1) * 0.3) +
+        Math.sin(now * 0.00035 + i * 1.7) * 3;
+      const scale = 0.62 + hash01(i * 5.3) * 0.78;
+      const cloudWidth = 48 * scale;
+      const cloudHeight = 13 * scale;
+      ctx.globalAlpha = clamp01(
+        baseAlpha * (0.5 + hash01(i * 9.2) * 0.38),
+      );
+      ctx.beginPath();
+      ctx.ellipse(x, y, cloudWidth * 0.34, cloudHeight * 0.7, 0, 0, TAU);
+      ctx.ellipse(
+        x - cloudWidth * 0.3,
+        y + cloudHeight * 0.1,
+        cloudWidth * 0.24,
+        cloudHeight * 0.5,
+        0,
+        0,
+        TAU,
+      );
+      ctx.ellipse(
+        x + cloudWidth * 0.32,
+        y + cloudHeight * 0.12,
+        cloudWidth * 0.26,
+        cloudHeight * 0.55,
+        0,
+        0,
+        TAU,
+      );
+      ctx.ellipse(
+        x + cloudWidth * 0.02,
+        y - cloudHeight * 0.28,
+        cloudWidth * 0.22,
+        cloudHeight * 0.58,
+        0,
+        0,
+        TAU,
+      );
+      ctx.fill();
+      ctx.fillRect(
+        x - cloudWidth * 0.44,
+        y + cloudHeight * 0.06,
+        cloudWidth * 0.88,
+        cloudHeight * 0.42,
+      );
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /** Far ridge line (parallax 0.12) with corruption peaks and dungeon spires. */
+  private drawFarMountains(
+    weights: ParallaxWeights,
+    width: number,
+    height: number,
+    horizon: number,
+    camX: number,
+  ): void {
+    const ctx = this.ctx;
+    const period = 780;
+    const offset = computeLayerOffset(camX, 0.12, period);
+    const layerHeight = clamp(height * 0.3, 110, 260);
+    const baseY = horizon + height * 0.045;
+    const corruption = weights.corruptionWeight;
+    let ridgeColor = mixColor('#4f7d90', '#3a2548', corruption);
+    ridgeColor = mixColor(
+      ridgeColor,
+      '#151d31',
+      weights.nightFactor * 0.78,
+    );
+    ridgeColor = mixColor(
+      ridgeColor,
+      '#e8a26a',
+      weights.duskFactor * 0.18,
+    );
+
+    ctx.save();
+    ctx.globalAlpha = weights.surfaceVisibility * 0.68;
+    ctx.fillStyle = ridgeColor;
+    ctx.beginPath();
+    ctx.moveTo(-40, height);
+    for (let x = -40; x <= width + 40; x += 16) {
+      const phase = ((x + offset) / period) * TAU;
+      const ridge = mountainProfile(phase, corruption);
+      ctx.lineTo(x, baseY - ridge * layerHeight);
+    }
+    ctx.lineTo(width + 40, height);
+    ctx.closePath();
+    ctx.fill();
+
+    if (weights.dungeonWeight > 0.02) {
+      const spireColor = mixColor(ridgeColor, '#0a1220', 0.62);
+      ctx.globalAlpha =
+        weights.surfaceVisibility * 0.72 * weights.dungeonWeight;
+      ctx.fillStyle = spireColor;
+      const blocks = Math.ceil(width / period) + 2;
+      for (let tile = -1; tile <= blocks; tile += 1) {
+        const segmentStart = tile * period - offset;
+        for (let j = 0; j < 3; j += 1) {
+          const local =
+            period * (0.16 + j * 0.29) +
+            hash01(tile * 13.1 + j * 7.7) * period * 0.09;
+          const sx = segmentStart + local;
+          if (sx < -50 || sx > width + 50) {
+            continue;
+          }
+          const phase = ((sx + offset) / period) * TAU;
+          const ridgeY =
+            baseY - mountainProfile(phase, corruption) * layerHeight;
+          const towerHeight =
+            layerHeight * (0.34 + hash01(tile * 3.9 + j * 11.3) * 0.38);
+          const towerWidth = 8 + hash01(tile * 5.3 + j * 2.1) * 9;
+          ctx.fillRect(
+            sx - towerWidth / 2,
+            ridgeY - towerHeight,
+            towerWidth,
+            towerHeight + 4,
+          );
+          ctx.beginPath();
+          ctx.moveTo(sx - towerWidth * 0.78, ridgeY - towerHeight);
+          ctx.lineTo(sx, ridgeY - towerHeight - towerWidth * 1.9);
+          ctx.lineTo(sx + towerWidth * 0.78, ridgeY - towerHeight);
+          ctx.closePath();
+          ctx.fill();
+          // Two small flanking steeples give the silhouette a gothic rhythm.
+          ctx.fillRect(sx - towerWidth * 1.2, ridgeY - towerHeight * 0.55, 3, towerHeight * 0.55);
+          ctx.fillRect(sx + towerWidth * 0.95, ridgeY - towerHeight * 0.66, 3, towerHeight * 0.66);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /** Rolling hills and tree silhouettes (parallax 0.24). */
+  private drawMidgroundForest(
+    weights: ParallaxWeights,
+    width: number,
+    height: number,
+    horizon: number,
+    camX: number,
+  ): void {
+    const ctx = this.ctx;
+    const period = 640;
+    const offset = computeLayerOffset(camX, 0.24, period);
+    const baseY = horizon + height * 0.06;
+    const amplitude = height * 0.085;
+    const corruption = weights.corruptionWeight;
+    const dungeon = weights.dungeonWeight;
+    let hillColor = mixColor('#2e5b55', '#171f36', weights.nightFactor * 0.78);
+    hillColor = mixColor(hillColor, '#3b2348', corruption * 0.85);
+    hillColor = mixColor(hillColor, '#e0a06f', weights.duskFactor * 0.14);
+    const treeColor = mixColor(hillColor, '#0f1a22', 0.28);
+    const deadColor = mixColor('#4b2b5e', '#241a35', weights.nightFactor * 0.3);
+    const ruinColor = mixColor('#3a4150', '#151b26', weights.nightFactor * 0.4);
+    const forestPresence = clamp01(
+      1 - Math.max(corruption, dungeon) * 0.92,
+    );
+
+    ctx.save();
+    ctx.globalAlpha = weights.surfaceVisibility * 0.74;
+    ctx.fillStyle = hillColor;
+    ctx.beginPath();
+    ctx.moveTo(-40, height);
+    for (let x = -40; x <= width + 40; x += 18) {
+      const phase = ((x + offset) / period) * TAU;
+      ctx.lineTo(x, baseY - hillProfile(phase) * amplitude);
+    }
+    ctx.lineTo(width + 40, height);
+    ctx.closePath();
+    ctx.fill();
+
+    const blocks = Math.ceil(width / period) + 2;
+    if (forestPresence > 0.02) {
+      ctx.globalAlpha =
+        weights.surfaceVisibility * 0.66 * forestPresence;
+      ctx.fillStyle = treeColor;
+      for (let tile = -1; tile <= blocks; tile += 1) {
+        const segmentStart = tile * period - offset;
+        for (let j = 0; j < 9; j += 1) {
+          const local =
+            ((j + 0.15 + hash01(tile * 31.7 + j * 7.3) * 0.7) / 9) *
+            period;
+          const sx = segmentStart + local;
+          if (sx < -24 || sx > width + 24) {
+            continue;
+          }
+          const phase = ((sx + offset) / period) * TAU;
+          const hy = baseY - hillProfile(phase) * amplitude;
+          const scale = 0.72 + hash01(tile * 9.1 + j * 3.7) * 0.65;
+          if (j % 3 === 0) {
+            const trunkHeight = 7 * scale;
+            ctx.fillRect(sx - 1, hy - trunkHeight, 2, trunkHeight);
+            ctx.beginPath();
+            ctx.ellipse(
+              sx,
+              hy - trunkHeight - 8 * scale,
+              9 * scale,
+              8 * scale,
+              0,
+              0,
+              TAU,
+            );
+            ctx.ellipse(
+              sx - 5 * scale,
+              hy - trunkHeight - 4 * scale,
+              6 * scale,
+              5 * scale,
+              0,
+              0,
+              TAU,
+            );
+            ctx.ellipse(
+              sx + 5 * scale,
+              hy - trunkHeight - 3 * scale,
+              6 * scale,
+              5 * scale,
+              0,
+              0,
+              TAU,
+            );
+            ctx.fill();
+          } else {
+            const trunkHeight = 10 * scale;
+            ctx.fillRect(sx - 1, hy - trunkHeight, 2, trunkHeight);
+            for (let tier = 0; tier < 3; tier += 1) {
+              const tierBottom = hy - trunkHeight - tier * 7 * scale;
+              const tierWidth = (12 - tier * 2.4) * scale;
+              ctx.beginPath();
+              ctx.moveTo(sx - tierWidth * 0.5, tierBottom);
+              ctx.lineTo(sx, tierBottom - 11 * scale);
+              ctx.lineTo(sx + tierWidth * 0.5, tierBottom);
+              ctx.closePath();
+              ctx.fill();
+            }
+          }
+        }
+      }
+    }
+
+    if (corruption > 0.02) {
+      ctx.globalAlpha = weights.surfaceVisibility * 0.7 * corruption;
+      ctx.strokeStyle = deadColor;
+      ctx.lineCap = 'round';
+      for (let tile = -1; tile <= blocks; tile += 1) {
+        const segmentStart = tile * period - offset;
+        for (let j = 0; j < 6; j += 1) {
+          const local =
+            ((j + 0.3 + hash01(tile * 17.3 + j * 5.9) * 0.5) / 6) *
+            period;
+          const sx = segmentStart + local;
+          if (sx < -30 || sx > width + 30) {
+            continue;
+          }
+          const phase = ((sx + offset) / period) * TAU;
+          const hy = baseY - hillProfile(phase) * amplitude;
+          const treeHeight = 22 + hash01(tile * 4.7 + j * 8.1) * 26;
+          const widthScale = 0.8 + hash01(tile * 2.9 + j * 6.3) * 0.5;
+          ctx.lineWidth = Math.max(1, 1.8 * widthScale);
+          ctx.beginPath();
+          ctx.moveTo(sx, hy);
+          ctx.quadraticCurveTo(
+            sx - 4 * widthScale,
+            hy - treeHeight * 0.4,
+            sx + 2 * widthScale,
+            hy - treeHeight * 0.68,
+          );
+          ctx.moveTo(sx + 1, hy - treeHeight * 0.42);
+          ctx.quadraticCurveTo(
+            sx - 10 * widthScale,
+            hy - treeHeight * 0.5,
+            sx - 14 * widthScale,
+            hy - treeHeight * 0.76,
+          );
+          ctx.moveTo(sx + 1, hy - treeHeight * 0.55);
+          ctx.quadraticCurveTo(
+            sx + 10 * widthScale,
+            hy - treeHeight * 0.62,
+            sx + 15 * widthScale,
+            hy - treeHeight * 0.88,
+          );
+          ctx.moveTo(sx - 1, hy - treeHeight * 0.62);
+          ctx.lineTo(sx - 5, hy - treeHeight * 0.82);
+          ctx.stroke();
+        }
+      }
+      ctx.lineCap = 'butt';
+    }
+
+    if (dungeon > 0.02) {
+      ctx.globalAlpha = weights.surfaceVisibility * 0.62 * dungeon;
+      ctx.strokeStyle = ruinColor;
+      ctx.lineWidth = 3;
+      for (let tile = -1; tile <= blocks; tile += 1) {
+        const segmentStart = tile * period - offset;
+        for (let j = 0; j < 3; j += 1) {
+          const local =
+            ((j + 0.25 + hash01(tile * 23.9 + j * 4.1) * 0.5) / 3) *
+            period;
+          const sx = segmentStart + local;
+          if (sx < -40 || sx > width + 40) {
+            continue;
+          }
+          const phase = ((sx + offset) / period) * TAU;
+          const hy = baseY - hillProfile(phase) * amplitude;
+          const archWidth = 18 + hash01(tile * 6.1 + j * 9.7) * 16;
+          const archHeight = 24 + hash01(tile * 8.7 + j * 2.3) * 20;
+          ctx.beginPath();
+          ctx.moveTo(sx - archWidth * 0.5, hy);
+          ctx.lineTo(sx - archWidth * 0.5, hy - archHeight);
+          ctx.arc(sx, hy - archHeight, archWidth * 0.5, Math.PI, 0);
+          ctx.lineTo(sx + archWidth * 0.5, hy);
+          ctx.stroke();
+          ctx.fillStyle = ruinColor;
+          ctx.fillRect(sx - archWidth * 0.5 - 2, hy - archHeight - 4, 4, 5);
+          ctx.fillRect(sx + archWidth * 0.5 - 2, hy - archHeight - 8, 4, 9);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /** Low foreground hills and a restrained atmospheric mist band (0.38). */
+  private drawNearMist(
+    weights: ParallaxWeights,
+    width: number,
+    height: number,
+    horizon: number,
+    camX: number,
+  ): void {
+    const ctx = this.ctx;
+    const period = 520;
+    const offset = computeLayerOffset(camX, 0.38, period);
+    const baseY = horizon + height * 0.025;
+    const amplitude = height * 0.045;
+    let hillColor = mixColor('#21433f', '#0f1727', weights.nightFactor * 0.8);
+    hillColor = mixColor(hillColor, '#2c1b36', weights.corruptionWeight * 0.8);
+    hillColor = mixColor(hillColor, '#d99a68', weights.duskFactor * 0.12);
+
+    ctx.save();
+    ctx.globalAlpha = weights.surfaceVisibility * 0.62;
+    ctx.fillStyle = hillColor;
+    ctx.beginPath();
+    ctx.moveTo(-40, height);
+    for (let x = -40; x <= width + 40; x += 20) {
+      const phase = ((x + offset) / period) * TAU;
+      ctx.lineTo(x, baseY - hillProfile(phase * 1.07 + 1.3) * amplitude);
+    }
+    ctx.lineTo(width + 40, height);
+    ctx.closePath();
+    ctx.fill();
+
+    let mistColor = mixColor('#dff4ff', '#ffc08a', weights.duskFactor * 0.8);
+    mistColor = mixColor(mistColor, '#8494b5', weights.nightFactor * 0.52);
+    mistColor = mixColor(mistColor, '#9b7cb0', weights.corruptionWeight * 0.6);
+    const fogTop = horizon - height * 0.1;
+    const fogBottom = horizon + height * 0.06;
+    const fog = ctx.createLinearGradient(0, fogTop, 0, fogBottom);
+    const mistAlpha = weights.surfaceVisibility;
+    fog.addColorStop(0, rgba(mistColor, 0));
+    fog.addColorStop(0.35, rgba(mistColor, 0.11 * mistAlpha));
+    fog.addColorStop(0.66, rgba(mistColor, 0.075 * mistAlpha));
+    fog.addColorStop(1, rgba(mistColor, 0));
+    ctx.fillStyle = fog;
+    ctx.fillRect(0, fogTop, width, fogBottom - fogTop);
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /** Underworld cave backdrop, obsidian pillars, ruined keeps and embers. */
+  private drawUnderworldParallax(
+    weights: ParallaxWeights,
+    width: number,
+    height: number,
+    now: number,
+    camX: number,
+  ): void {
+    const ctx = this.ctx;
+    const alpha = weights.underworldWeight;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const cave = ctx.createLinearGradient(0, 0, 0, height);
+    cave.addColorStop(0, '#16070a');
+    cave.addColorStop(0.55, '#2a0e0d');
+    cave.addColorStop(1, '#12070a');
+    ctx.fillStyle = cave;
+    ctx.fillRect(0, 0, width, height);
+
+    const pulse = 0.72 + 0.28 * Math.sin(now * 0.0011);
+    const glow = ctx.createRadialGradient(
+      width * 0.5,
+      height * 1.08,
+      10,
+      width * 0.5,
+      height * 1.08,
+      width * 0.78,
+    );
+    glow.addColorStop(0, `rgba(255, 132, 48, ${(0.3 * pulse).toFixed(3)})`);
+    glow.addColorStop(0.45, 'rgba(239, 68, 68, 0.1)');
+    glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, height * 0.5, width, height * 0.5);
+
+    const leftGlow = ctx.createRadialGradient(
+      width * 0.16,
+      height * 1.02,
+      6,
+      width * 0.16,
+      height * 1.02,
+      width * 0.36,
+    );
+    leftGlow.addColorStop(0, `rgba(251, 146, 60, ${(0.14 * (1.3 - pulse)).toFixed(3)})`);
+    leftGlow.addColorStop(1, 'rgba(251, 146, 60, 0)');
+    ctx.fillStyle = leftGlow;
+    ctx.fillRect(0, height * 0.58, width * 0.6, height * 0.42);
+
+    // Far obsidian pillars (parallax 0.18).
+    const pillarPeriod = 760;
+    const pillarOffset = computeLayerOffset(camX, 0.18, pillarPeriod);
+    const pillarBlocks = Math.ceil(width / pillarPeriod) + 2;
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.fillStyle = '#0a0509';
+    for (let tile = -1; tile <= pillarBlocks; tile += 1) {
+      const segmentStart = tile * pillarPeriod - pillarOffset;
+      for (let j = 0; j < 4; j += 1) {
+        const sx =
+          segmentStart +
+          pillarPeriod * (0.13 + j * 0.24) +
+          hash01(tile * 3.1 + j * 8.9) * 36;
+        if (sx < -70 || sx > width + 70) {
+          continue;
+        }
+        const pillarWidth = 24 + hash01(tile * 5.7 + j * 4.3) * 34;
+        const pillarHeight =
+          height * (0.32 + hash01(tile * 7.9 + j * 2.7) * 0.4);
+        const top = height - pillarHeight;
+        ctx.beginPath();
+        ctx.moveTo(sx - pillarWidth * 0.5, height + 12);
+        ctx.lineTo(sx - pillarWidth * 0.44, top + pillarWidth * 0.24);
+        ctx.lineTo(sx - pillarWidth * 0.08, top);
+        ctx.lineTo(sx + pillarWidth * 0.36, top + pillarWidth * 0.14);
+        ctx.lineTo(sx + pillarWidth * 0.5, height + 12);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // A faint ember rim on the nearest obsidian edges.
+    ctx.globalAlpha = alpha * 0.12;
+    ctx.fillStyle = '#f97316';
+    for (let tile = -1; tile <= pillarBlocks; tile += 1) {
+      const sx =
+        tile * pillarPeriod -
+        pillarOffset +
+        pillarPeriod * 0.13 +
+        hash01(tile * 3.1) * 36;
+      if (sx > -60 && sx < width + 60) {
+        ctx.fillRect(
+          sx - 12,
+          height - height * 0.28,
+          2,
+          height * 0.28,
+        );
+      }
+    }
+
+    // Mid ruined hell-keep towers (parallax 0.30).
+    const keepPeriod = 680;
+    const keepOffset = computeLayerOffset(camX, 0.3, keepPeriod);
+    const keepBlocks = Math.ceil(width / keepPeriod) + 2;
+    ctx.globalAlpha = alpha * 0.88;
+    ctx.fillStyle = '#1a0a10';
+    for (let tile = -1; tile <= keepBlocks; tile += 1) {
+      const segmentStart = tile * keepPeriod - keepOffset;
+      for (let j = 0; j < 3; j += 1) {
+        const sx =
+          segmentStart +
+          keepPeriod * (0.18 + j * 0.3) +
+          hash01(tile * 11.7 + j * 2.9) * 30;
+        if (sx < -70 || sx > width + 70) {
+          continue;
+        }
+        const towerWidth = 30 + hash01(tile * 4.3 + j * 9.1) * 26;
+        const towerHeight =
+          height * (0.16 + hash01(tile * 6.7 + j * 3.3) * 0.23);
+        const top = height - towerHeight;
+        ctx.fillRect(sx - towerWidth * 0.5, top, towerWidth, towerHeight + 8);
+        for (let merlon = 0; merlon < 3; merlon += 1) {
+          if (hash01(tile * 2.1 + j * 5.7 + merlon) > 0.28) {
+            ctx.fillRect(
+              sx - towerWidth * 0.5 + (merlon * towerWidth) / 3,
+              top - 7,
+              towerWidth / 4,
+              8,
+            );
+          }
+        }
+        // A ruined, jagged shoulder on one side of the keep.
+        ctx.fillRect(
+          sx + towerWidth * 0.5,
+          top + towerHeight * 0.22,
+          towerWidth * 0.32,
+          towerHeight * 0.78,
+        );
+      }
+    }
+    // Ember-lit keep windows.
+    ctx.globalAlpha = alpha * 0.5;
+    ctx.fillStyle = '#fb923c';
+    for (let tile = -1; tile <= keepBlocks; tile += 1) {
+      const segmentStart = tile * keepPeriod - keepOffset;
+      for (let j = 0; j < 3; j += 1) {
+        const sx =
+          segmentStart +
+          keepPeriod * (0.18 + j * 0.3) +
+          hash01(tile * 11.7 + j * 2.9) * 30;
+        if (sx < -40 || sx > width + 40) {
+          continue;
+        }
+        const towerWidth = 30 + hash01(tile * 4.3 + j * 9.1) * 26;
+        const towerHeight =
+          height * (0.16 + hash01(tile * 6.7 + j * 3.3) * 0.23);
+        ctx.fillRect(sx - 2, height - towerHeight + 12, 3, 4);
+        ctx.fillRect(sx + towerWidth * 0.24, height - towerHeight + 24, 3, 4);
+      }
+    }
+
+    // Twenty-two deterministically animated embers, no per-frame arrays.
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 22; i += 1) {
+      const speed = 0.000018 + (i % 6) * 0.000004;
+      const progress =
+        (now * speed + i * 0.137 + (i % 7) * 0.031) % 1;
+      const sway =
+        Math.sin(now * 0.0012 + i * 2.13) * (8 + (i % 4) * 5);
+      const x = ((i * 0.6180339 + 0.07) % 1) * width + sway;
+      const y = height - progress * height * 0.82;
+      const fade = Math.min(1, progress * 5, (1 - progress) * 3);
+      const size = 1 + (i % 3) * 0.8;
+      ctx.globalAlpha = clamp01(alpha * fade * 0.2);
+      ctx.fillStyle = i % 4 === 0 ? '#facc15' : '#fb923c';
+      ctx.beginPath();
+      ctx.arc(x, y, size * 2.4, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = clamp01(alpha * fade * 0.86);
+      ctx.fillStyle = i % 3 === 0 ? '#fde68a' : '#f97316';
+      ctx.fillRect(x - size * 0.5, y - size * 0.5, size, size);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
   private drawWorldTiles(state: GameState): void {
     const { world } = state;
     const camera = state.camera;
@@ -373,6 +1043,7 @@ export class GameRenderer {
     const ctx = this.ctx;
     const torchTiles: number[] = [];
     const lavaTiles: number[] = [];
+    const waveTime = performance.now() * 0.001;
     const walls = world.walls;
     const playerTy = Math.floor(
       (state.player.y + state.player.height / 2) / TILE_SIZE,
@@ -447,9 +1118,14 @@ export class GameRenderer {
         ) {
           const variation = (tx * 7 + ty * 13) % 3;
           if (inUnderworld) {
-            // Scorched crimson bedrock replaces the ordinary brown cave void.
+            // Scorched crimson bedrock stays translucent so the underworld
+            // parallax cavern, pillars and embers remain visible behind it.
             ctx.fillStyle =
-              variation === 0 ? '#2b1111' : variation === 1 ? '#381414' : '#311212';
+              variation === 0
+                ? 'rgba(43, 17, 17, 0.42)'
+                : variation === 1
+                  ? 'rgba(56, 20, 20, 0.42)'
+                  : 'rgba(49, 18, 18, 0.42)';
           } else {
             ctx.fillStyle =
               variation === 0 ? '#211918' : variation === 1 ? '#281e1c' : '#2e2320';
@@ -477,6 +1153,44 @@ export class GameRenderer {
         const sprite = this.atlas.getTileSprite(tile);
         if (sprite) {
           ctx.drawImage(sprite, screenX, screenY, TILE_SIZE, TILE_SIZE);
+        }
+
+        if (tile === TileType.WaterTile) {
+          // Crystal-clear, slightly translucent water. The surface is open sky
+          // above, so paint a soft animated highlight ripple along its rim.
+          const water = ctx.createLinearGradient(
+            screenX,
+            screenY,
+            screenX,
+            screenY + TILE_SIZE,
+          );
+          water.addColorStop(0, 'rgba(56, 189, 248, 0.56)');
+          water.addColorStop(0.55, 'rgba(14, 165, 233, 0.5)');
+          water.addColorStop(1, 'rgba(3, 105, 161, 0.62)');
+          ctx.fillStyle = water;
+          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+
+          const above =
+            ty > 0
+              ? (world.tiles[(ty - 1) * world.width + tx] as TileType)
+              : TileType.Air;
+          if (above === TileType.Air) {
+            ctx.strokeStyle = 'rgba(240, 249, 255, 0.82)';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            for (let px = 0; px <= TILE_SIZE; px += 2) {
+              const phase = waveTime * 2.4 + (tx * TILE_SIZE + px) * 0.22;
+              const wy = screenY + 2.4 + Math.sin(phase) * 1.3;
+              if (px === 0) {
+                ctx.moveTo(screenX + px, wy);
+              } else {
+                ctx.lineTo(screenX + px, wy);
+              }
+            }
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(224, 242, 254, 0.5)';
+            ctx.fillRect(screenX + 2, screenY + 5, TILE_SIZE - 4, 1);
+          }
         }
 
         if (tile === TileType.Torch) {
@@ -2292,6 +3006,110 @@ export class GameRenderer {
       ctx.fillRect(x, barY + 1, Math.max(0, Math.round((barWidth - 2) * ratio)), 1);
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  private drawFishingBobber(state: GameState, now: number): void {
+    const bobber = state.fishingBobber;
+    if (!bobber || !bobber.active) {
+      return;
+    }
+    const ctx = this.ctx;
+    const player = state.player;
+    const biting = bobber.biting;
+    const shake = biting ? Math.sin(now * 0.075) * 3.6 : 0;
+    const idleBob = bobber.inWater
+      ? Math.sin(bobber.bobPhase + now * 0.0022) * 1.7
+      : Math.sin(now * 0.005) * 0.7;
+    const bobX = bobber.x + shake;
+    const bobY = bobber.y + idleBob + (biting ? Math.sin(now * 0.12) * 2.2 : 0);
+
+    const handX = player.x + player.width / 2 + player.facing * 7;
+    const handY = player.y + player.height * 0.42;
+    const midX = (handX + bobX) / 2 + Math.sin(now * 0.0016) * 4;
+    const sag = Math.min(56, Math.hypot(bobX - handX, bobY - handY) * 0.1) + 5;
+
+    ctx.save();
+    // Elegant, faintly sagging monofilament line.
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(handX, handY);
+    ctx.quadraticCurveTo(midX, Math.max(handY, bobY) + sag, bobX, bobY);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.9)';
+    ctx.lineWidth = 1.05;
+    ctx.beginPath();
+    ctx.moveTo(handX, handY);
+    ctx.quadraticCurveTo(midX, Math.max(handY, bobY) + sag, bobX, bobY);
+    ctx.stroke();
+
+    if (bobber.inWater && biting) {
+      // Golden expanding splash rings telegraph the bite window.
+      for (let ring = 0; ring < 2; ring += 1) {
+        const progress = ((now * 0.0018 + ring * 0.5) % 1);
+        const alpha = (1 - progress) * 0.6;
+        ctx.strokeStyle = `rgba(250, 204, 21, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(
+          bobber.x,
+          bobber.y + 2,
+          5 + progress * 18,
+          2 + progress * 7,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+      }
+    } else if (bobber.inWater) {
+      const ripple = 0.5 + 0.5 * Math.sin(now * 0.004 + bobber.bobPhase);
+      ctx.strokeStyle = `rgba(224, 242, 254, ${(0.2 + ripple * 0.24).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(bobber.x, bobber.y + 2.4, 5.5, 2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Red-and-white float with a soft drop shadow.
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(bobX, bobY + 5.2, 4.6, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.arc(bobX, bobY, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(bobX, bobY, 4.2, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = biting ? '#facc15' : '#334155';
+    ctx.lineWidth = biting ? 1.5 : 1;
+    ctx.beginPath();
+    ctx.arc(bobX, bobY, 4.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#fef2f2';
+    ctx.fillRect(bobX - 1, bobY - 3, 2, 1);
+
+    if (biting) {
+      const pulse = 0.72 + 0.28 * Math.sin(now * 0.016);
+      ctx.fillStyle = `rgba(250, 204, 21, ${(0.5 * pulse).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(bobX, bobY, 8 + pulse * 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = 'bold 17px "Trebuchet MS", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(69, 26, 3, 0.9)';
+      ctx.strokeText('!', bobX, bobY - 11 - Math.abs(shake));
+      ctx.fillStyle = `rgba(253, 224, 71, ${pulse.toFixed(3)})`;
+      ctx.fillText('!', bobX, bobY - 11 - Math.abs(shake));
+    }
     ctx.restore();
   }
 
@@ -4591,6 +5409,9 @@ export class GameRenderer {
             break;
           case TileType.LavaTile:
             color = '#fb923c';
+            break;
+          case TileType.WaterTile:
+            color = '#38bdf8';
             break;
           default:
             break;

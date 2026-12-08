@@ -1,4 +1,4 @@
-import { SoundEngine } from '../audio/SoundEngine';
+import { SoundEngine, selectBgmTrack } from '../audio/SoundEngine';
 import {
   DAY_LENGTH_SECONDS,
   GRAVITY,
@@ -35,8 +35,10 @@ import {
   hasAccessory,
   isStorageChestEmpty,
   openChestAt,
+  quickStackToNearbyChests,
   removeStorageChest,
   restoreTrashSlot,
+  sortPlayerInventory,
   trashInventorySlot,
   unequipAccessory,
   withdrawFromChest,
@@ -50,6 +52,13 @@ import {
   updateProjectiles,
 } from '../systems/CombatSystem';
 import type { CombatCallbacks } from '../systems/CombatSystem';
+import {
+  castOrReelFishingRod,
+  openWoodenCrate,
+  redeemGoldenCarp,
+  updateFishingBobber,
+} from '../systems/FishingSystem';
+import type { FishingCallbacks } from '../systems/FishingSystem';
 import type { BossCallbacks } from '../systems/BossSystem';
 import { damageBoss, summonBoss, updateBoss } from '../systems/BossSystem';
 import {
@@ -156,6 +165,12 @@ export class GameEngine {
   private lastLightCameraY = Number.NaN;
   private lightDirty = true;
 
+  private readonly handleFirstInteraction = (): void => {
+    window.removeEventListener('keydown', this.handleFirstInteraction);
+    window.removeEventListener('mousedown', this.handleFirstInteraction);
+    this.sound.unlock();
+  };
+
   private readonly combatCallbacks: CombatCallbacks = {
     onHit: () => {
       this.sound.playHit();
@@ -190,6 +205,24 @@ export class GameEngine {
     },
     onStatusMessage: (message: string) => {
       this.setStatus(message, 1.8);
+    },
+    onDropItem: (x: number, y: number, itemId: ItemId, count: number) => {
+      this.spawnDropAt(x, y, itemId, count);
+    },
+  };
+
+  private readonly fishingCallbacks: FishingCallbacks = {
+    onSplash: () => {
+      this.sound.playSplash();
+    },
+    onCatch: () => {
+      this.sound.playPickup();
+    },
+    onFloatingText: (x: number, y: number, text: string, color: string) => {
+      this.addFloatingText(x, y, text, color);
+    },
+    onStatusMessage: (message: string) => {
+      this.setStatus(message, 2.2);
     },
     onDropItem: (x: number, y: number, itemId: ItemId, count: number) => {
       this.spawnDropAt(x, y, itemId, count);
@@ -238,6 +271,7 @@ export class GameEngine {
       onSave: () => this.handleManualSave(),
       onNewWorld: () => this.handleNewWorld(),
       onToggleMute: () => this.handleToggleMute(),
+      onToggleBgm: () => this.handleToggleBgm(),
       onCloseVictory: () => {
         this.state.victoryShown = false;
         this.state.wormVictoryShown = false;
@@ -253,6 +287,8 @@ export class GameEngine {
         this.state.activeDialogue = null;
       },
       onGrantV2Kit: () => this.grantV2Kit(),
+      onSortInventory: () => this.handleSortInventory(),
+      onQuickStack: () => this.handleQuickStack(),
       onTrashSlot: (slotIndex) => this.handleTrashSlot(slotIndex),
       onRestoreTrash: () => this.handleRestoreTrash(),
       onDepositToChest: (invSlotIndex) => this.handleDepositToChest(invSlotIndex),
@@ -261,7 +297,7 @@ export class GameEngine {
         this.state.openStorageChest = null;
       },
     });
-    this.hud.sync(this.state, this.sound.muted);
+    this.hud.sync(this.state, this.sound.muted, this.sound.bgmMuted, this.sound.currentTrack);
 
     this.input.mouseScreenX = this.viewWidth / 2;
     this.input.mouseScreenY = this.viewHeight / 2;
@@ -269,6 +305,12 @@ export class GameEngine {
     const startY = this.state.player.spawnY + this.state.player.height / 2;
     this.mouseWorldX = startX;
     this.mouseWorldY = startY;
+
+    // Browsers only allow an AudioContext to start after a user gesture.
+    // Unlock on the very first keyboard or mouse interaction so BGM can begin
+    // without a page-load autoplay warning.
+    window.addEventListener('keydown', this.handleFirstInteraction, { once: true });
+    window.addEventListener('mousedown', this.handleFirstInteraction, { once: true });
   }
 
   start(): void {
@@ -413,7 +455,7 @@ export class GameEngine {
 
     this.updateMouseWorld();
     this.renderer.render(this.state, this.mouseWorldX, this.mouseWorldY);
-    this.hud.sync(this.state, this.sound.muted);
+    this.hud.sync(this.state, this.sound.muted, this.sound.bgmMuted, this.sound.currentTrack);
     if (steps > 0) {
       this.input.endFrame();
     }
@@ -592,6 +634,7 @@ export class GameEngine {
       player.selectedSlot = ((shifted % HOTBAR_SIZE) + HOTBAR_SIZE) % HOTBAR_SIZE;
       player.miningTarget = null;
     }
+    this.cancelFishingOnHotbarChange();
     if (this.input.wasPressed('KeyT')) {
       this.toggleDayNight();
     }
@@ -623,6 +666,19 @@ export class GameEngine {
     this.state.inventoryOpen = !this.state.inventoryOpen;
     this.state.openStorageChest = null;
     this.state.player.miningTarget = null;
+  }
+
+  private cancelFishingOnHotbarChange(): void {
+    const bobber = this.state.fishingBobber;
+    if (!bobber || !bobber.active) {
+      return;
+    }
+    const player = this.state.player;
+    const selected = player.inventory[player.selectedSlot];
+    if (!selected || selected.itemId !== 'fishing_rod') {
+      this.state.fishingBobber = null;
+      this.setStatus('已收回鱼线', 1.2);
+    }
   }
 
   private handleTrashSlot(slotIndex: number): void {
@@ -672,6 +728,25 @@ export class GameEngine {
       `已从垃圾桶取回 ${ITEMS[itemId].name} ×${before - remaining}`,
       2.2,
     );
+  }
+
+  private handleSortInventory(): void {
+    const changed = sortPlayerInventory(this.state.player);
+    this.sound.playSort();
+    this.setStatus(changed ? '背包已整理' : '背包已很整齐', 2);
+  }
+
+  private handleQuickStack(): void {
+    const result = quickStackToNearbyChests(this.state);
+    if (result.movedItems > 0) {
+      this.sound.playSort();
+      this.setStatus(
+        `已向附近 ${result.affectedChests} 个宝箱快速堆叠 ${result.movedItems} 件物品`,
+        2.4,
+      );
+      return;
+    }
+    this.setStatus('附近宝箱没有可合并的同类物品', 2);
   }
 
   private handleDepositToChest(invSlotIndex: number): void {
@@ -779,6 +854,10 @@ export class GameEngine {
       if (item.category === 'consumable') {
         if (slot.itemId === 'life_crystal') {
           this.useLifeCrystal(slotIndex);
+        } else if (slot.itemId === 'wooden_crate') {
+          openWoodenCrate(this.state, slotIndex, this.fishingCallbacks);
+        } else if (slot.itemId === 'golden_carp') {
+          redeemGoldenCarp(this.state, slotIndex, this.fishingCallbacks);
         } else {
           this.useConsumable(slotIndex);
         }
@@ -825,13 +904,22 @@ export class GameEngine {
     this.mouseWorldX = this.state.player.spawnX + this.state.player.width / 2;
     this.mouseWorldY = this.state.player.spawnY + this.state.player.height / 2;
     this.setStatus('已创建新世界', 3);
-    this.hud.sync(this.state, this.sound.muted);
+    this.hud.sync(this.state, this.sound.muted, this.sound.bgmMuted, this.sound.currentTrack);
   }
 
   private handleToggleMute(): void {
     this.sound.muted = !this.sound.muted;
     this.setStatus(this.sound.muted ? '音效已关闭' : '音效已开启', 1.6);
-    this.hud.sync(this.state, this.sound.muted);
+    this.hud.sync(this.state, this.sound.muted, this.sound.bgmMuted, this.sound.currentTrack);
+  }
+
+  private handleToggleBgm(): void {
+    this.sound.setBgmMuted(!this.sound.bgmMuted);
+    this.setStatus(
+      this.sound.bgmMuted ? '背景音乐已关闭' : '背景音乐已开启',
+      1.6,
+    );
+    this.hud.sync(this.state, this.sound.muted, this.sound.bgmMuted, this.sound.currentTrack);
   }
 
   private recenterCamera(): void {
@@ -869,6 +957,7 @@ export class GameEngine {
     this.updatePlayer(dt);
     this.updateSlimeMountStomp();
     this.updateActions(dt);
+    updateFishingBobber(this.state, dt, this.fishingCallbacks);
     const wasDead = this.state.player.dead;
     updateEnemies(this.state, dt, this.combatCallbacks);
     updateProjectiles(this.state, dt, this.combatCallbacks);
@@ -904,6 +993,7 @@ export class GameEngine {
     this.updateParticles(dt);
     this.updateFloatingTexts(dt);
     this.updateCamera(dt);
+    this.sound.updateBgm(selectBgmTrack(this.state), dt);
     this.refreshLighting(false);
     if (this.state.camera.shakeTimer > 0) {
       this.state.camera.shakeTimer = Math.max(0, this.state.camera.shakeTimer - dt);
@@ -1081,6 +1171,7 @@ export class GameEngine {
     }
     const selected = player.inventory[player.selectedSlot];
     const item = selected ? ITEMS[selected.itemId] : null;
+    this.cancelFishingOnHotbarChange();
     const wantPlace = this.input.mouseRight || this.input.mouseRightJustPressed;
     const leftHeld = this.input.mouseLeft;
     const leftJust = this.input.mouseLeftJustPressed;
@@ -1194,6 +1285,10 @@ export class GameEngine {
         if (leftJust) {
           if (selected?.itemId === 'life_crystal') {
             this.useLifeCrystal(player.selectedSlot);
+          } else if (selected?.itemId === 'wooden_crate') {
+            openWoodenCrate(state, player.selectedSlot, this.fishingCallbacks);
+          } else if (selected?.itemId === 'golden_carp') {
+            redeemGoldenCarp(state, player.selectedSlot, this.fishingCallbacks);
           } else {
             this.useConsumable(player.selectedSlot);
           }
@@ -1212,6 +1307,13 @@ export class GameEngine {
             this.useMagicMirror();
           } else if (selected?.itemId === 'slime_saddle') {
             this.toggleSlimeMount();
+          } else if (selected?.itemId === 'fishing_rod') {
+            castOrReelFishingRod(
+              state,
+              this.mouseWorldX,
+              this.mouseWorldY,
+              this.fishingCallbacks,
+            );
           }
         }
         return;
@@ -2161,6 +2263,8 @@ export class GameEngine {
         return '#4338ca';
       case TileType.DungeonBrick:
         return '#3b4d6b';
+      case TileType.WaterTile:
+        return '#38bdf8';
       case TileType.LavaTile:
         return '#fb923c';
       default:

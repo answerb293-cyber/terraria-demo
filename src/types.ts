@@ -28,6 +28,8 @@ export const enum TileType {
   StorageChest = 24,
   // v0.3.0 Dungeon
   DungeonBrick = 25,
+  // v0.4.0 Natural water pools & fishing
+  WaterTile = 26,
 }
 
 export const enum WallType {
@@ -95,7 +97,12 @@ export type ItemId =
   | 'bone'
   | 'muramasa'
   | 'cobalt_shield'
-  | 'skeletron_skull';
+  | 'skeletron_skull'
+  // v0.4 M3-B fishing & crates
+  | 'fishing_rod'
+  | 'bass'
+  | 'golden_carp'
+  | 'wooden_crate';
 
 export type ItemCategory =
   | 'block'
@@ -505,6 +512,19 @@ export interface CameraState {
   shakeIntensity: number;
 }
 
+export interface FishingBobberState {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  inWater: boolean;
+  biteTimer: number;
+  biting: boolean;
+  biteWindow: number;
+  bobPhase: number;
+}
+
 export interface GameState {
   world: WorldData;
   player: PlayerState;
@@ -537,4 +557,5 @@ export interface GameState {
   nextEntityId: number;
   statusMessage: string;
   statusMessageTimer: number;
+  fishingBobber?: FishingBobberState | null;
 }

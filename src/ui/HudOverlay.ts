@@ -14,6 +14,7 @@ import type {
   RecipeDef,
   StorageChestData,
 } from '../types';
+import { BGM_TRACK_LABELS, type BgmTrackId } from '../audio/SoundEngine';
 import {
   canCraft,
   countItem,
@@ -30,11 +31,14 @@ export interface HudActions {
   onSave: () => void;
   onNewWorld: () => void;
   onToggleMute: () => void;
+  onToggleBgm: () => void;
   onCloseVictory: () => void;
   onBuyOffer: (offerId: string) => void;
   onCloseShop: () => void;
   onCloseDialogue: () => void;
   onGrantV2Kit?: () => void;
+  onSortInventory: () => void;
+  onQuickStack: () => void;
   onTrashSlot: (slotIndex: number) => void;
   onRestoreTrash: () => void;
   onDepositToChest: (invSlotIndex: number) => void;
@@ -88,6 +92,26 @@ const HUD_CSS = `
   background: rgba(48, 38, 14, 0.72);
 }
 .tr-toolbar .tr-muted { color: #94a3b8; }
+.tr-now-playing {
+  position: absolute;
+  top: 118px;
+  left: 12px;
+  z-index: 35;
+  padding: 3px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+  background: rgba(7, 11, 20, 0.58);
+  color: #c7d2fe;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  transition: color 160ms ease, border-color 160ms ease;
+}
+.tr-now-playing.is-muted {
+  color: #64748b;
+  border-color: rgba(100, 116, 139, 0.18);
+}
 .tr-toast {
   position: absolute;
   top: 8px;
@@ -228,6 +252,37 @@ const HUD_CSS = `
   font-size: 10px;
   font-weight: 400;
   letter-spacing: 0;
+}
+.tr-panel-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tr-inv-action {
+  padding: 4px 9px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #cbd5e1;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+.tr-inv-action:hover {
+  border-color: rgba(251, 191, 36, 0.62);
+  background: rgba(48, 38, 14, 0.78);
+  color: #fde68a;
+}
+.tr-inv-action.is-stack {
+  border-color: rgba(74, 222, 128, 0.32);
+  color: #bbf7d0;
+}
+.tr-inv-action.is-stack:hover {
+  border-color: rgba(74, 222, 128, 0.7);
+  background: rgba(20, 83, 45, 0.55);
+  color: #dcfce7;
 }
 .tr-close {
   width: 22px;
@@ -1195,6 +1250,10 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   muramasa: '村正',
   cobalt_shield: '钴盾',
   skeletron_skull: '骷髅头',
+  fishing_rod: '钓竿',
+  bass: '鲈鱼',
+  golden_carp: '金鲤',
+  wooden_crate: '木匣',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1215,6 +1274,8 @@ export class HudOverlay {
   private readonly root: HTMLDivElement;
   private readonly style: HTMLStyleElement;
   private readonly muteButton: HTMLButtonElement;
+  private readonly bgmButton: HTMLButtonElement;
+  private readonly nowPlaying: HTMLDivElement;
   private readonly inventoryButton: HTMLButtonElement;
   private readonly inventory: HTMLDivElement;
   private readonly inventoryContent: HTMLDivElement;
@@ -1240,6 +1301,8 @@ export class HudOverlay {
   private lastInventorySignature = '';
   private lastStatusSignature = '';
   private lastMuted: boolean | null = null;
+  private lastBgmMuted: boolean | null = null;
+  private lastTrack: BgmTrackId | null | undefined = undefined;
   private lastInventoryOpen: boolean | null = null;
   private lastDead: boolean | null = null;
   private lastRespawnText = '';
@@ -1274,7 +1337,21 @@ export class HudOverlay {
     kitButton.addEventListener('click', () => this.actions.onGrantV2Kit?.());
     this.muteButton = this.createToolbarButton('音效', 'mute');
     this.muteButton.addEventListener('click', this.actions.onToggleMute);
-    toolbar.append(kitButton, this.inventoryButton, saveButton, newWorldButton, this.muteButton);
+    this.bgmButton = this.createToolbarButton('音乐 开', 'bgm');
+    this.bgmButton.title = '切换背景音乐';
+    this.bgmButton.addEventListener('click', this.actions.onToggleBgm);
+    toolbar.append(
+      kitButton,
+      this.inventoryButton,
+      saveButton,
+      newWorldButton,
+      this.muteButton,
+      this.bgmButton,
+    );
+
+    this.nowPlaying = document.createElement('div');
+    this.nowPlaying.className = 'tr-now-playing';
+    this.nowPlaying.textContent = '♪ 静默';
 
     this.inventory = document.createElement('div');
     this.inventory.className = 'tr-inventory';
@@ -1289,13 +1366,28 @@ export class HudOverlay {
     const title = document.createElement('div');
     title.className = 'tr-panel-title';
     title.innerHTML = '背包与合成<small>INVENTORY / CRAFTING</small>';
+    const headActions = document.createElement('div');
+    headActions.className = 'tr-panel-head-actions';
+    const sortButton = document.createElement('button');
+    sortButton.type = 'button';
+    sortButton.className = 'tr-inv-action';
+    sortButton.textContent = '整理背包';
+    sortButton.title = '合并背包主区的同类物品，并按类别排序（快捷栏保持不变）';
+    sortButton.addEventListener('click', this.actions.onSortInventory);
+    const quickStackButton = document.createElement('button');
+    quickStackButton.type = 'button';
+    quickStackButton.className = 'tr-inv-action is-stack';
+    quickStackButton.textContent = '快速堆叠';
+    quickStackButton.title = '把背包主区中附近宝箱已有的同类物品快速存入（快捷栏保持不变）';
+    quickStackButton.addEventListener('click', this.actions.onQuickStack);
     const closeButton = document.createElement('button');
     closeButton.type = 'button';
     closeButton.className = 'tr-close';
     closeButton.textContent = '×';
     closeButton.title = '关闭背包 (E)';
     closeButton.addEventListener('click', this.actions.onToggleInventory);
-    head.append(title, closeButton);
+    headActions.append(sortButton, quickStackButton, closeButton);
+    head.append(title, headActions);
 
     this.inventoryContent = document.createElement('div');
     this.inventoryContent.className = 'tr-panel-body';
@@ -1444,6 +1536,7 @@ export class HudOverlay {
 
     this.root.append(
       toolbar,
+      this.nowPlaying,
       this.statusStack,
       this.inventory,
       this.shop,
@@ -1456,13 +1549,33 @@ export class HudOverlay {
     app.appendChild(this.root);
   }
 
-  sync(state: GameState, muted: boolean): void {
+  sync(
+    state: GameState,
+    muted: boolean,
+    bgmMuted = false,
+    currentTrack: BgmTrackId | null = null,
+  ): void {
     if (this.lastMuted !== muted) {
       this.lastMuted = muted;
       this.muteButton.textContent = muted ? '音效 关' : '音效 开';
       this.muteButton.classList.toggle('tr-muted', muted);
       this.muteButton.title = muted ? '当前静音，点击开启音效' : '点击静音';
     }
+
+    if (this.lastBgmMuted !== bgmMuted) {
+      this.lastBgmMuted = bgmMuted;
+      this.bgmButton.textContent = bgmMuted ? '音乐 关' : '音乐 开';
+      this.bgmButton.classList.toggle('tr-muted', bgmMuted);
+      this.bgmButton.title = bgmMuted ? '当前音乐关闭，点击开启' : '点击关闭背景音乐';
+    }
+
+    if (this.lastTrack !== currentTrack) {
+      this.lastTrack = currentTrack;
+      this.nowPlaying.textContent = currentTrack
+        ? `♪ ${BGM_TRACK_LABELS[currentTrack]}`
+        : '♪ 静默';
+    }
+    this.nowPlaying.classList.toggle('is-muted', bgmMuted || muted);
 
     const rain = state.slimeRain;
     const rainActive = rain?.active === true;

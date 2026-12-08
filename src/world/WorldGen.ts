@@ -936,5 +936,72 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     );
   }
 
+  // --- Natural forest fishing pools -----------------------------------------
+  // Two calm, crystal-clear basins flank the spawn plateau. They are carved last
+  // with their own deterministic random stream, so every pre-existing feature
+  // (ores, caves, chests, dungeon, underworld) keeps its exact original layout.
+  const poolRng = mulberry32(actualSeed ^ 0x9e3779b9);
+  const carveFishingPool = (
+    centerX: number,
+    width: number,
+    depth: number,
+  ): void => {
+    const startX = centerX - Math.floor(width / 2);
+    const endX = startX + width - 1;
+    let poolSurface = 0;
+    for (let x = startX - 1; x <= endX + 1; x += 1) {
+      if (x < 0 || x >= WORLD_WIDTH) {
+        continue;
+      }
+      poolSurface = Math.max(poolSurface, heights[x]);
+    }
+    if (poolSurface <= 0) {
+      return;
+    }
+
+    for (let x = startX - 1; x <= endX + 1; x += 1) {
+      if (x < 0 || x >= WORLD_WIDTH) {
+        continue;
+      }
+      const isRim = x < startX || x > endX;
+      heights[x] = poolSurface;
+      world.surfaceHeights[x] = poolSurface;
+      // Clear trunks, leaves and mushrooms so the pool sits under open sky.
+      for (let y = 0; y < poolSurface; y += 1) {
+        setTile(world, x, y, TileType.Air);
+      }
+      for (let dy = 0; dy < depth; dy += 1) {
+        setTile(
+          world,
+          x,
+          poolSurface + dy,
+          isRim ? TileType.Dirt : TileType.WaterTile,
+        );
+      }
+      // A solid dirt floor keeps the water from draining into the caves.
+      setTile(world, x, poolSurface + depth, TileType.Dirt);
+    }
+  };
+
+  const leftPoolCenter = SPAWN_CENTER - 40 - Math.floor(poolRng() * 18);
+  const rightPoolCenter = SPAWN_CENTER + 42 + Math.floor(poolRng() * 16);
+  const leftPoolWidth = 10 + Math.floor(poolRng() * 3);
+  const rightPoolWidth = 10 + Math.floor(poolRng() * 3);
+  const leftPoolDepth = 3 + Math.floor(poolRng() * 2);
+  const rightPoolDepth = 3 + Math.floor(poolRng() * 2);
+  const dungeonClearance = DUNGEON_X + DUNGEON_TEMPLE_HALF_WIDTH + 6;
+  if (
+    leftPoolCenter - Math.ceil(leftPoolWidth / 2) > dungeonClearance &&
+    leftPoolCenter + Math.ceil(leftPoolWidth / 2) < SPAWN_CENTER - 10
+  ) {
+    carveFishingPool(leftPoolCenter, leftPoolWidth, leftPoolDepth);
+  }
+  if (
+    rightPoolCenter - Math.ceil(rightPoolWidth / 2) > SPAWN_CENTER + 10 &&
+    rightPoolCenter + Math.ceil(rightPoolWidth / 2) < CORRUPTION_START_X
+  ) {
+    carveFishingPool(rightPoolCenter, rightPoolWidth, rightPoolDepth);
+  }
+
   return world;
 }

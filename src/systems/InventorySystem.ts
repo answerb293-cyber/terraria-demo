@@ -1,5 +1,7 @@
 import {
   ACCESSORY_SLOTS,
+  HOTBAR_SIZE,
+  INVENTORY_SIZE,
   ITEMS,
   PLAYER_MAX_HP_CAP,
   STORAGE_CHEST_SIZE,
@@ -7,7 +9,9 @@ import {
 } from '../constants';
 import { TileType } from '../types';
 import type {
+  GameState,
   InventorySlot,
+  ItemCategory,
   ItemId,
   PlayerState,
   RecipeDef,
@@ -110,6 +114,88 @@ export function removeItem(player: PlayerState, itemId: ItemId, count: number): 
 
 export function countItem(player: PlayerState, itemId: ItemId): number {
   return countInInventory(player.inventory, itemId);
+}
+
+/**
+ * Display order for the backpack sorter. The hotbar is never reordered, so
+ * this only needs to describe the categories the player expects to find in
+ * the main inventory. Categories outside the list (e.g. throwables) sort last.
+ */
+const CATEGORY_PRIORITY: Record<ItemCategory, number> = {
+  weapon: 0,
+  bow: 1,
+  magic: 2,
+  pickaxe: 3,
+  tool: 4,
+  armor: 5,
+  accessory: 6,
+  summon: 7,
+  consumable: 8,
+  ammo: 9,
+  material: 10,
+  block: 11,
+  wall: 12,
+  throwable: 13,
+};
+
+function compareBackpackSlots(a: InventorySlot, b: InventorySlot): number {
+  const categoryDiff =
+    CATEGORY_PRIORITY[ITEMS[a.itemId].category] -
+    CATEGORY_PRIORITY[ITEMS[b.itemId].category];
+  if (categoryDiff !== 0) {
+    return categoryDiff;
+  }
+  if (a.itemId !== b.itemId) {
+    return a.itemId < b.itemId ? -1 : 1;
+  }
+  return b.count - a.count;
+}
+
+/**
+ * Tidies the backpack (slots 9..35) by merging duplicate stacks and sorting
+ * by category, item id and stack size. Slots 0..8 (the hotbar) are untouched.
+ * Returns whether anything actually changed.
+ */
+export function sortPlayerInventory(player: PlayerState): boolean {
+  const inventory = player.inventory;
+  const end = Math.min(INVENTORY_SIZE, inventory.length);
+  if (end <= HOTBAR_SIZE) {
+    return false;
+  }
+
+  const before: string[] = [];
+  const totals = new Map<ItemId, number>();
+  for (let index = HOTBAR_SIZE; index < end; index += 1) {
+    const slot = inventory[index];
+    before.push(slot ? `${slot.itemId}:${slot.count}` : '-');
+    if (!slot || slot.count <= 0) {
+      continue;
+    }
+    totals.set(slot.itemId, (totals.get(slot.itemId) ?? 0) + slot.count);
+  }
+
+  const merged: InventorySlot[] = [];
+  for (const [itemId, total] of totals) {
+    const maxStack = Math.max(1, ITEMS[itemId].maxStack);
+    let remaining = Math.floor(total);
+    while (remaining > 0) {
+      const count = Math.min(maxStack, remaining);
+      merged.push({ itemId, count });
+      remaining -= count;
+    }
+  }
+  merged.sort(compareBackpackSlots);
+
+  for (let offset = 0; offset < end - HOTBAR_SIZE; offset += 1) {
+    inventory[HOTBAR_SIZE + offset] = merged[offset] ?? null;
+  }
+
+  const after: string[] = [];
+  for (let index = HOTBAR_SIZE; index < end; index += 1) {
+    const slot = inventory[index];
+    after.push(slot ? `${slot.itemId}:${slot.count}` : '-');
+  }
+  return before.join('|') !== after.join('|');
 }
 
 /** True when a workbench tile sits within four tiles of the player's centre. */
@@ -469,6 +555,118 @@ export function restoreTrashSlot(player: PlayerState): boolean {
 
   trashSlot.count = remaining;
   return true;
+}
+
+/**
+ * Quickly stacks backpack items (slots 9..35) into nearby storage chests that
+ * already contain the same item id. Matching chest slots are topped up first;
+ * any remainder may continue into empty chest slots. The hotbar is untouched.
+ */
+export function quickStackToNearbyChests(
+  state: GameState,
+  maxDistanceTiles = 10,
+): { movedItems: number; affectedChests: number } {
+  const chests = state.world.storageChests;
+  if (!chests || chests.length === 0) {
+    return { movedItems: 0, affectedChests: 0 };
+  }
+
+  const player = state.player;
+  const inventory = player.inventory;
+  const end = Math.min(INVENTORY_SIZE, inventory.length);
+  if (end <= HOTBAR_SIZE) {
+    return { movedItems: 0, affectedChests: 0 };
+  }
+
+  const centerX = player.x + player.width / 2;
+  const centerY = player.y + player.height / 2;
+  const maxDistance = Math.max(0, maxDistanceTiles) * TILE_SIZE;
+  const maxDistanceSq = maxDistance * maxDistance;
+
+  const nearby = chests
+    .map((chest, index) => {
+      const chestX = chest.tx * TILE_SIZE + TILE_SIZE / 2;
+      const chestY = chest.ty * TILE_SIZE + TILE_SIZE / 2;
+      const dx = chestX - centerX;
+      const dy = chestY - centerY;
+      return { chest, index, distanceSq: dx * dx + dy * dy };
+    })
+    .filter((entry) => entry.distanceSq <= maxDistanceSq)
+    .sort((a, b) => a.distanceSq - b.distanceSq || a.index - b.index);
+
+  if (nearby.length === 0) {
+    return { movedItems: 0, affectedChests: 0 };
+  }
+
+  let movedItems = 0;
+  const affected = new Set<StorageChestData>();
+
+  for (let invIndex = HOTBAR_SIZE; invIndex < end; invIndex += 1) {
+    const slot = inventory[invIndex];
+    if (!slot || slot.count <= 0) {
+      continue;
+    }
+
+    const itemId = slot.itemId;
+    const maxStack = Math.max(1, ITEMS[itemId].maxStack);
+    let remaining = slot.count;
+
+    for (const { chest } of nearby) {
+      if (remaining <= 0) {
+        break;
+      }
+
+      // Only chests that already stock this exact item are eligible; empty
+      // slots are merely overflow space for an item the chest already holds.
+      const hasMatching = chest.slots.some(
+        (chestSlot) =>
+          chestSlot !== null && chestSlot.count > 0 && chestSlot.itemId === itemId,
+      );
+      if (!hasMatching) {
+        continue;
+      }
+
+      const before = remaining;
+      for (const chestSlot of chest.slots) {
+        if (remaining <= 0) {
+          break;
+        }
+        if (!chestSlot || chestSlot.itemId !== itemId) {
+          continue;
+        }
+        const room = maxStack - chestSlot.count;
+        if (room <= 0) {
+          continue;
+        }
+        const added = Math.min(room, remaining);
+        chestSlot.count += added;
+        remaining -= added;
+      }
+
+      for (let chestIndex = 0; chestIndex < chest.slots.length && remaining > 0; chestIndex += 1) {
+        if (chest.slots[chestIndex]) {
+          continue;
+        }
+        const added = Math.min(maxStack, remaining);
+        chest.slots[chestIndex] = { itemId, count: added };
+        remaining -= added;
+      }
+
+      const moved = before - remaining;
+      if (moved > 0) {
+        movedItems += moved;
+        affected.add(chest);
+      }
+    }
+
+    if (remaining <= 0) {
+      inventory[invIndex] = null;
+    } else {
+      slot.count = remaining;
+    }
+  }
+
+  return { movedItems, affectedChests: affected.size };
 }
 
 /**

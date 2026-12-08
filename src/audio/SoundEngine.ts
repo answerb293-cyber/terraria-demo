@@ -1,4 +1,148 @@
+import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
+import type { GameState } from '../types';
+
 type OscillatorKind = OscillatorType;
+
+export type BgmTrackId =
+  | 'forest_day'
+  | 'forest_night'
+  | 'underground'
+  | 'corruption'
+  | 'dungeon'
+  | 'underworld'
+  | 'boss_epic';
+
+export const BGM_TRACK_LABELS: Record<BgmTrackId, string> = {
+  forest_day: '森林·白昼',
+  forest_night: '森林·星夜',
+  underground: '幽暗洞穴',
+  corruption: '腐化之地',
+  dungeon: '古老地牢',
+  underworld: '烈焰地狱',
+  boss_epic: 'Boss 决战',
+};
+
+type BgmStep = number | null;
+
+interface BgmPattern {
+  bpm: number;
+  wave: OscillatorKind;
+  lead: BgmStep[];
+  bass: BgmStep[];
+}
+
+const BGM_GAIN = 0.16;
+const BGM_STEPS = 16;
+
+function note(midi: number): number {
+  return 440 * 2 ** ((midi - 69) / 12);
+}
+
+/** Turns a 16-step MIDI sketch into absolute frequencies, keeping rests as null. */
+function melody(...steps: BgmStep[]): BgmStep[] {
+  return steps.map((step) => (step === null ? null : note(step)));
+}
+
+/**
+ * Seven hand-written 16-step loops. Each theme keeps a short, hummable motif
+ * so biomes read instantly even without any external audio assets.
+ */
+const BGM_PATTERNS: Record<BgmTrackId, BgmPattern> = {
+  forest_day: {
+    bpm: 112,
+    wave: 'square',
+    lead: melody(72, 76, 79, 76, 81, 79, 76, 74, 72, 74, 76, 79, 84, 81, 79, 76),
+    bass: melody(48, null, 55, null, 45, null, 52, null, 41, null, 48, null, 43, null, 55, null),
+  },
+  forest_night: {
+    bpm: 78,
+    wave: 'triangle',
+    lead: melody(69, 72, 76, 72, 74, 72, 69, 67, 69, 72, 76, 79, 76, 72, 69, null),
+    bass: melody(45, null, 52, null, 41, null, 48, null, 43, null, 50, null, 45, null, 52, null),
+  },
+  underground: {
+    bpm: 104,
+    wave: 'sine',
+    lead: melody(84, null, 88, null, 91, 88, 84, null, 79, null, 84, null, 88, 91, 88, null),
+    bass: melody(36, null, null, 36, 41, null, null, 41, 43, null, null, 43, 38, null, null, 38),
+  },
+  corruption: {
+    bpm: 90,
+    wave: 'sawtooth',
+    lead: melody(60, 61, 60, 58, 60, 63, 61, 60, 56, 58, 60, 61, 63, 61, 60, 58),
+    bass: melody(36, 37, 36, 35, 36, 37, 36, 34, 32, 33, 32, 31, 36, 35, 34, 33),
+  },
+  dungeon: {
+    bpm: 96,
+    wave: 'sawtooth',
+    lead: melody(62, 65, 69, 74, 72, 69, 65, 62, 60, 62, 65, 69, 72, 69, 65, 62),
+    bass: melody(38, null, 45, null, 36, null, 43, null, 34, null, 41, null, 38, null, 45, null),
+  },
+  underworld: {
+    bpm: 116,
+    wave: 'sawtooth',
+    lead: melody(64, 65, 67, 68, 67, 65, 64, 63, 64, 67, 71, 72, 71, 67, 65, 64),
+    bass: melody(40, 40, 41, 41, 43, 43, 45, 45, 47, 47, 48, 48, 43, 43, 40, 40),
+  },
+  boss_epic: {
+    bpm: 156,
+    wave: 'square',
+    lead: melody(76, 79, 83, 79, 88, 86, 83, 79, 76, 79, 83, 86, 88, 91, 88, 83),
+    bass: melody(40, 40, 40, 40, 36, 36, 36, 36, 38, 38, 38, 38, 35, 35, 35, 35),
+  },
+};
+
+/**
+ * Picks the background theme for the current game state. Priority is
+ * deliberately fixed so a boss fight always overrides the local biome.
+ */
+export function selectBgmTrack(state: GameState): BgmTrackId {
+  const player = state.player;
+  const playerTx = Math.floor(player.x / TILE_SIZE);
+  const playerTy = Math.floor(player.y / TILE_SIZE);
+  const world = state.world;
+
+  if (
+    state.boss.active ||
+    state.wormBoss?.active ||
+    state.wallBoss?.active ||
+    state.kingSlime?.active ||
+    state.skeletron?.active
+  ) {
+    return 'boss_epic';
+  }
+
+  if (playerTy >= (world.underworldStartY ?? UNDERWORLD_START_Y) - 4) {
+    return 'underworld';
+  }
+
+  if (
+    world.dungeonEntranceX !== undefined &&
+    Math.abs(playerTx - world.dungeonEntranceX) <= 22 &&
+    playerTy >= (world.dungeonEntranceY ?? 52) - 12
+  ) {
+    return 'dungeon';
+  }
+
+  const surfaceY =
+    world.surfaceHeights[playerTx] ?? Math.floor(world.height * 0.4);
+  if (playerTy >= surfaceY + 12) {
+    return 'underground';
+  }
+
+  if (
+    world.corruptionStartX !== undefined &&
+    playerTx >= world.corruptionStartX
+  ) {
+    return 'corruption';
+  }
+
+  if (state.time.dayTime >= 0.6) {
+    return 'forest_night';
+  }
+
+  return 'forest_day';
+}
 
 /**
  * Tiny procedural 8-bit sound engine built on the Web Audio API.
@@ -7,10 +151,15 @@ type OscillatorKind = OscillatorType;
  */
 export class SoundEngine {
   muted = false;
+  bgmMuted = false;
+  currentTrack: BgmTrackId | null = null;
 
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private bgmGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private bgmStep = 0;
+  private bgmTimer = 0;
 
   playDig(): void {
     this.safe(() => {
@@ -115,6 +264,113 @@ export class SoundEngine {
     });
   }
 
+  /** Soft water splash, reused by fishing and liquid interactions later on. */
+  playSplash(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      this.noise(ctx, 0.2, 0.1, 2200);
+      this.tone(ctx, 620, 180, 0.16, 'sine', 0.05);
+    });
+  }
+
+  /** Crisp ascending blip for inventory sorting / quick stacking. */
+  playSort(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      this.tone(ctx, 740, 740, 0.045, 'square', 0.045);
+      this.tone(ctx, 988, 988, 0.05, 'square', 0.04, 0.045);
+      this.tone(ctx, 1319, 1319, 0.06, 'square', 0.035, 0.09);
+    });
+  }
+
+  /**
+   * Must be called from a real user gesture so the AudioContext can resume.
+   * Safe to call in Node / headless tests where Web Audio does not exist.
+   */
+  unlock(): void {
+    try {
+      const ctx = this.ensureContext();
+      if (ctx?.state === 'suspended') {
+        void ctx.resume().catch(() => undefined);
+      }
+    } catch {
+      // Audio is cosmetic; a blocked context must never break the game.
+    }
+  }
+
+  setBgmMuted(muted: boolean): void {
+    this.bgmMuted = muted;
+    this.applyBgmVolume();
+  }
+
+  /**
+   * Advances the selected BGM loop. The current track is always recorded even
+   * before the AudioContext is unlocked, so music starts as soon as the player
+   * interacts without ever creating a context during page load.
+   */
+  updateBgm(track: BgmTrackId, dt: number): void {
+    if (this.currentTrack !== track) {
+      this.currentTrack = track;
+      this.bgmStep = 0;
+      this.bgmTimer = 0;
+    }
+
+    if (this.muted || this.bgmMuted) {
+      this.applyBgmVolume();
+      return;
+    }
+
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || !this.bgmGain) {
+      return;
+    }
+
+    this.applyBgmVolume();
+    const pattern = BGM_PATTERNS[track];
+    const stepDuration = 60 / pattern.bpm / 2;
+    this.bgmTimer += Math.min(Math.max(0, dt), 0.25);
+
+    let guard = 0;
+    while (this.bgmTimer >= stepDuration && guard < 4) {
+      this.bgmTimer -= stepDuration;
+      this.playBgmStep(ctx, pattern, this.bgmStep, stepDuration);
+      this.bgmStep = (this.bgmStep + 1) % BGM_STEPS;
+      guard += 1;
+    }
+  }
+
+  private playBgmStep(
+    ctx: AudioContext,
+    pattern: BgmPattern,
+    step: number,
+    stepDuration: number,
+  ): void {
+    const lead = pattern.lead[step % BGM_STEPS] ?? null;
+    const bass = pattern.bass[step % BGM_STEPS] ?? null;
+    if (lead !== null) {
+      this.bgmTone(ctx, lead, stepDuration * 0.82, pattern.wave, 0.5);
+    }
+    if (bass !== null) {
+      this.bgmTone(ctx, bass, stepDuration * 1.7, 'triangle', 0.34, 0.006);
+    }
+  }
+
+  private applyBgmVolume(): void {
+    if (!this.bgmGain) return;
+    const target = this.muted || this.bgmMuted ? 0 : BGM_GAIN;
+    try {
+      if (this.ctx) {
+        this.bgmGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+      } else {
+        this.bgmGain.gain.value = target;
+      }
+    } catch {
+      this.bgmGain.gain.value = target;
+    }
+  }
+
   private safe(action: () => void): void {
     if (this.muted) return;
     try {
@@ -140,6 +396,10 @@ export class SoundEngine {
     master.connect(ctx.destination);
     this.ctx = ctx;
     this.master = master;
+    const bgmGain = ctx.createGain();
+    bgmGain.gain.value = this.muted || this.bgmMuted ? 0 : BGM_GAIN;
+    bgmGain.connect(master);
+    this.bgmGain = bgmGain;
     this.noiseBuffer = this.createNoiseBuffer(ctx);
     if (ctx.state === 'suspended') {
       void ctx.resume().catch(() => undefined);
@@ -182,6 +442,31 @@ export class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, end);
     osc.connect(gain);
     gain.connect(master);
+    osc.start(start);
+    osc.stop(end + 0.03);
+  }
+
+  private bgmTone(
+    ctx: AudioContext,
+    frequency: number,
+    duration: number,
+    type: OscillatorKind,
+    volume: number,
+    delay = 0,
+  ): void {
+    const bgmGain = this.bgmGain;
+    if (!bgmGain) return;
+    const start = ctx.currentTime + delay;
+    const end = start + Math.max(0.04, duration);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(1, frequency), start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, volume), start + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    osc.connect(gain);
+    gain.connect(bgmGain);
     osc.start(start);
     osc.stop(end + 0.03);
   }
