@@ -1,0 +1,1050 @@
+import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
+import { TileType, WallType } from '../types';
+import type { GameState, ItemId, PlayerState, ProjectileKind } from '../types';
+import { computeParallaxWeights } from './parallax';
+
+export interface LightEmitterTile {
+  tx: number;
+  ty: number;
+  tile: TileType;
+}
+
+const MAX_DYNAMIC_LIGHTS = 24;
+const GLOW_SPRITE_SIZE = 128;
+
+// Pre-allocated flat SoA buffers for real-time dynamic lights (zero per-frame GC).
+const dynLightTx = new Float32Array(MAX_DYNAMIC_LIGHTS);
+const dynLightTy = new Float32Array(MAX_DYNAMIC_LIGHTS);
+const dynLightRadius = new Float32Array(MAX_DYNAMIC_LIGHTS);
+const dynLightRadiusSq = new Float32Array(MAX_DYNAMIC_LIGHTS);
+const dynLightInvRadius = new Float32Array(MAX_DYNAMIC_LIGHTS);
+const dynLightStrength = new Float32Array(MAX_DYNAMIC_LIGHTS);
+
+// Per-row active light shortlist to skip irrelevant lights in the inner pixel loop.
+const rowLightIndex = new Int32Array(MAX_DYNAMIC_LIGHTS);
+const rowLightDySq = new Float32Array(MAX_DYNAMIC_LIGHTS);
+
+// Reusable ImageData buffer sized to the visible tile grid.
+let cachedLightmapData: ImageData | null = null;
+let cachedLightmapW = 0;
+let cachedLightmapH = 0;
+
+interface GlowPaletteStop {
+  offset: number;
+  color: string;
+}
+
+type GlowSpriteKey =
+  | 'torch_outer'
+  | 'torch_core'
+  | 'lava'
+  | 'life_crystal'
+  | 'demonite'
+  | 'hellstone'
+  | 'mythril'
+  | 'adamantite'
+  | 'excalibur'
+  | 'star'
+  | 'muramasa'
+  | 'laser_red'
+  | 'cursed_flame'
+  | 'angel_wings'
+  | 'treasure';
+
+const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
+  torch_outer: [
+    { offset: 0, color: 'rgba(255, 196, 92, 0.56)' },
+    { offset: 0.36, color: 'rgba(255, 140, 48, 0.28)' },
+    { offset: 0.72, color: 'rgba(249, 98, 22, 0.08)' },
+    { offset: 1, color: 'rgba(249, 98, 22, 0)' },
+  ],
+  torch_core: [
+    { offset: 0, color: 'rgba(255, 251, 220, 0.78)' },
+    { offset: 0.42, color: 'rgba(255, 214, 102, 0.36)' },
+    { offset: 1, color: 'rgba(255, 168, 52, 0)' },
+  ],
+  lava: [
+    { offset: 0, color: 'rgba(255, 212, 112, 0.55)' },
+    { offset: 0.34, color: 'rgba(251, 146, 60, 0.34)' },
+    { offset: 0.68, color: 'rgba(220, 38, 38, 0.14)' },
+    { offset: 1, color: 'rgba(220, 38, 38, 0)' },
+  ],
+  life_crystal: [
+    { offset: 0, color: 'rgba(252, 207, 232, 0.72)' },
+    { offset: 0.38, color: 'rgba(244, 114, 182, 0.36)' },
+    { offset: 0.74, color: 'rgba(236, 72, 153, 0.11)' },
+    { offset: 1, color: 'rgba(236, 72, 153, 0)' },
+  ],
+  demonite: [
+    { offset: 0, color: 'rgba(216, 180, 254, 0.64)' },
+    { offset: 0.4, color: 'rgba(168, 85, 247, 0.32)' },
+    { offset: 0.75, color: 'rgba(126, 34, 206, 0.10)' },
+    { offset: 1, color: 'rgba(126, 34, 206, 0)' },
+  ],
+  hellstone: [
+    { offset: 0, color: 'rgba(254, 240, 138, 0.65)' },
+    { offset: 0.38, color: 'rgba(249, 115, 22, 0.36)' },
+    { offset: 0.74, color: 'rgba(220, 38, 38, 0.11)' },
+    { offset: 1, color: 'rgba(220, 38, 38, 0)' },
+  ],
+  mythril: [
+    { offset: 0, color: 'rgba(153, 246, 228, 0.66)' },
+    { offset: 0.4, color: 'rgba(20, 184, 166, 0.34)' },
+    { offset: 0.76, color: 'rgba(13, 148, 136, 0.10)' },
+    { offset: 1, color: 'rgba(13, 148, 136, 0)' },
+  ],
+  adamantite: [
+    { offset: 0, color: 'rgba(253, 164, 175, 0.66)' },
+    { offset: 0.4, color: 'rgba(225, 29, 72, 0.34)' },
+    { offset: 0.76, color: 'rgba(190, 18, 60, 0.10)' },
+    { offset: 1, color: 'rgba(190, 18, 60, 0)' },
+  ],
+  excalibur: [
+    { offset: 0, color: 'rgba(254, 252, 232, 0.85)' },
+    { offset: 0.36, color: 'rgba(250, 204, 21, 0.44)' },
+    { offset: 0.72, color: 'rgba(245, 158, 11, 0.14)' },
+    { offset: 1, color: 'rgba(245, 158, 11, 0)' },
+  ],
+  star: [
+    { offset: 0, color: 'rgba(254, 249, 195, 0.80)' },
+    { offset: 0.38, color: 'rgba(192, 132, 252, 0.40)' },
+    { offset: 0.74, color: 'rgba(147, 51, 234, 0.12)' },
+    { offset: 1, color: 'rgba(147, 51, 234, 0)' },
+  ],
+  muramasa: [
+    { offset: 0, color: 'rgba(224, 242, 254, 0.74)' },
+    { offset: 0.4, color: 'rgba(56, 189, 248, 0.36)' },
+    { offset: 0.76, color: 'rgba(14, 116, 144, 0.10)' },
+    { offset: 1, color: 'rgba(14, 116, 144, 0)' },
+  ],
+  laser_red: [
+    { offset: 0, color: 'rgba(254, 205, 211, 0.80)' },
+    { offset: 0.36, color: 'rgba(244, 63, 94, 0.42)' },
+    { offset: 0.72, color: 'rgba(220, 38, 38, 0.12)' },
+    { offset: 1, color: 'rgba(220, 38, 38, 0)' },
+  ],
+  cursed_flame: [
+    { offset: 0, color: 'rgba(217, 249, 157, 0.78)' },
+    { offset: 0.38, color: 'rgba(34, 197, 94, 0.42)' },
+    { offset: 0.74, color: 'rgba(21, 128, 61, 0.12)' },
+    { offset: 1, color: 'rgba(21, 128, 61, 0)' },
+  ],
+  angel_wings: [
+    { offset: 0, color: 'rgba(255, 253, 240, 0.70)' },
+    { offset: 0.38, color: 'rgba(186, 230, 253, 0.32)' },
+    { offset: 0.74, color: 'rgba(253, 224, 71, 0.10)' },
+    { offset: 1, color: 'rgba(253, 224, 71, 0)' },
+  ],
+  treasure: [
+    { offset: 0, color: 'rgba(254, 240, 138, 0.52)' },
+    { offset: 0.45, color: 'rgba(245, 158, 11, 0.22)' },
+    { offset: 1, color: 'rgba(245, 158, 11, 0)' },
+  ],
+};
+
+const glowSpriteCache: Partial<Record<GlowSpriteKey, HTMLCanvasElement | null>> = {};
+
+function clamp01(value: number): number {
+  return value <= 0 ? 0 : value >= 1 ? 1 : value;
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function smoothstep(t: number): number {
+  const c = clamp01(t);
+  return c * c * (3 - 2 * c);
+}
+
+function getGlowSprite(key: GlowSpriteKey): HTMLCanvasElement | null {
+  const existing = glowSpriteCache[key];
+  if (existing !== undefined) {
+    return existing;
+  }
+  if (typeof document === 'undefined') {
+    glowSpriteCache[key] = null;
+    return null;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = GLOW_SPRITE_SIZE;
+  canvas.height = GLOW_SPRITE_SIZE;
+  const gCtx = canvas.getContext('2d');
+  if (!gCtx) {
+    glowSpriteCache[key] = null;
+    return null;
+  }
+  const half = GLOW_SPRITE_SIZE * 0.5;
+  const grad = gCtx.createRadialGradient(half, half, 0, half, half, half);
+  const stops = GLOW_PALETTES[key];
+  for (let i = 0; i < stops.length; i += 1) {
+    grad.addColorStop(stops[i].offset, stops[i].color);
+  }
+  gCtx.fillStyle = grad;
+  gCtx.fillRect(0, 0, GLOW_SPRITE_SIZE, GLOW_SPRITE_SIZE);
+  glowSpriteCache[key] = canvas;
+  return canvas;
+}
+
+function drawGlowStamp(
+  ctx: CanvasRenderingContext2D,
+  key: GlowSpriteKey,
+  cx: number,
+  cy: number,
+  radius: number,
+  alpha: number,
+): void {
+  if (radius <= 0.5 || alpha <= 0.004) {
+    return;
+  }
+  const sprite = getGlowSprite(key);
+  if (sprite) {
+    ctx.globalAlpha = clamp01(alpha);
+    ctx.drawImage(sprite, cx - radius, cy - radius, radius * 2, radius * 2);
+    return;
+  }
+  // Headless / non-DOM fallback
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+  const stops = GLOW_PALETTES[key];
+  for (let i = 0; i < stops.length; i += 1) {
+    grad.addColorStop(stops[i].offset, stops[i].color);
+  }
+  ctx.globalAlpha = clamp01(alpha);
+  ctx.fillStyle = grad;
+  ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+}
+
+function getHeldItemId(player: PlayerState): ItemId | null {
+  const slot = player.inventory[player.selectedSlot];
+  return slot ? slot.itemId : null;
+}
+
+function hasAngelWingsEquipped(player: PlayerState): boolean {
+  const acc = player.accessories;
+  if (!acc) {
+    return false;
+  }
+  for (let i = 0; i < acc.length; i += 1) {
+    if (acc[i] === 'angel_wings') {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isAngelWingsFlying(player: PlayerState): boolean {
+  if (!hasAngelWingsEquipped(player) || player.onGround) {
+    return false;
+  }
+  return (player.wingFlightTime ?? 0) > 0 || player.isGliding === true;
+}
+
+function getHeldItemLightSpec(
+  itemId: ItemId | null,
+  swinging: boolean,
+  tSec: number,
+): { radius: number; strength: number; sprite: GlowSpriteKey; bloomRadius: number; bloomAlpha: number } | null {
+  switch (itemId) {
+    case 'torch': {
+      const flicker = 0.94 + 0.06 * Math.sin(tSec * 9.2);
+      return {
+        radius: 8.6 * flicker,
+        strength: 0.96,
+        sprite: 'torch_outer',
+        bloomRadius: 68 * flicker,
+        bloomAlpha: 0.72 * flicker,
+      };
+    }
+    case 'excalibur':
+      return {
+        radius: swinging ? 8.6 : 7.0,
+        strength: swinging ? 0.96 : 0.84,
+        sprite: 'excalibur',
+        bloomRadius: swinging ? 72 : 52,
+        bloomAlpha: swinging ? 0.72 : 0.46,
+      };
+    case 'molten_sword':
+      return {
+        radius: swinging ? 7.8 : 6.4,
+        strength: swinging ? 0.92 : 0.80,
+        sprite: 'hellstone',
+        bloomRadius: swinging ? 64 : 48,
+        bloomAlpha: swinging ? 0.66 : 0.44,
+      };
+    case 'star_staff':
+      return {
+        radius: swinging ? 7.4 : 6.2,
+        strength: swinging ? 0.90 : 0.80,
+        sprite: 'star',
+        bloomRadius: swinging ? 60 : 48,
+        bloomAlpha: swinging ? 0.62 : 0.46,
+      };
+    case 'spark_wand':
+      return {
+        radius: swinging ? 6.8 : 5.8,
+        strength: swinging ? 0.86 : 0.76,
+        sprite: 'torch_outer',
+        bloomRadius: swinging ? 56 : 44,
+        bloomAlpha: swinging ? 0.58 : 0.42,
+      };
+    case 'mythril_sword':
+      return {
+        radius: swinging ? 6.8 : 5.5,
+        strength: swinging ? 0.84 : 0.70,
+        sprite: 'mythril',
+        bloomRadius: swinging ? 54 : 40,
+        bloomAlpha: swinging ? 0.56 : 0.36,
+      };
+    case 'muramasa':
+      return {
+        radius: swinging ? 6.6 : 5.4,
+        strength: swinging ? 0.82 : 0.68,
+        sprite: 'muramasa',
+        bloomRadius: swinging ? 52 : 40,
+        bloomAlpha: swinging ? 0.56 : 0.38,
+      };
+    case 'demonite_sword':
+      return {
+        radius: swinging ? 6.4 : 5.2,
+        strength: swinging ? 0.78 : 0.66,
+        sprite: 'demonite',
+        bloomRadius: swinging ? 50 : 38,
+        bloomAlpha: swinging ? 0.54 : 0.36,
+      };
+    default:
+      return null;
+  }
+}
+
+interface DynamicLightBloomSpec {
+  readonly radius: number;
+  readonly strength: number;
+  readonly sprite: GlowSpriteKey;
+  readonly bloomRadius: number;
+  readonly bloomAlpha: number;
+}
+
+const PROJ_SPEC_FIREBALL: DynamicLightBloomSpec = {
+  radius: 5.8,
+  strength: 0.88,
+  sprite: 'hellstone',
+  bloomRadius: 42,
+  bloomAlpha: 0.68,
+};
+const PROJ_SPEC_STAR: DynamicLightBloomSpec = {
+  radius: 6.4,
+  strength: 0.92,
+  sprite: 'star',
+  bloomRadius: 46,
+  bloomAlpha: 0.72,
+};
+const PROJ_SPEC_HELL_ARROW: DynamicLightBloomSpec = {
+  radius: 4.8,
+  strength: 0.78,
+  sprite: 'torch_outer',
+  bloomRadius: 34,
+  bloomAlpha: 0.58,
+};
+const PROJ_SPEC_FLESH_LASER: DynamicLightBloomSpec = {
+  radius: 5.4,
+  strength: 0.86,
+  sprite: 'laser_red',
+  bloomRadius: 38,
+  bloomAlpha: 0.66,
+};
+const PROJ_SPEC_TWIN_LASER: DynamicLightBloomSpec = {
+  radius: 5.4,
+  strength: 0.86,
+  sprite: 'laser_red',
+  bloomRadius: 38,
+  bloomAlpha: 0.68,
+};
+const PROJ_SPEC_CURSED_FLAME: DynamicLightBloomSpec = {
+  radius: 6.0,
+  strength: 0.90,
+  sprite: 'cursed_flame',
+  bloomRadius: 46,
+  bloomAlpha: 0.70,
+};
+const PROJ_SPEC_EXCALIBUR_BEAM: DynamicLightBloomSpec = {
+  radius: 7.2,
+  strength: 0.96,
+  sprite: 'excalibur',
+  bloomRadius: 58,
+  bloomAlpha: 0.80,
+};
+
+function getProjectileLightSpec(
+  kind: ProjectileKind | undefined,
+): DynamicLightBloomSpec | null {
+  switch (kind) {
+    case 'fireball':
+      return PROJ_SPEC_FIREBALL;
+    case 'star':
+      return PROJ_SPEC_STAR;
+    case 'hell_arrow':
+      return PROJ_SPEC_HELL_ARROW;
+    case 'flesh_laser':
+      return PROJ_SPEC_FLESH_LASER;
+    case 'twin_laser':
+      return PROJ_SPEC_TWIN_LASER;
+    case 'cursed_flame':
+      return PROJ_SPEC_CURSED_FLAME;
+    case 'excalibur_beam':
+      return PROJ_SPEC_EXCALIBUR_BEAM;
+    default:
+      return null;
+  }
+}
+
+function pushDynamicLight(
+  count: number,
+  tx: number,
+  ty: number,
+  radius: number,
+  strength: number,
+  startTx: number,
+  endTx: number,
+  startTy: number,
+  endTy: number,
+): number {
+  if (count >= MAX_DYNAMIC_LIGHTS || radius <= 0.1 || strength <= 0.01) {
+    return count;
+  }
+  if (
+    tx + radius < startTx ||
+    tx - radius > endTx + 1 ||
+    ty + radius < startTy ||
+    ty - radius > endTy + 1
+  ) {
+    return count;
+  }
+  dynLightTx[count] = tx;
+  dynLightTy[count] = ty;
+  dynLightRadius[count] = radius;
+  dynLightRadiusSq[count] = radius * radius;
+  dynLightInvRadius[count] = 1 / radius;
+  dynLightStrength[count] = clamp01(strength);
+  return count + 1;
+}
+
+function collectDynamicLights(
+  state: GameState,
+  startTx: number,
+  endTx: number,
+  startTy: number,
+  endTy: number,
+  tSec: number,
+): number {
+  let count = 0;
+  const player = state.player;
+
+  if (!player.dead) {
+    const ptx = (player.x + player.width * 0.5) / TILE_SIZE;
+    const pty = (player.y + player.height * 0.5) / TILE_SIZE;
+    const swinging = player.swingTimer > 0;
+    const heldId = getHeldItemId(player);
+    const heldSpec = getHeldItemLightSpec(heldId, swinging, tSec);
+
+    let playerRadius = 0;
+    let playerStrength = 0;
+    let lightTx = ptx;
+    let lightTy = pty;
+
+    if (heldSpec) {
+      playerRadius = heldSpec.radius;
+      playerStrength = heldSpec.strength;
+      if (heldId === 'torch') {
+        lightTx = ptx + player.facing * 0.45;
+        lightTy = pty - 0.15;
+      } else if (swinging) {
+        lightTx = ptx + Math.cos(player.swingAngle) * 1.1;
+        lightTy = pty + Math.sin(player.swingAngle) * 1.1;
+      }
+    }
+
+    // Glowing high-tier armor aura
+    if (player.equippedArmor === 'molten_armor') {
+      playerRadius = Math.max(playerRadius, 5.2);
+      playerStrength = Math.max(playerStrength, 0.64);
+    } else if (player.equippedArmor === 'adamantite_armor') {
+      playerRadius = Math.max(playerRadius, 4.2);
+      playerStrength = Math.max(playerStrength, 0.46);
+    } else if (player.equippedArmor === 'demonite_armor') {
+      playerRadius = Math.max(playerRadius, 3.8);
+      playerStrength = Math.max(playerStrength, 0.40);
+    }
+
+    // Angel wings radiance during active flight / gliding
+    if (isAngelWingsFlying(player)) {
+      const wingPulse = 0.94 + 0.06 * Math.sin(tSec * 8.5);
+      playerRadius = Math.max(playerRadius, 6.8 * wingPulse);
+      playerStrength = Math.max(playerStrength, 0.80);
+    }
+
+    if (playerRadius > 0) {
+      count = pushDynamicLight(
+        count,
+        lightTx,
+        lightTy,
+        playerRadius,
+        playerStrength,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+  }
+
+  // Active glowing projectiles
+  const projectiles = state.projectiles;
+  for (let i = 0; i < projectiles.length && count < MAX_DYNAMIC_LIGHTS; i += 1) {
+    const proj = projectiles[i];
+    const spec = getProjectileLightSpec(proj.kind);
+    if (!spec) {
+      continue;
+    }
+    count = pushDynamicLight(
+      count,
+      proj.x / TILE_SIZE,
+      proj.y / TILE_SIZE,
+      spec.radius,
+      spec.strength,
+      startTx,
+      endTx,
+      startTy,
+      endTy,
+    );
+  }
+
+  // Active lit bombs (fuse spark light) if budget remains
+  const bombs = state.bombs;
+  if (bombs) {
+    for (let i = 0; i < bombs.length && count < MAX_DYNAMIC_LIGHTS; i += 1) {
+      const bomb = bombs[i];
+      const spark = 0.85 + 0.15 * Math.sin(tSec * 24 + bomb.id * 1.7);
+      count = pushDynamicLight(
+        count,
+        bomb.x / TILE_SIZE,
+        bomb.y / TILE_SIZE,
+        3.2 * spark,
+        0.58,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+  }
+
+  return count;
+}
+
+/**
+ * Renders a single-texture bilinearly smoothed lightmap over the visible tile grid,
+ * tinted by time-of-day and biome shadows and penetrated by up to 24 real-time dynamic lights.
+ */
+export function renderSmoothDynamicLightmap(
+  ctx: CanvasRenderingContext2D,
+  lightCanvas: HTMLCanvasElement,
+  lightCtx: CanvasRenderingContext2D,
+  state: GameState,
+  startTx: number,
+  endTx: number,
+  startTy: number,
+  endTy: number,
+  now: number,
+): void {
+  const tilesW = endTx - startTx + 1;
+  const tilesH = endTy - startTy + 1;
+  if (tilesW <= 0 || tilesH <= 0) {
+    return;
+  }
+
+  if (lightCanvas.width !== tilesW || lightCanvas.height !== tilesH) {
+    lightCanvas.width = tilesW;
+    lightCanvas.height = tilesH;
+  }
+
+  if (
+    cachedLightmapData === null ||
+    cachedLightmapW !== tilesW ||
+    cachedLightmapH !== tilesH
+  ) {
+    cachedLightmapData = lightCtx.createImageData(tilesW, tilesH);
+    cachedLightmapW = tilesW;
+    cachedLightmapH = tilesH;
+  }
+
+  const imgData = cachedLightmapData;
+  const data = imgData.data;
+  const world = state.world;
+  const worldWidth = world.width;
+  const worldHeight = world.height;
+  const tiles = world.tiles;
+  const walls = world.walls;
+  const light = world.light;
+  const surfaceHeights = world.surfaceHeights;
+  const underworldStartY = world.underworldStartY ?? UNDERWORLD_START_Y;
+  const tSec = now * 0.001;
+
+  // Environmental shadow tint: Day (8,13,24), Dusk (18,12,24), Night (5,9,22),
+  // Corruption (16,8,28), Underworld (24,7,10).
+  const weights = computeParallaxWeights(state);
+  let baseR = lerp(8, 5, weights.nightFactor);
+  let baseG = lerp(13, 9, weights.nightFactor);
+  let baseB = lerp(24, 22, weights.nightFactor);
+
+  const duskMix = weights.duskFactor * 0.85;
+  baseR = lerp(baseR, 18, duskMix);
+  baseG = lerp(baseG, 12, duskMix);
+  baseB = lerp(baseB, 24, duskMix);
+
+  const corruptMix = weights.corruptionWeight * 0.85;
+  baseR = lerp(baseR, 16, corruptMix);
+  baseG = lerp(baseG, 8, corruptMix);
+  baseB = lerp(baseB, 28, corruptMix);
+
+  const baseHellMix = weights.underworldWeight * 0.92;
+  const dynCount = collectDynamicLights(state, startTx, endTx, startTy, endTy, tSec);
+  const maxDarkAlpha = 0.91 * 255;
+
+  let ptr = 0;
+  for (let ty = startTy; ty <= endTy; ty += 1) {
+    const tyCenter = ty + 0.5;
+
+    // Smoothly warm shadow tint into scorched crimson when approaching underworld rows.
+    const rowHellFactor = smoothstep((ty - (underworldStartY - 12)) / 12);
+    const hellMix = rowHellFactor > baseHellMix ? rowHellFactor * 0.92 : baseHellMix;
+    const shadowR = Math.round(lerp(baseR, 24, hellMix));
+    const shadowG = Math.round(lerp(baseG, 7, hellMix));
+    const shadowB = Math.round(lerp(baseB, 10, hellMix));
+
+    // Filter dynamic lights that vertically overlap this row.
+    let activeRowLights = 0;
+    for (let i = 0; i < dynCount; i += 1) {
+      const dy = tyCenter - dynLightTy[i];
+      const dySq = dy * dy;
+      if (dySq < dynLightRadiusSq[i]) {
+        rowLightIndex[activeRowLights] = i;
+        rowLightDySq[activeRowLights] = dySq;
+        activeRowLights += 1;
+      }
+    }
+
+    const rowOutOfBounds = ty < 0 || ty >= worldHeight;
+    const rowOffset = ty * worldWidth;
+
+    for (let tx = startTx; tx <= endTx; tx += 1) {
+      data[ptr] = shadowR;
+      data[ptr + 1] = shadowG;
+      data[ptr + 2] = shadowB;
+
+      if (rowOutOfBounds || tx < 0 || tx >= worldWidth) {
+        data[ptr + 3] = 0;
+        ptr += 4;
+        continue;
+      }
+
+      const index = rowOffset + tx;
+      const tile = tiles[index] as TileType;
+      const surface = surfaceHeights[tx] ?? worldHeight;
+      const underground = ty > surface;
+      const hasWall = walls !== undefined && walls[index] !== WallType.None;
+
+      if (!underground && tile === TileType.Air && !hasWall) {
+        // Keep open sky & parallax backdrop crisp without double-darkening.
+        data[ptr + 3] = 0;
+        ptr += 4;
+        continue;
+      }
+
+      const rawLight = light[index];
+      let lightVal = Number.isFinite(rawLight) ? clamp01(rawLight) : 0;
+
+      if (activeRowLights > 0 && lightVal < 0.995) {
+        const txCenter = tx + 0.5;
+        for (let k = 0; k < activeRowLights; k += 1) {
+          const li = rowLightIndex[k];
+          const dx = txCenter - dynLightTx[li];
+          const distSq = dx * dx + rowLightDySq[k];
+          if (distSq < dynLightRadiusSq[li]) {
+            const t = 1 - Math.sqrt(distSq) * dynLightInvRadius[li];
+            const contrib = dynLightStrength[li] * t * t * (3 - 2 * t);
+            // Screen-like blend: brightens dark tiles cleanly without hard contour seams.
+            lightVal = lightVal + contrib * (1 - lightVal);
+            if (lightVal >= 0.995) {
+              lightVal = 1;
+              break;
+            }
+          }
+        }
+      }
+
+      const darkness = 1 - lightVal;
+      data[ptr + 3] = darkness <= 0.002 ? 0 : Math.round(darkness * maxDarkAlpha);
+      ptr += 4;
+    }
+  }
+
+  lightCtx.putImageData(imgData, 0, 0);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(
+    lightCanvas,
+    startTx * TILE_SIZE,
+    startTy * TILE_SIZE,
+    tilesW * TILE_SIZE,
+    tilesH * TILE_SIZE,
+  );
+  ctx.restore();
+}
+
+/**
+ * Renders additive colored light blooms for torches, lava, luminous ores/crystals,
+ * player gear/wings, and glowing projectiles in a single 'lighter' pass.
+ */
+export function renderColoredLightBlooms(
+  ctx: CanvasRenderingContext2D,
+  state: GameState,
+  emitters: LightEmitterTile[],
+  now: number,
+): void {
+  const tSec = now * 0.001;
+  const world = state.world;
+  const worldWidth = world.width;
+  const tiles = world.tiles;
+  const cam = state.camera;
+  const hasCamBounds = cam.width > 0 && cam.height > 0;
+  const cullMargin = 110;
+  const minX = cam.x - cullMargin;
+  const maxX = cam.x + cam.width + cullMargin;
+  const minY = cam.y - cullMargin;
+  const maxY = cam.y + cam.height + cullMargin;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.imageSmoothingEnabled = true;
+
+  // 1. Tile emitters (torches, lava, crystals, glowing ores)
+  for (let i = 0; i < emitters.length; i += 1) {
+    const emitter = emitters[i];
+    const tx = emitter.tx;
+    const ty = emitter.ty;
+    const cx = tx * TILE_SIZE + TILE_SIZE * 0.5;
+    const cy = ty * TILE_SIZE + TILE_SIZE * 0.5;
+
+    if (hasCamBounds && (cx < minX || cx > maxX || cy < minY || cy > maxY)) {
+      continue;
+    }
+
+    switch (emitter.tile) {
+      case TileType.Torch: {
+        const phase = tx * 2.71 + ty * 1.37;
+        const flicker =
+          0.88 +
+          0.08 * Math.sin(tSec * 7.6 + phase) +
+          0.04 * Math.sin(tSec * 17.3 + phase * 1.9);
+        const coreFlicker = 0.9 + 0.1 * Math.sin(tSec * 12.4 + phase * 0.7);
+        // Outer soft warm gold-orange halo
+        drawGlowStamp(ctx, 'torch_outer', cx, cy - 2, 56 * flicker, 0.78 * flicker);
+        // Inner bright core
+        drawGlowStamp(ctx, 'torch_core', cx, cy - 3, 21 * coreFlicker, 0.85);
+        // Subtle dancing micro-flame highlight at torch tip
+        const flameSwayX = Math.sin(tSec * 14.5 + phase) * 0.9;
+        const flameBobY = Math.cos(tSec * 19.2 + phase) * 0.7;
+        ctx.globalAlpha = clamp01(0.75 * coreFlicker);
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(cx - 1 + flameSwayX, cy - 6 + flameBobY, 2, 2);
+        ctx.globalAlpha = clamp01(0.45 * flicker);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(cx - 2 + flameSwayX * 0.6, cy - 5 + flameBobY * 0.5, 4, 2);
+        break;
+      }
+      case TileType.LavaTile: {
+        const phase = tx * 1.91 + ty * 0.73;
+        const pulse = 0.78 + 0.22 * Math.sin(tSec * 5.2 + phase);
+        const isSurface =
+          ty <= 0 || (tiles[(ty - 1) * worldWidth + tx] as TileType) !== TileType.LavaTile;
+        const radius = (isSurface ? 38 : 30) + pulse * 10;
+        // Keep submerged lava softer so large pools don't over-saturate to pure white
+        const alpha = isSurface ? 0.62 + pulse * 0.22 : 0.28 + pulse * 0.12;
+        drawGlowStamp(ctx, 'lava', cx, cy, radius, alpha);
+        if (isSurface) {
+          const shimmerX = Math.sin(tSec * 4.4 + tx * 1.4) * 1.5;
+          ctx.globalAlpha = clamp01(0.18 + pulse * 0.14);
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(cx - 6 + shimmerX, cy - 6, 12, 2);
+          ctx.globalAlpha = clamp01(0.12 + pulse * 0.1);
+          ctx.fillStyle = '#fed7aa';
+          ctx.fillRect(cx - 4 - shimmerX * 0.6, cy - 8, 8, 1);
+        }
+        break;
+      }
+      case TileType.LifeCrystal: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.4 + tx * 1.3 + ty * 0.9);
+        drawGlowStamp(ctx, 'life_crystal', cx, cy, 34 + pulse * 9, 0.58 + pulse * 0.24);
+        ctx.globalAlpha = clamp01(0.45 + pulse * 0.35);
+        ctx.fillStyle = '#fdf2f8';
+        ctx.fillRect(cx - 1, cy - 3, 2, 2);
+        break;
+      }
+      case TileType.DemoniteOre: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.8 + tx * 2.1 + ty * 1.7);
+        drawGlowStamp(ctx, 'demonite', cx, cy, 24 + pulse * 5, 0.40 + pulse * 0.18);
+        break;
+      }
+      case TileType.Hellstone: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 4.1 + tx * 1.6 + ty * 2.3);
+        drawGlowStamp(ctx, 'hellstone', cx, cy, 27 + pulse * 6, 0.48 + pulse * 0.22);
+        break;
+      }
+      case TileType.MythrilOre: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.1 + tx * 1.8 + ty * 1.1);
+        drawGlowStamp(ctx, 'mythril', cx, cy, 25 + pulse * 5, 0.44 + pulse * 0.18);
+        break;
+      }
+      case TileType.AdamantiteOre: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.5 + tx * 2.4 + ty * 0.8);
+        drawGlowStamp(ctx, 'adamantite', cx, cy, 26 + pulse * 5, 0.46 + pulse * 0.20);
+        break;
+      }
+      case TileType.ChestTile: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.6 + tx * 1.5);
+        drawGlowStamp(ctx, 'treasure', cx, cy, 24 + pulse * 4, 0.34 + pulse * 0.14);
+        break;
+      }
+      case TileType.MushroomTile: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.2 + tx * 1.9);
+        drawGlowStamp(ctx, 'muramasa', cx, cy, 18 + pulse * 3, 0.22 + pulse * 0.10);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // 2. Player dynamic colored halos (held weapon/torch, high-tier armor, Angel Wings)
+  const player = state.player;
+  if (!player.dead) {
+    const px = player.x + player.width * 0.5;
+    const py = player.y + player.height * 0.5;
+    const swinging = player.swingTimer > 0;
+    const heldId = getHeldItemId(player);
+    const heldSpec = getHeldItemLightSpec(heldId, swinging, tSec);
+
+    if (heldSpec) {
+      let hx = px + player.facing * 6;
+      let hy = py - 2;
+      if (swinging && heldId !== 'torch') {
+        hx = px + Math.cos(player.swingAngle) * 18;
+        hy = py + Math.sin(player.swingAngle) * 18;
+      }
+      drawGlowStamp(ctx, heldSpec.sprite, hx, hy, heldSpec.bloomRadius, heldSpec.bloomAlpha);
+      if (heldId === 'torch') {
+        const corePulse = 0.9 + 0.1 * Math.sin(tSec * 14.2);
+        drawGlowStamp(ctx, 'torch_core', hx, hy - 3, 20 * corePulse, 0.78);
+        ctx.globalAlpha = 0.8;
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(hx - 1, hy - 5 + Math.sin(tSec * 18) * 0.6, 2, 2);
+      } else if (heldId === 'excalibur' && swinging) {
+        drawGlowStamp(ctx, 'torch_core', hx, hy, 26, 0.62);
+      }
+    }
+
+    // Equipped high-tier armor ambient glow
+    const armorPulse = 0.5 + 0.5 * Math.sin(tSec * 3.8);
+    if (player.equippedArmor === 'molten_armor') {
+      drawGlowStamp(ctx, 'hellstone', px, py, 44 + armorPulse * 6, 0.30 + armorPulse * 0.08);
+    } else if (player.equippedArmor === 'adamantite_armor') {
+      drawGlowStamp(ctx, 'adamantite', px, py, 36 + armorPulse * 5, 0.24 + armorPulse * 0.07);
+    } else if (player.equippedArmor === 'demonite_armor') {
+      drawGlowStamp(ctx, 'demonite', px, py, 34 + armorPulse * 5, 0.22 + armorPulse * 0.06);
+    }
+
+    // Angel Wings deployed / flight radiance
+    if (hasAngelWingsEquipped(player)) {
+      const flying = isAngelWingsFlying(player);
+      const wingPulse = 0.5 + 0.5 * Math.sin(tSec * (flying ? 9.0 : 3.2));
+      const wx = px - player.facing * 4;
+      const wy = py - 2;
+      if (flying) {
+        drawGlowStamp(ctx, 'angel_wings', wx, wy, 54 + wingPulse * 10, 0.52 + wingPulse * 0.14);
+      } else {
+        drawGlowStamp(ctx, 'angel_wings', wx, wy, 28 + wingPulse * 4, 0.14 + wingPulse * 0.06);
+      }
+    }
+  }
+
+  // 3. Glowing projectiles colored blooms
+  const projectiles = state.projectiles;
+  for (let i = 0; i < projectiles.length; i += 1) {
+    const proj = projectiles[i];
+    if (hasCamBounds && (proj.x < minX || proj.x > maxX || proj.y < minY || proj.y > maxY)) {
+      continue;
+    }
+    const spec = getProjectileLightSpec(proj.kind);
+    if (!spec) {
+      continue;
+    }
+    const pulse = 0.92 + 0.08 * Math.sin(tSec * 14 + proj.id * 1.9);
+    drawGlowStamp(
+      ctx,
+      spec.sprite,
+      proj.x,
+      proj.y,
+      spec.bloomRadius * pulse,
+      spec.bloomAlpha,
+    );
+    if (proj.kind === 'excalibur_beam' || proj.kind === 'star') {
+      drawGlowStamp(ctx, 'torch_core', proj.x, proj.y, spec.bloomRadius * 0.36, 0.55);
+    }
+  }
+
+  // 4. Lit bomb fuse sparks
+  const bombs = state.bombs;
+  if (bombs) {
+    for (let i = 0; i < bombs.length; i += 1) {
+      const bomb = bombs[i];
+      if (hasCamBounds && (bomb.x < minX || bomb.x > maxX || bomb.y < minY || bomb.y > maxY)) {
+        continue;
+      }
+      const spark = 0.8 + 0.2 * Math.sin(tSec * 28 + bomb.id * 2.3);
+      drawGlowStamp(ctx, 'torch_core', bomb.x, bomb.y - 5, 18 * spark, 0.52);
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Renders restrained, cinematic screen-space atmospheric post-lighting:
+ * slanted surface daytime/dusk volumetric sunbeams (god rays) and adaptive vignette.
+ */
+export function renderAtmosphericPostLighting(
+  ctx: CanvasRenderingContext2D,
+  state: GameState,
+  width: number,
+  height: number,
+  now: number,
+): void {
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+
+  const tSec = now * 0.001;
+  const weights = computeParallaxWeights(state);
+  const daylight = clamp01((state.time.ambientLight - 0.24) / 0.76);
+  const rayStrength =
+    weights.surfaceVisibility *
+    daylight *
+    (1 - weights.corruptionWeight * 0.65) *
+    (1 - weights.underworldWeight);
+
+  ctx.save();
+
+  // 1. Daytime / Dusk slanted volumetric sunbeams (God Rays)
+  if (rayStrength > 0.03) {
+    const dayPhase = clamp01(state.time.dayTime / 0.6);
+    const slantDx = (0.48 - dayPhase) * width * 0.44 + width * 0.08;
+    const dusk = weights.duskFactor;
+    const r = Math.round(lerp(255, 255, dusk));
+    const g = Math.round(lerp(245, 192, dusk));
+    const b = Math.round(lerp(208, 120, dusk));
+    const wrapSpan = width * 1.24;
+    const camShift = state.camera.x * 0.045;
+
+    ctx.globalCompositeOperation = 'lighter';
+
+    for (let i = 0; i < 4; i += 1) {
+      const anchorFrac = 0.14 + i * 0.24;
+      const rawX = anchorFrac * wrapSpan - camShift;
+      const wrappedX = ((rawX % wrapSpan) + wrapSpan) % wrapSpan - width * 0.12;
+      const sway = Math.sin(tSec * (0.26 + i * 0.06) + i * 1.85) * 22;
+      const topX = wrappedX + sway;
+      const topHalfW = width * (0.026 + (i % 2) * 0.011);
+      const botHalfW = topHalfW * 2.35;
+      const rayHeight = height * (0.86 + (i % 2) * 0.08);
+      const botX = topX + slantDx;
+
+      const breath = 0.72 + 0.28 * Math.sin(tSec * (0.42 + i * 0.11) + i * 2.4);
+      const peakAlpha =
+        (0.034 + (i % 2) * 0.01 + dusk * 0.018) * rayStrength * breath;
+
+      const grad = ctx.createLinearGradient(topX, -16, botX, rayHeight);
+      grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(peakAlpha * 0.45).toFixed(4)})`);
+      grad.addColorStop(0.24, `rgba(${r}, ${g}, ${b}, ${peakAlpha.toFixed(4)})`);
+      grad.addColorStop(0.68, `rgba(${r}, ${g}, ${b}, ${(peakAlpha * 0.36).toFixed(4)})`);
+      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(topX - topHalfW, -16);
+      ctx.lineTo(topX + topHalfW, -16);
+      ctx.lineTo(botX + botHalfW, rayHeight);
+      ctx.lineTo(botX - botHalfW, rayHeight);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // 2. Subtle Underworld bottom radiant heat haze
+  if (weights.underworldWeight > 0.08) {
+    ctx.globalCompositeOperation = 'lighter';
+    const heatPulse = 0.85 + 0.15 * Math.sin(tSec * 2.4);
+    const heatAlpha = 0.075 * weights.underworldWeight * heatPulse;
+    const hazeHeight = height * 0.24;
+    const hazeGrad = ctx.createLinearGradient(0, height - hazeHeight, 0, height);
+    hazeGrad.addColorStop(0, 'rgba(234, 88, 12, 0)');
+    hazeGrad.addColorStop(0.65, `rgba(234, 88, 12, ${(heatAlpha * 0.45).toFixed(4)})`);
+    hazeGrad.addColorStop(1, `rgba(251, 146, 60, ${heatAlpha.toFixed(4)})`);
+    ctx.fillStyle = hazeGrad;
+    ctx.fillRect(0, height - hazeHeight, width, hazeHeight);
+  }
+
+  // 3. Cinematic adaptive screen-edge vignette (very light in daytime, deeper in caves/night/hell)
+  ctx.globalCompositeOperation = 'source-over';
+  const caveFactor = 1 - weights.surfaceVisibility;
+  const vignetteStrength = clamp01(
+    0.13 +
+      weights.duskFactor * 0.07 +
+      weights.nightFactor * 0.2 +
+      caveFactor * 0.22 +
+      weights.underworldWeight * 0.12 +
+      weights.corruptionWeight * 0.08,
+  );
+  const clampedVignette = Math.min(0.46, vignetteStrength);
+
+  let vigR = lerp(8, 5, weights.nightFactor);
+  let vigG = lerp(14, 9, weights.nightFactor);
+  let vigB = lerp(26, 22, weights.nightFactor);
+
+  vigR = lerp(vigR, 18, weights.corruptionWeight * 0.8);
+  vigG = lerp(vigG, 7, weights.corruptionWeight * 0.8);
+  vigB = lerp(vigB, 30, weights.corruptionWeight * 0.8);
+
+  vigR = lerp(vigR, 28, weights.underworldWeight * 0.9);
+  vigG = lerp(vigG, 6, weights.underworldWeight * 0.9);
+  vigB = lerp(vigB, 9, weights.underworldWeight * 0.9);
+
+  const vr = Math.round(vigR);
+  const vg = Math.round(vigG);
+  const vb = Math.round(vigB);
+
+  const cx = width * 0.5;
+  const cy = height * 0.48;
+  const innerRadius = Math.min(width, height) * 0.42;
+  const outerRadius = Math.hypot(width * 0.5, height * 0.5) * 1.08;
+  const vigGrad = ctx.createRadialGradient(cx, cy, innerRadius, cx, cy, outerRadius);
+  vigGrad.addColorStop(0, `rgba(${vr}, ${vg}, ${vb}, 0)`);
+  vigGrad.addColorStop(0.56, `rgba(${vr}, ${vg}, ${vb}, ${(clampedVignette * 0.16).toFixed(3)})`);
+  vigGrad.addColorStop(0.84, `rgba(${vr}, ${vg}, ${vb}, ${(clampedVignette * 0.62).toFixed(3)})`);
+  vigGrad.addColorStop(1, `rgba(${vr}, ${vg}, ${vb}, ${clampedVignette.toFixed(3)})`);
+
+  ctx.fillStyle = vigGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.restore();
+}

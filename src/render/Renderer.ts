@@ -14,7 +14,6 @@ import type {
   GameState,
   KingSlimeState,
   NpcEntity,
-  ProjectileEntity,
   SkeletronHandState,
   SkeletronState,
   TwinEyeState,
@@ -29,6 +28,18 @@ import {
   computeParallaxWeights,
   type ParallaxWeights,
 } from './parallax';
+import {
+  renderAtmosphericPostLighting,
+  renderColoredLightBlooms,
+  renderSmoothDynamicLightmap,
+  type LightEmitterTile,
+} from './DynamicLighting';
+import {
+  drawEnhancedParticles,
+  drawEnhancedProjectile,
+  drawHeldWeaponAura,
+  drawWeaponSwingVfx,
+} from './WeaponVfx';
 import { SpriteAtlas } from './SpriteAtlas';
 
 interface Star {
@@ -228,6 +239,8 @@ export class GameRenderer {
     this.drawFloatingTexts(state);
     this.ctx.restore();
 
+    renderAtmosphericPostLighting(this.ctx, state, viewWidth, viewHeight, now);
+
     this.drawHud(state, viewWidth, viewHeight);
     this.drawBossBar(state, viewWidth);
     this.drawMinimap(state, viewWidth, now);
@@ -241,58 +254,112 @@ export class GameRenderer {
   }
 
   private drawSky(state: GameState, width: number, height: number, now: number): void {
+    const ctx = this.ctx;
     const ambient = clamp01((state.time.ambientLight - 0.14) / 0.86);
     const night = 1 - ambient;
-    const dusk = Math.max(0, 1 - Math.abs(state.time.dayTime - 0.6) / 0.12) * 0.55;
-    const playerTx = Math.floor((state.player.x + state.player.width / 2) / TILE_SIZE);
-    const corruptionStartX = state.world.corruptionStartX;
-    const corruption =
-      corruptionStartX === undefined
-        ? 0
-        : clamp01((playerTx - corruptionStartX + 8) / 16);
-    const top = mixColor(
-      mixColor('#070b1c', '#63b9ef', ambient),
-      '#26103b',
-      corruption * 0.78,
-    );
-    const bottom = mixColor(
-      mixColor('#17213c', '#c8ecff', ambient),
-      '#421f5e',
-      corruption * 0.72,
-    );
-    const gradient = this.ctx.createLinearGradient(0, 0, 0, height);
-    gradient.addColorStop(0, top);
-    gradient.addColorStop(0.7, mixColor(bottom, '#f4a261', dusk * 0.3));
-    gradient.addColorStop(1, bottom);
-    this.ctx.fillStyle = gradient;
-    this.ctx.fillRect(0, 0, width, height);
+    const weights = computeParallaxWeights(state);
+    const dusk = weights.duskFactor;
+    const corruption = weights.corruptionWeight;
+    const dungeon = weights.dungeonWeight;
 
+    // Multi-stop atmospheric scattering gradient
+    let zenith = mixColor('#050816', '#2b86d6', ambient);
+    let midSky = mixColor('#0d1633', '#6ec3f4', ambient);
+    let horizonCol = mixColor('#1a2747', '#d9f2ff', ambient);
+
+    zenith = mixColor(zenith, '#1f1038', corruption * 0.78);
+    midSky = mixColor(midSky, '#3b1c5a', corruption * 0.72);
+    horizonCol = mixColor(horizonCol, '#5e2e7a', corruption * 0.68);
+
+    zenith = mixColor(zenith, '#0d1528', dungeon * 0.45);
+    midSky = mixColor(midSky, '#1c2b47', dungeon * 0.42);
+    horizonCol = mixColor(horizonCol, '#364d6e', dungeon * 0.38);
+
+    // Golden-rose twilight glow near the horizon
+    const duskHorizon = mixColor('#ff9a5a', '#f472b6', 0.22);
+    midSky = mixColor(midSky, '#c06c84', dusk * 0.42);
+    horizonCol = mixColor(horizonCol, duskHorizon, dusk * 0.72);
+
+    const gradient = ctx.createLinearGradient(0, 0, 0, height);
+    gradient.addColorStop(0, zenith);
+    gradient.addColorStop(0.42, midSky);
+    gradient.addColorStop(0.76, mixColor(horizonCol, '#ffd29d', dusk * 0.35));
+    gradient.addColorStop(1, horizonCol);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, width, height);
+
+    // Night milky way ribbon, tinted twinkling stars, and deterministic shooting stars
     if (night > 0.05) {
-      for (const star of this.stars) {
-        const twinkle = 0.55 + 0.45 * Math.sin(now * 0.0015 + star.phase);
-        this.ctx.globalAlpha = clamp01(night * twinkle * 0.9);
-        this.ctx.fillStyle = '#f8fafc';
-        this.ctx.fillRect(
-          Math.floor(star.x * width),
-          Math.floor(star.y * height),
-          star.size,
-          star.size,
-        );
+      ctx.save();
+      // Subtle diagonal Milky Way nebula band
+      ctx.translate(width * 0.5, height * 0.28);
+      ctx.rotate(-0.24);
+      const milky = ctx.createLinearGradient(0, -height * 0.16, 0, height * 0.16);
+      const mwAlpha = night * (1 - corruption * 0.45) * 0.14;
+      milky.addColorStop(0, 'rgba(147, 197, 253, 0)');
+      milky.addColorStop(0.5, `rgba(186, 230, 253, ${mwAlpha.toFixed(3)})`);
+      milky.addColorStop(1, 'rgba(147, 197, 253, 0)');
+      ctx.fillStyle = milky;
+      ctx.fillRect(-width * 0.75, -height * 0.16, width * 1.5, height * 0.32);
+      ctx.restore();
+
+      const starPalette = ['#f8fafc', '#e0f2fe', '#fef3c7', '#ddd6fe'];
+      for (let i = 0; i < this.stars.length; i += 1) {
+        const star = this.stars[i];
+        const twinkle = 0.48 + 0.52 * Math.sin(now * 0.0018 + star.phase * 1.3);
+        const sx = Math.floor(star.x * width);
+        const sy = Math.floor(star.y * height);
+        ctx.globalAlpha = clamp01(night * twinkle * 0.95);
+        ctx.fillStyle = starPalette[i % starPalette.length];
+        ctx.fillRect(sx, sy, star.size, star.size);
+        if (star.size >= 2 && twinkle > 0.85) {
+          ctx.globalAlpha = clamp01(night * (twinkle - 0.8) * 2.2);
+          ctx.fillRect(sx - 1, sy, star.size + 2, 1);
+          ctx.fillRect(sx, sy - 1, 1, star.size + 2);
+        }
       }
-      this.ctx.globalAlpha = 1;
+
+      // Deterministic shooting star every ~7.5 seconds
+      const meteorCycle = (now * 0.000133) % 1;
+      if (meteorCycle < 0.14) {
+        const t = meteorCycle / 0.14;
+        const cycleIndex = Math.floor(now * 0.000133);
+        const startX = width * (0.18 + hash01(cycleIndex * 11.7) * 0.62);
+        const startY = height * (0.06 + hash01(cycleIndex * 5.3) * 0.22);
+        const mx = startX + t * 170;
+        const my = startY + t * 72;
+        const fade = Math.sin(t * Math.PI) * night;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const trail = ctx.createLinearGradient(mx - 48, my - 20, mx, my);
+        trail.addColorStop(0, 'rgba(186, 230, 253, 0)');
+        trail.addColorStop(1, `rgba(248, 250, 252, ${(fade * 0.9).toFixed(3)})`);
+        ctx.strokeStyle = trail;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(mx - 48, my - 20);
+        ctx.lineTo(mx, my);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(255, 255, 255, ${fade.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, 2, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
     }
 
     const dayPhase = state.time.dayTime / 0.6;
     if (dayPhase <= 1) {
       const x = width * (0.1 + dayPhase * 0.8);
       const y = height * 0.62 - Math.sin(dayPhase * Math.PI) * height * 0.5;
-      this.drawCelestial(x, y, 15, '#fff3b0', '#ffd166', 1 - night * 0.2);
+      this.drawSun(x, y, 17, 1 - night * 0.2, dusk, now);
     }
     const nightPhase = (state.time.dayTime - 0.6) / 0.4;
     if (nightPhase >= 0 && nightPhase <= 1) {
       const x = width * (0.1 + nightPhase * 0.8);
       const y = height * 0.62 - Math.sin(nightPhase * Math.PI) * height * 0.5;
-      this.drawCelestial(x, y, 12, '#e5edff', '#a9bddf', night);
+      this.drawMoon(x, y, 14, night);
     }
 
     this.drawSlimeRainSky(state, width, height, now);
@@ -363,44 +430,113 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  private drawCelestial(
+  private drawSun(
     x: number,
     y: number,
     radius: number,
-    core: string,
-    edge: string,
     alpha: number,
+    dusk: number,
+    now: number,
   ): void {
     const ctx = this.ctx;
-    // Soft halo only; the disc itself is a single layer so the sun/moon cannot
-    // look like two overlapping circles.
-    const glow = ctx.createRadialGradient(x, y, radius * 0.62, x, y, radius * 3.35);
-    glow.addColorStop(0, core);
-    glow.addColorStop(0.24, edge);
-    glow.addColorStop(1, 'rgba(255, 220, 140, 0)');
-    ctx.globalAlpha = clamp01(alpha * 0.5);
-    ctx.fillStyle = glow;
+    const core = mixColor('#fff7cc', '#ffe0a3', dusk);
+    const edge = mixColor('#ffd166', '#fb7185', dusk * 0.72);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Slowly rotating delicate sunbeam rays
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(now * 0.00009);
+    const rayCount = 8;
+    for (let i = 0; i < rayCount; i += 1) {
+      const rayLen = radius * (5.4 + (i % 2) * 1.8);
+      const rayGrad = ctx.createLinearGradient(0, 0, rayLen, 0);
+      rayGrad.addColorStop(0, rgba(core, alpha * 0.22));
+      rayGrad.addColorStop(1, rgba(edge, 0));
+      ctx.fillStyle = rayGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, -radius * 0.26);
+      ctx.lineTo(rayLen, -radius * 0.72);
+      ctx.lineTo(rayLen, radius * 0.72);
+      ctx.lineTo(0, radius * 0.26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.rotate(TAU / rayCount);
+    }
+    ctx.restore();
+
+    // Wide atmospheric corona bloom
+    const corona = ctx.createRadialGradient(x, y, radius * 0.5, x, y, radius * 5.2);
+    corona.addColorStop(0, rgba(core, alpha * 0.55));
+    corona.addColorStop(0.28, rgba(edge, alpha * 0.26));
+    corona.addColorStop(0.62, rgba(edge, alpha * 0.08));
+    corona.addColorStop(1, rgba(edge, 0));
+    ctx.fillStyle = corona;
     ctx.beginPath();
-    ctx.arc(x, y, radius * 3.35, 0, Math.PI * 2);
+    ctx.arc(x, y, radius * 5.2, 0, TAU);
     ctx.fill();
 
+    // Crisp luminous solar disc
+    ctx.globalCompositeOperation = 'source-over';
     const disc = ctx.createRadialGradient(
-      x - radius * 0.3,
-      y - radius * 0.35,
-      radius * 0.15,
+      x - radius * 0.28,
+      y - radius * 0.3,
+      radius * 0.12,
       x,
       y,
       radius,
     );
-    disc.addColorStop(0, '#fffef2');
-    disc.addColorStop(0.58, core);
+    disc.addColorStop(0, '#ffffff');
+    disc.addColorStop(0.55, core);
     disc.addColorStop(1, edge);
     ctx.globalAlpha = clamp01(alpha);
     ctx.fillStyle = disc;
     ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.arc(x, y, radius, 0, TAU);
     ctx.fill();
-    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  private drawMoon(x: number, y: number, radius: number, alpha: number): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const halo = ctx.createRadialGradient(x, y, radius * 0.55, x, y, radius * 4.4);
+    halo.addColorStop(0, rgba('#dbeafe', alpha * 0.42));
+    halo.addColorStop(0.32, rgba('#93c5fd', alpha * 0.18));
+    halo.addColorStop(1, 'rgba(147, 197, 253, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(x, y, radius * 4.4, 0, TAU);
+    ctx.fill();
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = clamp01(alpha);
+    const disc = ctx.createRadialGradient(
+      x - radius * 0.3,
+      y - radius * 0.3,
+      radius * 0.1,
+      x,
+      y,
+      radius,
+    );
+    disc.addColorStop(0, '#f8fafc');
+    disc.addColorStop(0.68, '#dbeafe');
+    disc.addColorStop(1, '#94a3b8');
+    ctx.fillStyle = disc;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, TAU);
+    ctx.fill();
+
+    // Delicate lunar maria / craters
+    ctx.fillStyle = 'rgba(100, 116, 139, 0.26)';
+    ctx.beginPath();
+    ctx.arc(x - radius * 0.28, y - radius * 0.12, radius * 0.24, 0, TAU);
+    ctx.arc(x + radius * 0.26, y + radius * 0.2, radius * 0.28, 0, TAU);
+    ctx.arc(x + radius * 0.1, y - radius * 0.36, radius * 0.14, 0, TAU);
+    ctx.fill();
+    ctx.restore();
   }
 
   /**
@@ -433,16 +569,16 @@ export class GameRenderer {
         height * 0.78,
       );
       this.drawParallaxClouds(weights, width, height, now, camX);
-      this.drawFarMountains(weights, width, height, horizon, camX);
+      this.drawFarMountains(weights, width, height, horizon, camX, now);
       this.drawMidgroundForest(weights, width, height, horizon, camX);
-      this.drawNearMist(weights, width, height, horizon, camX);
+      this.drawNearMist(weights, width, height, horizon, camX, now);
     }
     if (weights.underworldWeight > 0.02) {
       this.drawUnderworldParallax(weights, width, height, now, camX);
     }
   }
 
-  /** Eleven softly layered pixel clouds tinted by time of day and biome. */
+  /** Layered volumetric clouds with sunlit crests and shaded undersides. */
   private drawParallaxClouds(
     weights: ParallaxWeights,
     width: number,
@@ -451,113 +587,103 @@ export class GameRenderer {
     camX: number,
   ): void {
     const ctx = this.ctx;
-    const period = width + 320;
+    const period = width + 360;
     const offset = computeLayerOffset(camX, 0.06, period);
-    const drift = (now * 0.004) % period;
-    let color = mixColor('#eef7ff', '#ffb27a', weights.duskFactor * 0.9);
-    color = mixColor(color, '#26324f', weights.nightFactor * 0.86);
-    color = mixColor(color, '#594768', weights.corruptionWeight * 0.8);
+    const drift = (now * 0.0045) % period;
+    let hiColor = mixColor('#ffffff', '#ffd39b', weights.duskFactor * 0.92);
+    hiColor = mixColor(hiColor, '#415278', weights.nightFactor * 0.82);
+    hiColor = mixColor(hiColor, '#7a5c94', weights.corruptionWeight * 0.72);
+
+    let shadowColor = mixColor('#b8daf2', '#d47c6a', weights.duskFactor * 0.85);
+    shadowColor = mixColor(shadowColor, '#19223a', weights.nightFactor * 0.88);
+    shadowColor = mixColor(shadowColor, '#3f2c52', weights.corruptionWeight * 0.8);
+
     const baseAlpha =
-      weights.surfaceVisibility * (0.5 - weights.nightFactor * 0.16);
+      weights.surfaceVisibility * (0.64 - weights.nightFactor * 0.18);
     if (baseAlpha <= 0.01) {
       return;
     }
 
     ctx.save();
-    ctx.fillStyle = color;
-    for (let i = 0; i < 11; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       let x =
-        i * (period / 11) +
-        hash01(i * 3.7) * 54 +
-        drift -
+        i * (period / 12) +
+        hash01(i * 3.7) * 58 +
+        drift * (0.75 + (i % 3) * 0.2) -
         offset;
-      if (x < -240) {
-        x += period;
-      } else if (x > width + 240) {
-        x -= period;
-      }
+      x = ((x + 260) % period + period) % period - 260;
       const y =
-        height * (0.1 + hash01(i * 7.1) * 0.3) +
-        Math.sin(now * 0.00035 + i * 1.7) * 3;
-      const scale = 0.62 + hash01(i * 5.3) * 0.78;
-      const cloudWidth = 48 * scale;
-      const cloudHeight = 13 * scale;
-      ctx.globalAlpha = clamp01(
-        baseAlpha * (0.5 + hash01(i * 9.2) * 0.38),
-      );
+        height * (0.08 + hash01(i * 7.1) * 0.31) +
+        Math.sin(now * 0.00038 + i * 1.7) * 3.2;
+      const scale = 0.65 + hash01(i * 5.3) * 0.88;
+      const cw = 54 * scale;
+      const ch = 15 * scale;
+      const alpha = clamp01(baseAlpha * (0.48 + hash01(i * 9.2) * 0.42));
+
+      // Shaded cloud underbelly
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.fillStyle = shadowColor;
       ctx.beginPath();
-      ctx.ellipse(x, y, cloudWidth * 0.34, cloudHeight * 0.7, 0, 0, TAU);
-      ctx.ellipse(
-        x - cloudWidth * 0.3,
-        y + cloudHeight * 0.1,
-        cloudWidth * 0.24,
-        cloudHeight * 0.5,
-        0,
-        0,
-        TAU,
-      );
-      ctx.ellipse(
-        x + cloudWidth * 0.32,
-        y + cloudHeight * 0.12,
-        cloudWidth * 0.26,
-        cloudHeight * 0.55,
-        0,
-        0,
-        TAU,
-      );
-      ctx.ellipse(
-        x + cloudWidth * 0.02,
-        y - cloudHeight * 0.28,
-        cloudWidth * 0.22,
-        cloudHeight * 0.58,
-        0,
-        0,
-        TAU,
-      );
+      ctx.ellipse(x, y + ch * 0.18, cw * 0.38, ch * 0.66, 0, 0, TAU);
+      ctx.ellipse(x - cw * 0.3, y + ch * 0.22, cw * 0.26, ch * 0.46, 0, 0, TAU);
+      ctx.ellipse(x + cw * 0.32, y + ch * 0.22, cw * 0.28, ch * 0.5, 0, 0, TAU);
       ctx.fill();
-      ctx.fillRect(
-        x - cloudWidth * 0.44,
-        y + cloudHeight * 0.06,
-        cloudWidth * 0.88,
-        cloudHeight * 0.42,
-      );
+
+      // Sunlit fluffy cloud top
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = hiColor;
+      ctx.beginPath();
+      ctx.ellipse(x, y - ch * 0.05, cw * 0.34, ch * 0.68, 0, 0, TAU);
+      ctx.ellipse(x - cw * 0.28, y + ch * 0.08, cw * 0.24, ch * 0.46, 0, 0, TAU);
+      ctx.ellipse(x + cw * 0.3, y + ch * 0.08, cw * 0.25, ch * 0.48, 0, 0, TAU);
+      ctx.ellipse(x - cw * 0.08, y - ch * 0.3, cw * 0.22, ch * 0.52, 0, 0, TAU);
+      ctx.ellipse(x + cw * 0.12, y - ch * 0.24, cw * 0.2, ch * 0.48, 0, 0, TAU);
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
     ctx.restore();
   }
 
-  /** Far ridge line (parallax 0.12) with corruption peaks and dungeon spires. */
+  /** Far alpine ridge (parallax 0.12) with aerial perspective, snow caps, corruption glow & gothic keeps. */
   private drawFarMountains(
     weights: ParallaxWeights,
     width: number,
     height: number,
     horizon: number,
     camX: number,
+    now: number,
   ): void {
     const ctx = this.ctx;
     const period = 780;
     const offset = computeLayerOffset(camX, 0.12, period);
-    const layerHeight = clamp(height * 0.3, 110, 260);
-    const baseY = horizon + height * 0.045;
+    const layerHeight = clamp(height * 0.32, 120, 275);
+    const baseY = horizon + height * 0.05;
     const corruption = weights.corruptionWeight;
-    let ridgeColor = mixColor('#4f7d90', '#3a2548', corruption);
-    ridgeColor = mixColor(
-      ridgeColor,
-      '#151d31',
-      weights.nightFactor * 0.78,
-    );
-    ridgeColor = mixColor(
-      ridgeColor,
-      '#e8a26a',
-      weights.duskFactor * 0.18,
+
+    let ridgeTop = mixColor('#3e6f8c', '#3b2152', corruption);
+    ridgeTop = mixColor(ridgeTop, '#141e36', weights.nightFactor * 0.76);
+    ridgeTop = mixColor(ridgeTop, '#e89566', weights.duskFactor * 0.28);
+
+    let ridgeFoot = mixColor('#89bcd4', '#56326e', corruption);
+    ridgeFoot = mixColor(ridgeFoot, '#222f4d', weights.nightFactor * 0.78);
+    ridgeFoot = mixColor(ridgeFoot, '#f5b384', weights.duskFactor * 0.35);
+
+    const rimLight = mixColor(
+      mixColor('#e0f4ff', '#ffd5a6', weights.duskFactor * 0.85),
+      '#647da8',
+      weights.nightFactor * 0.75,
     );
 
     ctx.save();
-    ctx.globalAlpha = weights.surfaceVisibility * 0.68;
-    ctx.fillStyle = ridgeColor;
+    ctx.globalAlpha = weights.surfaceVisibility * 0.78;
+    const mGrad = ctx.createLinearGradient(0, baseY - layerHeight, 0, baseY + 40);
+    mGrad.addColorStop(0, ridgeTop);
+    mGrad.addColorStop(0.75, ridgeFoot);
+    mGrad.addColorStop(1, ridgeFoot);
+    ctx.fillStyle = mGrad;
     ctx.beginPath();
     ctx.moveTo(-40, height);
-    for (let x = -40; x <= width + 40; x += 16) {
+    for (let x = -40; x <= width + 40; x += 12) {
       const phase = ((x + offset) / period) * TAU;
       const ridge = mountainProfile(phase, corruption);
       ctx.lineTo(x, baseY - ridge * layerHeight);
@@ -566,12 +692,51 @@ export class GameRenderer {
     ctx.closePath();
     ctx.fill();
 
+    // Subtle sunlit ridge highlight along peaks
+    ctx.strokeStyle = rgba(rimLight, weights.surfaceVisibility * (0.34 - weights.nightFactor * 0.14));
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let x = -40; x <= width + 40; x += 12) {
+      const phase = ((x + offset) / period) * TAU;
+      const ridge = mountainProfile(phase, corruption);
+      const y = baseY - ridge * layerHeight;
+      if (x === -40) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Snow-dusted alpine summits in pure forest regions
+    const snowPresence = clamp01(1 - Math.max(corruption, weights.dungeonWeight) * 1.1);
+    if (snowPresence > 0.05) {
+      ctx.fillStyle = rgba(rimLight, weights.surfaceVisibility * snowPresence * 0.42);
+      ctx.beginPath();
+      let inPeak = false;
+      for (let x = -40; x <= width + 40; x += 10) {
+        const phase = ((x + offset) / period) * TAU;
+        const ridge = mountainProfile(phase, corruption);
+        if (ridge > 0.72) {
+          const y = baseY - ridge * layerHeight;
+          if (!inPeak) {
+            ctx.moveTo(x, baseY - 0.72 * layerHeight + 4);
+            inPeak = true;
+          }
+          ctx.lineTo(x, y);
+        } else if (inPeak) {
+          ctx.lineTo(x, baseY - 0.72 * layerHeight + 4);
+          ctx.closePath();
+          inPeak = false;
+        }
+      }
+      if (inPeak) ctx.closePath();
+      ctx.fill();
+    }
+
     if (weights.dungeonWeight > 0.02) {
-      const spireColor = mixColor(ridgeColor, '#0a1220', 0.62);
+      const spireColor = mixColor(ridgeTop, '#09101f', 0.65);
       ctx.globalAlpha =
-        weights.surfaceVisibility * 0.72 * weights.dungeonWeight;
-      ctx.fillStyle = spireColor;
+        weights.surfaceVisibility * 0.78 * weights.dungeonWeight;
       const blocks = Math.ceil(width / period) + 2;
+      const windowPulse = 0.55 + 0.45 * Math.sin(now * 0.0025);
       for (let tile = -1; tile <= blocks; tile += 1) {
         const segmentStart = tile * period - offset;
         for (let j = 0; j < 3; j += 1) {
@@ -586,23 +751,26 @@ export class GameRenderer {
           const ridgeY =
             baseY - mountainProfile(phase, corruption) * layerHeight;
           const towerHeight =
-            layerHeight * (0.34 + hash01(tile * 3.9 + j * 11.3) * 0.38);
-          const towerWidth = 8 + hash01(tile * 5.3 + j * 2.1) * 9;
+            layerHeight * (0.36 + hash01(tile * 3.9 + j * 11.3) * 0.4);
+          const towerWidth = 9 + hash01(tile * 5.3 + j * 2.1) * 9;
+          ctx.fillStyle = spireColor;
           ctx.fillRect(
             sx - towerWidth / 2,
             ridgeY - towerHeight,
             towerWidth,
-            towerHeight + 4,
+            towerHeight + 6,
           );
           ctx.beginPath();
           ctx.moveTo(sx - towerWidth * 0.78, ridgeY - towerHeight);
-          ctx.lineTo(sx, ridgeY - towerHeight - towerWidth * 1.9);
+          ctx.lineTo(sx, ridgeY - towerHeight - towerWidth * 2.0);
           ctx.lineTo(sx + towerWidth * 0.78, ridgeY - towerHeight);
           ctx.closePath();
           ctx.fill();
-          // Two small flanking steeples give the silhouette a gothic rhythm.
           ctx.fillRect(sx - towerWidth * 1.2, ridgeY - towerHeight * 0.55, 3, towerHeight * 0.55);
           ctx.fillRect(sx + towerWidth * 0.95, ridgeY - towerHeight * 0.66, 3, towerHeight * 0.66);
+          // Faint arcane blue lancet windows on gothic spires
+          ctx.fillStyle = rgba('#7dd3fc', 0.45 * windowPulse);
+          ctx.fillRect(sx - 1.5, ridgeY - towerHeight + 7, 3, 5);
         }
       }
     }
@@ -799,29 +967,34 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  /** Low foreground hills and a restrained atmospheric mist band (0.38). */
+  /** Low foreground hills, atmospheric mist band, and ambient biome motes (fireflies / spores / leaves). */
   private drawNearMist(
     weights: ParallaxWeights,
     width: number,
     height: number,
     horizon: number,
     camX: number,
+    now: number,
   ): void {
     const ctx = this.ctx;
     const period = 520;
     const offset = computeLayerOffset(camX, 0.38, period);
     const baseY = horizon + height * 0.025;
-    const amplitude = height * 0.045;
-    let hillColor = mixColor('#21433f', '#0f1727', weights.nightFactor * 0.8);
-    hillColor = mixColor(hillColor, '#2c1b36', weights.corruptionWeight * 0.8);
-    hillColor = mixColor(hillColor, '#d99a68', weights.duskFactor * 0.12);
+    const amplitude = height * 0.048;
+    let hillTop = mixColor('#234f44', '#0e172a', weights.nightFactor * 0.8);
+    hillTop = mixColor(hillTop, '#311c40', weights.corruptionWeight * 0.82);
+    hillTop = mixColor(hillTop, '#df9a66', weights.duskFactor * 0.16);
+    const hillBot = mixColor(hillTop, '#081018', 0.45);
 
     ctx.save();
-    ctx.globalAlpha = weights.surfaceVisibility * 0.62;
-    ctx.fillStyle = hillColor;
+    ctx.globalAlpha = weights.surfaceVisibility * 0.72;
+    const hGrad = ctx.createLinearGradient(0, baseY - amplitude, 0, height);
+    hGrad.addColorStop(0, hillTop);
+    hGrad.addColorStop(1, hillBot);
+    ctx.fillStyle = hGrad;
     ctx.beginPath();
     ctx.moveTo(-40, height);
-    for (let x = -40; x <= width + 40; x += 20) {
+    for (let x = -40; x <= width + 40; x += 16) {
       const phase = ((x + offset) / period) * TAU;
       ctx.lineTo(x, baseY - hillProfile(phase * 1.07 + 1.3) * amplitude);
     }
@@ -829,19 +1002,63 @@ export class GameRenderer {
     ctx.closePath();
     ctx.fill();
 
-    let mistColor = mixColor('#dff4ff', '#ffc08a', weights.duskFactor * 0.8);
-    mistColor = mixColor(mistColor, '#8494b5', weights.nightFactor * 0.52);
-    mistColor = mixColor(mistColor, '#9b7cb0', weights.corruptionWeight * 0.6);
-    const fogTop = horizon - height * 0.1;
-    const fogBottom = horizon + height * 0.06;
+    let mistColor = mixColor('#e0f4ff', '#ffc187', weights.duskFactor * 0.85);
+    mistColor = mixColor(mistColor, '#7a90bd', weights.nightFactor * 0.5);
+    mistColor = mixColor(mistColor, '#a882c8', weights.corruptionWeight * 0.65);
+    const fogTop = horizon - height * 0.12;
+    const fogBottom = horizon + height * 0.08;
     const fog = ctx.createLinearGradient(0, fogTop, 0, fogBottom);
     const mistAlpha = weights.surfaceVisibility;
     fog.addColorStop(0, rgba(mistColor, 0));
-    fog.addColorStop(0.35, rgba(mistColor, 0.11 * mistAlpha));
-    fog.addColorStop(0.66, rgba(mistColor, 0.075 * mistAlpha));
+    fog.addColorStop(0.38, rgba(mistColor, 0.15 * mistAlpha));
+    fog.addColorStop(0.72, rgba(mistColor, 0.09 * mistAlpha));
     fog.addColorStop(1, rgba(mistColor, 0));
     ctx.fillStyle = fog;
     ctx.fillRect(0, fogTop, width, fogBottom - fogTop);
+
+    // Ambient floating biome particles (fireflies at night, sunlit motes by day, spores in corruption, wisps at dungeon)
+    ctx.globalCompositeOperation = 'lighter';
+    const moteCount = 20;
+    const moteColor =
+      weights.corruptionWeight > 0.45
+        ? '#c084fc'
+        : weights.dungeonWeight > 0.45
+          ? '#7dd3fc'
+          : weights.nightFactor > 0.35
+            ? '#bef264'
+            : '#fef9c3';
+    for (let i = 0; i < moteCount; i += 1) {
+      const speed = 0.00028 + (i % 5) * 0.00009;
+      const mx =
+        (((i * 0.6180339 * width + now * (0.006 + (i % 3) * 0.003) - camX * 0.45) %
+          (width + 80)) +
+          (width + 80)) %
+          (width + 80) -
+        40;
+      const my =
+        horizon -
+        height * (0.04 + hash01(i * 13.7) * 0.32) +
+        Math.sin(now * speed * 4 + i * 2.1) * 14;
+      const pulse = 0.35 + 0.65 * Math.sin(now * 0.0032 + i * 3.7);
+      const vis =
+        weights.surfaceVisibility *
+        pulse *
+        (weights.nightFactor > 0.35 || weights.corruptionWeight > 0.4 || weights.dungeonWeight > 0.4
+          ? 0.72
+          : 0.36);
+      if (vis <= 0.03) continue;
+      const r = 1.3 + (i % 3) * 0.55;
+      ctx.globalAlpha = vis * 0.32;
+      ctx.fillStyle = moteColor;
+      ctx.beginPath();
+      ctx.arc(mx, my, r * 3.2, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = vis;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(mx - r * 0.45, my - r * 0.45, r, r);
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
     ctx.restore();
   }
@@ -1045,9 +1262,9 @@ export class GameRenderer {
       Math.floor((camY + camera.height) / TILE_SIZE) + 1,
     );
     const ctx = this.ctx;
-    const torchTiles: number[] = [];
-    const lavaTiles: number[] = [];
-    const waveTime = performance.now() * 0.001;
+    const emitters: LightEmitterTile[] = [];
+    const nowMs = performance.now();
+    const waveTime = nowMs * 0.001;
     const walls = world.walls;
     const playerTy = Math.floor(
       (state.player.y + state.player.height / 2) / TILE_SIZE,
@@ -1197,98 +1414,35 @@ export class GameRenderer {
           }
         }
 
-        if (tile === TileType.Torch) {
-          torchTiles.push(tx, ty);
-        } else if (tile === TileType.LavaTile) {
-          lavaTiles.push(tx, ty);
+        if (
+          tile === TileType.Torch ||
+          tile === TileType.LavaTile ||
+          tile === TileType.LifeCrystal ||
+          tile === TileType.DemoniteOre ||
+          tile === TileType.Hellstone ||
+          tile === TileType.MythrilOre ||
+          tile === TileType.AdamantiteOre
+        ) {
+          emitters.push({ tx, ty, tile });
         }
       }
     }
 
-    // Pass 2: smooth single-texture lightmap overlay (mathematically eliminates tile seams + gives soft Terraria lighting).
-    const tilesW = endTx - startTx + 1;
-    const tilesH = endTy - startTy + 1;
-    if (tilesW > 0 && tilesH > 0) {
-      if (this.lightCanvas.width !== tilesW || this.lightCanvas.height !== tilesH) {
-        this.lightCanvas.width = tilesW;
-        this.lightCanvas.height = tilesH;
-      }
-      const imgData = this.lightCtx.createImageData(tilesW, tilesH);
-      const data = imgData.data;
-      let ptr = 0;
-      for (let ty = startTy; ty <= endTy; ty += 1) {
-        for (let tx = startTx; tx <= endTx; tx += 1) {
-          const index = ty * world.width + tx;
-          const tile = world.tiles[index] as TileType;
-          const surface = world.surfaceHeights[tx] ?? world.height;
-          const underground = ty > surface;
-          if (!underground && tile === TileType.Air) {
-            data[ptr] = 4;
-            data[ptr + 1] = 7;
-            data[ptr + 2] = 14;
-            data[ptr + 3] = 0;
-          } else {
-            const lightValue = Number.isFinite(world.light[index]) ? world.light[index] : 0;
-            const darkness = clamp01(1 - lightValue);
-            data[ptr] = 4;
-            data[ptr + 1] = 7;
-            data[ptr + 2] = 14;
-            data[ptr + 3] = Math.round(darkness * 0.9 * 255);
-          }
-          ptr += 4;
-        }
-      }
-      this.lightCtx.putImageData(imgData, 0, 0);
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(
-        this.lightCanvas,
-        startTx * TILE_SIZE,
-        startTy * TILE_SIZE,
-        tilesW * TILE_SIZE,
-        tilesH * TILE_SIZE,
-      );
-      ctx.restore();
-    }
+    // Pass 2: biome-tinted smooth dynamic lightmap (held weapons, torches & projectiles pierce darkness).
+    renderSmoothDynamicLightmap(
+      ctx,
+      this.lightCanvas,
+      this.lightCtx,
+      state,
+      startTx,
+      endTx,
+      startTy,
+      endTy,
+      nowMs,
+    );
 
-    // Warm torch halo, added after the darkness pass so it glows on top.
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const now = performance.now() * 0.005;
-    for (let i = 0; i < torchTiles.length; i += 2) {
-      const tx = torchTiles[i];
-      const ty = torchTiles[i + 1];
-      const flicker = 0.82 + 0.18 * Math.sin(now + tx * 2.7 + ty * 1.3);
-      const cx = tx * TILE_SIZE + TILE_SIZE / 2;
-      const cy = ty * TILE_SIZE + TILE_SIZE / 2;
-      const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, 54 * flicker);
-      glow.addColorStop(0, 'rgba(255, 185, 80, 0.34)');
-      glow.addColorStop(0.45, 'rgba(255, 130, 40, 0.12)');
-      glow.addColorStop(1, 'rgba(255, 110, 20, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(cx - 58, cy - 58, 116, 116);
-    }
-
-    // Molten lava breathes with a soft orange pulse; drawn after the darkness
-    // pass so it reads as emitted light instead of a flat tile colour.
-    for (let i = 0; i < lavaTiles.length; i += 2) {
-      const tx = lavaTiles[i];
-      const ty = lavaTiles[i + 1];
-      const pulse = 0.78 + 0.22 * Math.sin(now * 1.1 + tx * 1.9 + ty * 0.7);
-      const cx = tx * TILE_SIZE + TILE_SIZE / 2;
-      const cy = ty * TILE_SIZE + TILE_SIZE / 2;
-      const radius = 34 + pulse * 10;
-      const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, radius);
-      glow.addColorStop(0, 'rgba(255, 190, 90, 0.32)');
-      glow.addColorStop(0.4, 'rgba(251, 146, 60, 0.18)');
-      glow.addColorStop(0.72, 'rgba(239, 68, 68, 0.08)');
-      glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-      ctx.fillStyle = `rgba(253, 224, 71, ${(0.06 + pulse * 0.08).toFixed(3)})`;
-      ctx.fillRect(cx - 5, cy - 2, 10, 4);
-    }
-    ctx.restore();
+    // Pass 3: additive colored light blooms for torches, lava, glowing ores, weapons & projectiles.
+    renderColoredLightBlooms(ctx, state, emitters, nowMs);
   }
 
   private drawHover(state: GameState, mouseWorldX: number, mouseWorldY: number): void {
@@ -2118,395 +2272,18 @@ export class GameRenderer {
 
   private drawProjectiles(state: GameState): void {
     const camera = state.camera;
+    const now = performance.now();
     for (const projectile of state.projectiles) {
       if (
-        projectile.x < camera.x - 32 ||
-        projectile.x > camera.x + camera.width + 32 ||
-        projectile.y < camera.y - 32 ||
-        projectile.y > camera.y + camera.height + 32
+        projectile.x < camera.x - 48 ||
+        projectile.x > camera.x + camera.width + 48 ||
+        projectile.y < camera.y - 48 ||
+        projectile.y > camera.y + camera.height + 48
       ) {
         continue;
       }
-      switch (projectile.kind) {
-        case 'fireball':
-          this.drawFireball(projectile);
-          break;
-        case 'star':
-          this.drawStarProjectile(projectile);
-          break;
-        case 'hell_arrow':
-          this.drawHellArrow(projectile);
-          break;
-        case 'flesh_laser':
-          this.drawFleshLaser(projectile);
-          break;
-        case 'twin_laser':
-          this.drawTwinLaser(projectile);
-          break;
-        case 'cursed_flame':
-          this.drawCursedFlame(projectile);
-          break;
-        case 'excalibur_beam':
-          this.drawExcaliburBeam(projectile);
-          break;
-        default:
-          this.drawArrow(projectile);
-          break;
-      }
+      drawEnhancedProjectile(this.ctx, projectile, now);
     }
-  }
-
-  private drawTwinLaser(projectile: ProjectileEntity): void {
-    const ctx = this.ctx;
-    const angle = Math.atan2(projectile.vy, projectile.vx);
-    ctx.save();
-    ctx.translate(projectile.x, projectile.y);
-    ctx.rotate(angle);
-    ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(-14, 0);
-    ctx.lineTo(10, 0);
-    ctx.stroke();
-    ctx.strokeStyle = '#fecdd3';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-12, 0);
-    ctx.lineTo(10, 0);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawCursedFlame(projectile: ProjectileEntity): void {
-    const ctx = this.ctx;
-    const now = performance.now();
-    const pulse = 1 + 0.14 * Math.sin(now * 0.025 + projectile.id);
-    ctx.save();
-    ctx.translate(projectile.x, projectile.y);
-    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 16 * pulse);
-    glow.addColorStop(0, 'rgba(220, 252, 231, 0.95)');
-    glow.addColorStop(0.42, 'rgba(34, 197, 94, 0.72)');
-    glow.addColorStop(1, 'rgba(22, 163, 74, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, 16 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#86efac';
-    ctx.beginPath();
-    ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  private drawExcaliburBeam(projectile: ProjectileEntity): void {
-    const ctx = this.ctx;
-    const angle = Math.atan2(projectile.vy, projectile.vx);
-    ctx.save();
-    ctx.translate(projectile.x, projectile.y);
-    ctx.rotate(angle);
-    // Radiant golden crescent slash wave
-    ctx.strokeStyle = 'rgba(250, 204, 21, 0.45)';
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.arc(-6, 0, 15, -Math.PI * 0.42, Math.PI * 0.42);
-    ctx.stroke();
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(-6, 0, 15, -Math.PI * 0.38, Math.PI * 0.38);
-    ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(-5, 0, 15, -Math.PI * 0.3, Math.PI * 0.3);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawFireball(projectile: ProjectileEntity): void {
-    const ctx = this.ctx;
-    const now = performance.now();
-    const angle = Math.atan2(projectile.vy, projectile.vx);
-    const pulse = 1 + 0.1 * Math.sin(now * 0.02 + projectile.id * 1.7);
-
-    ctx.save();
-    ctx.translate(projectile.x, projectile.y);
-    ctx.rotate(angle);
-
-    // Soft orange bloom that keeps the projectile readable in dark caves.
-    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 21 * pulse);
-    glow.addColorStop(0, 'rgba(255, 244, 180, 0.82)');
-    glow.addColorStop(0.36, 'rgba(251, 146, 60, 0.5)');
-    glow.addColorStop(0.72, 'rgba(239, 68, 68, 0.16)');
-    glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, 21 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Flickering flame tail streaming behind the core.
-    ctx.globalCompositeOperation = 'lighter';
-    const tail = ctx.createLinearGradient(-20, 0, 4, 0);
-    tail.addColorStop(0, 'rgba(239, 68, 68, 0)');
-    tail.addColorStop(0.5, 'rgba(249, 115, 22, 0.42)');
-    tail.addColorStop(1, 'rgba(253, 224, 71, 0.72)');
-    ctx.fillStyle = tail;
-    ctx.beginPath();
-    ctx.moveTo(-20 * pulse, 0);
-    ctx.quadraticCurveTo(-7, 5.5 * pulse, 3, 2.4);
-    ctx.quadraticCurveTo(-7, -5.5 * pulse, -20 * pulse, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-
-    const core = ctx.createRadialGradient(-2, -2, 0.5, 0, 0, 8);
-    core.addColorStop(0, '#fffdf0');
-    core.addColorStop(0.34, '#fef08a');
-    core.addColorStop(0.7, '#fbbf24');
-    core.addColorStop(1, '#f97316');
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.arc(0, 0, 7.2 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-    ctx.beginPath();
-    ctx.arc(-1.6, -1.8, 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  private drawStarProjectile(projectile: ProjectileEntity): void {
-    const ctx = this.ctx;
-    const now = performance.now();
-    const spin = now * 0.0045 + projectile.id * 0.9;
-    const size = 9.5 + 0.8 * Math.sin(now * 0.012 + projectile.id);
-
-    ctx.save();
-    ctx.translate(projectile.x, projectile.y);
-    ctx.rotate(spin);
-
-    // Violet halo around the spinning four-point star.
-    const halo = ctx.createRadialGradient(0, 0, 1, 0, 0, size * 2.35);
-    halo.addColorStop(0, 'rgba(233, 213, 255, 0.62)');
-    halo.addColorStop(0.35, 'rgba(192, 132, 252, 0.34)');
-    halo.addColorStop(0.72, 'rgba(126, 34, 206, 0.14)');
-    halo.addColorStop(1, 'rgba(88, 28, 135, 0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(0, 0, size * 2.35, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Four long points alternated with four short diagonal points.
-    const star = ctx.createRadialGradient(-1.5, -1.5, 0.5, 0, 0, size);
-    star.addColorStop(0, '#fffbeb');
-    star.addColorStop(0.32, '#fde047');
-    star.addColorStop(0.66, '#c084fc');
-    star.addColorStop(1, '#7e22ce');
-    ctx.fillStyle = star;
-    ctx.beginPath();
-    for (let point = 0; point < 8; point += 1) {
-      const radius = point % 2 === 0 ? size : size * 0.3;
-      const angle = (point * Math.PI) / 4;
-      const px = Math.cos(angle) * radius;
-      const py = Math.sin(angle) * radius;
-      if (point === 0) {
-        ctx.moveTo(px, py);
-      } else {
-        ctx.lineTo(px, py);
-      }
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(253, 230, 138, 0.68)';
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-
-    ctx.fillStyle = '#fffdf5';
-    ctx.beginPath();
-    ctx.arc(0, 0, 2.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  private drawHellArrow(projectile: ProjectileEntity): void {
-    const ctx = this.ctx;
-    const now = performance.now();
-    const angle = Math.atan2(projectile.vy, projectile.vx);
-    const pulse = 0.9 + 0.1 * Math.sin(now * 0.02 + projectile.id);
-
-    ctx.save();
-    ctx.translate(Math.round(projectile.x), Math.round(projectile.y));
-    ctx.rotate(angle);
-
-    // Searing bloom around the molten arrow.
-    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 16 * pulse);
-    glow.addColorStop(0, 'rgba(255, 247, 194, 0.8)');
-    glow.addColorStop(0.35, 'rgba(251, 146, 60, 0.5)');
-    glow.addColorStop(0.72, 'rgba(239, 68, 68, 0.18)');
-    glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, 16 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Flame tail streaming behind the shaft.
-    ctx.globalCompositeOperation = 'lighter';
-    const tail = ctx.createLinearGradient(-22, 0, 2, 0);
-    tail.addColorStop(0, 'rgba(239, 68, 68, 0)');
-    tail.addColorStop(0.45, 'rgba(249, 115, 22, 0.5)');
-    tail.addColorStop(1, 'rgba(253, 224, 71, 0.8)');
-    ctx.fillStyle = tail;
-    ctx.beginPath();
-    ctx.moveTo(-22 * pulse, 0);
-    ctx.quadraticCurveTo(-8, 4.5 * pulse, 2, 2);
-    ctx.quadraticCurveTo(-8, -4.5 * pulse, -22 * pulse, 0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalCompositeOperation = 'source-over';
-
-    // Charred shaft with an orange-hot core.
-    ctx.fillStyle = '#7c2d12';
-    ctx.fillRect(-10, -1, 16, 2);
-    ctx.fillStyle = '#f97316';
-    ctx.fillRect(-9, -1, 14, 1);
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(-6, -1, 8, 1);
-
-    // Fletching as licking flames.
-    ctx.fillStyle = '#ef4444';
-    ctx.fillRect(-12, -3, 4, 2);
-    ctx.fillRect(-12, 1, 4, 2);
-    ctx.fillStyle = '#f97316';
-    ctx.fillRect(-11, -4, 3, 1);
-    ctx.fillRect(-11, 3, 3, 1);
-
-    // Blazing arrowhead.
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.moveTo(12, 0);
-    ctx.lineTo(4, -4.5);
-    ctx.lineTo(4, 4.5);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fff7c2';
-    ctx.beginPath();
-    ctx.moveTo(10, 0);
-    ctx.lineTo(6, -2);
-    ctx.lineTo(6, 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  private drawFleshLaser(projectile: ProjectileEntity): void {
-    const ctx = this.ctx;
-    const now = performance.now();
-    const angle = Math.atan2(projectile.vy, projectile.vx);
-    const length = Math.min(52, Math.max(22, Math.hypot(projectile.vx, projectile.vy) * 0.06));
-    const pulse = 0.85 + 0.15 * Math.sin(now * 0.025 + projectile.id);
-
-    ctx.save();
-    ctx.translate(projectile.x, projectile.y);
-    ctx.rotate(angle);
-
-    // Crimson halo around the beam.
-    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 20 * pulse);
-    glow.addColorStop(0, 'rgba(254, 202, 202, 0.55)');
-    glow.addColorStop(0.35, 'rgba(239, 68, 68, 0.3)');
-    glow.addColorStop(1, 'rgba(127, 29, 29, 0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(0, 0, 20 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.lineCap = 'round';
-    // Outer hot-red beam.
-    ctx.strokeStyle = 'rgba(220, 38, 38, 0.55)';
-    ctx.lineWidth = 7 * pulse;
-    ctx.beginPath();
-    ctx.moveTo(-length, 0);
-    ctx.lineTo(10, 0);
-    ctx.stroke();
-    // Mid crimson core.
-    ctx.strokeStyle = 'rgba(248, 113, 113, 0.9)';
-    ctx.lineWidth = 3.6;
-    ctx.beginPath();
-    ctx.moveTo(-length, 0);
-    ctx.lineTo(10, 0);
-    ctx.stroke();
-    // White-hot center.
-    ctx.strokeStyle = 'rgba(255, 241, 242, 0.95)';
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    ctx.moveTo(-length, 0);
-    ctx.lineTo(8, 0);
-    ctx.stroke();
-    ctx.lineCap = 'butt';
-
-    // Bright leading tip.
-    ctx.fillStyle = '#fecaca';
-    ctx.beginPath();
-    ctx.arc(9, 0, 2.6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  private drawArrow(projectile: ProjectileEntity): void {
-    const ctx = this.ctx;
-    const angle = Math.atan2(projectile.vy, projectile.vx);
-    ctx.save();
-    ctx.translate(Math.round(projectile.x), Math.round(projectile.y));
-    ctx.rotate(angle);
-
-    if (projectile.color) {
-      // Glowing demonite arrow with violet energy trail
-      ctx.fillStyle = 'rgba(192, 132, 252, 0.35)';
-      ctx.fillRect(-16, -3, 22, 6);
-      ctx.fillStyle = '#581c87';
-      ctx.fillRect(-9, -1, 14, 2);
-      ctx.fillStyle = '#c084fc';
-      ctx.fillRect(-8, -1, 12, 1);
-      ctx.fillStyle = '#f5f3ff';
-      ctx.beginPath();
-      ctx.moveTo(11, 0);
-      ctx.lineTo(4, -4);
-      ctx.lineTo(4, 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#a855f7';
-      ctx.fillRect(-11, -3, 4, 2);
-      ctx.fillRect(-11, 1, 4, 2);
-      ctx.restore();
-      return;
-    }
-
-    // Wooden shaft with a small highlight.
-    ctx.fillStyle = '#7c4a25';
-    ctx.fillRect(-8, -1, 13, 2);
-    ctx.fillStyle = '#c08a52';
-    ctx.fillRect(-8, -1, 11, 1);
-
-    // Silver arrowhead.
-    ctx.fillStyle = '#cbd5e1';
-    ctx.beginPath();
-    ctx.moveTo(10, 0);
-    ctx.lineTo(4, -4);
-    ctx.lineTo(4, 4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#f1f5f9';
-    ctx.fillRect(4, -1, 4, 1);
-
-    // Feather fletching.
-    ctx.fillStyle = '#e5e7eb';
-    ctx.fillRect(-10, -3, 4, 2);
-    ctx.fillRect(-10, 1, 4, 2);
-    ctx.fillStyle = '#9ca3af';
-    ctx.fillRect(-10, -3, 2, 1);
-    ctx.fillRect(-10, 2, 2, 1);
-
-    ctx.restore();
   }
 
   /**
@@ -2953,147 +2730,31 @@ export class GameRenderer {
       ctx.scale(p.facing, 1);
       ctx.rotate(angle * p.facing);
       const size =
-        selected.itemId === 'molten_sword'
-          ? 25
-          : selected.itemId === 'demonite_sword'
-            ? 23
-            : selected.itemId === 'muramasa'
-              ? 22
-              : selected.itemId === 'demonite_bow' ||
-                selected.itemId === 'molten_bow' ||
-                selected.itemId === 'star_staff' ||
-                selected.itemId === 'demonite_pickaxe'
-              ? 17
-              : item.category === 'block'
-                ? 8
-                : 14;
+        selected.itemId === 'excalibur'
+          ? 27
+          : selected.itemId === 'molten_sword'
+            ? 25
+            : selected.itemId === 'mythril_sword'
+              ? 24
+              : selected.itemId === 'demonite_sword'
+                ? 23
+                : selected.itemId === 'muramasa'
+                  ? 22
+                  : selected.itemId === 'demonite_bow' ||
+                    selected.itemId === 'molten_bow' ||
+                    selected.itemId === 'star_staff' ||
+                    selected.itemId === 'demonite_pickaxe' ||
+                    selected.itemId === 'mythril_pickaxe'
+                  ? 18
+                  : item.category === 'block'
+                    ? 8
+                    : 14;
 
-      const isDemoniteWeapon =
-        selected.itemId === 'demonite_sword' ||
-        selected.itemId === 'demonite_bow' ||
-        selected.itemId === 'demonite_pickaxe' ||
-        selected.itemId === 'star_staff';
-      const isMoltenWeapon =
-        selected.itemId === 'molten_sword' || selected.itemId === 'molten_bow';
-
-      if (isDemoniteWeapon || isMoltenWeapon) {
-        const pulse = 0.65 + 0.35 * Math.sin(performance.now() * 0.008);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const glowRadius = size * 0.85 * pulse;
-        const glow = ctx.createRadialGradient(0, -size * 0.5, 1, 0, -size * 0.5, glowRadius);
-        if (isMoltenWeapon) {
-          glow.addColorStop(0, 'rgba(253, 224, 71, 0.45)');
-          glow.addColorStop(0.45, 'rgba(249, 115, 22, 0.28)');
-          glow.addColorStop(1, 'rgba(220, 38, 38, 0)');
-        } else {
-          glow.addColorStop(0, 'rgba(233, 213, 255, 0.42)');
-          glow.addColorStop(0.5, 'rgba(168, 85, 247, 0.25)');
-          glow.addColorStop(1, 'rgba(109, 40, 217, 0)');
-        }
-        ctx.fillStyle = glow;
-        ctx.fillRect(-glowRadius, -size * 0.5 - glowRadius, glowRadius * 2, glowRadius * 2);
-        ctx.restore();
-      }
-
-      if (selected.itemId === 'demonite_sword' && p.swingTimer > 0 && p.swingDuration > 0) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = 'rgba(139, 92, 246, 0.48)';
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 1.04, -Math.PI * 0.72, -Math.PI * 0.05);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(192, 132, 252, 0.82)';
-        ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 0.96, -Math.PI * 0.68, -Math.PI * 0.08);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(250, 245, 255, 0.95)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 0.88, -Math.PI * 0.62, -Math.PI * 0.12);
-        ctx.stroke();
-        ctx.restore();
-      }
-      if (selected.itemId === 'muramasa' && p.swingTimer > 0 && p.swingDuration > 0) {
-        // Razor-thin cobalt slash with a cold-white core, matching the katana.
-        const progress = clamp01(1 - p.swingTimer / p.swingDuration);
-        const sweep = Math.sin(progress * Math.PI);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = 'rgba(14, 165, 233, 0.35)';
-        ctx.lineWidth = 8 + sweep * 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 1.12, -Math.PI * 0.78, -Math.PI * 0.02);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.88)';
-        ctx.lineWidth = 4.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 1.02, -Math.PI * 0.74, -Math.PI * 0.05);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(224, 242, 254, 0.98)';
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 0.94, -Math.PI * 0.68, -Math.PI * 0.1);
-        ctx.stroke();
-        // Two lingering afterimage arcs sell the extreme swing speed.
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 1.2, -Math.PI * 0.62, -Math.PI * 0.16);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(224, 242, 254, 0.42)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 1.3, -Math.PI * 0.56, -Math.PI * 0.22);
-        ctx.stroke();
-        ctx.restore();
-      }
-      if (selected.itemId === 'molten_sword' && p.swingTimer > 0 && p.swingDuration > 0) {
-        // Blazing multi-layer storm swing arc trailing the molten greatsword.
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = 'rgba(220, 38, 38, 0.45)';
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 1.08, -Math.PI * 0.76, -Math.PI * 0.02);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(249, 115, 22, 0.82)';
-        ctx.lineWidth = 4.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 0.98, -Math.PI * 0.72, -Math.PI * 0.06);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(253, 224, 71, 0.95)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 0.9, -Math.PI * 0.66, -Math.PI * 0.1);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(0, 0, size * 0.84, -Math.PI * 0.6, -Math.PI * 0.16);
-        ctx.stroke();
-        ctx.restore();
-      }
-      if (
-        (selected.itemId === 'demonite_bow' ||
-          selected.itemId === 'molten_bow' ||
-          selected.itemId === 'star_staff') &&
-        p.swingTimer > 0 &&
-        p.swingDuration > 0
-      ) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle =
-          selected.itemId === 'molten_bow'
-            ? 'rgba(251, 146, 60, 0.85)'
-            : 'rgba(192, 132, 252, 0.85)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(4, -size * 0.45, 7, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+      const weaponNow = performance.now();
+      drawHeldWeaponAura(ctx, selected.itemId, size, weaponNow);
+      if (p.swingTimer > 0 && p.swingDuration > 0) {
+        const swingProgress = clamp01(1 - p.swingTimer / p.swingDuration);
+        drawWeaponSwingVfx(ctx, selected.itemId, size, swingProgress, weaponNow);
       }
       ctx.drawImage(icon, -size / 2, -size + 2, size, size);
       ctx.restore();
@@ -5785,15 +5446,7 @@ export class GameRenderer {
   }
 
   private drawParticles(state: GameState): void {
-    const ctx = this.ctx;
-    for (const particle of state.particles) {
-      const alpha = clamp01(particle.life / Math.max(0.001, particle.maxLife));
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = particle.color;
-      const size = Math.max(1, particle.size);
-      ctx.fillRect(Math.round(particle.x), Math.round(particle.y), size, size);
-    }
-    ctx.globalAlpha = 1;
+    drawEnhancedParticles(this.ctx, state.particles);
   }
 
   private drawFloatingTexts(state: GameState): void {
