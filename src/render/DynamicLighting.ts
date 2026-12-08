@@ -44,6 +44,7 @@ type GlowSpriteKey =
   | 'mythril'
   | 'adamantite'
   | 'excalibur'
+  | 'terra'
   | 'star'
   | 'muramasa'
   | 'laser_red'
@@ -104,6 +105,12 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
     { offset: 0.36, color: 'rgba(250, 204, 21, 0.44)' },
     { offset: 0.72, color: 'rgba(245, 158, 11, 0.14)' },
     { offset: 1, color: 'rgba(245, 158, 11, 0)' },
+  ],
+  terra: [
+    { offset: 0, color: 'rgba(236, 253, 245, 0.90)' },
+    { offset: 0.34, color: 'rgba(52, 211, 153, 0.52)' },
+    { offset: 0.72, color: 'rgba(16, 185, 129, 0.16)' },
+    { offset: 1, color: 'rgba(5, 150, 105, 0)' },
   ],
   star: [
     { offset: 0, color: 'rgba(254, 249, 195, 0.80)' },
@@ -255,6 +262,14 @@ function getHeldItemLightSpec(
         bloomAlpha: 0.72 * flicker,
       };
     }
+    case 'terra_blade':
+      return {
+        radius: swinging ? 9.6 : 7.8,
+        strength: swinging ? 1.0 : 0.9,
+        sprite: 'terra',
+        bloomRadius: swinging ? 82 : 58,
+        bloomAlpha: swinging ? 0.78 : 0.5,
+      };
     case 'excalibur':
       return {
         radius: swinging ? 8.6 : 7.0,
@@ -373,6 +388,20 @@ const PROJ_SPEC_EXCALIBUR_BEAM: DynamicLightBloomSpec = {
   bloomRadius: 58,
   bloomAlpha: 0.80,
 };
+const PROJ_SPEC_TERRA_BEAM: DynamicLightBloomSpec = {
+  radius: 8.4,
+  strength: 1.0,
+  sprite: 'terra',
+  bloomRadius: 68,
+  bloomAlpha: 0.86,
+};
+const PROJ_SPEC_PRIME_BOMB: DynamicLightBloomSpec = {
+  radius: 4.5,
+  strength: 0.65,
+  sprite: 'hellstone',
+  bloomRadius: 34,
+  bloomAlpha: 0.55,
+};
 
 function getProjectileLightSpec(
   kind: ProjectileKind | undefined,
@@ -392,6 +421,10 @@ function getProjectileLightSpec(
       return PROJ_SPEC_CURSED_FLAME;
     case 'excalibur_beam':
       return PROJ_SPEC_EXCALIBUR_BEAM;
+    case 'terra_beam':
+      return PROJ_SPEC_TERRA_BEAM;
+    case 'prime_bomb':
+      return PROJ_SPEC_PRIME_BOMB;
     default:
       return null;
   }
@@ -464,7 +497,10 @@ function collectDynamicLights(
     }
 
     // Glowing high-tier armor aura
-    if (player.equippedArmor === 'molten_armor') {
+    if (player.equippedArmor === 'hallowed_armor') {
+      playerRadius = Math.max(playerRadius, 5.4);
+      playerStrength = Math.max(playerStrength, 0.62);
+    } else if (player.equippedArmor === 'molten_armor') {
       playerRadius = Math.max(playerRadius, 5.2);
       playerStrength = Math.max(playerStrength, 0.64);
     } else if (player.equippedArmor === 'adamantite_armor') {
@@ -856,7 +892,9 @@ export function renderColoredLightBlooms(
 
     // Equipped high-tier armor ambient glow
     const armorPulse = 0.5 + 0.5 * Math.sin(tSec * 3.8);
-    if (player.equippedArmor === 'molten_armor') {
+    if (player.equippedArmor === 'hallowed_armor') {
+      drawGlowStamp(ctx, 'excalibur', px, py, 46 + armorPulse * 7, 0.34 + armorPulse * 0.1);
+    } else if (player.equippedArmor === 'molten_armor') {
       drawGlowStamp(ctx, 'hellstone', px, py, 44 + armorPulse * 6, 0.30 + armorPulse * 0.08);
     } else if (player.equippedArmor === 'adamantite_armor') {
       drawGlowStamp(ctx, 'adamantite', px, py, 36 + armorPulse * 5, 0.24 + armorPulse * 0.07);

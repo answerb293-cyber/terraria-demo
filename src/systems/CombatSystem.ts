@@ -26,6 +26,8 @@ import { damageWallBoss } from './WallBossSystem';
 import { damageWormSegment } from './WormBossSystem';
 import { damageSkeletronPart } from './SkeletronSystem';
 import { damageTwinEye } from './TwinsBossSystem';
+import { damageDestroyer, damageDestroyerProbe } from './DestroyerSystem';
+import { damageSkeletronPrimePart } from './SkeletronPrimeSystem';
 
 export const MAX_WING_FLIGHT_TIME = 1.8;
 
@@ -268,6 +270,17 @@ export function damagePlayer(
 ): number {
   const player = state.player;
   if (player.dead || player.invulnTimer > 0) {
+    return 0;
+  }
+
+  // Hallowed Armor set bonus: Holy Protection dodges 1 hit every 15 seconds.
+  if (player.equippedArmor === 'hallowed_armor' && player.holyDodgeReady) {
+    player.holyDodgeReady = false;
+    player.holyDodgeCooldown = 15;
+    player.invulnTimer = 1.1;
+    const center = playerCenter(player);
+    callbacks?.onSpawnParticle?.(center.x, center.y, '#fef08a', 18);
+    callbacks?.onFloatingText?.(center.x, player.y - 8, '神圣庇护！', '#fef08a');
     return 0;
   }
 
@@ -854,6 +867,32 @@ export function performMeleeAttack(
       color: '#fde047',
     });
     state.nextEntityId += 1;
+  } else if (item.id === 'terra_blade') {
+    for (const step of [-0.65, -0.25, 0.15, 0.55]) {
+      const px = center.x + player.facing * (24 + Math.cos(step) * 26);
+      const py = center.y + Math.sin(step) * 26;
+      callbacks?.onSpawnParticle?.(px, py, '#10b981', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#a7f3d0', 2);
+      callbacks?.onSpawnParticle?.(px, py, '#fef08a', 1);
+    }
+    const beamDx = targetWorldX - center.x;
+    const beamDy = targetWorldY - center.y;
+    const beamDist = Math.hypot(beamDx, beamDy);
+    const bvx = beamDist > 1e-4 ? (beamDx / beamDist) * 540 : player.facing * 540;
+    const bvy = beamDist > 1e-4 ? (beamDy / beamDist) * 540 : 0;
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 16,
+      y: center.y - 2,
+      vx: bvx,
+      vy: bvy,
+      damage: 50,
+      fromPlayer: true,
+      life: 1.6,
+      kind: 'terra_beam',
+      color: '#34d399',
+    });
+    state.nextEntityId += 1;
   }
 
   const range = item.range ?? 48;
@@ -970,6 +1009,44 @@ export function performMeleeAttack(
         )
       ) {
         damageTwinEye(state, eye.id, damage, callbacks);
+      }
+    }
+  }
+
+  const destroyer = state.destroyerBoss;
+  if (destroyer?.active) {
+    for (let sIdx = 0; sIdx < destroyer.segments.length; sIdx += 1) {
+      const seg = destroyer.segments[sIdx];
+      if (
+        circleIntersectsRect(seg.x, seg.y, seg.radius + 6, minX, minY, maxX - minX, maxY - minY)
+      ) {
+        damageDestroyer(state, sIdx, damage, callbacks);
+        break;
+      }
+    }
+    for (let pIdx = destroyer.probes.length - 1; pIdx >= 0; pIdx -= 1) {
+      const probe = destroyer.probes[pIdx];
+      if (
+        circleIntersectsRect(probe.x, probe.y, probe.radius + 6, minX, minY, maxX - minX, maxY - minY)
+      ) {
+        damageDestroyerProbe(state, pIdx, damage, callbacks);
+      }
+    }
+  }
+
+  const prime = state.skeletronPrime;
+  if (prime?.active) {
+    if (
+      circleIntersectsRect(prime.x, prime.y, prime.radius + 8, minX, minY, maxX - minX, maxY - minY)
+    ) {
+      damageSkeletronPrimePart(state, 'head', damage, callbacks);
+    }
+    for (const limb of prime.limbs) {
+      if (
+        limb.alive &&
+        circleIntersectsRect(limb.x, limb.y, limb.radius + 6, minX, minY, maxX - minX, maxY - minY)
+      ) {
+        damageSkeletronPrimePart(state, limb.kind, damage, callbacks);
       }
     }
   }
@@ -1186,9 +1263,12 @@ export function updateProjectiles(
     const isMagicProjectile =
       projectile.kind === 'fireball' ||
       projectile.kind === 'star' ||
-      projectile.kind === 'excalibur_beam';
+      projectile.kind === 'excalibur_beam' ||
+      projectile.kind === 'terra_beam';
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
+    } else if (!projectile.fromPlayer && projectile.kind === 'prime_bomb') {
+      projectile.vy += GRAVITY * 0.55 * dt;
     }
 
     if (projectile.homing && projectile.fromPlayer) {
@@ -1339,6 +1419,63 @@ export function updateProjectiles(
         if (destroyed) {
           break;
         }
+      }
+
+      const destroyer = state.destroyerBoss;
+      if (destroyer?.active) {
+        for (let sIdx = 0; sIdx < destroyer.segments.length; sIdx += 1) {
+          const seg = destroyer.segments[sIdx];
+          const dxS = projectile.x - seg.x;
+          const dyS = projectile.y - seg.y;
+          const rS = seg.radius + 4;
+          if (dxS * dxS + dyS * dyS <= rS * rS) {
+            if (damageDestroyer(state, sIdx, projectile.damage, callbacks)) {
+              if (projectile.kind !== 'terra_beam') {
+                destroyed = true;
+              }
+              break;
+            }
+          }
+        }
+        if (destroyed) break;
+        for (let pIdx = destroyer.probes.length - 1; pIdx >= 0; pIdx -= 1) {
+          const probe = destroyer.probes[pIdx];
+          const dxP = projectile.x - probe.x;
+          const dyP = projectile.y - probe.y;
+          const rP = probe.radius + 4;
+          if (dxP * dxP + dyP * dyP <= rP * rP) {
+            damageDestroyerProbe(state, pIdx, projectile.damage, callbacks);
+            destroyed = true;
+            break;
+          }
+        }
+        if (destroyed) break;
+      }
+
+      const prime = state.skeletronPrime;
+      if (prime?.active) {
+        const dxH = projectile.x - prime.x;
+        const dyH = projectile.y - prime.y;
+        const rH = prime.radius + 4;
+        if (dxH * dxH + dyH * dyH <= rH * rH) {
+          if (damageSkeletronPrimePart(state, 'head', projectile.damage, callbacks)) {
+            destroyed = true;
+            break;
+          }
+        }
+        for (const limb of prime.limbs) {
+          if (!limb.alive) continue;
+          const dxL = projectile.x - limb.x;
+          const dyL = projectile.y - limb.y;
+          const rL = limb.radius + 4;
+          if (dxL * dxL + dyL * dyL <= rL * rL) {
+            if (damageSkeletronPrimePart(state, limb.kind, projectile.damage, callbacks)) {
+              destroyed = true;
+              break;
+            }
+          }
+        }
+        if (destroyed) break;
       }
 
       const worm = state.wormBoss;

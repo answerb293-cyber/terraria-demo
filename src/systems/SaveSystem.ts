@@ -12,6 +12,8 @@ import { computeAmbientLight } from '../world/Lighting';
 import { createInitialKingSlime } from './KingSlimeSystem';
 import { createInitialSkeletron } from './SkeletronSystem';
 import { createInitialTwinsBoss } from './TwinsBossSystem';
+import { createInitialDestroyer } from './DestroyerSystem';
+import { createInitialSkeletronPrime } from './SkeletronPrimeSystem';
 
 export const SAVE_STORAGE_KEY = 'terraria_demo_save_v3';
 
@@ -171,6 +173,18 @@ export function serializeGameState(state: GameState): string {
       ? {
           defeated: state.twinsBoss.defeated,
           defeatedCount: state.twinsBoss.defeatedCount,
+        }
+      : undefined,
+    destroyerBoss: state.destroyerBoss
+      ? {
+          defeated: state.destroyerBoss.defeated,
+          defeatedCount: state.destroyerBoss.defeatedCount,
+        }
+      : undefined,
+    skeletronPrime: state.skeletronPrime
+      ? {
+          defeated: state.skeletronPrime.defeated,
+          defeatedCount: state.skeletronPrime.defeatedCount,
         }
       : undefined,
     hardmodeUnlocked: state.hardmodeUnlocked ?? false,
@@ -815,6 +829,30 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     twinsDefeatedCount = Math.floor(countValue);
   }
 
+  let destroyerDefeated: boolean | undefined;
+  let destroyerDefeatedCount: number | undefined;
+  if (parsed.destroyerBoss !== undefined) {
+    const raw = parsed.destroyerBoss;
+    if (!isRecord(raw)) return false;
+    const def = raw.defeated;
+    const cnt = readNumber(raw, 'defeatedCount');
+    if (typeof def !== 'boolean' || cnt === null || cnt < 0) return false;
+    destroyerDefeated = def;
+    destroyerDefeatedCount = Math.floor(cnt);
+  }
+
+  let primeDefeated: boolean | undefined;
+  let primeDefeatedCount: number | undefined;
+  if (parsed.skeletronPrime !== undefined) {
+    const raw = parsed.skeletronPrime;
+    if (!isRecord(raw)) return false;
+    const def = raw.defeated;
+    const cnt = readNumber(raw, 'defeatedCount');
+    if (typeof def !== 'boolean' || cnt === null || cnt < 0) return false;
+    primeDefeated = def;
+    primeDefeatedCount = Math.floor(cnt);
+  }
+
   let hardmodeUnlocked: boolean | undefined;
   if (parsed.hardmodeUnlocked !== undefined) {
     if (typeof parsed.hardmodeUnlocked !== 'boolean') {
@@ -953,6 +991,19 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   restoredTwins.defeatedCount = twinsDefeatedCount ?? 0;
   state.twinsBoss = restoredTwins;
   state.twinsVictoryShown = false;
+
+  const restoredDestroyer = createInitialDestroyer();
+  restoredDestroyer.defeated = destroyerDefeated ?? false;
+  restoredDestroyer.defeatedCount = destroyerDefeatedCount ?? 0;
+  state.destroyerBoss = restoredDestroyer;
+  state.destroyerVictoryShown = false;
+
+  const restoredPrime = createInitialSkeletronPrime();
+  restoredPrime.defeated = primeDefeated ?? false;
+  restoredPrime.defeatedCount = primeDefeatedCount ?? 0;
+  state.skeletronPrime = restoredPrime;
+  state.primeVictoryShown = false;
+  state.grapple = null;
 
   state.enemies.length = 0;
   state.projectiles.length = 0;

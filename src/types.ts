@@ -116,7 +116,15 @@ export type ItemId =
   | 'angel_wings'
   | 'mechanical_eye'
   | 'hallowed_bar'
-  | 'excalibur';
+  | 'excalibur'
+  // v0.6.0 Grapple, Mechanical Bosses (Destroyer & Skeletron Prime) & Endgame Gear
+  | 'grappling_hook'
+  | 'mechanical_worm'
+  | 'mechanical_skull'
+  | 'soul_of_might'
+  | 'soul_of_fright'
+  | 'hallowed_armor'
+  | 'terra_blade';
 
 export type ItemCategory =
   | 'block'
@@ -248,6 +256,8 @@ export interface PlayerState {
   doubleJumpAvailable?: boolean;
   wingFlightTime?: number;
   isGliding?: boolean;
+  holyDodgeCooldown?: number;
+  holyDodgeReady?: boolean;
   regenAccumulator?: number;
   inventory: (InventorySlot | null)[]; // length 36, 0..8 = hotbar
   trashSlot?: InventorySlot | null;
@@ -507,6 +517,95 @@ export interface TwinsBossState {
   defeatedCount: number;
 }
 
+export interface GrappleHookState {
+  active: boolean;
+  latched: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  maxLength: number;
+}
+
+export interface DestroyerSegment {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  rotation: number;
+  laserCooldown: number;
+  probeReleased: boolean;
+}
+
+export interface DestroyerProbe {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  hp: number;
+  maxHp: number;
+  radius: number;
+  shootTimer: number;
+  invulnTimer: number;
+}
+
+export interface DestroyerBossState {
+  active: boolean;
+  name: string;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  invulnTimer: number;
+  aiTimer: number;
+  segments: DestroyerSegment[];
+  probes: DestroyerProbe[];
+  defeated: boolean;
+  defeatedCount: number;
+}
+
+export type PrimeLimbKind = 'saw' | 'vice' | 'laser' | 'cannon';
+
+export interface PrimeLimbState {
+  kind: PrimeLimbKind;
+  name: string;
+  alive: boolean;
+  side: -1 | 1;
+  tier: 0 | 1; // 0 upper, 1 lower
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  actionTimer: number;
+  invulnTimer: number;
+}
+
+export interface SkeletronPrimeState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  defense: number;
+  aiState: 'hover' | 'spin' | 'enrage';
+  aiTimer: number;
+  rotation: number;
+  invulnTimer: number;
+  limbs: PrimeLimbState[];
+  defeated: boolean;
+  defeatedCount: number;
+}
+
 export type ProjectileKind =
   | 'arrow'
   | 'fireball'
@@ -515,7 +614,9 @@ export type ProjectileKind =
   | 'flesh_laser'
   | 'cursed_flame'
   | 'twin_laser'
-  | 'excalibur_beam';
+  | 'excalibur_beam'
+  | 'terra_beam'
+  | 'prime_bomb';
 
 export interface ProjectileEntity {
   id: number;
@@ -595,6 +696,9 @@ export interface GameState {
   slimeRain?: SlimeRainState;
   skeletron?: SkeletronState;
   twinsBoss?: TwinsBossState;
+  destroyerBoss?: DestroyerBossState;
+  skeletronPrime?: SkeletronPrimeState;
+  grapple?: GrappleHookState | null;
   projectiles: ProjectileEntity[];
   particles: Particle[];
   floatingTexts: FloatingText[];
@@ -610,6 +714,8 @@ export interface GameState {
   kingSlimeVictoryShown?: boolean;
   skeletronVictoryShown?: boolean;
   twinsVictoryShown?: boolean;
+  destroyerVictoryShown?: boolean;
+  primeVictoryShown?: boolean;
   dungeonGuardianCooldown?: number;
   hardmodeUnlocked?: boolean;
   hardmodeOresBlessed?: boolean;

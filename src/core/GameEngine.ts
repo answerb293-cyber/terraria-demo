@@ -96,6 +96,21 @@ import {
   updateTwinsBoss,
 } from '../systems/TwinsBossSystem';
 import {
+  createInitialDestroyer,
+  summonDestroyer,
+  updateDestroyer,
+} from '../systems/DestroyerSystem';
+import {
+  createInitialSkeletronPrime,
+  summonSkeletronPrime,
+  updateSkeletronPrime,
+} from '../systems/SkeletronPrimeSystem';
+import {
+  fireGrappleHook,
+  releaseGrappleHook,
+  updateGrappleHook,
+} from '../systems/GrappleSystem';
+import {
   clearStorage,
   loadFromStorage,
   saveToStorage,
@@ -286,6 +301,8 @@ export class GameEngine {
         this.state.kingSlimeVictoryShown = false;
         this.state.skeletronVictoryShown = false;
         this.state.twinsVictoryShown = false;
+        this.state.destroyerVictoryShown = false;
+        this.state.primeVictoryShown = false;
       },
       onBuyOffer: (offerId) => this.handleBuyOffer(offerId),
       onCloseShop: () => {
@@ -391,6 +408,11 @@ export class GameEngine {
     addItem(player, 'excalibur', 1);
     addItem(player, 'mythril_pickaxe', 1);
     addItem(player, 'mechanical_eye', 2);
+    addItem(player, 'grappling_hook', 1);
+    addItem(player, 'terra_blade', 1);
+    addItem(player, 'hallowed_armor', 1);
+    addItem(player, 'mechanical_worm', 2);
+    addItem(player, 'mechanical_skull', 2);
     addItem(player, 'bomb', 15);
     addItem(player, 'wood_wall', 40);
     addItem(player, 'door', 2);
@@ -535,6 +557,8 @@ export class GameEngine {
       doubleJumpAvailable: false,
       wingFlightTime: MAX_WING_FLIGHT_TIME,
       isGliding: false,
+      holyDodgeCooldown: 0,
+      holyDodgeReady: false,
       regenAccumulator: 0,
       inventory,
       trashSlot: null,
@@ -589,6 +613,9 @@ export class GameEngine {
       slimeRain: createInitialSlimeRain(),
       skeletron: createInitialSkeletron(),
       twinsBoss: createInitialTwinsBoss(),
+      destroyerBoss: createInitialDestroyer(),
+      skeletronPrime: createInitialSkeletronPrime(),
+      grapple: null,
       projectiles: [],
       particles: [],
       floatingTexts: [],
@@ -615,6 +642,8 @@ export class GameEngine {
       kingSlimeVictoryShown: false,
       skeletronVictoryShown: false,
       twinsVictoryShown: false,
+      destroyerVictoryShown: false,
+      primeVictoryShown: false,
       dungeonGuardianCooldown: 0,
       hardmodeUnlocked: false,
       hardmodeOresBlessed: false,
@@ -668,9 +697,25 @@ export class GameEngine {
       this.state.wallVictoryShown ||
       this.state.kingSlimeVictoryShown ||
       this.state.skeletronVictoryShown ||
-      this.state.twinsVictoryShown;
+      this.state.twinsVictoryShown ||
+      this.state.destroyerVictoryShown ||
+      this.state.primeVictoryShown;
     if (this.input.wasPressed('KeyR') && !uiOpen && !player.dead) {
       this.toggleSlimeMount();
+    }
+    if (this.input.wasPressed('KeyF') && !uiOpen && !player.dead) {
+      if (countItem(player, 'grappling_hook') > 0) {
+        if (this.state.grapple?.active && this.state.grapple.latched) {
+          releaseGrappleHook(this.state, false);
+        } else {
+          fireGrappleHook(this.state, this.mouseWorldX, this.mouseWorldY, {
+            onShoot: () => this.sound.playBow(),
+            onLatch: () => this.sound.playHit(),
+            onSpawnParticle: (px, py, color, count) =>
+              this.spawnParticles(px, py, color, count, 1),
+          });
+        }
+      }
     }
   }
 
@@ -1003,6 +1048,8 @@ export class GameEngine {
     updateKingSlime(this.state, dt, this.buildBossCallbacks());
     updateSkeletron(this.state, dt, this.buildBossCallbacks());
     updateTwinsBoss(this.state, dt, this.buildBossCallbacks());
+    updateDestroyer(this.state, dt, this.buildBossCallbacks());
+    updateSkeletronPrime(this.state, dt, this.buildBossCallbacks());
     updateDungeonCurse(this.state, dt, this.buildBossCallbacks());
     if (this.state.player.dead) {
       this.state.player.mountedSlime = false;
@@ -1060,6 +1107,44 @@ export class GameEngine {
     player.invulnTimer = Math.max(0, player.invulnTimer - dt);
     player.useCooldown = Math.max(0, player.useCooldown - dt);
     player.swingTimer = Math.max(0, player.swingTimer - dt);
+
+    // Hallowed Armor Holy Protection recharge
+    if (player.equippedArmor === 'hallowed_armor') {
+      if (!player.holyDodgeReady) {
+        player.holyDodgeCooldown = Math.max(0, (player.holyDodgeCooldown ?? 0) - dt);
+        if (player.holyDodgeCooldown <= 0) {
+          player.holyDodgeReady = true;
+          this.addFloatingText(
+            player.x + player.width / 2,
+            player.y - 10,
+            '神圣庇护就绪',
+            '#fef08a',
+          );
+        }
+      }
+    } else {
+      player.holyDodgeReady = false;
+    }
+
+    const jumpPressedEarly =
+      this.input.wasPressed('Space') ||
+      this.input.wasPressed('KeyW') ||
+      this.input.wasPressed('ArrowUp');
+    if (this.state.grapple?.active) {
+      if (jumpPressedEarly && this.state.grapple.latched) {
+        releaseGrappleHook(this.state, true);
+        this.sound.playJump();
+      } else {
+        const latchedPull = updateGrappleHook(this.state, dt, {
+          onLatch: () => this.sound.playHit(),
+          onSpawnParticle: (px, py, color, count) =>
+            this.spawnParticles(px, py, color, count, 1),
+        });
+        if (latchedPull) {
+          return;
+        }
+      }
+    }
     if (player.onGround) {
       player.doubleJumpAvailable = true;
     }
@@ -1205,7 +1290,9 @@ export class GameEngine {
       state.wallVictoryShown ||
       state.kingSlimeVictoryShown ||
       state.skeletronVictoryShown ||
-      state.twinsVictoryShown
+      state.twinsVictoryShown ||
+      state.destroyerVictoryShown ||
+      state.primeVictoryShown
     ) {
       player.miningTarget = null;
       return;
@@ -1346,6 +1433,17 @@ export class GameEngine {
         if (leftJust) {
           if (selected?.itemId === 'magic_mirror') {
             this.useMagicMirror();
+          } else if (selected?.itemId === 'grappling_hook') {
+            if (state.grapple?.active && state.grapple.latched) {
+              releaseGrappleHook(state, false);
+            } else {
+              fireGrappleHook(state, this.mouseWorldX, this.mouseWorldY, {
+                onShoot: () => this.sound.playBow(),
+                onLatch: () => this.sound.playHit(),
+                onSpawnParticle: (px, py, color, count) =>
+                  this.spawnParticles(px, py, color, count, 1),
+              });
+            }
           } else if (selected?.itemId === 'slime_saddle') {
             this.toggleSlimeMount();
           } else if (selected?.itemId === 'fishing_rod') {
@@ -1381,6 +1479,14 @@ export class GameEngine {
             });
           } else if (selected?.itemId === 'mechanical_eye') {
             summonTwinsBoss(state, this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'mechanical_worm') {
+            summonDestroyer(state, this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'mechanical_skull') {
+            summonSkeletronPrime(state, this.buildBossCallbacks(), {
               consumeItem: true,
             });
           }

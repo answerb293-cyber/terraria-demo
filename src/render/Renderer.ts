@@ -40,6 +40,12 @@ import {
   drawHeldWeaponAura,
   drawWeaponSwingVfx,
 } from './WeaponVfx';
+import { drawGrappleHook } from '../systems/GrappleSystem';
+import { drawDestroyerBoss, drawDestroyerBossBar } from '../systems/DestroyerSystem';
+import {
+  drawSkeletronPrime,
+  drawSkeletronPrimeBossBar,
+} from '../systems/SkeletronPrimeSystem';
 import { SpriteAtlas } from './SpriteAtlas';
 
 interface Star {
@@ -227,12 +233,15 @@ export class GameRenderer {
     this.drawNpcs(state, now);
     this.drawBombs(state, now);
     this.drawProjectiles(state);
+    drawGrappleHook(this.ctx, state);
     this.drawPlayer(state);
     this.drawFishingBobber(state, now);
     this.drawBoss(state);
     this.drawKingSlime(state);
     this.drawSkeletron(state);
     this.drawTwinsBoss(state);
+    drawDestroyerBoss(this.ctx, state, now);
+    drawSkeletronPrime(this.ctx, state, now);
     this.drawWormBoss(state);
     this.drawWallBoss(state);
     this.drawParticles(state);
@@ -2532,6 +2541,37 @@ export class GameRenderer {
       this.drawAngelWings(x + p.width / 2, y + p.height * 0.44, p);
     }
 
+    if (p.equippedArmor === 'hallowed_armor') {
+      const auraCX = x + p.width / 2;
+      const auraCY = y + p.height / 2;
+      const nowH = performance.now();
+      const pulse = 0.5 + 0.5 * Math.sin(nowH * 0.005);
+      const aura = ctx.createRadialGradient(
+        auraCX,
+        auraCY,
+        2,
+        auraCX,
+        auraCY,
+        26 + pulse * 5,
+      );
+      aura.addColorStop(0, 'rgba(254, 249, 195, 0.34)');
+      aura.addColorStop(0.55, 'rgba(250, 204, 21, 0.18)');
+      aura.addColorStop(1, 'rgba(217, 119, 6, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(auraCX - 34, auraCY - 34, 68, 68);
+      if (p.holyDodgeReady) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.55 + 0.25 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([5, 4]);
+        ctx.lineDashOffset = -nowH * 0.025;
+        ctx.beginPath();
+        ctx.arc(auraCX, auraCY, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     if (p.equippedArmor === 'adamantite_armor') {
       const auraCX = x + p.width / 2;
       const auraCY = y + p.height / 2;
@@ -2730,8 +2770,10 @@ export class GameRenderer {
       ctx.scale(p.facing, 1);
       ctx.rotate(angle * p.facing);
       const size =
-        selected.itemId === 'excalibur'
-          ? 27
+        selected.itemId === 'terra_blade'
+          ? 29
+          : selected.itemId === 'excalibur'
+            ? 27
           : selected.itemId === 'molten_sword'
             ? 25
             : selected.itemId === 'mythril_sword'
@@ -4676,13 +4718,19 @@ export class GameRenderer {
     const skeletronActive = skeletron !== undefined && skeletron.active;
     const twins = state.twinsBoss;
     const twinsActive = twins !== undefined && twins.active;
+    const destroyer = state.destroyerBoss;
+    const destroyerActive = destroyer !== undefined && destroyer.active;
+    const prime = state.skeletronPrime;
+    const primeActive = prime !== undefined && prime.active;
     if (
       !eyeActive &&
       !wormActive &&
       !wallActive &&
       !kingActive &&
       !skeletronActive &&
-      !twinsActive
+      !twinsActive &&
+      !destroyerActive &&
+      !primeActive
     ) {
       return;
     }
@@ -4712,6 +4760,14 @@ export class GameRenderer {
     }
     if (twinsActive && twins) {
       this.drawTwinsBossBar(twins, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
+    }
+    if (destroyerActive && destroyer) {
+      drawDestroyerBossBar(this.ctx, destroyer, viewWidth, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
+    }
+    if (primeActive && prime) {
+      drawSkeletronPrimeBossBar(this.ctx, prime, viewWidth, barWidth, baseY - stackIndex * 54);
       stackIndex += 1;
     }
     this.ctx.textAlign = 'left';

@@ -1264,6 +1264,13 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   mechanical_eye: '机魔眼',
   hallowed_bar: '神圣锭',
   excalibur: '断钢剑',
+  grappling_hook: '抓钩',
+  mechanical_worm: '机蠕虫',
+  mechanical_skull: '机骷髅',
+  soul_of_might: '力之魂',
+  soul_of_fright: '恐之魂',
+  hallowed_armor: '神圣甲',
+  terra_blade: '泰拉刃',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1717,37 +1724,58 @@ export class HudOverlay {
       state.wallVictoryShown === true ||
       state.kingSlimeVictoryShown === true ||
       state.skeletronVictoryShown === true ||
-      state.twinsVictoryShown === true;
+      state.twinsVictoryShown === true ||
+      state.destroyerVictoryShown === true ||
+      state.primeVictoryShown === true;
     if (this.lastVictoryShown !== victoryVisible) {
       this.lastVictoryShown = victoryVisible;
       this.victory.hidden = !victoryVisible;
       this.lastVictorySignature = '';
     }
     if (victoryVisible) {
-      const twinsVictory = state.twinsVictoryShown === true;
-      const wallVictory = !twinsVictory && state.wallVictoryShown === true;
+      const primeVictory = state.primeVictoryShown === true;
+      const destroyerVictory = !primeVictory && state.destroyerVictoryShown === true;
+      const twinsVictory =
+        !primeVictory && !destroyerVictory && state.twinsVictoryShown === true;
+      const wallVictory =
+        !primeVictory && !destroyerVictory && !twinsVictory && state.wallVictoryShown === true;
       const kingVictory =
-        !twinsVictory && !wallVictory && state.kingSlimeVictoryShown === true;
+        !primeVictory &&
+        !destroyerVictory &&
+        !twinsVictory &&
+        !wallVictory &&
+        state.kingSlimeVictoryShown === true;
       const wormVictory =
-        !twinsVictory && !wallVictory && !kingVictory && state.wormVictoryShown === true;
+        !primeVictory &&
+        !destroyerVictory &&
+        !twinsVictory &&
+        !wallVictory &&
+        !kingVictory &&
+        state.wormVictoryShown === true;
       const skeletronVictory =
+        !primeVictory &&
+        !destroyerVictory &&
         !twinsVictory &&
         !wallVictory &&
         !kingVictory &&
         !wormVictory &&
         state.skeletronVictoryShown === true;
       const signature = [
-        twinsVictory
-          ? 'twins'
-          : wallVictory
-            ? 'wall'
-            : kingVictory
-              ? 'king'
-              : wormVictory
-                ? 'worm'
-                : skeletronVictory
-                  ? 'skeletron'
-                  : 'eye',
+        primeVictory
+          ? 'prime'
+          : destroyerVictory
+            ? 'destroyer'
+            : twinsVictory
+              ? 'twins'
+              : wallVictory
+                ? 'wall'
+                : kingVictory
+                  ? 'king'
+                  : wormVictory
+                    ? 'worm'
+                    : skeletronVictory
+                      ? 'skeletron'
+                      : 'eye',
         state.time.dayCount,
         state.player.equippedArmor ?? 'none',
         getPlayerDefense(state.player),
@@ -1758,31 +1786,41 @@ export class HudOverlay {
         state.wallBoss?.defeatedCount ?? 0,
         state.skeletron?.defeatedCount ?? 0,
         state.twinsBoss?.defeatedCount ?? 0,
+        state.destroyerBoss?.defeatedCount ?? 0,
+        state.skeletronPrime?.defeatedCount ?? 0,
       ].join('|');
       if (signature !== this.lastVictorySignature) {
         this.lastVictorySignature = signature;
-        this.victoryTitle.textContent = twinsVictory
-          ? '击毁双子魔眼 · 机械纪元征服！'
-          : wallVictory
-            ? '击败血肉之墙 · 肉前大结局达成！'
-            : kingVictory
-              ? '击败史莱姆王 · 凝胶征服达成！'
-              : wormVictory
-                ? '全歼噬地巨虫 · 腐化征服达成！'
-                : skeletronVictory
-                  ? '击败骷髅王 · 地牢诅咒解除！'
-                  : '击败暗夜之眼 · 通关达成！';
-        this.victorySub.textContent = twinsVictory
-          ? '你获得了神圣锭与飞翔之魂，可锻造传奇断钢圣剑与天使之翼！'
-          : wallVictory
-            ? '古老的光明与黑暗之魂已释放 — 地下涌现出秘银与精金矿脉！'
-            : kingVictory
-              ? '你获得了史莱姆鞍与皇家凝胶，史莱姆雨已停歇'
-              : wormVictory
-                ? '你已征服腐化深渊，成为微缩泰拉瑞亚传奇冒险者'
-                : skeletronVictory
-                  ? '地牢的古老诅咒已经消散，村正与钴护盾等你取回'
-                  : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
+        this.victoryTitle.textContent = primeVictory
+          ? '摧毁机械骷髅王 · 机械三王终结！'
+          : destroyerVictory
+            ? '粉碎毁灭者 · 钢铁巨虫陨落！'
+            : twinsVictory
+              ? '击毁双子魔眼 · 机械纪元征服！'
+              : wallVictory
+                ? '击败血肉之墙 · 肉前大结局达成！'
+                : kingVictory
+                  ? '击败史莱姆王 · 凝胶征服达成！'
+                  : wormVictory
+                    ? '全歼噬地巨虫 · 腐化征服达成！'
+                    : skeletronVictory
+                      ? '击败骷髅王 · 地牢诅咒解除！'
+                      : '击败暗夜之眼 · 通关达成！';
+        this.victorySub.textContent = primeVictory
+          ? '你获得了恐惧之魂与神圣锭，快去锻造终局传说神兵「泰拉刃」与神圣护甲！'
+          : destroyerVictory
+            ? '你获得了力量之魂与神圣锭，距离终局神兵「泰拉刃」更进一步！'
+            : twinsVictory
+              ? '你获得了神圣锭与飞翔之魂，可锻造传奇断钢圣剑与天使之翼！'
+              : wallVictory
+                ? '古老的光明与黑暗之魂已释放 — 地下涌现出秘银与精金矿脉！'
+                : kingVictory
+                  ? '你获得了史莱姆鞍与皇家凝胶，史莱姆雨已停歇'
+                  : wormVictory
+                    ? '你已征服腐化深渊，成为微缩泰拉瑞亚传奇冒险者'
+                    : skeletronVictory
+                      ? '地牢的古老诅咒已经消散，村正与钴护盾等你取回'
+                      : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
         this.victoryStats.innerHTML = this.renderVictoryStats(state);
       }
     }
@@ -2096,6 +2134,8 @@ export class HudOverlay {
     const kingCount = state.kingSlime?.defeatedCount ?? 0;
     const skeletronCount = state.skeletron?.defeatedCount ?? 0;
     const twinsCount = state.twinsBoss?.defeatedCount ?? 0;
+    const destroyerCount = state.destroyerBoss?.defeatedCount ?? 0;
+    const primeCount = state.skeletronPrime?.defeatedCount ?? 0;
     return `
       <div class="tr-victory-stat">
         <span>当前天数</span>
@@ -2128,6 +2168,14 @@ export class HudOverlay {
       <div class="tr-victory-stat">
         <span>双子魔眼击败</span>
         <b>已击败 ${twinsCount} 次</b>
+      </div>
+      <div class="tr-victory-stat">
+        <span>毁灭者击败</span>
+        <b>已击败 ${destroyerCount} 次</b>
+      </div>
+      <div class="tr-victory-stat">
+        <span>机械骷髅王击败</span>
+        <b>已击败 ${primeCount} 次</b>
       </div>
     `;
   }

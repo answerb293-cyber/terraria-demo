@@ -3155,6 +3155,13 @@ export class SpriteAtlas {
       'mechanical_eye',
       'hallowed_bar',
       'excalibur',
+      'grappling_hook',
+      'mechanical_worm',
+      'mechanical_skull',
+      'soul_of_might',
+      'soul_of_fright',
+      'hallowed_armor',
+      'terra_blade',
     ]);
     if (!hardmodeSet.has(itemId)) {
       return null;
@@ -3338,6 +3345,135 @@ export class SpriteAtlas {
       ctx.fillRect(8, 13, 14, 3);
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(10, 13, 5, 2);
+      return canvas;
+    }
+
+    if (itemId === 'grappling_hook') {
+      // Steel chain & tri-prong grappling claw
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(6, 26);
+      ctx.lineTo(18, 14);
+      ctx.stroke();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(13, 9);
+      ctx.lineTo(24, 8);
+      ctx.lineTo(23, 19);
+      ctx.moveTo(18, 14);
+      ctx.lineTo(26, 6);
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(16, 12, 4, 4);
+      return canvas;
+    }
+
+    if (itemId === 'mechanical_worm') {
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(6, 22);
+      ctx.quadraticCurveTo(15, 6, 26, 16);
+      ctx.stroke();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      for (const [rx, ry] of [
+        [9, 19],
+        [15, 13],
+        [22, 14],
+      ]) {
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(rx - 1, ry - 1, 3, 3);
+      }
+      ctx.lineCap = 'butt';
+      return canvas;
+    }
+
+    if (itemId === 'mechanical_skull') {
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(7, 6, 18, 17);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(9, 8, 14, 13);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(10, 12, 4, 4);
+      ctx.fillRect(18, 12, 4, 4);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(11, 13, 2, 2);
+      ctx.fillRect(19, 13, 2, 2);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(11, 21, 10, 4);
+      ctx.fillStyle = '#f8fafc';
+      for (let tx = 12; tx <= 19; tx += 3) {
+        ctx.fillRect(tx, 21, 2, 3);
+      }
+      return canvas;
+    }
+
+    if (itemId === 'soul_of_might' || itemId === 'soul_of_fright') {
+      const inner = itemId === 'soul_of_might' ? '#bae6fd' : '#fed7aa';
+      const mid = itemId === 'soul_of_might' ? '#38bdf8' : '#fb923c';
+      const outer = itemId === 'soul_of_might' ? 'rgba(14, 165, 233, 0)' : 'rgba(234, 88, 12, 0)';
+      const grad = ctx.createRadialGradient(16, 16, 2, 16, 16, 13);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.45, mid);
+      grad.addColorStop(1, outer);
+      ctx.fillStyle = grad;
+      ctx.fillRect(2, 2, 28, 28);
+      ctx.fillStyle = inner;
+      ctx.beginPath();
+      ctx.arc(16, 16, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(14, 13, 4, 4);
+      return canvas;
+    }
+
+    if (itemId === 'hallowed_armor') {
+      ctx.fillStyle = '#a16207';
+      ctx.fillRect(6, 7, 20, 20);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(8, 8, 16, 17);
+      ctx.fillRect(4, 9, 5, 8);
+      ctx.fillRect(23, 9, 5, 8);
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(10, 10, 12, 3);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(14, 14, 4, 5);
+      return canvas;
+    }
+
+    if (itemId === 'terra_blade') {
+      // Iconic emerald-and-gold Terra Blade greatsword
+      ctx.strokeStyle = '#065f46';
+      ctx.lineWidth = 7.5;
+      ctx.beginPath();
+      ctx.moveTo(8, 24);
+      ctx.lineTo(28, 4);
+      ctx.stroke();
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(9, 23);
+      ctx.lineTo(27, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#a7f3d0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(11, 21);
+      ctx.lineTo(27, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(5, 16);
+      ctx.lineTo(16, 27);
+      ctx.stroke();
+      ctx.fillStyle = '#34d399';
+      ctx.fillRect(9, 20, 3, 3);
       return canvas;
     }
 

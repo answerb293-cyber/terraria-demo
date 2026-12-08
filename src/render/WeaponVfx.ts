@@ -183,6 +183,31 @@ export function drawHeldWeaponAura(
   const tipY = -size * 0.86;
 
   switch (itemId) {
+    case 'terra_blade': {
+      const breathe = 0.9 + 0.14 * Math.sin(t * 4.8);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      drawRadialGlow(
+        ctx,
+        0,
+        midY,
+        size * 1.05 * breathe,
+        'rgba(209, 250, 229, 0.58)',
+        'rgba(16, 185, 129, 0.34)',
+        'rgba(6, 95, 70, 0)',
+        0.48,
+      );
+      ctx.strokeStyle = `rgba(110, 231, 183, ${(0.38 + 0.2 * Math.sin(t * 5.8)).toFixed(3)})`;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.ellipse(0, midY, size * 0.3 * breathe, size * 0.5 * breathe, 0, 0, TAU);
+      ctx.stroke();
+      const starR = (3.8 + 1.0 * Math.sin(t * 6.8)) * (size / 24);
+      drawCrossStar(ctx, size * 0.08, tipY, starR, starR * 0.24, t * 1.5, 'rgba(236, 253, 245, 0.95)');
+      drawCrossStar(ctx, size * 0.08, tipY, starR * 1.55, starR * 0.16, t * 1.5, 'rgba(52, 211, 153, 0.58)');
+      ctx.restore();
+      return;
+    }
     case 'excalibur': {
       const breathe = 0.88 + 0.14 * Math.sin(t * 4.2);
       ctx.save();
@@ -1029,6 +1054,67 @@ export function drawWeaponSwingVfx(
         );
       }
 
+      ctx.restore();
+      return;
+    }
+
+    case 'terra_blade': {
+      // Ultimate emerald-and-gold Terra Blade grand crescent slash
+      const a0 = -Math.PI * (0.9 + sweepExpand * 1.2);
+      const a1 = Math.PI * 0.06;
+      const rOuter = size * 1.36;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      const outerGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.08,
+        a0,
+        a1,
+        'rgba(5, 150, 105, 0)',
+        'rgba(16, 185, 129, 0.58)',
+        'rgba(110, 231, 183, 0.92)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.08, size * 0.54, a0, a1, outerGrad, 22, 0.56);
+
+      const midGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.01,
+        a0 + 0.06,
+        a1,
+        'rgba(52, 211, 153, 0)',
+        'rgba(167, 243, 208, 0.88)',
+        'rgba(254, 249, 195, 0.98)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.01, size * 0.34, a0 + 0.06, a1, midGrad, 20, 0.65);
+
+      const coreGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.96,
+        a0 + 0.16,
+        a1,
+        'rgba(255, 255, 255, 0)',
+        'rgba(236, 253, 245, 0.95)',
+        '#ffffff',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.96, size * 0.14, a0 + 0.16, a1, coreGrad, 18, 0.74);
+
+      for (let i = 0; i < 6; i += 1) {
+        const f = 0.15 + i * 0.15;
+        const ang = a0 + (a1 - a0) * f;
+        const sr = rOuter * (0.88 + (i % 2) * 0.12);
+        const sx = Math.cos(ang) * sr;
+        const sy = Math.sin(ang) * sr;
+        drawCrossStar(ctx, sx, sy, 3.8 + (i % 3), 0.9, ang + t * 2, i % 2 === 0 ? '#a7f3d0' : '#fef08a');
+      }
       ctx.restore();
       return;
     }
@@ -1906,6 +1992,94 @@ function drawArrowProjectile(
   ctx.restore();
 }
 
+function drawTerraBeamProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 1 + 0.09 * Math.sin(t * 18 + projectile.id);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    28 * pulse,
+    'rgba(236, 253, 245, 0.75)',
+    'rgba(16, 185, 129, 0.42)',
+    'rgba(5, 150, 105, 0)',
+    0.45,
+  );
+
+  // Outer sweeping emerald crescent wave
+  ctx.strokeStyle = 'rgba(16, 185, 129, 0.65)';
+  ctx.lineWidth = 10 * pulse;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(-8, 0, 21, -Math.PI * 0.46, Math.PI * 0.46);
+  ctx.stroke();
+
+  // Mid glowing jade-gold blade
+  ctx.strokeStyle = 'rgba(167, 243, 208, 0.95)';
+  ctx.lineWidth = 4.5;
+  ctx.beginPath();
+  ctx.arc(-7, 0, 21, -Math.PI * 0.42, Math.PI * 0.42);
+  ctx.stroke();
+
+  // Pure white incandescent core
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(-6, 0, 21, -Math.PI * 0.34, Math.PI * 0.34);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+
+  // Trailing emerald & gold cross stars
+  drawCrossStar(ctx, -16, -6, 4.5, 1.1, t * 5, '#6ee7b7');
+  drawCrossStar(ctx, -22, 5, 3.8, 0.9, -t * 6, '#fef08a');
+  ctx.restore();
+}
+
+function drawPrimeBombProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const pulse = 0.5 + 0.5 * Math.sin(now * 0.03 + projectile.id);
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.globalCompositeOperation = 'lighter';
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    14 + pulse * 4,
+    'rgba(254, 215, 170, 0.55)',
+    'rgba(249, 115, 22, 0.32)',
+    'rgba(220, 38, 38, 0)',
+    0.45,
+  );
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(0, 0, 6.5, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.fillStyle = pulse > 0.5 ? '#ef4444' : '#facc15';
+  ctx.beginPath();
+  ctx.arc(0, 0, 2.5, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawEnhancedProjectile(
   ctx: CanvasRenderingContext2D,
   projectile: ProjectileEntity,
@@ -1923,6 +2097,12 @@ export function drawEnhancedProjectile(
       return;
     case 'excalibur_beam':
       drawExcaliburBeamProjectile(ctx, projectile, now);
+      return;
+    case 'terra_beam':
+      drawTerraBeamProjectile(ctx, projectile, now);
+      return;
+    case 'prime_bomb':
+      drawPrimeBombProjectile(ctx, projectile, now);
       return;
     case 'flesh_laser':
       drawEnergyLaserProjectile(ctx, projectile, now, false);
