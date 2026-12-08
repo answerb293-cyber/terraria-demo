@@ -15,6 +15,8 @@ import type {
   KingSlimeState,
   NpcEntity,
   ProjectileEntity,
+  SkeletronHandState,
+  SkeletronState,
   WallOfFleshState,
   WormSegment,
 } from '../types';
@@ -171,6 +173,7 @@ export class GameRenderer {
     this.drawPlayer(state);
     this.drawBoss(state);
     this.drawKingSlime(state);
+    this.drawSkeletron(state);
     this.drawWormBoss(state);
     this.drawWallBoss(state);
     this.drawParticles(state);
@@ -410,7 +413,38 @@ export class GameRenderer {
           ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
         }
 
-        if (underground && (tile === TileType.Air || !TILE_DEFS[tile].opaque)) {
+        if (walls !== undefined && walls[index] === WallType.DungeonWall) {
+          ctx.fillStyle = '#141d2c';
+          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+          for (let row = 0; row < 4; row += 1) {
+            const brickY = screenY + row * 4;
+            const offset = row % 2 === 0 ? 0 : 5;
+            for (let bx = -offset; bx < TILE_SIZE; bx += 10) {
+              const left = Math.max(0, bx);
+              const width = Math.min(9, TILE_SIZE - left);
+              if (width <= 0) {
+                continue;
+              }
+              ctx.fillStyle = row % 2 === 0 ? '#243147' : '#1e2a3d';
+              ctx.fillRect(screenX + left, brickY + 1, width, 2);
+              ctx.fillStyle = '#33445f';
+              ctx.fillRect(screenX + left, brickY + 1, Math.min(width, 4), 1);
+            }
+          }
+          ctx.fillStyle = '#0e1521';
+          ctx.fillRect(screenX, screenY + 3, TILE_SIZE, 1);
+          ctx.fillRect(screenX, screenY + 7, TILE_SIZE, 1);
+          ctx.fillRect(screenX, screenY + 11, TILE_SIZE, 1);
+          ctx.fillRect(screenX, screenY + 15, TILE_SIZE, 1);
+        }
+
+        const hasDungeonWall =
+          walls !== undefined && walls[index] === WallType.DungeonWall;
+        if (
+          !hasDungeonWall &&
+          underground &&
+          (tile === TileType.Air || !TILE_DEFS[tile].opaque)
+        ) {
           const variation = (tx * 7 + ty * 13) % 3;
           if (inUnderworld) {
             // Scorched crimson bedrock replaces the ordinary brown cave void.
@@ -648,6 +682,8 @@ export class GameRenderer {
       const width = Math.max(10, Math.round(npc.width));
       const height = Math.max(20, Math.round(npc.height));
       const sprite = this.atlas.getEntitySprite(npc.kind);
+      const proceduralSprite = this.atlas.getEntitySpriteCanvas(npc.kind);
+      const npcSprite: CanvasImageSource | null = sprite ?? proceduralSprite;
 
       ctx.save();
       ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
@@ -655,15 +691,21 @@ export class GameRenderer {
       ctx.ellipse(x + width / 2, y + height + 1, width * 0.48, 2.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      if (sprite) {
+      if (npcSprite) {
+        const spriteWidth = sprite ? sprite.naturalWidth : proceduralSprite?.width ?? 0;
+        const spriteHeight = sprite
+          ? sprite.naturalHeight
+          : proceduralSprite?.height ?? 0;
         const drawHeight = Math.max(30, Math.round(height * 1.16));
         const drawWidth = Math.max(
           1,
-          Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
+          Math.round(drawHeight * (spriteWidth / spriteHeight)),
         );
         const moving = npc.onGround && Math.abs(npc.vx) > 4;
         this.drawArticulatedHumanoid(
-          sprite,
+          npcSprite,
+          spriteWidth,
+          spriteHeight,
           x + width / 2,
           y + height,
           drawWidth,
@@ -745,6 +787,43 @@ export class GameRenderer {
       return;
     }
 
+    if (npc.kind === 'old_man') {
+      // Dungeon guardian: deep-crimson hood, weathered face and silver beard.
+      ctx.fillStyle = '#2a1a12';
+      ctx.fillRect(x + 2, baseY + height - 3 + step, 4, 2);
+      ctx.fillRect(x + width - 6, baseY + height - 3 - step, 4, 2);
+      ctx.fillStyle = '#5b1414';
+      ctx.fillRect(x + 1, baseY + 15, width - 2, 12);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(x + 2, baseY + 15, width - 4, 9);
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(x + 3, baseY + 16, 3, 6);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(x + 2, baseY + 20, width - 4, 1);
+      // Hood and aged face.
+      ctx.fillStyle = '#3f0d12';
+      ctx.fillRect(x + 2, baseY + 2, width - 4, 3);
+      ctx.fillRect(x + 1, baseY + 4, width - 2, 6);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(x + 3, baseY + 3, width - 6, 2);
+      ctx.fillStyle = '#d6b48c';
+      ctx.fillRect(x + 3, baseY + 5, width - 6, 7);
+      ctx.fillStyle = '#a8855f';
+      ctx.fillRect(x + 4, baseY + 6, 2, 1);
+      ctx.fillStyle = '#1f2937';
+      const eyeX = dir === 1 ? x + width - 5 : x + 4;
+      ctx.fillRect(eyeX, baseY + 8, 1, 1);
+      // Long silver beard.
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(x + 2, baseY + 11, width - 4, 4);
+      ctx.fillRect(x + 3, baseY + 15, width - 6, 3);
+      ctx.fillRect(x + 5, baseY + 18, width - 10, 2);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(x + 2, baseY + 13, 1, 2);
+      ctx.fillRect(x + width - 3, baseY + 13, 1, 2);
+      return;
+    }
+
     // Merchant: navy-blue robe, wide hat and a long white beard.
     ctx.fillStyle = '#1e3a8a';
     ctx.fillRect(x + 2, baseY + 12, width - 4, 12);
@@ -789,7 +868,14 @@ export class GameRenderer {
 
   private drawNpcNameplate(npc: NpcEntity): void {
     const ctx = this.ctx;
-    const label = npc.kind === 'merchant' ? '商人 · 商店' : '向导';
+    const label =
+      npc.kind === 'merchant'
+        ? '商人 · 商店'
+        : npc.kind === 'old_man'
+          ? '老人 · 地牢守卫'
+          : '向导';
+    const isMerchant = npc.kind === 'merchant';
+    const isOldMan = npc.kind === 'old_man';
     ctx.save();
     ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
     const textWidth = ctx.measureText(label).width;
@@ -800,13 +886,15 @@ export class GameRenderer {
     ctx.fillStyle = 'rgba(5, 9, 16, 0.8)';
     roundedRect(ctx, plateX, plateY, plateWidth, plateHeight, 3);
     ctx.fill();
-    ctx.strokeStyle = npc.kind === 'merchant'
+    ctx.strokeStyle = isMerchant
       ? 'rgba(251, 191, 36, 0.55)'
-      : 'rgba(74, 222, 128, 0.55)';
+      : isOldMan
+        ? 'rgba(125, 211, 252, 0.55)'
+        : 'rgba(74, 222, 128, 0.55)';
     ctx.lineWidth = 1;
     ctx.stroke();
     ctx.textAlign = 'center';
-    ctx.fillStyle = npc.kind === 'merchant' ? '#fde68a' : '#86efac';
+    ctx.fillStyle = isMerchant ? '#fde68a' : isOldMan ? '#bae6fd' : '#86efac';
     ctx.fillText(label, plateX + plateWidth / 2, plateY + 10);
     ctx.textAlign = 'left';
     ctx.restore();
@@ -1008,6 +1096,8 @@ export class GameRenderer {
       }
       this.drawArticulatedHumanoid(
         sprite,
+        sprite.naturalWidth,
+        sprite.naturalHeight,
         x + width / 2,
         y + height,
         drawWidth,
@@ -1632,7 +1722,9 @@ export class GameRenderer {
    * and leans with the stride. Airborne poses reach forward/back naturally.
    */
   private drawArticulatedHumanoid(
-    sprite: HTMLImageElement,
+    sprite: CanvasImageSource,
+    naturalWidth: number,
+    naturalHeight: number,
     cx: number,
     bottomY: number,
     drawWidth: number,
@@ -1643,8 +1735,6 @@ export class GameRenderer {
     vy: number,
     animTimer: number,
   ): void {
-    const naturalWidth = sprite.naturalWidth;
-    const naturalHeight = sprite.naturalHeight;
     if (naturalWidth <= 0 || naturalHeight <= 0 || drawWidth <= 0 || drawHeight <= 0) {
       return;
     }
@@ -1937,6 +2027,8 @@ export class GameRenderer {
       );
       this.drawArticulatedHumanoid(
         sprite,
+        sprite.naturalWidth,
+        sprite.naturalHeight,
         x + p.width / 2,
         y + p.height,
         drawWidth,
@@ -2048,7 +2140,9 @@ export class GameRenderer {
           ? 25
           : selected.itemId === 'demonite_sword'
             ? 23
-            : selected.itemId === 'demonite_bow' ||
+            : selected.itemId === 'muramasa'
+              ? 22
+              : selected.itemId === 'demonite_bow' ||
                 selected.itemId === 'molten_bow' ||
                 selected.itemId === 'star_staff' ||
                 selected.itemId === 'demonite_pickaxe'
@@ -2102,6 +2196,40 @@ export class GameRenderer {
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(0, 0, size * 0.88, -Math.PI * 0.62, -Math.PI * 0.12);
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (selected.itemId === 'muramasa' && p.swingTimer > 0 && p.swingDuration > 0) {
+        // Razor-thin cobalt slash with a cold-white core, matching the katana.
+        const progress = clamp01(1 - p.swingTimer / p.swingDuration);
+        const sweep = Math.sin(progress * Math.PI);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(14, 165, 233, 0.35)';
+        ctx.lineWidth = 8 + sweep * 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 1.12, -Math.PI * 0.78, -Math.PI * 0.02);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.88)';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 1.02, -Math.PI * 0.74, -Math.PI * 0.05);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.98)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.94, -Math.PI * 0.68, -Math.PI * 0.1);
+        ctx.stroke();
+        // Two lingering afterimage arcs sell the extreme swing speed.
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 1.2, -Math.PI * 0.62, -Math.PI * 0.16);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.42)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 1.3, -Math.PI * 0.56, -Math.PI * 0.22);
         ctx.stroke();
         ctx.restore();
       }
@@ -2708,6 +2836,488 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  private drawSkeletron(state: GameState): void {
+    const skeletron = state.skeletron;
+    if (!skeletron?.active) {
+      return;
+    }
+    const camera = state.camera;
+    const visible =
+      skeletron.x + skeletron.radius + 160 > camera.x &&
+      skeletron.x - skeletron.radius - 160 < camera.x + camera.width &&
+      skeletron.y + skeletron.radius + 160 > camera.y &&
+      skeletron.y - skeletron.radius - 160 < camera.y + camera.height;
+    const handVisible = skeletron.hands.some(
+      (hand) =>
+        hand.alive &&
+        hand.x + hand.radius + 80 > camera.x &&
+        hand.x - hand.radius - 80 < camera.x + camera.width &&
+        hand.y + hand.radius + 80 > camera.y &&
+        hand.y - hand.radius - 80 < camera.y + camera.height,
+    );
+    if (!visible && !handVisible) {
+      return;
+    }
+
+    const now = performance.now();
+    const spinning =
+      skeletron.aiState === 'spin' || skeletron.aiState === 'enrage';
+    const enraged = skeletron.aiState === 'enrage';
+
+    if (spinning) {
+      this.drawSkeletronSpinAura(skeletron, enraged, now);
+    }
+    for (const hand of skeletron.hands) {
+      if (hand.alive) {
+        this.drawSkeletronArm(skeletron, hand);
+      }
+    }
+    for (const hand of skeletron.hands) {
+      if (hand.alive) {
+        this.drawSkeletronHand(hand, enraged, now);
+      }
+    }
+    this.drawSkeletronHead(skeletron, enraged, spinning, now);
+  }
+
+  private drawSkeletronSpinAura(
+    skeletron: SkeletronState,
+    enraged: boolean,
+    now: number,
+  ): void {
+    const ctx = this.ctx;
+    const radius = Math.max(20, skeletron.radius);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let ring = 0; ring < 3; ring += 1) {
+      const alpha = (enraged ? 0.26 : 0.2) - ring * 0.045;
+      ctx.strokeStyle = enraged
+        ? `rgba(248, 113, 113, ${Math.max(0.06, alpha)})`
+        : `rgba(226, 232, 240, ${Math.max(0.05, alpha)})`;
+      ctx.lineWidth = Math.max(1, 4 - ring);
+      const start = skeletron.rotation + ring * 1.35 + now * 0.0006;
+      ctx.beginPath();
+      ctx.arc(
+        skeletron.x,
+        skeletron.y,
+        radius * (1.08 + ring * 0.1),
+        start,
+        start + Math.PI * 1.3,
+      );
+      ctx.stroke();
+    }
+    const haze = ctx.createRadialGradient(
+      skeletron.x,
+      skeletron.y,
+      radius * 0.4,
+      skeletron.x,
+      skeletron.y,
+      radius * 1.5,
+    );
+    haze.addColorStop(0, enraged ? 'rgba(248, 113, 113, 0.13)' : 'rgba(226, 232, 240, 0.1)');
+    haze.addColorStop(1, 'rgba(226, 232, 240, 0)');
+    ctx.fillStyle = haze;
+    ctx.fillRect(
+      skeletron.x - radius * 1.5,
+      skeletron.y - radius * 1.5,
+      radius * 3,
+      radius * 3,
+    );
+    ctx.restore();
+  }
+
+  private drawSkeletronArm(
+    skeletron: SkeletronState,
+    hand: SkeletronHandState,
+  ): void {
+    const ctx = this.ctx;
+    const radius = Math.max(20, skeletron.radius);
+    const shoulderX = skeletron.x + hand.side * radius * 0.42;
+    const shoulderY = skeletron.y + radius * 0.22;
+    const dx = hand.x - shoulderX;
+    const dy = hand.y - shoulderY;
+    const length = Math.hypot(dx, dy);
+    if (length < 1) {
+      return;
+    }
+    const nx = -dy / length;
+    const ny = dx / length;
+    const bend = Math.min(34, length * 0.26) * hand.side;
+    const elbowX = (shoulderX + hand.x) / 2 + nx * bend;
+    const elbowY = (shoulderY + hand.y) / 2 + ny * bend;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const segments: Array<[number, number, number, number]> = [
+      [shoulderX, shoulderY, elbowX, elbowY],
+      [elbowX, elbowY, hand.x, hand.y],
+    ];
+    // Dark silhouette gives the arm a readable outline against blue dungeon brick.
+    for (const [x1, y1, x2, y2] of segments) {
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 11;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    for (const [x1, y1, x2, y2] of segments) {
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    for (const [x1, y1, x2, y2] of segments) {
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x1 - 1, y1 - 1);
+      ctx.lineTo(x2 - 1, y2 - 1);
+      ctx.stroke();
+    }
+
+    // Bulging bone knuckles at the shoulder, elbow and wrist.
+    for (const [jx, jy, jr] of [
+      [shoulderX, shoulderY, 5.5],
+      [elbowX, elbowY, 6.5],
+      [hand.x, hand.y, 5],
+    ]) {
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.arc(jx, jy, jr + 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.arc(jx, jy, jr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(jx - 1.2, jy - 1.2, jr * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawSkeletronHand(
+    hand: SkeletronHandState,
+    enraged: boolean,
+    now: number,
+  ): void {
+    const ctx = this.ctx;
+    const radius = Math.max(14, hand.radius);
+    ctx.save();
+    ctx.translate(hand.x, hand.y);
+
+    if (hand.slapping) {
+      const pulse = 0.65 + 0.35 * Math.sin(now * 0.02);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const danger = ctx.createRadialGradient(0, 0, radius * 0.3, 0, 0, radius * 2.2);
+      danger.addColorStop(0, `rgba(239, 68, 68, ${0.32 * pulse})`);
+      danger.addColorStop(0.55, 'rgba(220, 38, 38, 0.14)');
+      danger.addColorStop(1, 'rgba(220, 38, 38, 0)');
+      ctx.fillStyle = danger;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Mirror the hand so the fingers always point away from the skull.
+    ctx.scale(hand.side, 1);
+
+    const bone = ctx.createRadialGradient(
+      -radius * 0.2,
+      -radius * 0.3,
+      radius * 0.1,
+      0,
+      0,
+      radius * 1.1,
+    );
+    bone.addColorStop(0, '#f8fafc');
+    bone.addColorStop(0.55, '#e2e8f0');
+    bone.addColorStop(1, '#94a3b8');
+    ctx.fillStyle = bone;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, radius * 0.62, radius * 0.72, 0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Wrist joint where the arm bone enters the palm.
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.arc(-radius * 0.62, 0, radius * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    const drawFinger = (
+      baseX: number,
+      baseY: number,
+      tipX: number,
+      tipY: number,
+      width: number,
+    ): void => {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = width + 3;
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY);
+      ctx.lineTo(tipX, tipY);
+      ctx.stroke();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      ctx.moveTo(baseX, baseY);
+      ctx.lineTo(tipX, tipY);
+      ctx.stroke();
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = Math.max(1, width * 0.34);
+      ctx.beginPath();
+      ctx.moveTo(baseX - 0.8, baseY - 0.8);
+      ctx.lineTo(tipX - 0.8, tipY - 0.8);
+      ctx.stroke();
+      ctx.fillStyle = '#cbd5e1';
+      ctx.beginPath();
+      ctx.arc(tipX, tipY, width * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    };
+
+    const curl = hand.slapping ? 0.16 : 0.02;
+    for (let finger = 0; finger < 4; finger += 1) {
+      const spread = (finger - 1.5) / 1.5;
+      const baseX = radius * 0.34;
+      const baseY = radius * (spread * 0.38 - 0.06);
+      const tipX = radius * (0.98 + Math.abs(spread) * 0.12 + curl);
+      const tipY = radius * (spread * 0.66 - 0.04);
+      drawFinger(baseX, baseY, tipX, tipY, Math.max(3.2, radius * 0.24));
+    }
+    // Opposable thumb curling below the palm.
+    drawFinger(
+      radius * 0.08,
+      radius * 0.44,
+      radius * (0.72 + curl),
+      radius * 0.82,
+      Math.max(3.2, radius * 0.25),
+    );
+
+    if (hand.invulnTimer > 0) {
+      const flash = 0.28 + 0.22 * Math.sin(now * 0.045);
+      ctx.fillStyle = `rgba(248, 250, 252, ${Math.min(0.58, flash)})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, radius * 0.62, radius * 0.72, 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (enraged && hand.slapping) {
+      ctx.fillStyle = 'rgba(248, 113, 113, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, radius * 0.62, radius * 0.72, 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawSkeletronHead(
+    skeletron: SkeletronState,
+    enraged: boolean,
+    spinning: boolean,
+    now: number,
+  ): void {
+    const ctx = this.ctx;
+    const radius = Math.max(20, skeletron.radius);
+    ctx.save();
+    ctx.translate(skeletron.x, skeletron.y);
+    if (spinning) {
+      ctx.rotate(skeletron.rotation);
+    }
+
+    // Cranium with a soft ivory-to-bone gradient.
+    const skull = ctx.createRadialGradient(
+      -radius * 0.28,
+      -radius * 0.4,
+      radius * 0.12,
+      0,
+      0,
+      radius * 1.05,
+    );
+    skull.addColorStop(0, '#ffffff');
+    skull.addColorStop(0.4, '#f1f5f9');
+    skull.addColorStop(0.8, '#d6d3c8');
+    skull.addColorStop(1, '#94a3b8');
+    ctx.fillStyle = skull;
+    ctx.beginPath();
+    ctx.ellipse(0, -radius * 0.06, radius * 0.92, radius * 0.82, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = Math.max(1.6, radius * 0.055);
+    ctx.stroke();
+
+    // Heavy brow ridge and hollow cheek planes.
+    ctx.fillStyle = 'rgba(100, 116, 139, 0.3)';
+    ctx.beginPath();
+    ctx.ellipse(0, radius * 0.12, radius * 0.72, radius * 0.24, 0, 0, Math.PI);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(71, 85, 105, 0.22)';
+    ctx.beginPath();
+    ctx.ellipse(-radius * 0.58, radius * 0.2, radius * 0.2, radius * 0.3, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(radius * 0.58, radius * 0.2, radius * 0.2, radius * 0.3, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Deep black eye sockets with burning crimson pupils.
+    for (const side of [-1, 1] as const) {
+      const eyeX = side * radius * 0.35;
+      const eyeY = -radius * 0.08;
+      ctx.fillStyle = '#020617';
+      ctx.beginPath();
+      ctx.ellipse(
+        eyeX,
+        eyeY,
+        radius * 0.24,
+        radius * 0.27,
+        side * 0.1,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+
+      ctx.save();
+      ctx.shadowColor = enraged ? '#ff2d1a' : '#dc2626';
+      ctx.shadowBlur = radius * (enraged ? 1.05 : 0.62);
+      const glow = ctx.createRadialGradient(
+        eyeX,
+        eyeY,
+        radius * 0.02,
+        eyeX,
+        eyeY,
+        radius * 0.2,
+      );
+      glow.addColorStop(0, '#fff1f2');
+      glow.addColorStop(0.3, enraged ? '#ff3b1f' : '#ef4444');
+      glow.addColorStop(1, enraged ? 'rgba(220, 38, 38, 0.78)' : 'rgba(153, 27, 27, 0.55)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(eyeX, eyeY, radius * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fecaca';
+      ctx.beginPath();
+      ctx.arc(eyeX - radius * 0.02, eyeY - radius * 0.02, radius * 0.045, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (enraged) {
+        // Flickering flame lashes erupt from each socket during enrage.
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255, 69, 26, 0.48)';
+        for (let flame = 0; flame < 3; flame += 1) {
+          const flicker = 0.5 + 0.5 * Math.sin(now * 0.018 + flame * 2.1 + side);
+          const fx = eyeX + side * radius * (0.08 + flame * 0.07);
+          const fy = eyeY - radius * (0.22 + flame * 0.12 + flicker * 0.06);
+          ctx.beginPath();
+          ctx.moveTo(fx - radius * 0.06, eyeY - radius * 0.08);
+          ctx.lineTo(fx, fy);
+          ctx.lineTo(fx + radius * 0.06, eyeY - radius * 0.08);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Nasal cavity.
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.moveTo(0, radius * 0.18);
+    ctx.lineTo(-radius * 0.13, radius * 0.45);
+    ctx.lineTo(radius * 0.13, radius * 0.45);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cracks radiating across the old skull.
+    ctx.strokeStyle = 'rgba(71, 85, 105, 0.82)';
+    ctx.lineWidth = Math.max(1, radius * 0.035);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.45, -radius * 0.75);
+    ctx.lineTo(-radius * 0.32, -radius * 0.5);
+    ctx.lineTo(-radius * 0.4, -radius * 0.32);
+    ctx.moveTo(radius * 0.54, -radius * 0.68);
+    ctx.lineTo(radius * 0.42, -radius * 0.44);
+    ctx.lineTo(radius * 0.5, -radius * 0.24);
+    ctx.moveTo(radius * 0.06, -radius * 0.82);
+    ctx.lineTo(radius * 0.16, -radius * 0.6);
+    ctx.lineTo(radius * 0.08, -radius * 0.48);
+    ctx.moveTo(-radius * 0.76, radius * 0.02);
+    ctx.lineTo(-radius * 0.58, radius * 0.1);
+    ctx.stroke();
+
+    // Serrated jaw.
+    const jaw = new Path2D();
+    jaw.moveTo(-radius * 0.58, radius * 0.4);
+    jaw.lineTo(-radius * 0.5, radius * 0.82);
+    jaw.lineTo(-radius * 0.27, radius * 0.68);
+    jaw.lineTo(-radius * 0.17, radius * 0.94);
+    jaw.lineTo(0, radius * 0.74);
+    jaw.lineTo(radius * 0.17, radius * 0.94);
+    jaw.lineTo(radius * 0.27, radius * 0.68);
+    jaw.lineTo(radius * 0.5, radius * 0.82);
+    jaw.lineTo(radius * 0.58, radius * 0.4);
+    jaw.closePath();
+    const jawGradient = ctx.createLinearGradient(0, radius * 0.35, 0, radius);
+    jawGradient.addColorStop(0, '#e2e8f0');
+    jawGradient.addColorStop(0.55, '#cbd5e1');
+    jawGradient.addColorStop(1, '#94a3b8');
+    ctx.fillStyle = jawGradient;
+    ctx.fill(jaw);
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = Math.max(1.2, radius * 0.04);
+    ctx.stroke(jaw);
+
+    // Teeth gaps.
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = Math.max(1, radius * 0.03);
+    for (let tooth = -2; tooth <= 2; tooth += 1) {
+      const tx = tooth * radius * 0.19;
+      ctx.beginPath();
+      ctx.moveTo(tx, radius * 0.44);
+      ctx.lineTo(tx, radius * 0.74);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(51, 65, 85, 0.55)';
+    ctx.lineWidth = Math.max(1, radius * 0.035);
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.56, radius * 0.49);
+    ctx.lineTo(radius * 0.56, radius * 0.49);
+    ctx.stroke();
+
+    // Hit flash: a soft white wash over the whole skull.
+    if (skeletron.invulnTimer > 0) {
+      const flash = 0.24 + 0.22 * Math.sin(now * 0.05);
+      ctx.fillStyle = `rgba(248, 250, 252, ${Math.min(0.5, flash)})`;
+      ctx.beginPath();
+      ctx.ellipse(0, -radius * 0.06, radius * 0.92, radius * 0.82, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   private drawWormBoss(state: GameState): void {
     const worm = state.wormBoss;
     if (!worm || !worm.active) {
@@ -3296,7 +3906,9 @@ export class GameRenderer {
     const wallActive = wall !== undefined && wall.active;
     const king = state.kingSlime;
     const kingActive = king !== undefined && king.active;
-    if (!eyeActive && !wormActive && !wallActive && !kingActive) {
+    const skeletron = state.skeletron;
+    const skeletronActive = skeletron !== undefined && skeletron.active;
+    if (!eyeActive && !wormActive && !wallActive && !kingActive && !skeletronActive) {
       return;
     }
     const barWidth = Math.max(180, Math.min(420, viewWidth - 260));
@@ -3319,7 +3931,134 @@ export class GameRenderer {
       this.drawKingSlimeBossBar(king, barWidth, baseY - stackIndex * 54);
       stackIndex += 1;
     }
+    if (skeletronActive && skeletron) {
+      this.drawSkeletronBossBar(skeletron, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
+    }
     this.ctx.textAlign = 'left';
+  }
+
+  private drawSkeletronBossBar(
+    skeletron: SkeletronState,
+    barWidth: number,
+    y: number,
+  ): void {
+    const ctx = this.ctx;
+    const viewWidth = this.canvas.width / this.pixelRatio();
+    const barHeight = 13;
+    const x = Math.round((viewWidth - barWidth) / 2);
+    const ratio = clamp01(skeletron.hp / Math.max(1, skeletron.maxHp));
+    const enraged = skeletron.aiState === 'enrage';
+    const frameColor = enraged
+      ? 'rgba(248, 113, 113, 0.9)'
+      : 'rgba(203, 213, 225, 0.82)';
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 7, 12, 0.9)';
+    roundedRect(ctx, x - 10, y - 25, barWidth + 20, 62, 6);
+    ctx.fill();
+    ctx.strokeStyle = frameColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = enraged ? '#f87171' : '#cbd5e1';
+    for (const cx of [x - 7, x + barWidth + 7]) {
+      ctx.fillRect(cx - 1, y - 22, 2, 2);
+      ctx.fillRect(cx - 1, y + 18, 2, 2);
+    }
+
+    ctx.font = 'bold 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = enraged ? '#fecaca' : '#e2e8f0';
+    ctx.fillText(`骷髅王 · 防御 ${skeletron.defense}`, x, y - 9);
+
+    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`${Math.ceil(skeletron.hp)} / ${skeletron.maxHp}`, x + barWidth, y - 9);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    roundedRect(ctx, x, y, barWidth, barHeight, 3);
+    ctx.fill();
+
+    if (ratio > 0) {
+      const fillWidth = Math.max(1, (barWidth - 2) * ratio);
+      const gradient = ctx.createLinearGradient(x, 0, x + barWidth, 0);
+      gradient.addColorStop(0, '#450a0a');
+      gradient.addColorStop(0.28, '#991b1b');
+      gradient.addColorStop(0.52, '#dc2626');
+      gradient.addColorStop(0.76, '#e2e8f0');
+      gradient.addColorStop(1, '#f8fafc');
+      ctx.fillStyle = gradient;
+      roundedRect(ctx, x + 1, y + 1, fillWidth, barHeight - 2, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+      ctx.fillRect(x + 2, y + 2, Math.max(0, fillWidth - 2), 2);
+    }
+
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 10; i += 1) {
+      const tickX = x + (barWidth * i) / 10;
+      ctx.beginPath();
+      ctx.moveTo(tickX, y + 2);
+      ctx.lineTo(tickX, y + barHeight - 2);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = frameColor;
+    roundedRect(ctx, x, y, barWidth, barHeight, 3);
+    ctx.stroke();
+
+    // Compact left/right hand status strips under the main health bar.
+    const hands: Array<[string, SkeletronHandState]> = [
+      ['左手', skeletron.hands[0]],
+      ['右手', skeletron.hands[1]],
+    ];
+    const miniBarX = x + 38;
+    const miniBarWidth = barWidth - 42;
+    ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
+    for (let index = 0; index < hands.length; index += 1) {
+      const [label, hand] = hands[index];
+      const miniY = y + 18 + index * 9;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = hand.alive ? '#cbd5e1' : '#64748b';
+      ctx.fillText(label, x, miniY + 5);
+
+      ctx.fillStyle = hand.alive ? 'rgba(30, 41, 59, 0.9)' : 'rgba(15, 23, 42, 0.65)';
+      roundedRect(ctx, miniBarX, miniY, miniBarWidth, 6, 2);
+      ctx.fill();
+
+      if (hand.alive) {
+        const handRatio = clamp01(hand.hp / Math.max(1, hand.maxHp));
+        if (handRatio > 0) {
+          const fill = Math.max(1, (miniBarWidth - 2) * handRatio);
+          const handGradient = ctx.createLinearGradient(
+            miniBarX,
+            0,
+            miniBarX + miniBarWidth,
+            0,
+          );
+          handGradient.addColorStop(0, '#7f1d1d');
+          handGradient.addColorStop(0.7, '#ef4444');
+          handGradient.addColorStop(1, '#fecaca');
+          ctx.fillStyle = handGradient;
+          roundedRect(ctx, miniBarX + 1, miniY + 1, fill, 4, 1.5);
+          ctx.fill();
+        }
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(
+          `${Math.ceil(hand.hp)} / ${hand.maxHp}`,
+          x + barWidth - 2,
+          miniY + 5,
+        );
+      } else {
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#64748b';
+        ctx.fillText('已断', x + barWidth - 2, miniY + 5);
+      }
+    }
+    ctx.restore();
   }
 
   private drawKingSlimeBossBar(

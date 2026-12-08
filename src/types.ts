@@ -26,11 +26,14 @@ export const enum TileType {
   ObsidianBrick = 22,
   LavaTile = 23,
   StorageChest = 24,
+  // v0.3.0 Dungeon
+  DungeonBrick = 25,
 }
 
 export const enum WallType {
   None = 0,
   WoodWall = 1,
+  DungeonWall = 2,
 }
 
 export type ItemId =
@@ -86,7 +89,13 @@ export type ItemId =
   | 'gel'
   | 'slime_crown'
   | 'slime_saddle'
-  | 'royal_gel';
+  | 'royal_gel'
+  // v0.3 Dungeon & Skeletron
+  | 'dungeon_brick'
+  | 'bone'
+  | 'muramasa'
+  | 'cobalt_shield'
+  | 'skeletron_skull';
 
 export type ItemCategory =
   | 'block'
@@ -183,6 +192,8 @@ export interface WorldData {
   underworldStartY?: number;
   chests?: ChestData[];
   storageChests?: StorageChestData[];
+  dungeonEntranceX?: number;
+  dungeonEntranceY?: number;
 }
 
 export interface MiningTarget {
@@ -259,7 +270,7 @@ export interface EnemyEntity {
   invulnTimer: number;
 }
 
-export type NpcKind = 'guide' | 'merchant';
+export type NpcKind = 'guide' | 'merchant' | 'old_man';
 
 export interface NpcEntity {
   id: number;
@@ -402,6 +413,45 @@ export interface SlimeRainState {
   cooldown: number;
 }
 
+export type SkeletronAIState = 'hover' | 'spin' | 'enrage';
+
+export interface SkeletronHandState {
+  alive: boolean;
+  side: -1 | 1;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  attackTimer: number;
+  slapping: boolean;
+  invulnTimer: number;
+}
+
+export interface SkeletronState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  defense: number;
+  aiState: SkeletronAIState;
+  aiTimer: number;
+  rotation: number;
+  invulnTimer: number;
+  hands: [SkeletronHandState, SkeletronHandState];
+  defeated: boolean;
+  defeatedCount: number;
+}
+
 export type ProjectileKind = 'arrow' | 'fireball' | 'star' | 'hell_arrow' | 'flesh_laser';
 
 export interface ProjectileEntity {
@@ -467,6 +517,7 @@ export interface GameState {
   wallBoss?: WallOfFleshState;
   kingSlime?: KingSlimeState;
   slimeRain?: SlimeRainState;
+  skeletron?: SkeletronState;
   projectiles: ProjectileEntity[];
   particles: Particle[];
   floatingTexts: FloatingText[];
@@ -480,6 +531,8 @@ export interface GameState {
   wormVictoryShown?: boolean;
   wallVictoryShown?: boolean;
   kingSlimeVictoryShown?: boolean;
+  skeletronVictoryShown?: boolean;
+  dungeonGuardianCooldown?: number;
   hardmodeUnlocked?: boolean;
   nextEntityId: number;
   statusMessage: string;

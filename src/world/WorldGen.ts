@@ -4,12 +4,16 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../constants';
-import { TileType, type ChestData, type ItemId, type WorldData } from '../types';
+import { TileType, WallType, type ChestData, type ItemId, type WorldData } from '../types';
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
+export const DUNGEON_X = Math.floor(WORLD_WIDTH * 0.12);
 const SPAWN_FLAT_RADIUS = 5;
 const SPAWN_FLAT_CORE = 6;
 const SPAWN_BLEND_RADIUS = 18;
+const DUNGEON_TEMPLE_HALF_WIDTH = 6;
+const DUNGEON_ROOM_WIDTH = 9;
+const DUNGEON_ROOM_HEIGHT = 5;
 const MIN_SURFACE = 48;
 const MAX_SURFACE = 66;
 const CORRUPTION_START_X = Math.floor(WORLD_WIDTH * 0.66);
@@ -239,12 +243,184 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
   }
 
-  // Underground treasure rooms: 6..8 scattered chambers with a solid floor and
-  // a chest resting in the middle of the bottom row. Their floors are protected
-  // from later ore replacement.
+  // --- Dungeon -------------------------------------------------------------
+  // A blue-brick temple on the left side of the world leads into a short
+  // deterministic underground maze with two treasure vaults.
+  const dungeonWalls =
+    world.walls ?? new Uint8Array(WORLD_WIDTH * WORLD_HEIGHT);
+  world.walls = dungeonWalls;
+  const setDungeonWall = (tx: number, ty: number): void => {
+    if (tx >= 0 && tx < WORLD_WIDTH && ty >= 0 && ty < WORLD_HEIGHT) {
+      dungeonWalls[ty * WORLD_WIDTH + tx] = WallType.DungeonWall;
+    }
+  };
+
+  const dungeonSurfaceY = Math.max(52, Math.min(62, heights[DUNGEON_X]));
+  const dungeonLeft = DUNGEON_X - DUNGEON_TEMPLE_HALF_WIDTH;
+  const dungeonRight = DUNGEON_X + DUNGEON_TEMPLE_HALF_WIDTH;
+
+  // Flatten the entrance plateau and rebuild its surface out of dungeon brick.
+  for (let x = dungeonLeft; x <= dungeonRight; x++) {
+    heights[x] = dungeonSurfaceY;
+    world.surfaceHeights[x] = dungeonSurfaceY;
+    for (let y = 0; y < dungeonSurfaceY; y++) {
+      setTile(world, x, y, TileType.Air);
+    }
+    for (let y = dungeonSurfaceY; y <= dungeonSurfaceY + 3; y++) {
+      setTile(world, x, y, TileType.DungeonBrick);
+    }
+    for (let y = dungeonSurfaceY - 6; y < dungeonSurfaceY; y++) {
+      setDungeonWall(x, y);
+    }
+  }
+
+  // Twin pillars, a stepped arch roof and warm entrance torches.
+  const dungeonRoofY = dungeonSurfaceY - 7;
+  for (let x = dungeonLeft; x <= dungeonRight; x++) {
+    setTile(world, x, dungeonRoofY, TileType.DungeonBrick);
+    if (x >= dungeonLeft + 2 && x <= dungeonRight - 2) {
+      setTile(world, x, dungeonRoofY - 1, TileType.DungeonBrick);
+    }
+  }
+  for (let y = dungeonSurfaceY - 6; y < dungeonSurfaceY; y++) {
+    for (const pillarX of [dungeonLeft, dungeonLeft + 1, dungeonRight - 1, dungeonRight]) {
+      setTile(world, pillarX, y, TileType.DungeonBrick);
+    }
+  }
+  setTile(world, dungeonLeft + 3, dungeonSurfaceY - 1, TileType.Torch);
+  setTile(world, dungeonRight - 3, dungeonSurfaceY - 1, TileType.Torch);
+  for (let x = DUNGEON_X - 1; x <= DUNGEON_X + 1; x++) {
+    setTile(world, x, dungeonSurfaceY, TileType.Air);
+  }
+
+  const buildDungeonRoom = (
+    x0: number,
+    y0: number,
+    items: ChestSupply[],
+  ): void => {
+    for (let y = y0 - 1; y <= y0 + DUNGEON_ROOM_HEIGHT; y++) {
+      for (let x = x0 - 1; x <= x0 + DUNGEON_ROOM_WIDTH; x++) {
+        const interior =
+          x >= x0 &&
+          x < x0 + DUNGEON_ROOM_WIDTH &&
+          y >= y0 &&
+          y < y0 + DUNGEON_ROOM_HEIGHT;
+        if (interior) {
+          setTile(world, x, y, TileType.Air);
+          setDungeonWall(x, y);
+        } else {
+          setTile(world, x, y, TileType.DungeonBrick);
+        }
+      }
+    }
+
+    setTile(world, x0 + 2, y0 + 2, TileType.Torch);
+    setTile(world, x0 + 6, y0 + 2, TileType.Torch);
+    const chestX = x0 + 4;
+    const chestY = y0 + DUNGEON_ROOM_HEIGHT - 1;
+    setTile(world, chestX, chestY, TileType.ChestTile);
+    chests.push({ tx: chestX, ty: chestY, opened: false, items });
+  };
+
+  const roomAX = DUNGEON_X - 18;
+  const roomAY = dungeonSurfaceY + 12;
+  const roomBX = DUNGEON_X + 10;
+  const roomBY = dungeonSurfaceY + 26;
+
+  buildDungeonRoom(roomAX, roomAY, [
+    { itemId: 'muramasa', count: 1 },
+    { itemId: 'bone', count: 8 },
+    { itemId: 'healing_potion', count: 2 },
+  ]);
+  buildDungeonRoom(roomBX, roomBY, [
+    { itemId: 'cobalt_shield', count: 1 },
+    { itemId: 'bone', count: 10 },
+    { itemId: 'torch', count: 12 },
+  ]);
+
+  const corridorAY = roomAY + 2;
+  const corridorBY = roomBY + 2;
+  const shaftLeft = DUNGEON_X - 1;
+  const shaftRight = DUNGEON_X + 1;
+
+  const carveDungeonTile = (tx: number, ty: number): void => {
+    setTile(world, tx, ty, TileType.Air);
+    setDungeonWall(tx, ty);
+  };
+
+  // Entrance shaft descending from the temple doorway.
+  for (let y = dungeonSurfaceY; y <= corridorAY + 2; y++) {
+    for (let x = shaftLeft; x <= shaftRight; x++) {
+      carveDungeonTile(x, y);
+    }
+    setTile(world, shaftLeft - 1, y, TileType.DungeonBrick);
+    setTile(world, shaftRight + 1, y, TileType.DungeonBrick);
+  }
+
+  // Upper corridor: entrance shaft -> west vault.
+  for (let x = roomAX + DUNGEON_ROOM_WIDTH; x <= shaftRight; x++) {
+    for (let y = corridorAY; y <= corridorAY + 2; y++) {
+      carveDungeonTile(x, y);
+    }
+    setTile(world, x, corridorAY - 1, TileType.DungeonBrick);
+    setTile(world, x, corridorAY + 3, TileType.DungeonBrick);
+  }
+
+  // Stair shaft dropping down towards the east vault.
+  const lowerShaftLeft = DUNGEON_X - 7;
+  const lowerShaftRight = DUNGEON_X - 5;
+  for (let y = corridorAY; y <= corridorBY + 2; y++) {
+    for (let x = lowerShaftLeft; x <= lowerShaftRight; x++) {
+      carveDungeonTile(x, y);
+    }
+  }
+  for (let y = corridorAY + 4; y <= corridorBY; y++) {
+    setTile(world, lowerShaftLeft - 1, y, TileType.DungeonBrick);
+    setTile(world, lowerShaftRight + 1, y, TileType.DungeonBrick);
+  }
+
+  // Lower corridor: stair shaft -> east vault.
+  for (let x = lowerShaftLeft; x <= roomBX - 1; x++) {
+    for (let y = corridorBY; y <= corridorBY + 2; y++) {
+      carveDungeonTile(x, y);
+    }
+    setTile(world, x, corridorBY - 1, TileType.DungeonBrick);
+    setTile(world, x, corridorBY + 3, TileType.DungeonBrick);
+  }
+
+  // Shaft lighting so the descent never becomes an invisible pit.
+  setTile(world, DUNGEON_X, dungeonSurfaceY + 3, TileType.Torch);
+  setTile(world, DUNGEON_X, dungeonSurfaceY + 9, TileType.Torch);
+
+  world.dungeonEntranceX = DUNGEON_X;
+  world.dungeonEntranceY = dungeonSurfaceY;
+
+  // Underground treasure rooms: 6 scattered chambers with a solid floor and a
+  // chest resting in the middle of the bottom row. Together with the two
+  // dungeon vaults this yields the classic 8-chest world total. Their floors are
+  // protected from later ore replacement.
   const protectedChestTiles = new Set<number>();
-  const chestRoomCount = 6 + Math.floor(rng() * 3);
+  const chestRoomCount = 6;
   const roomSpacing = Math.floor((WORLD_WIDTH - 80) / chestRoomCount);
+  const overlapsDungeon = (
+    x0: number,
+    y0: number,
+    width: number,
+    height: number,
+  ): boolean => {
+    for (let y = y0; y < y0 + height; y++) {
+      for (let x = x0; x < x0 + width; x++) {
+        const index = y * WORLD_WIDTH + x;
+        if (
+          getTile(world, x, y) === TileType.DungeonBrick ||
+          dungeonWalls[index] === WallType.DungeonWall
+        ) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
   for (let i = 0; i < chestRoomCount; i++) {
     const jitter = Math.floor(rng() * 9) - 4;
     const roomX = Math.max(
@@ -255,13 +431,24 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       ),
     );
     const centerSurface = heights[roomX];
-    const roomY = Math.max(
+    let roomY = Math.max(
       12,
       Math.min(
         UNDERWORLD_CUTOFF - 4,
         centerSurface + 26 + Math.floor(rng() * 55),
       ),
     );
+    let relocationAttempts = 0;
+    while (
+      overlapsDungeon(roomX, roomY, 5, 4) &&
+      relocationAttempts < 24
+    ) {
+      relocationAttempts += 1;
+      roomY = Math.min(UNDERWORLD_CUTOFF - 4, roomY + 6);
+    }
+    if (overlapsDungeon(roomX, roomY, 5, 4)) {
+      continue;
+    }
 
     for (let dy = 0; dy < 4; dy++) {
       for (let dx = 0; dx < 5; dx++) {
@@ -461,6 +648,9 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       break;
     }
     if (Math.abs(x - SPAWN_CENTER) <= 10 || x >= CORRUPTION_START_X) {
+      continue;
+    }
+    if (Math.abs(x - DUNGEON_X) <= DUNGEON_TEMPLE_HALF_WIDTH + 2) {
       continue;
     }
     const groundY = heights[x];

@@ -24,6 +24,7 @@ import { damageBoss } from './BossSystem';
 import type { CombatCallbacks } from './CombatSystem';
 import { addItem, removeItem } from './InventorySystem';
 import { damageWormSegment } from './WormBossSystem';
+import { summonSkeletron } from './SkeletronSystem';
 
 const NPC_WIDTH = 12;
 const NPC_HEIGHT = 28;
@@ -101,7 +102,7 @@ export function createInitialNpcs(
     0,
     Math.max(0, world.width * TILE_SIZE - NPC_WIDTH),
   );
-  return [
+  const npcs: NpcEntity[] = [
     {
       id: 1,
       kind: 'guide',
@@ -121,6 +122,40 @@ export function createInitialNpcs(
       dialogueIndex: 0,
     },
   ];
+
+  const entranceX = world.dungeonEntranceX;
+  if (entranceX !== undefined) {
+    const entranceY =
+      world.dungeonEntranceY ??
+      world.surfaceHeights[entranceX] ??
+      Math.floor(spawnY / TILE_SIZE);
+    const oldManX = clamp(
+      (entranceX + 3) * TILE_SIZE + (TILE_SIZE - NPC_WIDTH) / 2,
+      0,
+      Math.max(0, world.width * TILE_SIZE - NPC_WIDTH),
+    );
+    const oldManY = entranceY * TILE_SIZE - NPC_HEIGHT;
+    npcs.push({
+      id: 2,
+      kind: 'old_man',
+      name: '老人',
+      x: oldManX,
+      y: oldManY,
+      vx: 0,
+      vy: 0,
+      width: NPC_WIDTH,
+      height: NPC_HEIGHT,
+      facing: -1,
+      onGround: false,
+      homeX: oldManX,
+      homeY: oldManY,
+      aiTimer: 2.4,
+      attackCooldown: 0,
+      dialogueIndex: 0,
+    });
+  }
+
+  return npcs;
 }
 
 function hasSolidRoof(world: WorldData, tx: number, ty: number): boolean {
@@ -426,6 +461,7 @@ export function interactWithNpc(
   state: GameState,
   worldX: number,
   worldY: number,
+  callbacks?: CombatCallbacks,
 ): { kind: NpcKind; npc: NpcEntity } | null {
   if (!state.npcs) {
     return null;
@@ -439,6 +475,24 @@ export function interactWithNpc(
       worldY > npc.y + npc.height + NPC_INTERACT_PADDING
     ) {
       continue;
+    }
+
+    if (npc.kind === 'old_man') {
+      if (state.skeletron?.defeated) {
+        state.activeDialogue = {
+          npcName: '老人',
+          text: '谢谢你，冒险者！诅咒已经解除，地牢中的宝藏都属于你了。',
+        };
+      } else if (state.time.dayTime < 0.6) {
+        state.activeDialogue = {
+          npcName: '老人',
+          text: '我被古老的诅咒困在这座地牢前…夜晚再来找我，帮我击败骷髅王吧！',
+        };
+      } else {
+        state.activeDialogue = null;
+        summonSkeletron(state, callbacks, { consumeItem: false });
+      }
+      return { kind: 'old_man', npc };
     }
 
     if (npc.kind === 'guide') {

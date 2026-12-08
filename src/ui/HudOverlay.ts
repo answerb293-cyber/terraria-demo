@@ -864,6 +864,9 @@ const HUD_CSS = `
 .tr-victory-stats.is-six {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
+.tr-victory-stats.is-seven {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
 .tr-victory-stat {
   padding: 9px 7px;
   border: 1px solid rgba(182, 134, 60, 0.32);
@@ -940,6 +943,7 @@ const HUD_CSS = `
   .tr-victory-stats.is-four { grid-template-columns: 1fr; }
   .tr-victory-stats.is-five { grid-template-columns: 1fr; }
   .tr-victory-stats.is-six { grid-template-columns: 1fr; }
+  .tr-victory-stats.is-seven { grid-template-columns: 1fr; }
   .tr-victory-button { min-width: 0; flex: 1 1 130px; }
 }
 .tr-shop {
@@ -1186,6 +1190,11 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   slime_crown: '王冠',
   slime_saddle: '史鞍',
   royal_gel: '皇胶',
+  dungeon_brick: '地牢砖',
+  bone: '骨头',
+  muramasa: '村正',
+  cobalt_shield: '钴盾',
+  skeletron_skull: '骷髅头',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1336,7 +1345,7 @@ export class HudOverlay {
     victoryRuleMark.textContent = '◆';
     victoryRule.appendChild(victoryRuleMark);
     this.victoryStats = document.createElement('div');
-    this.victoryStats.className = 'tr-victory-stats is-six';
+    this.victoryStats.className = 'tr-victory-stats is-seven';
     const victoryActions = document.createElement('div');
     victoryActions.className = 'tr-victory-actions';
     const continueButton = document.createElement('button');
@@ -1583,7 +1592,8 @@ export class HudOverlay {
       state.victoryShown ||
       state.wormVictoryShown === true ||
       state.wallVictoryShown === true ||
-      state.kingSlimeVictoryShown === true;
+      state.kingSlimeVictoryShown === true ||
+      state.skeletronVictoryShown === true;
     if (this.lastVictoryShown !== victoryVisible) {
       this.lastVictoryShown = victoryVisible;
       this.victory.hidden = !victoryVisible;
@@ -1595,6 +1605,11 @@ export class HudOverlay {
         !wallVictory && state.kingSlimeVictoryShown === true;
       const wormVictory =
         !wallVictory && !kingVictory && state.wormVictoryShown === true;
+      const skeletronVictory =
+        !wallVictory &&
+        !kingVictory &&
+        !wormVictory &&
+        state.skeletronVictoryShown === true;
       const signature = [
         wallVictory
           ? 'wall'
@@ -1602,7 +1617,9 @@ export class HudOverlay {
             ? 'king'
             : wormVictory
               ? 'worm'
-              : 'eye',
+              : skeletronVictory
+                ? 'skeletron'
+                : 'eye',
         state.time.dayCount,
         state.player.equippedArmor ?? 'none',
         getPlayerDefense(state.player),
@@ -1611,6 +1628,7 @@ export class HudOverlay {
         state.kingSlime?.defeatedCount ?? 0,
         state.wormBoss?.defeatedCount ?? 0,
         state.wallBoss?.defeatedCount ?? 0,
+        state.skeletron?.defeatedCount ?? 0,
       ].join('|');
       if (signature !== this.lastVictorySignature) {
         this.lastVictorySignature = signature;
@@ -1620,14 +1638,18 @@ export class HudOverlay {
             ? '击败史莱姆王 · 凝胶征服达成！'
             : wormVictory
               ? '全歼噬地巨虫 · 腐化征服达成！'
-              : '击败暗夜之眼 · 通关达成！';
+              : skeletronVictory
+                ? '击败骷髅王 · 地牢诅咒解除！'
+                : '击败暗夜之眼 · 通关达成！';
         this.victorySub.textContent = wallVictory
           ? '古老的光明与黑暗之魂已释放 — 困难模式解锁！'
           : kingVictory
             ? '你获得了史莱姆鞍与皇家凝胶，史莱姆雨已停歇'
             : wormVictory
               ? '你已征服腐化深渊，成为微缩泰拉瑞亚传奇冒险者'
-              : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
+              : skeletronVictory
+                ? '地牢的古老诅咒已经消散，村正与钴护盾等你取回'
+                : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
         this.victoryStats.innerHTML = this.renderVictoryStats(state);
       }
     }
@@ -1939,6 +1961,7 @@ export class HudOverlay {
     const wormCount = state.wormBoss?.defeatedCount ?? 0;
     const wallCount = state.wallBoss?.defeatedCount ?? 0;
     const kingCount = state.kingSlime?.defeatedCount ?? 0;
+    const skeletronCount = state.skeletron?.defeatedCount ?? 0;
     return `
       <div class="tr-victory-stat">
         <span>当前天数</span>
@@ -1963,6 +1986,10 @@ export class HudOverlay {
       <div class="tr-victory-stat">
         <span>史莱姆王击败</span>
         <b>已击败 ${kingCount} 次</b>
+      </div>
+      <div class="tr-victory-stat">
+        <span>骷髅王击败</span>
+        <b>已击败 ${skeletronCount} 次</b>
       </div>
     `;
   }

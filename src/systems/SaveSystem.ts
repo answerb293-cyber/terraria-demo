@@ -10,6 +10,7 @@ import type {
 } from '../types';
 import { computeAmbientLight } from '../world/Lighting';
 import { createInitialKingSlime } from './KingSlimeSystem';
+import { createInitialSkeletron } from './SkeletronSystem';
 
 export const SAVE_STORAGE_KEY = 'terraria_demo_save_v3';
 
@@ -93,6 +94,8 @@ export function serializeGameState(state: GameState): string {
     underworldStartY: state.world.underworldStartY,
     chests: state.world.chests,
     storageChests: state.world.storageChests,
+    dungeonEntranceX: state.world.dungeonEntranceX,
+    dungeonEntranceY: state.world.dungeonEntranceY,
     player: {
       x: player.x,
       y: player.y,
@@ -155,6 +158,12 @@ export function serializeGameState(state: GameState): string {
       ? {
           defeated: state.kingSlime.defeated,
           defeatedCount: state.kingSlime.defeatedCount,
+        }
+      : undefined,
+    skeletron: state.skeletron
+      ? {
+          defeated: state.skeletron.defeated,
+          defeatedCount: state.skeletron.defeatedCount,
         }
       : undefined,
     hardmodeUnlocked: state.hardmodeUnlocked ?? false,
@@ -257,7 +266,7 @@ function parseStorageChests(value: unknown): StorageChestData[] | null {
 }
 
 function isNpcKind(value: unknown): value is NpcKind {
-  return value === 'guide' || value === 'merchant';
+  return value === 'guide' || value === 'merchant' || value === 'old_man';
 }
 
 function parseNpcs(value: unknown): NpcEntity[] | null {
@@ -518,6 +527,34 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     underworldStartY = value;
   }
 
+  let dungeonEntranceX: number | undefined;
+  if (parsed.dungeonEntranceX !== undefined) {
+    const value = readNumber(parsed, 'dungeonEntranceX');
+    if (
+      value === null ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value >= width
+    ) {
+      return false;
+    }
+    dungeonEntranceX = value;
+  }
+
+  let dungeonEntranceY: number | undefined;
+  if (parsed.dungeonEntranceY !== undefined) {
+    const value = readNumber(parsed, 'dungeonEntranceY');
+    if (
+      value === null ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value >= height
+    ) {
+      return false;
+    }
+    dungeonEntranceY = value;
+  }
+
   let chests: ChestData[] | undefined;
   if (parsed.chests !== undefined) {
     const parsedChests = parseChests(parsed.chests);
@@ -730,6 +767,26 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     kingDefeatedCount = Math.floor(kingCountValue);
   }
 
+  let skeletronDefeated: boolean | undefined;
+  let skeletronDefeatedCount: number | undefined;
+  if (parsed.skeletron !== undefined) {
+    const skeletronRaw = parsed.skeletron;
+    if (!isRecord(skeletronRaw)) {
+      return false;
+    }
+    const defeatedValue = skeletronRaw.defeated;
+    const countValue = readNumber(skeletronRaw, 'defeatedCount');
+    if (
+      typeof defeatedValue !== 'boolean' ||
+      countValue === null ||
+      countValue < 0
+    ) {
+      return false;
+    }
+    skeletronDefeated = defeatedValue;
+    skeletronDefeatedCount = Math.floor(countValue);
+  }
+
   let hardmodeUnlocked: boolean | undefined;
   if (parsed.hardmodeUnlocked !== undefined) {
     if (typeof parsed.hardmodeUnlocked !== 'boolean') {
@@ -751,6 +808,8 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.underworldStartY = underworldStartY;
   world.chests = chests;
   world.storageChests = storageChests;
+  world.dungeonEntranceX = dungeonEntranceX;
+  world.dungeonEntranceY = dungeonEntranceY;
 
   const player = state.player;
   player.x = x;
@@ -844,6 +903,13 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     state.slimeRain.bossSummoned = false;
     state.slimeRain.cooldown = 180;
   }
+
+  const restoredSkeletron = createInitialSkeletron();
+  restoredSkeletron.defeated = skeletronDefeated ?? false;
+  restoredSkeletron.defeatedCount = skeletronDefeatedCount ?? 0;
+  state.skeletron = restoredSkeletron;
+  state.skeletronVictoryShown = false;
+  state.dungeonGuardianCooldown = 0;
 
   state.enemies.length = 0;
   state.projectiles.length = 0;

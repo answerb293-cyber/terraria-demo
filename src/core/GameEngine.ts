@@ -73,6 +73,13 @@ import {
   updateWallBoss,
 } from '../systems/WallBossSystem';
 import {
+  createInitialSkeletron,
+  damageSkeletronPart,
+  summonSkeletron,
+  updateDungeonCurse,
+  updateSkeletron,
+} from '../systems/SkeletronSystem';
+import {
   clearStorage,
   loadFromStorage,
   saveToStorage,
@@ -236,6 +243,7 @@ export class GameEngine {
         this.state.wormVictoryShown = false;
         this.state.wallVictoryShown = false;
         this.state.kingSlimeVictoryShown = false;
+        this.state.skeletronVictoryShown = false;
       },
       onBuyOffer: (offerId) => this.handleBuyOffer(offerId),
       onCloseShop: () => {
@@ -520,6 +528,7 @@ export class GameEngine {
       wallBoss: createInitialWallBoss(),
       kingSlime: createInitialKingSlime(),
       slimeRain: createInitialSlimeRain(),
+      skeletron: createInitialSkeletron(),
       projectiles: [],
       particles: [],
       floatingTexts: [],
@@ -544,6 +553,8 @@ export class GameEngine {
       wormVictoryShown: false,
       wallVictoryShown: false,
       kingSlimeVictoryShown: false,
+      skeletronVictoryShown: false,
+      dungeonGuardianCooldown: 0,
       hardmodeUnlocked: false,
       nextEntityId: 1,
       statusMessage: '欢迎来到泰拉瑞亚 Demo！左键挖掘，右键放置；向右探索可进入腐化之地。',
@@ -592,7 +603,8 @@ export class GameEngine {
       this.state.victoryShown ||
       this.state.wormVictoryShown ||
       this.state.wallVictoryShown ||
-      this.state.kingSlimeVictoryShown;
+      this.state.kingSlimeVictoryShown ||
+      this.state.skeletronVictoryShown;
     if (this.input.wasPressed('KeyR') && !uiOpen && !player.dead) {
       this.toggleSlimeMount();
     }
@@ -879,6 +891,8 @@ export class GameEngine {
     updateWallBoss(this.state, dt, this.buildBossCallbacks());
     updateSlimeRain(this.state, dt, this.buildBossCallbacks());
     updateKingSlime(this.state, dt, this.buildBossCallbacks());
+    updateSkeletron(this.state, dt, this.buildBossCallbacks());
+    updateDungeonCurse(this.state, dt, this.buildBossCallbacks());
     if (this.state.player.dead) {
       this.state.player.mountedSlime = false;
     }
@@ -1059,7 +1073,8 @@ export class GameEngine {
       state.victoryShown ||
       state.wormVictoryShown ||
       state.wallVictoryShown ||
-      state.kingSlimeVictoryShown
+      state.kingSlimeVictoryShown ||
+      state.skeletronVictoryShown
     ) {
       player.miningTarget = null;
       return;
@@ -1077,7 +1092,7 @@ export class GameEngine {
     // guide or merchant never accidentally swings a pickaxe.
     if (
       (leftJust || rightJust) &&
-      interactWithNpc(state, this.mouseWorldX, this.mouseWorldY) !== null
+      interactWithNpc(state, this.mouseWorldX, this.mouseWorldY, this.combatCallbacks) !== null
     ) {
       player.miningTarget = null;
       return;
@@ -1217,6 +1232,10 @@ export class GameEngine {
             summonWallBoss(state, this.buildBossCallbacks());
           } else if (selected?.itemId === 'slime_crown') {
             summonKingSlime(state, this.buildBossCallbacks());
+          } else if (selected?.itemId === 'skeletron_skull') {
+            summonSkeletron(state, this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
           }
         }
         return;
@@ -1444,6 +1463,27 @@ export class GameEngine {
       if (damageBoss(state, 26, this.buildBossCallbacks())) {
         stompTextX = state.boss.x;
         stompTextY = state.boss.y - state.boss.radius - 8;
+        stomped = true;
+      }
+    }
+
+    const skeletron = state.skeletron;
+    if (
+      skeletron?.active &&
+      circleIntersectsRect(
+        skeletron.x,
+        skeletron.y,
+        skeletron.radius + 10,
+        footLeft,
+        footTop,
+        footWidth,
+        footHeight,
+      ) &&
+      footY <= skeletron.y + skeletron.radius * 0.4
+    ) {
+      if (damageSkeletronPart(state, 'head', 26, this.buildBossCallbacks())) {
+        stompTextX = skeletron.x;
+        stompTextY = skeletron.y - skeletron.radius - 8;
         stomped = true;
       }
     }
@@ -2119,6 +2159,8 @@ export class GameEngine {
         return '#f97316';
       case TileType.ObsidianBrick:
         return '#4338ca';
+      case TileType.DungeonBrick:
+        return '#3b4d6b';
       case TileType.LavaTile:
         return '#fb923c';
       default:

@@ -8,6 +8,7 @@ export type EntitySpriteKey =
   | 'player'
   | 'guide'
   | 'merchant'
+  | 'old_man'
   | 'slime'
   | 'zombie'
   | 'boss_p1'
@@ -46,6 +47,7 @@ const ENTITY_SPRITE_FILES: Record<EntitySpriteKey, string> = {
   player: 'entity_player.png',
   guide: 'entity_guide.png',
   merchant: 'entity_merchant.png',
+  old_man: 'entity_old_man.png',
   slime: 'entity_slime.png',
   zombie: 'entity_zombie.png',
   boss_p1: 'entity_boss_p1.png',
@@ -60,6 +62,7 @@ const ENTITY_SPRITE_KEYS: readonly EntitySpriteKey[] = [
   'player',
   'guide',
   'merchant',
+  'old_man',
   'slime',
   'zombie',
   'boss_p1',
@@ -96,10 +99,10 @@ const DETAILED_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'molten_armor',
 ]);
 
-function createCanvas(size = SPRITE_SIZE): CanvasPair {
+function createCanvas(size = SPRITE_SIZE, height = size): CanvasPair {
   const canvas = document.createElement('canvas');
   canvas.width = size;
-  canvas.height = size;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     throw new Error('Canvas 2D context is unavailable');
@@ -219,6 +222,8 @@ export class SpriteAtlas {
   private readonly crackSprites: HTMLCanvasElement[] = [];
   private readonly itemIcons: Map<ItemId, HTMLCanvasElement> = new Map();
   private readonly entitySprites: Map<EntitySpriteKey, HTMLImageElement> = new Map();
+  private readonly proceduralEntitySprites: Map<EntitySpriteKey, HTMLCanvasElement> =
+    new Map();
 
   constructor() {
     const tiles: TileType[] = [
@@ -247,6 +252,7 @@ export class SpriteAtlas {
       TileType.ObsidianBrick,
       TileType.LavaTile,
       TileType.StorageChest,
+      TileType.DungeonBrick,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -254,6 +260,9 @@ export class SpriteAtlas {
     for (let stage = 0; stage < 4; stage += 1) {
       this.crackSprites.push(this.paintCrack(stage));
     }
+    // The dungeon guardian has no external asset: bake his hooded pixel art
+    // directly from the same offscreen-canvas pipeline as the terrain sprites.
+    this.proceduralEntitySprites.set('old_man', this.paintOldManSprite());
     this.loadExternalSprites();
   }
 
@@ -263,6 +272,10 @@ export class SpriteAtlas {
       return null;
     }
     return image;
+  }
+
+  getEntitySpriteCanvas(key: EntitySpriteKey): HTMLCanvasElement | null {
+    return this.proceduralEntitySprites.get(key) ?? null;
   }
 
   getTileSprite(tile: TileType): HTMLCanvasElement | null {
@@ -294,6 +307,11 @@ export class SpriteAtlas {
       this.itemIcons.set(itemId, slimeReward);
       return slimeReward;
     }
+    const dungeonIcon = this.paintDungeonItemIcon(itemId);
+    if (dungeonIcon) {
+      this.itemIcons.set(itemId, dungeonIcon);
+      return dungeonIcon;
+    }
     if (DETAILED_ITEM_ICONS.has(itemId)) {
       const icon = this.paintItemIcon(itemId);
       this.itemIcons.set(itemId, icon);
@@ -310,6 +328,371 @@ export class SpriteAtlas {
     const icon = this.paintItemIcon(itemId);
     this.itemIcons.set(itemId, icon);
     return icon;
+  }
+
+  /**
+   * 32x32 dungeon reward icons: cold blue masonry, ivory bone, a slender
+   * Muramasa blade, a cobalt kite shield and a crimson-eyed skull.
+   */
+  private paintDungeonItemIcon(itemId: ItemId): HTMLCanvasElement | null {
+    if (
+      itemId !== 'dungeon_brick' &&
+      itemId !== 'bone' &&
+      itemId !== 'muramasa' &&
+      itemId !== 'cobalt_shield' &&
+      itemId !== 'skeletron_skull'
+    ) {
+      return null;
+    }
+    const { canvas, ctx } = createCanvas(32);
+
+    if (itemId === 'dungeon_brick') {
+      ctx.fillStyle = '#0b1220';
+      ctx.fillRect(2, 4, 28, 24);
+      const rows: Array<[number, number]> = [
+        [5, 0],
+        [11, 7],
+        [17, 0],
+        [23, 7],
+      ];
+      for (const [rowY, offset] of rows) {
+        for (let bx = 2 - offset; bx < 30; bx += 14) {
+          const left = Math.max(3, bx);
+          const right = Math.min(29, bx + 12);
+          if (right <= left) {
+            continue;
+          }
+          const width = right - left;
+          const block = ctx.createLinearGradient(left, rowY, left, rowY + 5);
+          block.addColorStop(0, '#64748b');
+          block.addColorStop(0.35, '#475569');
+          block.addColorStop(1, '#293548');
+          ctx.fillStyle = block;
+          ctx.fillRect(left, rowY, width, 5);
+          ctx.fillStyle = '#7dd3fc';
+          ctx.fillRect(left, rowY, width, 1);
+          ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
+          ctx.fillRect(left, rowY + 1, 1, 3);
+          ctx.fillStyle = '#162033';
+          ctx.fillRect(left, rowY + 5, width, 1);
+        }
+      }
+      // Dark mortar joints plus a couple of cold chipped highlights.
+      ctx.fillStyle = '#050a14';
+      for (let y = 10; y < 30; y += 6) {
+        ctx.fillRect(2, y, 28, 1);
+      }
+      ctx.fillStyle = 'rgba(125, 211, 252, 0.7)';
+      px(ctx, 6, 6, 'rgba(125, 211, 252, 0.7)');
+      px(ctx, 20, 12, 'rgba(125, 211, 252, 0.7)');
+      px(ctx, 12, 24, 'rgba(125, 211, 252, 0.55)');
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(2.5, 4.5, 27, 23);
+      return canvas;
+    }
+
+    if (itemId === 'bone') {
+      const drawBone = (
+        x1: number,
+        y1: number,
+        x2: number,
+        y2: number,
+      ): void => {
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x1 - 0.5, y1 - 1);
+        ctx.lineTo(x2 - 0.5, y2 - 1);
+        ctx.stroke();
+      };
+      drawBone(7, 25, 25, 7);
+      drawBone(7, 7, 25, 25);
+      for (const [kx, ky] of [
+        [7, 25],
+        [25, 7],
+        [7, 7],
+        [25, 25],
+      ]) {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.arc(kx, ky, 5.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f1f5f9';
+        ctx.beginPath();
+        ctx.arc(kx, ky, 4.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(kx - 1, ky - 1, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(kx + 1.2, ky + 1.2, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(16, 27, 11, 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      return canvas;
+    }
+
+    if (itemId === 'muramasa') {
+      // Cold blue energy halo around the slender katana.
+      const halo = ctx.createRadialGradient(17, 15, 2, 17, 15, 16);
+      halo.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
+      halo.addColorStop(0.55, 'rgba(14, 165, 233, 0.12)');
+      halo.addColorStop(1, 'rgba(14, 165, 233, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      ctx.lineCap = 'round';
+      // Handle wrap running to the pommel at bottom-left.
+      ctx.strokeStyle = '#0b1220';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(4, 28);
+      ctx.lineTo(10, 22);
+      ctx.stroke();
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(4, 28);
+      ctx.lineTo(10, 22);
+      ctx.stroke();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1;
+      for (let step = 0; step < 3; step += 1) {
+        const t = 0.2 + step * 0.28;
+        const hx = 4 + (10 - 4) * t;
+        const hy = 28 + (22 - 28) * t;
+        ctx.beginPath();
+        ctx.moveTo(hx - 1.4, hy + 0.4);
+        ctx.lineTo(hx + 1.4, hy - 0.4);
+        ctx.stroke();
+      }
+
+      // Deep-blue tsuba.
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(7, 19.5);
+      ctx.lineTo(14, 26);
+      ctx.stroke();
+      ctx.strokeStyle = '#1e3a8a';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(7, 19.5);
+      ctx.lineTo(14, 26);
+      ctx.stroke();
+      ctx.strokeStyle = '#60a5fa';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(8, 20);
+      ctx.lineTo(13, 25);
+      ctx.stroke();
+
+      // Long, needle-sharp blade with a layered cold-white highlight.
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = 6.2;
+      ctx.beginPath();
+      ctx.moveTo(11, 23);
+      ctx.lineTo(28, 6);
+      ctx.stroke();
+      ctx.strokeStyle = '#075985';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(11.5, 22.5);
+      ctx.lineTo(28, 6);
+      ctx.stroke();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(11.5, 22.5);
+      ctx.lineTo(28, 6);
+      ctx.stroke();
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(12, 21.5);
+      ctx.lineTo(28.5, 5.2);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(30, 3.4);
+      ctx.lineTo(27.3, 4.4);
+      ctx.lineTo(27.9, 7.1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.9)';
+      px(ctx, 21, 12, 'rgba(224, 242, 254, 0.9)');
+      px(ctx, 24, 9, 'rgba(224, 242, 254, 0.75)');
+      return canvas;
+    }
+
+    if (itemId === 'cobalt_shield') {
+      const shield = new Path2D();
+      shield.moveTo(16, 2.5);
+      shield.lineTo(27.5, 6.5);
+      shield.lineTo(26, 19.5);
+      shield.quadraticCurveTo(24.5, 25.5, 16, 29.5);
+      shield.quadraticCurveTo(7.5, 25.5, 6, 19.5);
+      shield.lineTo(4.5, 6.5);
+      shield.closePath();
+
+      const cobalt = ctx.createLinearGradient(5, 4, 27, 28);
+      cobalt.addColorStop(0, '#93c5fd');
+      cobalt.addColorStop(0.24, '#3b82f6');
+      cobalt.addColorStop(0.6, '#1d4ed8');
+      cobalt.addColorStop(1, '#1e3a8a');
+      ctx.fillStyle = cobalt;
+      ctx.fill(shield);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.stroke(shield);
+      ctx.strokeStyle = 'rgba(254, 243, 199, 0.8)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke(shield);
+
+      // Silver cross and the raised central boss.
+      const silver = ctx.createLinearGradient(8, 6, 24, 27);
+      silver.addColorStop(0, '#f8fafc');
+      silver.addColorStop(0.5, '#cbd5e1');
+      silver.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = silver;
+      ctx.fillRect(14.2, 6, 3.6, 19.5);
+      ctx.fillRect(7.2, 13.6, 17.6, 3.6);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.fillRect(14.8, 7, 1.2, 17.5);
+      ctx.fillRect(8.2, 14.3, 15.6, 1.1);
+
+      ctx.fillStyle = '#1e3a8a';
+      ctx.beginPath();
+      ctx.arc(16, 15.4, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#60a5fa';
+      ctx.beginPath();
+      ctx.arc(16, 15.4, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      px(ctx, 15, 14, '#e0f2fe');
+
+      ctx.fillStyle = '#fde68a';
+      for (const [rx, ry] of [
+        [6.5, 8],
+        [25.5, 8],
+        [9, 22],
+        [23, 22],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return canvas;
+    }
+
+    // skeletron_skull: ivory cranium with blazing crimson eye sockets.
+    const boneGradient = ctx.createRadialGradient(12, 9, 2, 16, 15, 14);
+    boneGradient.addColorStop(0, '#ffffff');
+    boneGradient.addColorStop(0.45, '#f1f5f9');
+    boneGradient.addColorStop(1, '#cbd5e1');
+    ctx.fillStyle = boneGradient;
+    ctx.beginPath();
+    ctx.ellipse(16, 13, 11, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    const jaw = new Path2D();
+    jaw.moveTo(8, 19);
+    jaw.lineTo(8.8, 25.5);
+    jaw.lineTo(11.5, 24.4);
+    jaw.lineTo(12.2, 28);
+    jaw.lineTo(14.4, 26.2);
+    jaw.lineTo(16, 29);
+    jaw.lineTo(17.6, 26.2);
+    jaw.lineTo(19.8, 28);
+    jaw.lineTo(20.5, 24.4);
+    jaw.lineTo(23.2, 25.5);
+    jaw.lineTo(24, 19);
+    jaw.closePath();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fill(jaw);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.1;
+    ctx.stroke(jaw);
+
+    // Deep sockets with intensely glowing red pupils.
+    for (const [ex, slope] of [
+      [11.4, -0.08],
+      [20.6, 0.08],
+    ]) {
+      ctx.fillStyle = '#020617';
+      ctx.beginPath();
+      ctx.ellipse(ex, 12.8, 3.6, 4.1, slope, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.shadowColor = '#ef4444';
+      ctx.shadowBlur = 7;
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.arc(ex, 13.2, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fca5a5';
+      ctx.beginPath();
+      ctx.arc(ex, 13.2, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#fff1f2';
+      px(ctx, Math.round(ex), 12, '#fff1f2');
+    }
+
+    // Triangular nasal cavity and old cracks across the cranium.
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.moveTo(16, 16);
+    ctx.lineTo(14.3, 19.5);
+    ctx.lineTo(17.7, 19.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(9, 5);
+    ctx.lineTo(11, 7);
+    ctx.lineTo(10, 9.5);
+    ctx.moveTo(23, 5.5);
+    ctx.lineTo(21, 8);
+    ctx.lineTo(22, 10.5);
+    ctx.moveTo(15.5, 3.5);
+    ctx.lineTo(16.5, 6);
+    ctx.stroke();
+
+    // Teeth gaps.
+    ctx.fillStyle = '#64748b';
+    for (let x = 10; x < 23; x += 3.2) {
+      ctx.fillRect(x, 21, 1, 5);
+    }
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
+    ctx.beginPath();
+    ctx.ellipse(16, 28.4, 10, 1.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    return canvas;
   }
 
   /**
@@ -870,10 +1253,131 @@ export class SpriteAtlas {
     }
 
     for (const key of ENTITY_SPRITE_KEYS) {
+      if (this.proceduralEntitySprites.has(key)) {
+        continue;
+      }
       const image = new Image();
       this.entitySprites.set(key, image);
       image.src = './sprites/' + ENTITY_SPRITE_FILES[key];
     }
+  }
+
+  /**
+   * 16x32 procedural old-man sprite for the dungeon entrance. The palette and
+   * silhouette deliberately match the guide/merchant NPC sprites: a deep
+   * crimson hood and robe, an aged ivory face and a long silver beard.
+   */
+  private paintOldManSprite(): HTMLCanvasElement {
+    const { canvas, ctx } = createCanvas(SPRITE_SIZE, SPRITE_SIZE * 2);
+
+    // Hood silhouette and its darkest outer lining.
+    ctx.fillStyle = '#3f0d12';
+    ctx.fillRect(3, 1, 10, 2);
+    ctx.fillRect(2, 3, 12, 3);
+    ctx.fillRect(2, 6, 2, 8);
+    ctx.fillRect(12, 6, 2, 8);
+    ctx.fillRect(3, 2, 2, 2);
+    ctx.fillRect(11, 2, 2, 2);
+
+    // Deep crimson hood, with a warmer lit fold on the left.
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(4, 2, 8, 2);
+    ctx.fillRect(3, 4, 10, 3);
+    ctx.fillRect(3, 7, 2, 7);
+    ctx.fillRect(11, 7, 2, 7);
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(4, 3, 4, 1);
+    ctx.fillRect(3, 5, 2, 4);
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(4, 4, 2, 1);
+
+    // Aged face under the hood.
+    ctx.fillStyle = '#d6b48c';
+    ctx.fillRect(5, 6, 6, 7);
+    ctx.fillStyle = '#e6c9a3';
+    ctx.fillRect(5, 6, 6, 1);
+    ctx.fillRect(6, 7, 4, 2);
+    ctx.fillStyle = '#c9a47c';
+    ctx.fillRect(4, 10, 1, 2);
+    ctx.fillRect(11, 10, 1, 2);
+    ctx.fillRect(7, 11, 1, 1);
+    ctx.fillRect(9, 12, 1, 1);
+
+    // Bushy eyebrows, tired eyes and an old scar.
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(5, 7, 2, 1);
+    ctx.fillRect(9, 7, 2, 1);
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(6, 9, 1, 1);
+    ctx.fillRect(9, 9, 1, 1);
+    ctx.fillStyle = '#a8855f';
+    ctx.fillRect(6, 11, 1, 1);
+    ctx.fillRect(10, 10, 1, 1);
+    ctx.fillRect(8, 10, 1, 2);
+    ctx.fillStyle = '#7c5a3a';
+    ctx.fillRect(10, 12, 1, 1);
+
+    // Long silver moustache and beard, tapering toward the belt.
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(4, 12, 8, 1);
+    ctx.fillRect(3, 13, 10, 4);
+    ctx.fillRect(4, 17, 8, 2);
+    ctx.fillRect(5, 19, 6, 3);
+    ctx.fillRect(6, 22, 4, 2);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(5, 14, 3, 3);
+    ctx.fillRect(8, 16, 2, 2);
+    ctx.fillRect(6, 20, 2, 2);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(3, 14, 1, 3);
+    ctx.fillRect(12, 14, 1, 3);
+    ctx.fillRect(4, 18, 1, 1);
+    ctx.fillRect(11, 18, 1, 1);
+    ctx.fillRect(5, 22, 1, 1);
+    ctx.fillRect(10, 22, 1, 1);
+    px(ctx, 7, 13, '#ffffff');
+    px(ctx, 9, 15, '#ffffff');
+
+    // Crimson robe and shoulder mantle.
+    ctx.fillStyle = '#5b1414';
+    ctx.fillRect(2, 17, 12, 3);
+    ctx.fillRect(1, 20, 2, 5);
+    ctx.fillRect(13, 20, 2, 5);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(3, 19, 10, 8);
+    ctx.fillRect(4, 27, 8, 2);
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(4, 19, 3, 2);
+    ctx.fillRect(4, 21, 2, 5);
+    ctx.fillStyle = '#5b1414';
+    ctx.fillRect(3, 25, 2, 3);
+    ctx.fillRect(11, 25, 2, 3);
+    ctx.fillRect(10, 19, 3, 1);
+
+    // Gold mantle clasp and rope belt.
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(4, 18, 8, 1);
+    ctx.fillStyle = '#d4a24c';
+    ctx.fillRect(7, 18, 2, 2);
+    ctx.fillStyle = '#7c2d12';
+    ctx.fillRect(3, 24, 10, 1);
+    ctx.fillStyle = '#d4a24c';
+    ctx.fillRect(7, 23, 2, 2);
+
+    // Hands and worn leather boots.
+    ctx.fillStyle = '#c9a47c';
+    ctx.fillRect(1, 24, 2, 2);
+    ctx.fillRect(13, 24, 2, 2);
+    ctx.fillStyle = '#2a1a12';
+    ctx.fillRect(3, 29, 4, 3);
+    ctx.fillRect(9, 29, 4, 3);
+    ctx.fillStyle = '#3f2a1e';
+    ctx.fillRect(3, 29, 4, 1);
+    ctx.fillRect(9, 29, 4, 1);
+    ctx.fillStyle = '#1c110b';
+    ctx.fillRect(3, 31, 4, 1);
+    ctx.fillRect(9, 31, 4, 1);
+    return canvas;
   }
 
   private paintTile(tile: TileType): HTMLCanvasElement {
@@ -1408,6 +1912,36 @@ export class SpriteAtlas {
       ctx.fillRect(0, 11, 16, 1);
       ctx.fillRect(0, 15, 16, 1);
       ctx.fillStyle = 'rgba(99, 102, 241, 0.12)';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      return canvas;
+    }
+    if (tile === TileType.DungeonBrick) {
+      const rng = mulberry32(367);
+      ctx.fillStyle = '#1f2b40';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#25334d', '#2d3d5a', '#1b2638', '#34465f', '#223049'], 90);
+      // Offset blue-grey brick courses with pale mortar lines.
+      for (let row = 0; row < 4; row += 1) {
+        const brickY = row * 4;
+        const offset = row % 2 === 0 ? 0 : 5;
+        for (let bx = -offset; bx < SPRITE_SIZE; bx += 10) {
+          const left = Math.max(0, bx);
+          const width = Math.min(9, SPRITE_SIZE - left);
+          if (width <= 0) {
+            continue;
+          }
+          ctx.fillStyle = row % 2 === 0 ? '#3b4d6b' : '#33445f';
+          ctx.fillRect(left, brickY + 1, width, 2);
+          ctx.fillStyle = '#64748b';
+          ctx.fillRect(left, brickY + 1, Math.min(width, 4), 1);
+        }
+      }
+      ctx.fillStyle = '#141d2c';
+      ctx.fillRect(0, 3, SPRITE_SIZE, 1);
+      ctx.fillRect(0, 7, SPRITE_SIZE, 1);
+      ctx.fillRect(0, 11, SPRITE_SIZE, 1);
+      ctx.fillRect(0, 15, SPRITE_SIZE, 1);
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.08)';
       ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
       return canvas;
     }

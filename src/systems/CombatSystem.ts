@@ -24,6 +24,7 @@ import {
 import { getPlayerDefense, hasAccessory, removeItem } from './InventorySystem';
 import { damageWallBoss } from './WallBossSystem';
 import { damageWormSegment } from './WormBossSystem';
+import { damageSkeletronPart } from './SkeletronSystem';
 
 export interface CombatCallbacks {
   onHit?: () => void;
@@ -229,10 +230,14 @@ export function damagePlayer(
     return 0;
   }
 
-  const damage = Math.max(1, rawDamage - getPlayerDefense(player));
+  const defense =
+    getPlayerDefense(player) +
+    (hasAccessory(player, 'cobalt_shield') ? 2 : 0);
+  const damage = Math.max(1, rawDamage - defense);
+  const knockback = hasAccessory(player, 'cobalt_shield') ? 0 : knockbackX;
   player.hp = Math.max(0, player.hp - damage);
   player.invulnTimer = 0.85;
-  player.vx = knockbackX;
+  player.vx = knockback;
   player.vy = Math.min(player.vy, -150);
   player.onGround = false;
 
@@ -814,6 +819,48 @@ export function performMeleeAttack(
     damageKingSlime(state, damage, callbacks);
   }
 
+  const skeletron = state.skeletron;
+  if (skeletron?.active) {
+    const hitRectWidth = maxX - minX;
+    const hitRectHeight = maxY - minY;
+    if (
+      circleIntersectsRect(
+        skeletron.x,
+        skeletron.y,
+        skeletron.radius + 8,
+        minX,
+        minY,
+        hitRectWidth,
+        hitRectHeight,
+      )
+    ) {
+      damageSkeletronPart(state, 'head', damage, callbacks);
+    }
+    for (let handIndex = 0; handIndex < skeletron.hands.length; handIndex += 1) {
+      const hand = skeletron.hands[handIndex];
+      if (
+        !hand.alive ||
+        !circleIntersectsRect(
+          hand.x,
+          hand.y,
+          hand.radius + 8,
+          minX,
+          minY,
+          hitRectWidth,
+          hitRectHeight,
+        )
+      ) {
+        continue;
+      }
+      damageSkeletronPart(
+        state,
+        hand.side === -1 ? 'left' : 'right',
+        damage,
+        callbacks,
+      );
+    }
+  }
+
   const wall = state.wallBoss;
   if (
     wall?.active &&
@@ -1133,6 +1180,45 @@ export function updateProjectiles(
         const kingRadius = kingSlime.radius + 4;
         if (kingDx * kingDx + kingDy * kingDy <= kingRadius * kingRadius) {
           damageKingSlime(state, projectile.damage, callbacks);
+          destroyed = true;
+          break;
+        }
+      }
+
+      const skeletron = state.skeletron;
+      if (skeletron?.active) {
+        const hitPart = (
+          part: 'head' | 'left' | 'right',
+          x: number,
+          y: number,
+          radius: number,
+        ): boolean => {
+          const dx = projectile.x - x;
+          const dy = projectile.y - y;
+          const hitRadius = radius + 4;
+          if (dx * dx + dy * dy > hitRadius * hitRadius) {
+            return false;
+          }
+          return damageSkeletronPart(state, part, projectile.damage, callbacks);
+        };
+
+        if (
+          hitPart('head', skeletron.x, skeletron.y, skeletron.radius) ||
+          (skeletron.hands[0].alive &&
+            hitPart(
+              'left',
+              skeletron.hands[0].x,
+              skeletron.hands[0].y,
+              skeletron.hands[0].radius,
+            )) ||
+          (skeletron.hands[1].alive &&
+            hitPart(
+              'right',
+              skeletron.hands[1].x,
+              skeletron.hands[1].y,
+              skeletron.hands[1].radius,
+            ))
+        ) {
           destroyed = true;
           break;
         }

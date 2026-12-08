@@ -297,6 +297,17 @@ export const TILE_DEFS: Record<TileType, TileDef> = {
     minPickaxePower: 1,
     dropItem: 'storage_chest',
   },
+  [TileType.DungeonBrick]: {
+    type: TileType.DungeonBrick,
+    name: '地牢砖',
+    solid: true,
+    platform: false,
+    opaque: true,
+    lightEmit: 0,
+    hardness: 3.5,
+    minPickaxePower: 3,
+    dropItem: 'dungeon_brick',
+  },
 };
 
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -809,6 +820,56 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#facc15',
     description: '饰品：所有普通史莱姆变为中立友好，不再伤害你',
   },
+  dungeon_brick: {
+    id: 'dungeon_brick',
+    name: '地牢砖',
+    category: 'block',
+    maxStack: 999,
+    tileType: TileType.DungeonBrick,
+    color: '#3b4d6b',
+    accentColor: '#64748b',
+    description: '坚固的古老蓝色地牢砖',
+  },
+  bone: {
+    id: 'bone',
+    name: '骨头',
+    category: 'material',
+    maxStack: 999,
+    color: '#e2e8f0',
+    accentColor: '#cbd5e1',
+    description: '骷髅王掉落的古老骨骼，可合成诅咒骷髅头',
+  },
+  muramasa: {
+    id: 'muramasa',
+    name: '村正',
+    category: 'weapon',
+    maxStack: 1,
+    damage: 24,
+    swingDuration: 0.16,
+    range: 64,
+    color: '#38bdf8',
+    accentColor: '#e0f2fe',
+    description: '地牢名刀：极快挥砍速度并绽放凛冽蓝光',
+  },
+  cobalt_shield: {
+    id: 'cobalt_shield',
+    name: '钴护盾',
+    category: 'accessory',
+    maxStack: 1,
+    defense: 2,
+    color: '#2563eb',
+    accentColor: '#93c5fd',
+    description: '饰品：防御 +2，并完全免疫击退',
+  },
+  skeletron_skull: {
+    id: 'skeletron_skull',
+    name: '诅咒骷髅头',
+    category: 'summon',
+    maxStack: 20,
+    color: '#e2e8f0',
+    accentColor: '#ef4444',
+    description: '夜晚使用可再次召唤骷髅王',
+  },
 };
 
 export const SHOP_OFFERS: ShopOffer[] = [
@@ -1079,6 +1140,15 @@ export const RECIPES: RecipeDef[] = [
     ingredients: [
       { itemId: 'gel', count: 15 },
       { itemId: 'iron_ore', count: 4 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_skeletron_skull',
+    result: { itemId: 'skeletron_skull', count: 1 },
+    ingredients: [
+      { itemId: 'bone', count: 10 },
+      { itemId: 'stone', count: 10 },
     ],
     requiresWorkbench: true,
   },
