@@ -773,6 +773,42 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#fbbf24',
     description: '放置后点击打开 20 格专属储物箱，永久保存你的装备与矿石。',
   },
+  gel: {
+    id: 'gel',
+    name: '凝胶',
+    category: 'material',
+    maxStack: 999,
+    color: '#38bdf8',
+    accentColor: '#bae6fd',
+    description: '史莱姆掉落的蓝色凝胶，可合成凝胶皇冠',
+  },
+  slime_crown: {
+    id: 'slime_crown',
+    name: '凝胶皇冠',
+    category: 'summon',
+    maxStack: 20,
+    color: '#facc15',
+    accentColor: '#38bdf8',
+    description: '使用后召唤史莱姆王',
+  },
+  slime_saddle: {
+    id: 'slime_saddle',
+    name: '史莱姆鞍',
+    category: 'tool',
+    maxStack: 1,
+    color: '#60a5fa',
+    accentColor: '#fde047',
+    description: '使用或按 R 键骑乘史莱姆坐骑：高跳、快落并可踩踏敌人弹跳',
+  },
+  royal_gel: {
+    id: 'royal_gel',
+    name: '皇家凝胶',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#38bdf8',
+    accentColor: '#facc15',
+    description: '饰品：所有普通史莱姆变为中立友好，不再伤害你',
+  },
 };
 
 export const SHOP_OFFERS: ShopOffer[] = [
@@ -1034,6 +1070,15 @@ export const RECIPES: RecipeDef[] = [
     ingredients: [
       { itemId: 'hellstone', count: 18 },
       { itemId: 'obsidian_brick', count: 6 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_slime_crown',
+    result: { itemId: 'slime_crown', count: 1 },
+    ingredients: [
+      { itemId: 'gel', count: 15 },
+      { itemId: 'iron_ore', count: 4 },
     ],
     requiresWorkbench: true,
   },

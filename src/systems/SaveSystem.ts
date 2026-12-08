@@ -9,6 +9,7 @@ import type {
   StorageChestData,
 } from '../types';
 import { computeAmbientLight } from '../world/Lighting';
+import { createInitialKingSlime } from './KingSlimeSystem';
 
 export const SAVE_STORAGE_KEY = 'terraria_demo_save_v3';
 
@@ -109,6 +110,7 @@ export function serializeGameState(state: GameState): string {
       ),
       trashSlot: player.trashSlot ?? null,
       selectedSlot: player.selectedSlot,
+      mountedSlime: player.mountedSlime ?? false,
     },
     npcs: (state.npcs ?? []).map((npc) => ({
       id: npc.id,
@@ -147,6 +149,12 @@ export function serializeGameState(state: GameState): string {
       ? {
           defeated: state.wallBoss.defeated,
           defeatedCount: state.wallBoss.defeatedCount,
+        }
+      : undefined,
+    kingSlime: state.kingSlime
+      ? {
+          defeated: state.kingSlime.defeated,
+          defeatedCount: state.kingSlime.defeatedCount,
         }
       : undefined,
     hardmodeUnlocked: state.hardmodeUnlocked ?? false,
@@ -577,6 +585,14 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     return false;
   }
 
+  let mountedSlime = false;
+  if (playerRaw.mountedSlime !== undefined) {
+    if (typeof playerRaw.mountedSlime !== 'boolean') {
+      return false;
+    }
+    mountedSlime = playerRaw.mountedSlime;
+  }
+
   const equippedRaw = playerRaw.equippedArmor;
   let equippedArmor: ItemId | null;
   if (equippedRaw === null) {
@@ -694,6 +710,26 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     wallDefeatedCount = Math.floor(wallCountValue);
   }
 
+  let kingDefeated: boolean | undefined;
+  let kingDefeatedCount: number | undefined;
+  if (parsed.kingSlime !== undefined) {
+    const kingRaw = parsed.kingSlime;
+    if (!isRecord(kingRaw)) {
+      return false;
+    }
+    const kingDefeatedValue = kingRaw.defeated;
+    const kingCountValue = readNumber(kingRaw, 'defeatedCount');
+    if (
+      typeof kingDefeatedValue !== 'boolean' ||
+      kingCountValue === null ||
+      kingCountValue < 0
+    ) {
+      return false;
+    }
+    kingDefeated = kingDefeatedValue;
+    kingDefeatedCount = Math.floor(kingCountValue);
+  }
+
   let hardmodeUnlocked: boolean | undefined;
   if (parsed.hardmodeUnlocked !== undefined) {
     if (typeof parsed.hardmodeUnlocked !== 'boolean') {
@@ -739,6 +775,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   player.inventory = inventory;
   player.trashSlot = trashSlot;
   player.selectedSlot = selectedSlotRaw;
+  player.mountedSlime = mountedSlime;
   if (npcs !== undefined) {
     state.npcs = npcs;
   }
@@ -783,6 +820,29 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     state.wallBoss.defeated = wallDefeated;
     state.wallBoss.defeatedCount = wallDefeatedCount;
     state.wallBoss.active = false;
+  }
+
+  if (!state.kingSlime) {
+    state.kingSlime = createInitialKingSlime();
+  }
+  state.kingSlime.defeated = kingDefeated ?? false;
+  state.kingSlime.defeatedCount = kingDefeatedCount ?? 0;
+  state.kingSlime.active = false;
+  state.kingSlime.aiState = 'idle';
+  state.kingSlime.aiTimer = 0;
+  state.kingSlime.hp = state.kingSlime.maxHp;
+  state.kingSlime.radius = state.kingSlime.baseRadius;
+  state.kingSlime.teleportAlpha = 1;
+  state.kingSlime.squashX = 1;
+  state.kingSlime.squashY = 1;
+  state.kingSlimeVictoryShown = false;
+  if (state.slimeRain) {
+    state.slimeRain.active = false;
+    state.slimeRain.timer = 0;
+    state.slimeRain.spawnTimer = 0;
+    state.slimeRain.kills = 0;
+    state.slimeRain.bossSummoned = false;
+    state.slimeRain.cooldown = 180;
   }
 
   state.enemies.length = 0;

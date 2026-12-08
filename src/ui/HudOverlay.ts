@@ -106,6 +106,84 @@ const HUD_CSS = `
   pointer-events: none;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
+.tr-status-stack {
+  position: absolute;
+  top: 46px;
+  left: 12px;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 250px;
+  pointer-events: none;
+}
+.tr-rain-capsule {
+  min-width: 190px;
+  padding: 6px 9px 7px;
+  border: 1px solid rgba(125, 211, 252, 0.48);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(8, 47, 73, 0.94), rgba(3, 15, 28, 0.92));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(224, 247, 255, 0.12);
+}
+.tr-rain-capsule.is-boss {
+  border-color: rgba(250, 204, 21, 0.62);
+  background: linear-gradient(180deg, rgba(48, 38, 14, 0.94), rgba(12, 20, 31, 0.94));
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.34), 0 0 12px rgba(56, 189, 248, 0.22);
+}
+.tr-rain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+.tr-rain-title {
+  color: #bae6fd;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tr-rain-capsule.is-boss .tr-rain-title {
+  color: #fde68a;
+}
+.tr-rain-sub {
+  color: #7dd3fc;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.tr-rain-capsule.is-boss .tr-rain-sub {
+  color: #fef3c7;
+}
+.tr-rain-track {
+  height: 5px;
+  margin-top: 5px;
+  overflow: hidden;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 999px;
+  background: rgba(8, 20, 34, 0.9);
+}
+.tr-rain-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0369a1, #38bdf8, #bae6fd);
+  box-shadow: 0 0 6px rgba(56, 189, 248, 0.55);
+  transition: width 160ms ease-out;
+}
+.tr-rain-capsule.is-boss .tr-rain-fill {
+  background: linear-gradient(90deg, #0369a1, #38bdf8, #fde047);
+}
+.tr-mount-badge {
+  align-self: flex-start;
+  padding: 4px 9px;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  border-radius: 999px;
+  background: rgba(8, 47, 73, 0.9);
+  color: #bae6fd;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(224, 247, 255, 0.1);
+}
 .tr-inventory {
   position: absolute;
   inset: 0;
@@ -783,6 +861,9 @@ const HUD_CSS = `
 .tr-victory-stats.is-five {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
+.tr-victory-stats.is-six {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
 .tr-victory-stat {
   padding: 9px 7px;
   border: 1px solid rgba(182, 134, 60, 0.32);
@@ -858,6 +939,7 @@ const HUD_CSS = `
   .tr-victory-stats { grid-template-columns: 1fr; }
   .tr-victory-stats.is-four { grid-template-columns: 1fr; }
   .tr-victory-stats.is-five { grid-template-columns: 1fr; }
+  .tr-victory-stats.is-six { grid-template-columns: 1fr; }
   .tr-victory-button { min-width: 0; flex: 1 1 130px; }
 }
 .tr-shop {
@@ -1100,6 +1182,10 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   molten_bow: '炎弓',
   molten_armor: '熔甲',
   storage_chest: '木箱',
+  gel: '凝胶',
+  slime_crown: '王冠',
+  slime_saddle: '史鞍',
+  royal_gel: '皇胶',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1123,6 +1209,7 @@ export class HudOverlay {
   private readonly inventoryButton: HTMLButtonElement;
   private readonly inventory: HTMLDivElement;
   private readonly inventoryContent: HTMLDivElement;
+  private readonly statusStack: HTMLDivElement;
   private readonly toast: HTMLDivElement;
   private readonly death: HTMLDivElement;
   private readonly deathSub: HTMLParagraphElement;
@@ -1142,6 +1229,7 @@ export class HudOverlay {
   private lastChestSignature = '';
   private lastDialogueSignature = '';
   private lastInventorySignature = '';
+  private lastStatusSignature = '';
   private lastMuted: boolean | null = null;
   private lastInventoryOpen: boolean | null = null;
   private lastDead: boolean | null = null;
@@ -1209,6 +1297,10 @@ export class HudOverlay {
     this.toast.className = 'tr-toast';
     this.toast.hidden = true;
 
+    this.statusStack = document.createElement('div');
+    this.statusStack.className = 'tr-status-stack';
+    this.statusStack.hidden = true;
+
     this.death = document.createElement('div');
     this.death.className = 'tr-death';
     this.death.hidden = true;
@@ -1244,7 +1336,7 @@ export class HudOverlay {
     victoryRuleMark.textContent = '◆';
     victoryRule.appendChild(victoryRuleMark);
     this.victoryStats = document.createElement('div');
-    this.victoryStats.className = 'tr-victory-stats is-five';
+    this.victoryStats.className = 'tr-victory-stats is-six';
     const victoryActions = document.createElement('div');
     victoryActions.className = 'tr-victory-actions';
     const continueButton = document.createElement('button');
@@ -1343,6 +1435,7 @@ export class HudOverlay {
 
     this.root.append(
       toolbar,
+      this.statusStack,
       this.inventory,
       this.shop,
       this.chest,
@@ -1360,6 +1453,46 @@ export class HudOverlay {
       this.muteButton.textContent = muted ? '音效 关' : '音效 开';
       this.muteButton.classList.toggle('tr-muted', muted);
       this.muteButton.title = muted ? '当前静音，点击开启音效' : '点击静音';
+    }
+
+    const rain = state.slimeRain;
+    const rainActive = rain?.active === true;
+    const kingArrived =
+      rainActive &&
+      (rain.bossSummoned === true || state.kingSlime?.active === true);
+    const mounted = state.player.mountedSlime === true;
+    const statusSignature = [
+      rainActive ? 'rain' : 'dry',
+      rain?.kills ?? 0,
+      rain?.targetKills ?? 15,
+      kingArrived ? 'boss' : 'normal',
+      mounted ? 'mount' : 'walk',
+    ].join('|');
+    if (statusSignature !== this.lastStatusSignature) {
+      this.lastStatusSignature = statusSignature;
+      const capsules: string[] = [];
+      if (rainActive && rain) {
+        const target = Math.max(1, rain.targetKills);
+        const kills = Math.max(0, Math.min(rain.kills, target));
+        const percent = kingArrived
+          ? 100
+          : Math.max(0, Math.min(100, Math.round((kills / target) * 100)));
+        capsules.push(`
+          <div class="tr-rain-capsule${kingArrived ? ' is-boss' : ''}">
+            <div class="tr-rain-head">
+              <span class="tr-rain-title">史莱姆雨 · ${kingArrived ? '史莱姆王已降临！' : `击杀 ${kills} / ${target}`}</span>
+              <span class="tr-rain-sub">${kingArrived ? 'BOSS' : `${percent}%`}</span>
+            </div>
+            <div class="tr-rain-track">
+              <div class="tr-rain-fill" style="width:${percent}%"></div>
+            </div>
+          </div>`);
+      }
+      if (mounted) {
+        capsules.push('<div class="tr-mount-badge">史莱姆坐骑 (R 下马)</div>');
+      }
+      this.statusStack.innerHTML = capsules.join('');
+      this.statusStack.hidden = capsules.length === 0;
     }
 
     if (this.lastInventoryOpen !== state.inventoryOpen) {
@@ -1449,7 +1582,8 @@ export class HudOverlay {
     const victoryVisible =
       state.victoryShown ||
       state.wormVictoryShown === true ||
-      state.wallVictoryShown === true;
+      state.wallVictoryShown === true ||
+      state.kingSlimeVictoryShown === true;
     if (this.lastVictoryShown !== victoryVisible) {
       this.lastVictoryShown = victoryVisible;
       this.victory.hidden = !victoryVisible;
@@ -1457,14 +1591,24 @@ export class HudOverlay {
     }
     if (victoryVisible) {
       const wallVictory = state.wallVictoryShown === true;
-      const wormVictory = !wallVictory && state.wormVictoryShown === true;
+      const kingVictory =
+        !wallVictory && state.kingSlimeVictoryShown === true;
+      const wormVictory =
+        !wallVictory && !kingVictory && state.wormVictoryShown === true;
       const signature = [
-        wallVictory ? 'wall' : wormVictory ? 'worm' : 'eye',
+        wallVictory
+          ? 'wall'
+          : kingVictory
+            ? 'king'
+            : wormVictory
+              ? 'worm'
+              : 'eye',
         state.time.dayCount,
         state.player.equippedArmor ?? 'none',
         getPlayerDefense(state.player),
         state.player.coins ?? 0,
         state.boss.defeatedCount,
+        state.kingSlime?.defeatedCount ?? 0,
         state.wormBoss?.defeatedCount ?? 0,
         state.wallBoss?.defeatedCount ?? 0,
       ].join('|');
@@ -1472,14 +1616,18 @@ export class HudOverlay {
         this.lastVictorySignature = signature;
         this.victoryTitle.textContent = wallVictory
           ? '击败血肉之墙 · 肉前大结局达成！'
-          : wormVictory
-            ? '全歼噬地巨虫 · 腐化征服达成！'
-            : '击败暗夜之眼 · 通关达成！';
+          : kingVictory
+            ? '击败史莱姆王 · 凝胶征服达成！'
+            : wormVictory
+              ? '全歼噬地巨虫 · 腐化征服达成！'
+              : '击败暗夜之眼 · 通关达成！';
         this.victorySub.textContent = wallVictory
           ? '古老的光明与黑暗之魂已释放 — 困难模式解锁！'
-          : wormVictory
-            ? '你已征服腐化深渊，成为微缩泰拉瑞亚传奇冒险者'
-            : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
+          : kingVictory
+            ? '你获得了史莱姆鞍与皇家凝胶，史莱姆雨已停歇'
+            : wormVictory
+              ? '你已征服腐化深渊，成为微缩泰拉瑞亚传奇冒险者'
+              : '恭喜你完成了微缩泰拉瑞亚的完整冒险闭环';
         this.victoryStats.innerHTML = this.renderVictoryStats(state);
       }
     }
@@ -1790,6 +1938,7 @@ export class HudOverlay {
     const coins = player.coins ?? 0;
     const wormCount = state.wormBoss?.defeatedCount ?? 0;
     const wallCount = state.wallBoss?.defeatedCount ?? 0;
+    const kingCount = state.kingSlime?.defeatedCount ?? 0;
     return `
       <div class="tr-victory-stat">
         <span>当前天数</span>
@@ -1810,6 +1959,10 @@ export class HudOverlay {
       <div class="tr-victory-stat">
         <span>血肉之墙击败</span>
         <b>已击败 ${wallCount} 次</b>
+      </div>
+      <div class="tr-victory-stat">
+        <span>史莱姆王击败</span>
+        <b>已击败 ${kingCount} 次</b>
       </div>
     `;
   }

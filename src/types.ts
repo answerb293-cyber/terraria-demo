@@ -81,7 +81,12 @@ export type ItemId =
   | 'molten_sword'
   | 'molten_bow'
   | 'molten_armor'
-  | 'storage_chest';
+  | 'storage_chest'
+  // v0.3 Slime King & mounts
+  | 'gel'
+  | 'slime_crown'
+  | 'slime_saddle'
+  | 'royal_gel';
 
 export type ItemCategory =
   | 'block'
@@ -96,7 +101,8 @@ export type ItemCategory =
   | 'tool'
   | 'throwable'
   | 'consumable'
-  | 'summon';
+  | 'summon'
+  | 'material';
 
 export interface ItemDef {
   id: ItemId;
@@ -218,6 +224,7 @@ export interface PlayerState {
   useCooldown: number;
   miningTarget: MiningTarget | null;
   animTimer: number;
+  mountedSlime?: boolean;
 }
 
 export interface DropEntity {
@@ -351,6 +358,50 @@ export interface WallOfFleshState {
   defeatedCount: number;
 }
 
+export type KingSlimeAIState =
+  | 'idle'
+  | 'hop'
+  | 'big_jump'
+  | 'teleport_out'
+  | 'teleport_in';
+
+export interface KingSlimeState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  baseRadius: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  onGround: boolean;
+  aiState: KingSlimeAIState;
+  aiTimer: number;
+  hopCount: number;
+  teleportTargetX: number;
+  teleportTargetY: number;
+  teleportAlpha: number;
+  squashX: number;
+  squashY: number;
+  invulnTimer: number;
+  lastSpawnThreshold: number;
+  defeated: boolean;
+  defeatedCount: number;
+}
+
+export interface SlimeRainState {
+  active: boolean;
+  timer: number;
+  spawnTimer: number;
+  kills: number;
+  targetKills: number;
+  bossSummoned: boolean;
+  cooldown: number;
+}
+
 export type ProjectileKind = 'arrow' | 'fireball' | 'star' | 'hell_arrow' | 'flesh_laser';
 
 export interface ProjectileEntity {
@@ -414,6 +465,8 @@ export interface GameState {
   boss: BossState;
   wormBoss?: WormBossState;
   wallBoss?: WallOfFleshState;
+  kingSlime?: KingSlimeState;
+  slimeRain?: SlimeRainState;
   projectiles: ProjectileEntity[];
   particles: Particle[];
   floatingTexts: FloatingText[];
@@ -426,6 +479,7 @@ export interface GameState {
   victoryShown: boolean;
   wormVictoryShown?: boolean;
   wallVictoryShown?: boolean;
+  kingSlimeVictoryShown?: boolean;
   hardmodeUnlocked?: boolean;
   nextEntityId: number;
   statusMessage: string;

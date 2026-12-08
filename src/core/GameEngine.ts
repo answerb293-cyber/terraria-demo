@@ -24,6 +24,7 @@ import {
   addItem,
   consumeHealingItem,
   consumeLifeCrystal,
+  countItem,
   craftRecipe,
   depositToChest,
   ensureAccessories,
@@ -44,14 +45,24 @@ import {
   castMagicWeapon,
   fireBow,
   performMeleeAttack,
+  performMountedStomp,
   updateEnemies,
   updateProjectiles,
 } from '../systems/CombatSystem';
 import type { CombatCallbacks } from '../systems/CombatSystem';
 import type { BossCallbacks } from '../systems/BossSystem';
-import { summonBoss, updateBoss } from '../systems/BossSystem';
+import { damageBoss, summonBoss, updateBoss } from '../systems/BossSystem';
+import {
+  createInitialKingSlime,
+  createInitialSlimeRain,
+  damageKingSlime,
+  summonKingSlime,
+  updateKingSlime,
+  updateSlimeRain,
+} from '../systems/KingSlimeSystem';
 import {
   createInitialWormBoss,
+  damageWormSegment,
   summonWormBoss,
   updateWormBoss,
 } from '../systems/WormBossSystem';
@@ -94,6 +105,22 @@ const AUTO_SAVE_INTERVAL = 30;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
+}
+
+function circleIntersectsRect(
+  cx: number,
+  cy: number,
+  radius: number,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+): boolean {
+  const closestX = Math.max(rx, Math.min(cx, rx + rw));
+  const closestY = Math.max(ry, Math.min(cy, ry + rh));
+  const dx = cx - closestX;
+  const dy = cy - closestY;
+  return dx * dx + dy * dy <= radius * radius;
 }
 
 export class GameEngine {
@@ -186,6 +213,9 @@ export class GameEngine {
       this.refreshLighting(true);
     }
     ensureAccessories(this.state.player);
+    if (this.state.player.mountedSlime === undefined) {
+      this.state.player.mountedSlime = false;
+    }
     if (this.state.player.trashSlot === undefined) {
       this.state.player.trashSlot = null;
     }
@@ -205,6 +235,7 @@ export class GameEngine {
         this.state.victoryShown = false;
         this.state.wormVictoryShown = false;
         this.state.wallVictoryShown = false;
+        this.state.kingSlimeVictoryShown = false;
       },
       onBuyOffer: (offerId) => this.handleBuyOffer(offerId),
       onCloseShop: () => {
@@ -447,6 +478,7 @@ export class GameEngine {
       useCooldown: 0,
       miningTarget: null,
       animTimer: 0,
+      mountedSlime: false,
     };
 
     const boss: GameState['boss'] = {
@@ -486,6 +518,8 @@ export class GameEngine {
       boss,
       wormBoss: createInitialWormBoss(),
       wallBoss: createInitialWallBoss(),
+      kingSlime: createInitialKingSlime(),
+      slimeRain: createInitialSlimeRain(),
       projectiles: [],
       particles: [],
       floatingTexts: [],
@@ -509,6 +543,7 @@ export class GameEngine {
       victoryShown: false,
       wormVictoryShown: false,
       wallVictoryShown: false,
+      kingSlimeVictoryShown: false,
       hardmodeUnlocked: false,
       nextEntityId: 1,
       statusMessage: '欢迎来到泰拉瑞亚 Demo！左键挖掘，右键放置；向右探索可进入腐化之地。',
@@ -548,6 +583,18 @@ export class GameEngine {
     }
     if (this.input.wasPressed('KeyT')) {
       this.toggleDayNight();
+    }
+    const uiOpen =
+      this.state.inventoryOpen ||
+      this.state.shopOpen === true ||
+      (this.state.openStorageChest ?? null) !== null ||
+      (this.state.activeDialogue ?? null) !== null ||
+      this.state.victoryShown ||
+      this.state.wormVictoryShown ||
+      this.state.wallVictoryShown ||
+      this.state.kingSlimeVictoryShown;
+    if (this.input.wasPressed('KeyR') && !uiOpen && !player.dead) {
+      this.toggleSlimeMount();
     }
   }
 
@@ -808,6 +855,7 @@ export class GameEngine {
 
     this.updateMouseWorld();
     this.updatePlayer(dt);
+    this.updateSlimeMountStomp();
     this.updateActions(dt);
     const wasDead = this.state.player.dead;
     updateEnemies(this.state, dt, this.combatCallbacks);
@@ -829,6 +877,11 @@ export class GameEngine {
       updateWormBoss(this.state, dt, this.buildBossCallbacks());
     }
     updateWallBoss(this.state, dt, this.buildBossCallbacks());
+    updateSlimeRain(this.state, dt, this.buildBossCallbacks());
+    updateKingSlime(this.state, dt, this.buildBossCallbacks());
+    if (this.state.player.dead) {
+      this.state.player.mountedSlime = false;
+    }
     if (!wasDead && this.state.player.dead) {
       this.state.inventoryOpen = false;
       this.setStatus('你已阵亡 — 3 秒后在出生点复活（装备已保留）', 3);
@@ -857,6 +910,7 @@ export class GameEngine {
   private updatePlayer(dt: number): void {
     const player = this.state.player;
     if (player.dead) {
+      player.mountedSlime = false;
       player.miningTarget = null;
       player.respawnTimer -= dt;
       if (player.respawnTimer <= 0) {
@@ -868,6 +922,7 @@ export class GameEngine {
     if (player.hp <= 0) {
       player.hp = 0;
       player.dead = true;
+      player.mountedSlime = false;
       player.respawnTimer = 3;
       player.miningTarget = null;
       player.vx = 0;
@@ -901,10 +956,23 @@ export class GameEngine {
       this.input.wasPressed('Space') ||
       this.input.wasPressed('KeyW') ||
       this.input.wasPressed('ArrowUp');
+    const mountedSlime = player.mountedSlime === true;
     if (jumpPressed && player.onGround) {
-      player.vy = -PLAYER_JUMP_SPEED;
+      const jumpSpeed = mountedSlime
+        ? PLAYER_JUMP_SPEED * 1.38
+        : PLAYER_JUMP_SPEED;
+      player.vy = -jumpSpeed;
       player.onGround = false;
       this.sound.playJump();
+      if (mountedSlime) {
+        this.spawnParticles(
+          player.x + player.width / 2,
+          player.y + player.height,
+          '#7dd3fc',
+          5,
+          0.5,
+        );
+      }
     } else if (
       jumpPressed &&
       !player.onGround &&
@@ -921,6 +989,8 @@ export class GameEngine {
       this.addFloatingText(centerX, player.y - 6, '二段跳', '#bae6fd');
     }
 
+    const downHeld =
+      this.input.isDown('KeyS') || this.input.isDown('ArrowDown');
     if (
       player.onGround &&
       (this.input.wasPressed('KeyS') || this.input.wasPressed('ArrowDown'))
@@ -934,7 +1004,14 @@ export class GameEngine {
       player.dropThroughTimer = Math.max(0, player.dropThroughTimer - dt);
     }
 
-    player.vy = Math.min(MAX_FALL_SPEED, player.vy + GRAVITY * dt);
+    const fallSpeedCap = mountedSlime
+      ? MAX_FALL_SPEED * (downHeld ? 1.9 : 1.3)
+      : MAX_FALL_SPEED;
+    const gravityScale = mountedSlime && downHeld ? 1.4 : 1;
+    player.vy = Math.min(
+      fallSpeedCap,
+      player.vy + GRAVITY * gravityScale * dt,
+    );
     moveWithCollision(this.state.world, player, dt, dropThrough);
     if (player.onGround) {
       player.doubleJumpAvailable = true;
@@ -981,7 +1058,8 @@ export class GameEngine {
       (state.openStorageChest ?? null) !== null ||
       state.victoryShown ||
       state.wormVictoryShown ||
-      state.wallVictoryShown
+      state.wallVictoryShown ||
+      state.kingSlimeVictoryShown
     ) {
       player.miningTarget = null;
       return;
@@ -1114,8 +1192,12 @@ export class GameEngine {
         return;
       case 'tool':
         player.miningTarget = null;
-        if (leftJust && selected?.itemId === 'magic_mirror') {
-          this.useMagicMirror();
+        if (leftJust) {
+          if (selected?.itemId === 'magic_mirror') {
+            this.useMagicMirror();
+          } else if (selected?.itemId === 'slime_saddle') {
+            this.toggleSlimeMount();
+          }
         }
         return;
       case 'armor':
@@ -1133,6 +1215,8 @@ export class GameEngine {
             summonWormBoss(state, this.buildBossCallbacks());
           } else if (selected?.itemId === 'voodoo_doll') {
             summonWallBoss(state, this.buildBossCallbacks());
+          } else if (selected?.itemId === 'slime_crown') {
+            summonKingSlime(state, this.buildBossCallbacks());
           }
         }
         return;
@@ -1271,6 +1355,136 @@ export class GameEngine {
     this.sound.playPickup();
     this.setStatus('魔镜带你回到了出生点', 2.6);
     this.addFloatingText(centerX, player.y - 8, '传送', '#bfdbfe');
+  }
+
+  private toggleSlimeMount(): void {
+    const player = this.state.player;
+    if (player.dead) {
+      return;
+    }
+    if (!player.mountedSlime && countItem(player, 'slime_saddle') <= 0) {
+      this.setStatus('需要史莱姆鞍才能骑乘史莱姆坐骑', 1.8);
+      return;
+    }
+
+    player.mountedSlime = !player.mountedSlime;
+    const centerX = player.x + player.width / 2;
+    const centerY = player.y + player.height / 2;
+    if (player.mountedSlime) {
+      this.spawnParticles(centerX, centerY, '#7dd3fc', 12, 0.9);
+      this.spawnParticles(centerX, centerY, '#e0f2fe', 8, 0.6);
+      this.addFloatingText(centerX, player.y - 6, '史莱姆坐骑', '#bae6fd');
+      this.sound.playJump();
+      this.setStatus(
+        '已骑上史莱姆坐骑 — 空格高跳，空中按 S 快速下坠，从上方踩踏敌人！',
+        3,
+      );
+    } else {
+      this.spawnParticles(centerX, centerY, '#93c5fd', 8, 0.6);
+      this.setStatus('已收起史莱姆坐骑', 1.8);
+    }
+  }
+
+  /**
+   * Mounted slime stomp: while falling onto an enemy's upper half, deal 26
+   * damage, bounce the player and grant brief invulnerability.
+   */
+  private updateSlimeMountStomp(): void {
+    const state = this.state;
+    const player = state.player;
+    if (!player.mountedSlime || player.dead || player.vy <= 40) {
+      return;
+    }
+
+    const footY = player.y + player.height;
+    const footLeft = player.x - 2;
+    const footWidth = player.width + 4;
+    const footTop = player.y + player.height - 10;
+    const footHeight = 12;
+    const stompResult = performMountedStomp(state, 26, this.combatCallbacks);
+    let stomped = stompResult.stomped;
+    let stompTextX = stompResult.x;
+    let stompTextY = stompResult.y;
+
+    const king = state.kingSlime;
+    if (
+      king?.active &&
+      player.vy > 40 &&
+      circleIntersectsRect(
+        king.x,
+        king.y,
+        king.radius + 10,
+        footLeft,
+        footTop,
+        footWidth,
+        footHeight,
+      ) &&
+      footY <= king.y + king.radius * 0.4
+    ) {
+      if (damageKingSlime(state, 26, this.combatCallbacks)) {
+        stompTextX = king.x;
+        stompTextY = king.y - king.radius - 8;
+        stomped = true;
+      }
+    }
+
+    if (
+      state.boss.active &&
+      circleIntersectsRect(
+        state.boss.x,
+        state.boss.y,
+        state.boss.radius + 10,
+        footLeft,
+        footTop,
+        footWidth,
+        footHeight,
+      ) &&
+      footY <= state.boss.y + state.boss.radius * 0.4
+    ) {
+      if (damageBoss(state, 26, this.buildBossCallbacks())) {
+        stompTextX = state.boss.x;
+        stompTextY = state.boss.y - state.boss.radius - 8;
+        stomped = true;
+      }
+    }
+
+    const worm = state.wormBoss;
+    if (worm?.active) {
+      for (let index = 0; index < worm.segments.length; index += 1) {
+        const segment = worm.segments[index];
+        if (
+          !circleIntersectsRect(
+            segment.x,
+            segment.y,
+            segment.radius + 10,
+            footLeft,
+            footTop,
+            footWidth,
+            footHeight,
+          ) ||
+          footY > segment.y + segment.radius * 0.4
+        ) {
+          continue;
+        }
+        if (damageWormSegment(state, index, 26, this.buildBossCallbacks())) {
+          stompTextX = segment.x;
+          stompTextY = segment.y - segment.radius - 8;
+          stomped = true;
+        }
+        break;
+      }
+    }
+
+    if (!stomped) {
+      return;
+    }
+
+    player.vy = -420;
+    player.onGround = false;
+    player.invulnTimer = Math.max(player.invulnTimer, 0.25);
+    this.spawnParticles(stompTextX, stompTextY, '#bae6fd', 16, 1.1);
+    this.spawnParticles(stompTextX, stompTextY, '#f8fafc', 10, 0.8);
+    this.addFloatingText(stompTextX, stompTextY, '踩踏 -26', '#bae6fd');
   }
 
   private tryOpenChest(tx: number, ty: number): boolean {

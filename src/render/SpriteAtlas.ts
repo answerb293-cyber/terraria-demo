@@ -289,6 +289,11 @@ export class SpriteAtlas {
       this.itemIcons.set(itemId, hdWeapon);
       return hdWeapon;
     }
+    const slimeReward = this.paintSlimeRewardIcon(itemId);
+    if (slimeReward) {
+      this.itemIcons.set(itemId, slimeReward);
+      return slimeReward;
+    }
     if (DETAILED_ITEM_ICONS.has(itemId)) {
       const icon = this.paintItemIcon(itemId);
       this.itemIcons.set(itemId, icon);
@@ -305,6 +310,304 @@ export class SpriteAtlas {
     const icon = this.paintItemIcon(itemId);
     this.itemIcons.set(itemId, icon);
     return icon;
+  }
+
+  /**
+   * 32x32 high-detail icons for the v0.3 King Slime rewards. These use smooth
+   * Canvas gradients plus hand-placed pixel highlights, matching the richer
+   * signature weapon icons rather than the flat 16x16 fallback art.
+   */
+  private paintSlimeRewardIcon(itemId: ItemId): HTMLCanvasElement | null {
+    if (
+      itemId !== 'gel' &&
+      itemId !== 'slime_crown' &&
+      itemId !== 'slime_saddle' &&
+      itemId !== 'royal_gel'
+    ) {
+      return null;
+    }
+    const { canvas, ctx } = createCanvas(32);
+
+    if (itemId === 'gel') {
+      // Glossy blue gel droplet with a translucent body and dark cyan base.
+      const droplet = new Path2D();
+      droplet.moveTo(16, 2.5);
+      droplet.bezierCurveTo(21.5, 9.5, 27, 14, 27, 20);
+      droplet.bezierCurveTo(27, 26.4, 22.2, 30, 16, 30);
+      droplet.bezierCurveTo(9.8, 30, 5, 26.4, 5, 20);
+      droplet.bezierCurveTo(5, 14, 10.5, 9.5, 16, 2.5);
+      droplet.closePath();
+
+      const body = ctx.createRadialGradient(12, 12, 2, 16, 21, 18);
+      body.addColorStop(0, 'rgba(224, 247, 255, 0.98)');
+      body.addColorStop(0.32, 'rgba(125, 211, 252, 0.96)');
+      body.addColorStop(0.72, 'rgba(14, 165, 233, 0.94)');
+      body.addColorStop(1, 'rgba(3, 105, 161, 0.98)');
+      ctx.fillStyle = body;
+      ctx.fill(droplet);
+
+      // Inner bottom shadow makes the droplet feel thick and jelly-like.
+      ctx.save();
+      ctx.clip(droplet);
+      const shade = ctx.createLinearGradient(0, 19, 0, 30);
+      shade.addColorStop(0, 'rgba(8, 47, 73, 0)');
+      shade.addColorStop(1, 'rgba(8, 47, 73, 0.62)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(3, 18, 26, 14);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.beginPath();
+      ctx.ellipse(12, 24, 6, 3.6, -0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = '#0c4a6e';
+      ctx.lineWidth = 1.3;
+      ctx.stroke(droplet);
+
+      // Specular streak and a tiny suspended bubble.
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.beginPath();
+      ctx.ellipse(11.5, 14.5, 2.6, 4.4, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.beginPath();
+      ctx.arc(19, 11.5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.9)';
+      px(ctx, 17, 23, '#bae6fd');
+      px(ctx, 18, 24, '#bae6fd');
+      return canvas;
+    }
+
+    if (itemId === 'slime_crown') {
+      // Blue gel glow pooled under a three-spiked golden crown.
+      const glow = ctx.createRadialGradient(16, 26, 2, 16, 26, 15);
+      glow.addColorStop(0, 'rgba(56, 189, 248, 0.7)');
+      glow.addColorStop(0.55, 'rgba(14, 165, 233, 0.3)');
+      glow.addColorStop(1, 'rgba(14, 165, 233, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 13, 32, 19);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(16, 27.5, 12, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(224, 247, 255, 0.7)';
+      ctx.fillRect(7, 27, 4, 1);
+      ctx.fillRect(20, 28, 5, 1);
+
+      const crown = new Path2D();
+      crown.moveTo(5, 21.5);
+      crown.lineTo(5.5, 11);
+      crown.lineTo(10, 15.5);
+      crown.lineTo(13.5, 5);
+      crown.lineTo(17, 12.5);
+      crown.lineTo(21, 4);
+      crown.lineTo(23.5, 15.5);
+      crown.lineTo(27, 10.5);
+      crown.lineTo(27, 21.5);
+      crown.closePath();
+      const gold = ctx.createLinearGradient(5, 4, 27, 23);
+      gold.addColorStop(0, '#fff7c2');
+      gold.addColorStop(0.24, '#fde047');
+      gold.addColorStop(0.6, '#f59e0b');
+      gold.addColorStop(1, '#b45309');
+      ctx.fillStyle = gold;
+      ctx.fill(crown);
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1.3;
+      ctx.stroke(crown);
+
+      // Gem settings and bright facets.
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath();
+      ctx.arc(10.5, 19, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(10.5, 19, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fecaca';
+      px(ctx, 10, 18, '#fecaca');
+      ctx.fillStyle = '#1e3a8a';
+      ctx.beginPath();
+      ctx.arc(16, 19, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3b82f6';
+      ctx.beginPath();
+      ctx.arc(16, 19, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#dbeafe';
+      px(ctx, 15, 18, '#dbeafe');
+      ctx.fillStyle = '#7f1d1d';
+      ctx.beginPath();
+      ctx.arc(21.5, 19, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(21.5, 19, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fecaca';
+      px(ctx, 21, 18, '#fecaca');
+
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(6, 13, 1, 5);
+      ctx.fillRect(14, 8, 1, 3);
+      ctx.fillRect(21, 6, 1, 4);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(6, 21, 20, 1.5);
+      return canvas;
+    }
+
+    if (itemId === 'slime_saddle') {
+      // Navy leather saddle, gold trim and a springy blue slime cushion.
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(16, 27, 12, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const cushion = ctx.createRadialGradient(12, 9, 2, 16, 12, 12);
+      cushion.addColorStop(0, '#e0f2fe');
+      cushion.addColorStop(0.4, '#7dd3fc');
+      cushion.addColorStop(1, '#0284c7');
+      ctx.fillStyle = cushion;
+      ctx.beginPath();
+      ctx.ellipse(16, 11, 11, 7, 0, Math.PI, Math.PI * 2);
+      ctx.lineTo(27, 14);
+      ctx.quadraticCurveTo(16, 19, 5, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#075985';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      const saddle = new Path2D();
+      saddle.moveTo(5, 13);
+      saddle.quadraticCurveTo(16, 9.5, 27, 13);
+      saddle.lineTo(29, 20);
+      saddle.quadraticCurveTo(24, 24.5, 20, 22);
+      saddle.lineTo(18, 25);
+      saddle.lineTo(14, 25);
+      saddle.lineTo(12, 22);
+      saddle.quadraticCurveTo(8, 24.5, 3, 20);
+      saddle.closePath();
+      const leather = ctx.createLinearGradient(5, 13, 27, 25);
+      leather.addColorStop(0, '#334155');
+      leather.addColorStop(0.5, '#1e3a8a');
+      leather.addColorStop(1, '#172554');
+      ctx.fillStyle = leather;
+      ctx.fill(saddle);
+      ctx.strokeStyle = '#0b1220';
+      ctx.lineWidth = 1.2;
+      ctx.stroke(saddle);
+
+      // Gold edging follows the seat and skirts.
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(5.5, 14.5);
+      ctx.quadraticCurveTo(16, 11, 26.5, 14.5);
+      ctx.stroke();
+      ctx.strokeStyle = '#fde68a';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(6, 16);
+      ctx.quadraticCurveTo(16, 13, 26, 16);
+      ctx.stroke();
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(14, 21, 4, 2);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(15, 21.5, 2, 1);
+
+      // Cushion highlight and tiny stitching.
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(11.5, 9, 2.6, 1.5, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(21, 10.5, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0c4a6e';
+      for (const sx of [8, 12, 20, 24]) {
+        px(ctx, sx, 22, '#0c4a6e');
+      }
+      return canvas;
+    }
+
+    // royal_gel: a crystalline blue orb with an embedded golden crown.
+    const halo = ctx.createRadialGradient(16, 18, 2, 16, 18, 16);
+    halo.addColorStop(0, 'rgba(125, 211, 252, 0.45)');
+    halo.addColorStop(0.6, 'rgba(56, 189, 248, 0.2)');
+    halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 1, 32, 31);
+
+    const orb = ctx.createRadialGradient(11.5, 12, 1.5, 16, 19, 12.5);
+    orb.addColorStop(0, '#f0f9ff');
+    orb.addColorStop(0.25, '#bae6fd');
+    orb.addColorStop(0.62, '#38bdf8');
+    orb.addColorStop(0.9, '#0369a1');
+    orb.addColorStop(1, '#082f49');
+    ctx.fillStyle = orb;
+    ctx.beginPath();
+    ctx.arc(16, 19, 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#0c4a6e';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(16, 19, 11, 0, Math.PI * 2);
+    ctx.clip();
+    const depth = ctx.createLinearGradient(0, 18, 0, 31);
+    depth.addColorStop(0, 'rgba(8, 47, 73, 0)');
+    depth.addColorStop(1, 'rgba(8, 47, 73, 0.5)');
+    ctx.fillStyle = depth;
+    ctx.fillRect(4, 18, 24, 14);
+    ctx.restore();
+
+    // The miniature crown sits inside the gel at the orb's heart.
+    const miniCrown = new Path2D();
+    miniCrown.moveTo(10.5, 20);
+    miniCrown.lineTo(10.5, 14);
+    miniCrown.lineTo(13, 16);
+    miniCrown.lineTo(15, 12);
+    miniCrown.lineTo(17, 15.5);
+    miniCrown.lineTo(19.5, 11.5);
+    miniCrown.lineTo(21.5, 16);
+    miniCrown.lineTo(21.5, 20);
+    miniCrown.closePath();
+    const miniGold = ctx.createLinearGradient(10, 11, 22, 21);
+    miniGold.addColorStop(0, '#fef9c3');
+    miniGold.addColorStop(0.55, '#fde047');
+    miniGold.addColorStop(1, '#d97706');
+    ctx.fillStyle = miniGold;
+    ctx.fill(miniCrown);
+    ctx.strokeStyle = 'rgba(120, 53, 15, 0.9)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke(miniCrown);
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(16, 18, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fecaca';
+    px(ctx, 16, 17, '#fecaca');
+
+    // White glints on the glassy surface.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.beginPath();
+    ctx.ellipse(11.5, 13.5, 2.4, 3.6, -0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.beginPath();
+    ctx.arc(22.5, 11.5, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
+    px(ctx, 14, 26, '#bae6fd');
+    px(ctx, 18, 25, '#bae6fd');
+    px(ctx, 20, 27, '#bae6fd');
+    return canvas;
   }
 
   /**

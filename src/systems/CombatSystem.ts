@@ -17,7 +17,11 @@ import type {
 } from '../types';
 import { getTile } from '../world/WorldGen';
 import { damageBoss } from './BossSystem';
-import { getPlayerDefense, removeItem } from './InventorySystem';
+import {
+  damageKingSlime,
+  onSlimeKilledDuringRain,
+} from './KingSlimeSystem';
+import { getPlayerDefense, hasAccessory, removeItem } from './InventorySystem';
 import { damageWallBoss } from './WallBossSystem';
 import { damageWormSegment } from './WormBossSystem';
 
@@ -241,6 +245,7 @@ export function damagePlayer(
     player.hp = 0;
     player.dead = true;
     player.respawnTimer = 3.0;
+    player.mountedSlime = false;
   }
 
   return damage;
@@ -417,15 +422,26 @@ function dropEnemyLoot(state: GameState, enemy: EnemyEntity, callbacks?: CombatC
     return;
   }
 
+  if (enemy.kind === 'slime') {
+    const slimeCenter = enemyCenter(enemy);
+    spawnLoot(
+      state,
+      slimeCenter.x,
+      slimeCenter.y,
+      'gel',
+      1 + Math.floor(Math.random() * 3),
+      callbacks,
+    );
+    return;
+  }
+
   if (Math.random() > 0.65) {
     return;
   }
 
   let itemId: ItemId;
   let count = 1;
-  if (enemy.kind === 'slime') {
-    itemId = Math.random() < 0.5 ? 'mushroom' : 'copper_ore';
-  } else if (enemy.kind === 'zombie') {
+  if (enemy.kind === 'zombie') {
     if (Math.random() < 0.5) {
       itemId = 'iron_ore';
     } else {
@@ -455,6 +471,9 @@ function killEnemy(
   callbacks?.onFloatingText?.(center.x, center.y - 18, `+${reward}金`, '#facc15');
   callbacks?.onSpawnParticle?.(center.x, center.y, '#f97316', 12);
   dropEnemyLoot(state, enemy, callbacks);
+  if (enemy.kind === 'slime') {
+    onSlimeKilledDuringRain(state, callbacks);
+  }
 }
 
 function hurtEnemy(
@@ -477,6 +496,82 @@ function hurtEnemy(
   }
 }
 
+/** Applies mounted stomp damage while reusing the normal kill and loot flow. */
+export function stompEnemy(
+  state: GameState,
+  enemy: EnemyEntity,
+  damage: number,
+  callbacks?: CombatCallbacks,
+): void {
+  if (enemy.invulnTimer > 0 || enemy.hp <= 0) {
+    return;
+  }
+  hurtEnemy(state, enemy, Math.max(1, Math.round(damage)), 0, callbacks);
+}
+
+export interface MountedStompResult {
+  stomped: boolean;
+  x: number;
+  y: number;
+}
+
+/**
+ * Resolves the slime mount's foot hitbox against ordinary enemies. On a
+ * successful stomp the player bounces upward and receives brief invulnerability,
+ * matching the Terraria slime mount feel. Royal Gel protects slimes.
+ */
+export function performMountedStomp(
+  state: GameState,
+  damage: number,
+  callbacks?: CombatCallbacks,
+): MountedStompResult {
+  const player = state.player;
+  const result: MountedStompResult = {
+    stomped: false,
+    x: player.x + player.width / 2,
+    y: player.y + player.height,
+  };
+  if (!player.mountedSlime || player.dead || player.vy <= 40) {
+    return result;
+  }
+
+  const footLeft = player.x - 2;
+  const footWidth = player.width + 4;
+  const footTop = player.y + player.height - 10;
+  const footHeight = 12;
+  const royalGel = hasAccessory(player, 'royal_gel');
+
+  for (let index = state.enemies.length - 1; index >= 0; index -= 1) {
+    const enemy = state.enemies[index];
+    if (enemy.invulnTimer > 0 || enemy.hp <= 0) {
+      continue;
+    }
+    if (enemy.kind === 'slime' && royalGel) {
+      continue;
+    }
+    const upperBottom = enemy.y + enemy.height * 0.65;
+    const overlapsFeet =
+      footLeft < enemy.x + enemy.width &&
+      footLeft + footWidth > enemy.x &&
+      footTop < upperBottom + 6 &&
+      footTop + footHeight > enemy.y;
+    if (!overlapsFeet) {
+      continue;
+    }
+    stompEnemy(state, enemy, damage, callbacks);
+    result.stomped = true;
+    result.x = enemy.x + enemy.width / 2;
+    result.y = enemy.y - 4;
+  }
+
+  if (result.stomped) {
+    player.vy = -420;
+    player.onGround = false;
+    player.invulnTimer = Math.max(player.invulnTimer, 0.25);
+  }
+  return result;
+}
+
 export function updateEnemies(
   state: GameState,
   dt: number,
@@ -484,6 +579,7 @@ export function updateEnemies(
 ): void {
   const player = state.player;
   const world = state.world;
+  const royalGel = hasAccessory(player, 'royal_gel');
 
   // Remove enemies that wandered far away, freeing spawn slots.
   const center = playerCenter(player);
@@ -517,9 +613,10 @@ export function updateEnemies(
   for (const enemy of state.enemies) {
     enemy.invulnTimer = Math.max(0, enemy.invulnTimer - dt);
 
+    const neutralSlime = royalGel && enemy.kind === 'slime';
     const enemyPos = enemyCenter(enemy);
     const dirX = center.x < enemyPos.x ? -1 : 1;
-    enemy.facing = dirX;
+    enemy.facing = neutralSlime ? (enemy.vx < 0 ? -1 : 1) : dirX;
 
     if (enemy.kind === 'eye_minion') {
       // Reserved for the boss fight: fly straight through terrain.
@@ -565,7 +662,10 @@ export function updateEnemies(
       let jumped = false;
 
       if (enemy.kind === 'slime') {
-        if (enemy.onGround) {
+        if (neutralSlime) {
+          // Royal Gel turns ordinary slimes into harmless, stationary critters.
+          enemy.vx = 0;
+        } else if (enemy.onGround) {
           if (enemy.aiTimer <= 0) {
             enemy.vx = dirX * 95;
             enemy.vy = -260;
@@ -600,6 +700,7 @@ export function updateEnemies(
 
     if (
       !player.dead &&
+      !neutralSlime &&
       rectsOverlap(
         enemy.x,
         enemy.y,
@@ -695,6 +796,22 @@ export function performMeleeAttack(
     )
   ) {
     damageBoss(state, damage, callbacks);
+  }
+
+  const kingSlime = state.kingSlime;
+  if (
+    kingSlime?.active &&
+    circleIntersectsRect(
+      kingSlime.x,
+      kingSlime.y,
+      kingSlime.radius + 8,
+      minX,
+      minY,
+      maxX - minX,
+      maxY - minY,
+    )
+  ) {
+    damageKingSlime(state, damage, callbacks);
   }
 
   const wall = state.wallBoss;
@@ -1004,6 +1121,18 @@ export function updateProjectiles(
         const bossRadius = state.boss.radius + 4;
         if (bossDx * bossDx + bossDy * bossDy <= bossRadius * bossRadius) {
           damageBoss(state, projectile.damage, callbacks);
+          destroyed = true;
+          break;
+        }
+      }
+
+      const kingSlime = state.kingSlime;
+      if (kingSlime?.active) {
+        const kingDx = projectile.x - kingSlime.x;
+        const kingDy = projectile.y - kingSlime.y;
+        const kingRadius = kingSlime.radius + 4;
+        if (kingDx * kingDx + kingDy * kingDy <= kingRadius * kingRadius) {
+          damageKingSlime(state, projectile.damage, callbacks);
           destroyed = true;
           break;
         }

@@ -12,6 +12,7 @@ import type {
   BossState,
   EnemyEntity,
   GameState,
+  KingSlimeState,
   NpcEntity,
   ProjectileEntity,
   WallOfFleshState,
@@ -28,6 +29,8 @@ interface Star {
 }
 
 const WALL_HALF_WIDTH = 34;
+
+const SLIME_RAIN_COLORS = ['#38bdf8', '#4ade80', '#a855f7', '#f472b6', '#facc15'];
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -167,6 +170,7 @@ export class GameRenderer {
     this.drawProjectiles(state);
     this.drawPlayer(state);
     this.drawBoss(state);
+    this.drawKingSlime(state);
     this.drawWormBoss(state);
     this.drawWallBoss(state);
     this.drawParticles(state);
@@ -239,6 +243,73 @@ export class GameRenderer {
       const y = height * 0.62 - Math.sin(nightPhase * Math.PI) * height * 0.5;
       this.drawCelestial(x, y, 12, '#e5edff', '#a9bddf', night);
     }
+
+    this.drawSlimeRainSky(state, width, height, now);
+  }
+
+  /**
+   * Miniature slime shower painted into the sky layer. Positions are derived
+   * purely from time and the drop index, so no per-frame arrays are allocated.
+   */
+  private drawSlimeRainSky(
+    state: GameState,
+    width: number,
+    height: number,
+    now: number,
+  ): void {
+    const rain = state.slimeRain;
+    if (!rain?.active) {
+      return;
+    }
+    const ctx = this.ctx;
+    const colors = SLIME_RAIN_COLORS;
+    const count = 18 + (Math.abs(Math.floor(state.world.seed)) % 7);
+    const rainfall = Math.max(40, height * 0.82);
+    const bossArrived = rain.bossSummoned || (state.kingSlime?.active ?? false);
+    ctx.save();
+    for (let index = 0; index < count; index += 1) {
+      const speed = 0.00004 + (index % 5) * 0.000012;
+      const progress =
+        (now * speed + index * 0.137 + (index % 7) * 0.041) % 1;
+      const drift = Math.sin(now * 0.0007 + index * 1.93) * 10;
+      const x =
+        ((index * 0.618 + 0.11) % 1) * width + drift;
+      const y = 12 + progress * rainfall;
+      const size = 2.6 + (index % 4) * 0.7;
+      const edgeFade = Math.min(1, progress * 6, (1 - progress) * 5);
+      ctx.globalAlpha = clamp01(edgeFade * (bossArrived ? 0.5 : 0.66));
+      ctx.fillStyle = colors[index % colors.length];
+      // Dome-shaped mini slime: rounded top, slightly flattened base.
+      ctx.beginPath();
+      ctx.moveTo(x - size, y + size * 0.55);
+      ctx.quadraticCurveTo(x - size, y - size * 0.7, x, y - size * 0.85);
+      ctx.quadraticCurveTo(x + size, y - size * 0.7, x + size, y + size * 0.55);
+      ctx.quadraticCurveTo(x, y + size, x - size, y + size * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.fillRect(
+        Math.round(x - size * 0.5),
+        Math.round(y - size * 0.32),
+        1,
+        1,
+      );
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(
+        Math.round(x - size * 0.38),
+        Math.round(y - size * 0.05),
+        1,
+        1,
+      );
+      ctx.fillRect(
+        Math.round(x + size * 0.24),
+        Math.round(y - size * 0.05),
+        1,
+        1,
+      );
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   private drawCelestial(
@@ -1679,14 +1750,100 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  /**
+   * Squashy blue slime mount drawn under the player's feet. It stretches while
+   * airborne and flattens on landing, with a little gold saddle on top.
+   */
+  private drawSlimeMount(
+    centerX: number,
+    footY: number,
+    player: GameState['player'],
+  ): void {
+    const ctx = this.ctx;
+    const wobble = Math.sin(player.animTimer * 9) * 0.035;
+    const airborne = !player.onGround;
+    const scaleX = (airborne ? 0.9 : 1.14) + wobble;
+    const scaleY = airborne ? 1.16 : 0.86 - wobble;
+    const width = 15;
+    const height = 16;
+    ctx.save();
+    ctx.translate(Math.round(centerX), footY);
+    ctx.scale(scaleX, scaleY);
+
+    const body = ctx.createRadialGradient(
+      -width * 0.35,
+      -height * 0.82,
+      2,
+      0,
+      -height * 0.35,
+      width * 1.35,
+    );
+    body.addColorStop(0, 'rgba(224, 247, 255, 0.98)');
+    body.addColorStop(0.38, 'rgba(125, 211, 252, 0.97)');
+    body.addColorStop(0.76, 'rgba(14, 165, 233, 0.96)');
+    body.addColorStop(1, 'rgba(3, 105, 161, 0.98)');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.moveTo(-width, 0);
+    ctx.quadraticCurveTo(-width, -height * 0.9, 0, -height);
+    ctx.quadraticCurveTo(width, -height * 0.9, width, 0);
+    ctx.quadraticCurveTo(0, height * 0.24, -width, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#075985';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    // Bottom shading and glassy highlight.
+    ctx.fillStyle = 'rgba(8, 47, 73, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(0, -1.5, width * 0.72, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.ellipse(-5, -10.5, 2.7, 3.6, -0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.beginPath();
+    ctx.arc(6.5, -8, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(8, 47, 73, 0.7)';
+    ctx.beginPath();
+    ctx.arc(-4.5, -5.5, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(4.5, -5.5, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Gold saddle resting on the slime's crown.
+    const saddleY = -height + 1.5;
+    ctx.fillStyle = '#b45309';
+    ctx.beginPath();
+    ctx.ellipse(0, saddleY + 1, 7.5, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.ellipse(0, saddleY, 7, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillRect(-4, saddleY - 1, 5, 1);
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(-1, saddleY - 3, 2, 3);
+    ctx.fillStyle = '#fde68a';
+    ctx.fillRect(-0.5, saddleY - 3, 1, 1);
+    ctx.restore();
+  }
+
   private drawPlayer(state: GameState): void {
     const p = state.player;
     if (p.dead) {
       return;
     }
     const ctx = this.ctx;
+    const mounted = p.mountedSlime === true;
+    const footY = Math.round(p.y + p.height);
     const x = Math.round(p.x);
-    const y = Math.round(p.y);
+    const y = Math.round(p.y) - (mounted ? 12 : 0);
     const blink = p.invulnTimer > 0 && Math.floor(p.invulnTimer * 24) % 2 === 0;
     const sprite = this.atlas.getEntitySprite('player');
     const moving = p.onGround && Math.abs(p.vx) > 12;
@@ -1695,8 +1852,20 @@ export class GameRenderer {
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
     ctx.beginPath();
-    ctx.ellipse(x + p.width / 2, y + p.height + 1, 7, 2.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(
+      x + p.width / 2,
+      footY + 1,
+      mounted ? 11 : 7,
+      mounted ? 3.2 : 2.5,
+      0,
+      0,
+      Math.PI * 2,
+    );
     ctx.fill();
+
+    if (mounted) {
+      this.drawSlimeMount(x + p.width / 2, footY, p);
+    }
 
     if (p.equippedArmor === 'demonite_armor') {
       const auraCX = x + p.width / 2;
@@ -2263,6 +2432,278 @@ export class GameRenderer {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
+
+    ctx.restore();
+  }
+
+  private traceKingSlimeBody(
+    ctx: CanvasRenderingContext2D,
+    radius: number,
+  ): void {
+    ctx.beginPath();
+    ctx.moveTo(-radius, 0);
+    ctx.bezierCurveTo(
+      -radius,
+      -radius * 0.92,
+      -radius * 0.68,
+      -radius * 1.3,
+      0,
+      -radius * 1.34,
+    );
+    ctx.bezierCurveTo(
+      radius * 0.68,
+      -radius * 1.3,
+      radius,
+      -radius * 0.92,
+      radius,
+      0,
+    );
+    ctx.quadraticCurveTo(radius * 0.45, radius * 0.18, 0, radius * 0.2);
+    ctx.quadraticCurveTo(-radius * 0.45, radius * 0.18, -radius, 0);
+    ctx.closePath();
+  }
+
+  private drawKingSlime(state: GameState): void {
+    const king = state.kingSlime;
+    if (!king?.active) {
+      return;
+    }
+    const camera = state.camera;
+    const extent = king.radius * 1.6 + 48;
+    if (
+      king.x < camera.x - extent ||
+      king.x > camera.x + camera.width + extent ||
+      king.y < camera.y - extent ||
+      king.y > camera.y + camera.height + extent
+    ) {
+      return;
+    }
+
+    const ctx = this.ctx;
+    const now = performance.now();
+    const alpha = clamp01(king.teleportAlpha);
+    if (alpha <= 0.01) {
+      return;
+    }
+    const radius = Math.max(14, king.radius);
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.0034);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // Squash/stretch around the slime's bottom-center contact point.
+    ctx.translate(king.x, king.y + radius);
+    ctx.scale(Math.max(0.35, king.squashX), Math.max(0.35, king.squashY));
+
+    // Soft ground glow beneath the jelly body.
+    const groundGlow = ctx.createRadialGradient(
+      0,
+      0,
+      radius * 0.2,
+      0,
+      0,
+      radius * 1.35,
+    );
+    groundGlow.addColorStop(0, 'rgba(56, 189, 248, 0.32)');
+    groundGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+    ctx.fillStyle = groundGlow;
+    ctx.fillRect(-radius * 1.5, -radius * 0.5, radius * 3, radius * 1.2);
+
+    // Bright blue dome-shaped body.
+    const body = ctx.createRadialGradient(
+      -radius * 0.38,
+      -radius * 0.92,
+      radius * 0.12,
+      0,
+      -radius * 0.58,
+      radius * 1.55,
+    );
+    body.addColorStop(0, 'rgba(240, 249, 255, 0.98)');
+    body.addColorStop(0.3, 'rgba(125, 211, 252, 0.97)');
+    body.addColorStop(0.64, 'rgba(56, 189, 248, 0.94)');
+    body.addColorStop(0.88, 'rgba(2, 132, 199, 0.94)');
+    body.addColorStop(1, 'rgba(7, 89, 133, 0.96)');
+    this.traceKingSlimeBody(ctx, radius);
+    ctx.fillStyle = body;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(7, 89, 133, 0.95)';
+    ctx.lineWidth = Math.max(1.6, radius * 0.045);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(224, 247, 255, 0.42)';
+    ctx.lineWidth = 1;
+    this.traceKingSlimeBody(ctx, radius * 0.93);
+    ctx.stroke();
+
+    // Translucent bubbles suspended inside the gel.
+    ctx.save();
+    this.traceKingSlimeBody(ctx, radius);
+    ctx.clip();
+    for (let index = 0; index < 7; index += 1) {
+      const bubbleX =
+        Math.sin(now * 0.0011 + index * 2.13) * radius * 0.46;
+      const bubbleY =
+        -radius * (0.22 + ((index * 0.137 + now * 0.00008) % 0.82));
+      const bubbleR = radius * (0.045 + (index % 3) * 0.016);
+      ctx.fillStyle = `rgba(224, 247, 255, ${(0.3 + pulse * 0.18).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(bubbleX, bubbleY, bubbleR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Floating black ninja silhouette, gently bobbing and swaying inside.
+    const bob = Math.sin(now * 0.0024) * radius * 0.035;
+    const sway =
+      Math.sin(now * 0.0016) * 0.055 +
+      clamp(king.vx / 1400, -0.08, 0.08);
+    ctx.save();
+    ctx.translate(0, -radius * 0.56);
+    ctx.rotate(sway);
+
+    // Crimson headband ribbons trail behind the hood.
+    ctx.strokeStyle = '#b91c1c';
+    ctx.lineCap = 'round';
+    for (let ribbon = 0; ribbon < 2; ribbon += 1) {
+      const wave = Math.sin(now * 0.004 + ribbon * 1.7) * radius * 0.05;
+      ctx.lineWidth = radius * (0.03 - ribbon * 0.006);
+      ctx.beginPath();
+      ctx.moveTo(-radius * 0.13, -radius * 0.3 + bob + ribbon * radius * 0.04);
+      ctx.quadraticCurveTo(
+        -radius * 0.36,
+        -radius * 0.34 + bob + wave,
+        -radius * 0.55,
+        -radius * 0.22 + bob + wave * 1.4,
+      );
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+
+    // Torso and hood silhouette.
+    ctx.fillStyle = '#0b1220';
+    ctx.beginPath();
+    ctx.ellipse(
+      0,
+      bob + radius * 0.02,
+      radius * 0.21,
+      radius * 0.26,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, -radius * 0.29 + bob, radius * 0.165, 0, Math.PI * 2);
+    ctx.fill();
+    // Shoulder pads / scarf knot keep the ninja readable at a distance.
+    ctx.beginPath();
+    ctx.ellipse(
+      -radius * 0.19,
+      -radius * 0.1 + bob,
+      radius * 0.1,
+      radius * 0.07,
+      -0.35,
+      0,
+      Math.PI * 2,
+    );
+    ctx.ellipse(
+      radius * 0.19,
+      -radius * 0.1 + bob,
+      radius * 0.1,
+      radius * 0.07,
+      0.35,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+
+    // Red eye band and pale eye glints.
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(
+      -radius * 0.16,
+      -radius * 0.32 + bob,
+      radius * 0.32,
+      radius * 0.035,
+    );
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(
+      -radius * 0.09,
+      -radius * 0.3 + bob,
+      radius * 0.035,
+      radius * 0.02,
+    );
+    ctx.fillRect(
+      radius * 0.045,
+      -radius * 0.3 + bob,
+      radius * 0.035,
+      radius * 0.02,
+    );
+    ctx.restore();
+
+    // Damage flash: a soft white wash over the whole body.
+    if (king.invulnTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = alpha * (0.24 + pulse * 0.22);
+      this.traceKingSlimeBody(ctx, radius);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Oversized golden crown with a ruby, tilting with horizontal motion.
+    const crownTilt =
+      clamp(king.vx / 900, -0.24, 0.24) + Math.sin(now * 0.0015) * 0.03;
+    ctx.save();
+    ctx.translate(0, -radius * 1.3);
+    ctx.rotate(crownTilt);
+    const crownWidth = radius * 0.72;
+    const crownHeight = radius * 0.5;
+    const gold = ctx.createLinearGradient(
+      -crownWidth,
+      -crownHeight,
+      crownWidth,
+      2,
+    );
+    gold.addColorStop(0, '#fff7c2');
+    gold.addColorStop(0.3, '#fde047');
+    gold.addColorStop(0.68, '#f59e0b');
+    gold.addColorStop(1, '#b45309');
+    ctx.fillStyle = gold;
+    ctx.beginPath();
+    ctx.moveTo(-crownWidth, 0);
+    ctx.lineTo(-crownWidth, -crownHeight * 0.45);
+    ctx.lineTo(-crownWidth * 0.55, -crownHeight * 0.1);
+    ctx.lineTo(-crownWidth * 0.3, -crownHeight);
+    ctx.lineTo(0, -crownHeight * 0.3);
+    ctx.lineTo(crownWidth * 0.3, -crownHeight);
+    ctx.lineTo(crownWidth * 0.55, -crownHeight * 0.1);
+    ctx.lineTo(crownWidth, -crownHeight * 0.45);
+    ctx.lineTo(crownWidth, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = Math.max(1, radius * 0.025);
+    ctx.stroke();
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(-crownWidth * 0.86, -crownHeight * 0.34, 1.5, radius * 0.1);
+    ctx.fillRect(-crownWidth * 0.23, -crownHeight * 0.86, 1.5, radius * 0.09);
+    ctx.fillRect(crownWidth * 0.33, -crownHeight * 0.86, 1.5, radius * 0.09);
+
+    // Ruby set into the crown band.
+    ctx.fillStyle = '#7f1d1d';
+    ctx.beginPath();
+    ctx.arc(0, -crownHeight * 0.16, radius * 0.085, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath();
+    ctx.arc(0, -crownHeight * 0.16, radius * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fecaca';
+    ctx.fillRect(-1, -crownHeight * 0.16 - 1, 1, 1);
+    ctx.fillStyle = '#92400e';
+    ctx.fillRect(-crownWidth, -radius * 0.02, crownWidth * 2, radius * 0.035);
+    ctx.restore();
 
     ctx.restore();
   }
@@ -2853,7 +3294,9 @@ export class GameRenderer {
     const wormActive = worm !== undefined && worm.active && worm.segments.length > 0;
     const wall = state.wallBoss;
     const wallActive = wall !== undefined && wall.active;
-    if (!eyeActive && !wormActive && !wallActive) {
+    const king = state.kingSlime;
+    const kingActive = king !== undefined && king.active;
+    if (!eyeActive && !wormActive && !wallActive && !kingActive) {
       return;
     }
     const barWidth = Math.max(180, Math.min(420, viewWidth - 260));
@@ -2870,8 +3313,84 @@ export class GameRenderer {
     }
     if (wallActive && wall) {
       this.drawWallBossBar(wall, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
+    }
+    if (kingActive && king) {
+      this.drawKingSlimeBossBar(king, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
     }
     this.ctx.textAlign = 'left';
+  }
+
+  private drawKingSlimeBossBar(
+    king: KingSlimeState,
+    barWidth: number,
+    y: number,
+  ): void {
+    const ctx = this.ctx;
+    const viewWidth = this.canvas.width / this.pixelRatio();
+    const barHeight = 13;
+    const x = Math.round((viewWidth - barWidth) / 2);
+    const ratio = clamp01(king.hp / Math.max(1, king.maxHp));
+    const frameColor = 'rgba(56, 189, 248, 0.86)';
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 15, 26, 0.88)';
+    roundedRect(ctx, x - 10, y - 25, barWidth + 20, 48, 6);
+    ctx.fill();
+    ctx.strokeStyle = frameColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = '#7dd3fc';
+    for (const cx of [x - 7, x + barWidth + 7]) {
+      ctx.fillRect(cx - 1, y - 22, 2, 2);
+      ctx.fillRect(cx - 1, y + 18, 2, 2);
+    }
+
+    ctx.font = 'bold 12px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillText('史莱姆王', x, y - 9);
+
+    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`${Math.ceil(king.hp)} / ${king.maxHp}`, x + barWidth, y - 9);
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    roundedRect(ctx, x, y, barWidth, barHeight, 3);
+    ctx.fill();
+
+    if (ratio > 0) {
+      const fillWidth = Math.max(1, (barWidth - 2) * ratio);
+      const gradient = ctx.createLinearGradient(x, 0, x + barWidth, 0);
+      gradient.addColorStop(0, '#082f49');
+      gradient.addColorStop(0.32, '#0369a1');
+      gradient.addColorStop(0.64, '#0ea5e9');
+      gradient.addColorStop(0.88, '#38bdf8');
+      gradient.addColorStop(1, '#bae6fd');
+      ctx.fillStyle = gradient;
+      roundedRect(ctx, x + 1, y + 1, fillWidth, barHeight - 2, 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+      ctx.fillRect(x + 2, y + 2, Math.max(0, fillWidth - 2), 2);
+    }
+
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 10; i += 1) {
+      const tickX = x + (barWidth * i) / 10;
+      ctx.beginPath();
+      ctx.moveTo(tickX, y + 2);
+      ctx.lineTo(tickX, y + barHeight - 2);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = frameColor;
+    roundedRect(ctx, x, y, barWidth, barHeight, 3);
+    ctx.stroke();
+    ctx.restore();
   }
 
   private drawEyeBossBar(boss: BossState, barWidth: number, y: number): void {
