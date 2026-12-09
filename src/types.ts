@@ -153,7 +153,15 @@ export type ItemId =
   | 'frost_core'
   | 'ice_blade'
   | 'mandible_blade'
-  | 'blade_of_grass';
+  | 'blade_of_grass'
+  // v1.1.0 Invasion Events & Rewards
+  | 'blood_tear'
+  | 'goblin_standard'
+  | 'martian_beacon'
+  | 'vampire_knives'
+  | 'shadowflame_knife'
+  | 'influx_waver'
+  | 'cosmic_car_key';
 
 export type ItemCategory =
   | 'block'
@@ -305,6 +313,7 @@ export interface PlayerState {
   miningTarget: MiningTarget | null;
   animTimer: number;
   mountedSlime?: boolean;
+  mountedUfo?: boolean;
 }
 
 export interface DropEntity {
@@ -326,7 +335,11 @@ export type EnemyKind =
   | 'eater'
   | 'ice_slime'
   | 'antlion'
-  | 'hornet';
+  | 'hornet'
+  | 'blood_zombie'
+  | 'goblin_warrior'
+  | 'goblin_sorcerer'
+  | 'martian_saucer';
 
 export interface EnemyEntity {
   id: number;
@@ -808,7 +821,12 @@ export type ProjectileKind =
   | 'seedler_nut'
   | 'seedler_shard'
   | 'spore_orb'
-  | 'ice_bolt';
+  | 'ice_bolt'
+  | 'chaos_ball'
+  | 'martian_laser'
+  | 'vampire_knife'
+  | 'shadowflame_dagger'
+  | 'influx_beam';
 
 export interface ProjectileEntity {
   id: number;
@@ -894,6 +912,17 @@ export interface WeatherState {
   lightningFlash: number; // 0..1 brief flash during heavy rain
 }
 
+export type InvasionKind = 'blood_moon' | 'goblin_army' | 'martian_madness';
+
+export interface InvasionState {
+  active: boolean;
+  kind: InvasionKind | null;
+  kills: number;
+  targetKills: number;
+  spawnTimer: number;
+  clearedCounts: Record<InvasionKind, number>;
+}
+
 export interface GameState {
   world: WorldData;
   player: PlayerState;
@@ -944,4 +973,5 @@ export interface GameState {
   statusMessageTimer: number;
   fishingBobber?: FishingBobberState | null;
   weather?: WeatherState;
+  invasion?: InvasionState;
 }

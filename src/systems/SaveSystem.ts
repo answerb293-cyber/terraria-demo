@@ -20,6 +20,7 @@ import { createInitialSkeletronPrime } from './SkeletronPrimeSystem';
 import { createInitialMoonLord } from './MoonLordSystem';
 import { createInitialQueenBee } from './QueenBeeSystem';
 import { createInitialPlantera } from './PlanteraSystem';
+import { createInitialInvasion } from './InvasionSystem';
 
 export const SAVE_STORAGE_KEY = 'terraria_demo_save_v3';
 
@@ -129,6 +130,7 @@ export function serializeGameState(state: GameState): string {
       trashSlot: player.trashSlot ?? null,
       selectedSlot: player.selectedSlot,
       mountedSlime: player.mountedSlime ?? false,
+      mountedUfo: player.mountedUfo ?? false,
     },
     npcs: (state.npcs ?? []).map((npc) => ({
       id: npc.id,
@@ -219,6 +221,9 @@ export function serializeGameState(state: GameState): string {
       : undefined,
     hardmodeUnlocked: state.hardmodeUnlocked ?? false,
     hardmodeOresBlessed: state.hardmodeOresBlessed ?? false,
+    invasionCleared: state.invasion
+      ? { ...state.invasion.clearedCounts }
+      : undefined,
     weather: state.weather
       ? {
           kind: state.weather.kind,
@@ -789,6 +794,14 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     mountedSlime = playerRaw.mountedSlime;
   }
 
+  let mountedUfo = false;
+  if (playerRaw.mountedUfo !== undefined) {
+    if (typeof playerRaw.mountedUfo !== 'boolean') {
+      return false;
+    }
+    mountedUfo = playerRaw.mountedUfo;
+  }
+
   const equippedRaw = playerRaw.equippedArmor;
   let equippedArmor: ItemId | null;
   if (equippedRaw === null) {
@@ -1042,6 +1055,40 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     hardmodeOresBlessed = parsed.hardmodeOresBlessed;
   }
 
+  // Legacy saves predate invasions: missing counts default to zero.
+  let invasionCleared:
+    | Record<'blood_moon' | 'goblin_army' | 'martian_madness', number>
+    | undefined;
+  if (parsed.invasionCleared !== undefined) {
+    const raw = parsed.invasionCleared;
+    if (!isRecord(raw)) {
+      return false;
+    }
+    const counts: Record<
+      'blood_moon' | 'goblin_army' | 'martian_madness',
+      number
+    > = {
+      blood_moon: 0,
+      goblin_army: 0,
+      martian_madness: 0,
+    };
+    for (const kind of [
+      'blood_moon',
+      'goblin_army',
+      'martian_madness',
+    ] as const) {
+      const value = raw[kind];
+      if (value === undefined) {
+        continue;
+      }
+      if (!isFiniteNumber(value) || !Number.isInteger(value) || value < 0) {
+        return false;
+      }
+      counts[kind] = value;
+    }
+    invasionCleared = counts;
+  }
+
   // Legacy saves predate weather entirely: fall back to a clean sky.
   let weather: WeatherState;
   if (parsed.weather !== undefined) {
@@ -1100,6 +1147,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   player.trashSlot = trashSlot;
   player.selectedSlot = selectedSlotRaw;
   player.mountedSlime = mountedSlime;
+  player.mountedUfo = mountedUfo;
   if (npcs !== undefined) {
     state.npcs = npcs;
   }
@@ -1213,6 +1261,15 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   restoredPlantera.defeatedCount = planteraDefeatedCount ?? 0;
   state.plantera = restoredPlantera;
   state.planteraVictoryShown = false;
+
+  const restoredInvasion = createInitialInvasion();
+  if (invasionCleared) {
+    restoredInvasion.clearedCounts = {
+      ...restoredInvasion.clearedCounts,
+      ...invasionCleared,
+    };
+  }
+  state.invasion = restoredInvasion;
 
   state.checklistOpen = false;
   state.grapple = null;

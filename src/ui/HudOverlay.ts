@@ -23,6 +23,7 @@ import {
   isNearWorkbench,
 } from '../systems/InventorySystem';
 import { getWeatherLabel } from '../systems/WeatherSystem';
+import { getInvasionLabel } from '../systems/InvasionSystem';
 import { renderBossChecklistHtml } from './BossChecklist';
 import { renderNpcDirectoryHtml } from './NpcDirectory';
 import {
@@ -124,7 +125,7 @@ const HUD_CSS = `
 }
 .tr-toast {
   position: absolute;
-  top: 8px;
+  top: 44px;
   left: 50%;
   z-index: 55;
   max-width: min(60vw, 560px);
@@ -1349,6 +1350,13 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   ice_blade: '寒冰刃',
   mandible_blade: '蚁狮刃',
   blade_of_grass: '草剑',
+  blood_tear: '血泪',
+  goblin_standard: '哥布旗',
+  martian_beacon: '火星标',
+  vampire_knives: '吸血刀',
+  shadowflame_knife: '影焰刀',
+  influx_waver: '波涌刃',
+  cosmic_car_key: '飞碟钥',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1725,6 +1733,8 @@ export class HudOverlay {
       rainActive &&
       (rain.bossSummoned === true || state.kingSlime?.active === true);
     const mounted = state.player.mountedSlime === true;
+    const mountedUfo = state.player.mountedUfo === true;
+    const invasion = state.invasion;
     const blessingSecs = Math.ceil(Math.max(0, state.player.dryadBlessingTimer ?? 0));
     const statusSignature = [
       rainActive ? 'rain' : 'dry',
@@ -1732,6 +1742,11 @@ export class HudOverlay {
       rain?.targetKills ?? 15,
       kingArrived ? 'boss' : 'normal',
       mounted ? 'mount' : 'walk',
+      invasion?.active ? 'invasion' : 'calm',
+      invasion?.kind ?? 'none',
+      invasion?.kills ?? 0,
+      invasion?.targetKills ?? 0,
+      mountedUfo ? 'ufo' : 'ground',
       blessingSecs,
     ].join('|');
     if (statusSignature !== this.lastStatusSignature) {
@@ -1754,8 +1769,52 @@ export class HudOverlay {
             </div>
           </div>`);
       }
+      if (invasion?.active && invasion.kind) {
+        const target = Math.max(1, invasion.targetKills);
+        const kills = Math.max(0, Math.min(invasion.kills, target));
+        const percent = Math.max(0, Math.min(100, Math.round((kills / target) * 100)));
+        const theme =
+          invasion.kind === 'blood_moon'
+            ? {
+                border: 'rgba(239,68,68,0.68)',
+                background: 'linear-gradient(180deg, rgba(69,10,10,0.95), rgba(15,8,12,0.94))',
+                title: '#fecaca',
+                fill: 'linear-gradient(90deg, #7f1d1d, #ef4444, #fca5a5)',
+                glow: 'rgba(239,68,68,0.65)',
+              }
+            : invasion.kind === 'goblin_army'
+              ? {
+                  border: 'rgba(168,85,247,0.68)',
+                  background: 'linear-gradient(180deg, rgba(36,20,54,0.95), rgba(6,24,18,0.94))',
+                  title: '#e9d5ff',
+                  fill: 'linear-gradient(90deg, #065f46, #10b981, #a855f7)',
+                  glow: 'rgba(168,85,247,0.6)',
+                }
+              : {
+                  border: 'rgba(6,182,212,0.68)',
+                  background: 'linear-gradient(180deg, rgba(8,47,73,0.95), rgba(28,25,10,0.94))',
+                  title: '#a5f3fc',
+                  fill: 'linear-gradient(90deg, #0e7490, #06b6d4, #facc15)',
+                  glow: 'rgba(6,182,212,0.65)',
+                };
+        capsules.push(`
+          <div class="tr-rain-capsule" style="border-color:${theme.border};background:${theme.background}">
+            <div class="tr-rain-head">
+              <span class="tr-rain-title" style="color:${theme.title}">${getInvasionLabel(invasion.kind)} · 击杀 ${kills} / ${target}</span>
+              <span class="tr-rain-sub" style="color:${theme.title}">${percent}%</span>
+            </div>
+            <div class="tr-rain-track" style="border-color:${theme.border}">
+              <div class="tr-rain-fill" style="width:${percent}%;background:${theme.fill};box-shadow:0 0 6px ${theme.glow}"></div>
+            </div>
+          </div>`);
+      }
       if (mounted) {
         capsules.push('<div class="tr-mount-badge">史莱姆坐骑 (R 下马)</div>');
+      }
+      if (mountedUfo) {
+        capsules.push(
+          '<div class="tr-mount-badge" style="border-color:rgba(56,189,248,0.65);background:rgba(8,51,68,0.92);color:#a5f3fc">🛸 宇宙飞碟 UFO (U 降落)</div>',
+        );
       }
       if (blessingSecs > 0) {
         capsules.push(

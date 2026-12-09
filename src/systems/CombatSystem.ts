@@ -22,6 +22,7 @@ import {
   onSlimeKilledDuringRain,
 } from './KingSlimeSystem';
 import { getPlayerDefense, hasAccessory, removeItem } from './InventorySystem';
+import { onInvasionEnemyKilled } from './InvasionSystem';
 import { damageWallBoss } from './WallBossSystem';
 import { damageWormSegment } from './WormBossSystem';
 import { damageSkeletronPart } from './SkeletronSystem';
@@ -128,6 +129,10 @@ const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   ice_slime: { hp: 46, damage: 14, width: 16, height: 12 },
   antlion: { hp: 56, damage: 17, width: 18, height: 16 },
   hornet: { hp: 62, damage: 19, width: 18, height: 16 },
+  blood_zombie: { hp: 72, damage: 18, width: 14, height: 26 },
+  goblin_warrior: { hp: 85, damage: 20, width: 14, height: 26 },
+  goblin_sorcerer: { hp: 68, damage: 18, width: 14, height: 26 },
+  martian_saucer: { hp: 180, damage: 28, width: 34, height: 20 },
 };
 
 const COIN_REWARDS: Record<EnemyKind, number> = {
@@ -138,6 +143,10 @@ const COIN_REWARDS: Record<EnemyKind, number> = {
   ice_slime: 16,
   antlion: 20,
   hornet: 24,
+  blood_zombie: 24,
+  goblin_warrior: 22,
+  goblin_sorcerer: 28,
+  martian_saucer: 55,
 };
 
 /** Per-state spawn timers. GameState deliberately has no spawn bookkeeping field. */
@@ -188,6 +197,28 @@ function enemyCenter(enemy: EnemyEntity): { x: number; y: number } {
     x: enemy.x + enemy.width / 2,
     y: enemy.y + enemy.height / 2,
   };
+}
+
+/**
+ * Vampire Knives lifesteal: each knife hit restores a small amount of HP,
+ * capped by the player's missing health and by the 3 HP per-hit budget.
+ */
+function applyVampireLifesteal(
+  state: GameState,
+  projectile: ProjectileEntity,
+  callbacks?: CombatCallbacks,
+): void {
+  if (projectile.kind !== 'vampire_knife') {
+    return;
+  }
+  const player = state.player;
+  if (player.dead || player.hp >= player.maxHp) {
+    return;
+  }
+  const heal = Math.min(3, player.maxHp - player.hp);
+  player.hp += heal;
+  const center = playerCenter(player);
+  callbacks?.onFloatingText?.(center.x, player.y - 8, `+${heal}`, '#4ade80');
 }
 
 interface PointLike {
@@ -597,6 +628,36 @@ function dropEnemyLoot(state: GameState, enemy: EnemyEntity, callbacks?: CombatC
     return;
   }
 
+  if (enemy.kind === 'blood_zombie') {
+    const lootCenter = enemyCenter(enemy);
+    if (Math.random() < 0.5) {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'healing_potion', 1, callbacks);
+    } else {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'gel', 3, callbacks);
+    }
+    return;
+  }
+
+  if (enemy.kind === 'goblin_warrior' || enemy.kind === 'goblin_sorcerer') {
+    const lootCenter = enemyCenter(enemy);
+    if (Math.random() < 0.55) {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'iron_ore', 3, callbacks);
+    } else {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'bomb', 2, callbacks);
+    }
+    return;
+  }
+
+  if (enemy.kind === 'martian_saucer') {
+    const lootCenter = enemyCenter(enemy);
+    if (Math.random() < 0.65) {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'hallowed_bar', 2, callbacks);
+    } else {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'healing_potion', 2, callbacks);
+    }
+    return;
+  }
+
   if (enemy.kind === 'slime') {
     const slimeCenter = enemyCenter(enemy);
     spawnLoot(
@@ -652,6 +713,7 @@ function killEnemy(
   if (enemy.kind === 'slime') {
     onSlimeKilledDuringRain(state, callbacks);
   }
+  onInvasionEnemyKilled(state, enemy.kind, callbacks);
 }
 
 function hurtEnemy(
@@ -820,6 +882,45 @@ export function updateEnemies(
       }
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
+    } else if (enemy.kind === 'martian_saucer') {
+      // Martian saucer: smooth hovering flight that ignores terrain, holding
+      // station 130px above the player and firing twin angled lasers.
+      const hoverTargetY = center.y - 130;
+      const saucerDx = center.x - enemyPos.x;
+      const saucerDy = hoverTargetY - enemyPos.y;
+      const saucerDistance = Math.hypot(saucerDx, saucerDy);
+      if (saucerDistance > 1e-6) {
+        enemy.vx = (saucerDx / saucerDistance) * 155;
+        enemy.vy = (saucerDy / saucerDistance) * 155;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+
+      enemy.aiTimer += dt;
+      if (enemy.aiTimer >= 1.75) {
+        enemy.aiTimer -= 1.75;
+        const baseAngle = Math.atan2(center.y - enemyPos.y, center.x - enemyPos.x);
+        for (const offset of [-0.08, 0.08]) {
+          const laserAngle = baseAngle + offset;
+          state.projectiles.push({
+            id: state.nextEntityId,
+            x: enemyPos.x,
+            y: enemyPos.y,
+            vx: Math.cos(laserAngle) * 420,
+            vy: Math.sin(laserAngle) * 420,
+            damage: 26,
+            fromPlayer: false,
+            life: 3.0,
+            kind: 'martian_laser',
+            color: '#06b6d4',
+          });
+          state.nextEntityId += 1;
+        }
+        callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#06b6d4', 8);
+      }
     } else if (enemy.kind === 'eater' || enemy.kind === 'hornet') {
       // Eater / hornet: fly through everything and weave towards the player.
       const isHornet = enemy.kind === 'hornet';
@@ -918,6 +1019,42 @@ export function updateEnemies(
           enemy.onGround = false;
           jumped = true;
         }
+      } else if (enemy.kind === 'goblin_sorcerer') {
+        // Goblin sorcerer: shuffles forward slowly while lobbing chaos orbs.
+        enemy.vx = dirX * 48;
+        if (enemy.aiTimer <= 0) {
+          enemy.aiTimer = 2.2;
+          let orbDx = center.x - enemyPos.x;
+          let orbDy = center.y - enemyPos.y;
+          const orbDistance = Math.hypot(orbDx, orbDy);
+          if (orbDistance > 1e-6) {
+            orbDx /= orbDistance;
+            orbDy /= orbDistance;
+          } else {
+            orbDx = enemy.facing;
+            orbDy = 0;
+          }
+          state.projectiles.push({
+            id: state.nextEntityId,
+            x: enemyPos.x,
+            y: enemyPos.y,
+            vx: orbDx * 250,
+            vy: orbDy * 250,
+            damage: 22,
+            fromPlayer: false,
+            life: 3.0,
+            kind: 'chaos_ball',
+            color: '#c084fc',
+          });
+          state.nextEntityId += 1;
+          callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#c084fc', 8);
+        }
+      } else if (enemy.kind === 'blood_zombie') {
+        // Blood zombie: brisk, relentless pursuit.
+        enemy.vx = dirX * 92;
+      } else if (enemy.kind === 'goblin_warrior') {
+        // Goblin warrior: fast charging melee attacker.
+        enemy.vx = dirX * 112;
       } else {
         // Zombie: walk towards the player and hop when a wall blocks the way.
         enemy.vx = dirX * 68;
@@ -929,8 +1066,13 @@ export function updateEnemies(
       const intendedVx = enemy.vx;
       const beforeX = enemy.x;
       moveWithCollision(world, enemy, dt);
+      const hopsObstacles =
+        enemy.kind === 'zombie' ||
+        enemy.kind === 'blood_zombie' ||
+        enemy.kind === 'goblin_warrior' ||
+        enemy.kind === 'goblin_sorcerer';
       if (
-        enemy.kind === 'zombie' &&
+        hopsObstacles &&
         intendedVx !== 0 &&
         enemy.onGround &&
         Math.abs(enemy.x - beforeX) < 0.01
@@ -991,6 +1133,15 @@ export function performMeleeAttack(
   player.swingAngle = Math.atan2(targetWorldY - center.y, targetWorldX - center.x);
 
   callbacks?.onSwing?.();
+
+  const rawAimX = targetWorldX - center.x;
+  const rawAimY = targetWorldY - center.y;
+  const aimAngle =
+    Math.abs(rawAimX) < 1e-6 && Math.abs(rawAimY) < 1e-6
+      ? player.facing === 1
+        ? 0
+        : Math.PI
+      : Math.atan2(rawAimY, rawAimX);
 
   // Pre-hardmode melee weapons: flashy swing particle trails only (no ranged sword beams)
   if (item.id === 'ice_blade') {
@@ -1149,6 +1300,68 @@ export function performMeleeAttack(
       life: 0.95,
       kind: 'seedler_nut',
       color: '#4ade80',
+    });
+    state.nextEntityId += 1;
+  } else if (item.id === 'vampire_knives') {
+    for (const step of [-0.5, -0.2, 0.2, 0.5]) {
+      const px = center.x + player.facing * (16 + Math.cos(step) * 20);
+      const py = center.y + Math.sin(step) * 20;
+      callbacks?.onSpawnParticle?.(px, py, '#ef4444', 3);
+    }
+    for (const offset of [-0.22, -0.07, 0.07, 0.22]) {
+      const knifeAngle = aimAngle + offset;
+      state.projectiles.push({
+        id: state.nextEntityId,
+        x: center.x + player.facing * 14,
+        y: center.y - 2,
+        vx: Math.cos(knifeAngle) * 520,
+        vy: Math.sin(knifeAngle) * 520,
+        damage: 26,
+        fromPlayer: true,
+        life: 0.9,
+        kind: 'vampire_knife',
+        color: '#ef4444',
+      });
+      state.nextEntityId += 1;
+    }
+  } else if (item.id === 'shadowflame_knife') {
+    for (const step of [-0.5, -0.15, 0.2, 0.5]) {
+      const px = center.x + player.facing * (18 + Math.cos(step) * 20);
+      const py = center.y + Math.sin(step) * 20;
+      callbacks?.onSpawnParticle?.(px, py, '#a855f7', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#e9d5ff', 2);
+    }
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 14,
+      y: center.y - 2,
+      vx: Math.cos(aimAngle) * 560,
+      vy: Math.sin(aimAngle) * 560,
+      damage: 38,
+      fromPlayer: true,
+      life: 1.3,
+      kind: 'shadowflame_dagger',
+      color: '#a855f7',
+    });
+    state.nextEntityId += 1;
+  } else if (item.id === 'influx_waver') {
+    for (const step of [-0.55, -0.2, 0.15, 0.5]) {
+      const px = center.x + player.facing * (20 + Math.cos(step) * 22);
+      const py = center.y + Math.sin(step) * 22;
+      callbacks?.onSpawnParticle?.(px, py, '#06b6d4', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#fde047', 2);
+    }
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 16,
+      y: center.y - 2,
+      vx: Math.cos(aimAngle) * 620,
+      vy: Math.sin(aimAngle) * 620,
+      damage: 68,
+      fromPlayer: true,
+      life: 1.5,
+      kind: 'influx_beam',
+      color: '#06b6d4',
     });
     state.nextEntityId += 1;
   }
@@ -1621,7 +1834,10 @@ export function updateProjectiles(
       projectile.kind === 'seedler_nut' ||
       projectile.kind === 'seedler_shard' ||
       projectile.kind === 'spore_orb' ||
-      projectile.kind === 'ice_bolt';
+      projectile.kind === 'ice_bolt' ||
+      projectile.kind === 'vampire_knife' ||
+      projectile.kind === 'shadowflame_dagger' ||
+      projectile.kind === 'influx_beam';
     const isPiercing = projectile.kind === 'zenith_blade';
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
@@ -1697,6 +1913,7 @@ export function updateProjectiles(
         projectile.y <= wall.bottomY
       ) {
         damageWallBoss(state, projectile.damage, callbacks);
+        applyVampireLifesteal(state, projectile, callbacks);
         destroyed = true;
         break;
       }
@@ -1707,6 +1924,7 @@ export function updateProjectiles(
         const bossRadius = state.boss.radius + 4;
         if (bossDx * bossDx + bossDy * bossDy <= bossRadius * bossRadius) {
           damageBoss(state, projectile.damage, callbacks);
+          applyVampireLifesteal(state, projectile, callbacks);
           destroyed = true;
           break;
         }
@@ -1719,6 +1937,7 @@ export function updateProjectiles(
         const kingRadius = kingSlime.radius + 4;
         if (kingDx * kingDx + kingDy * kingDy <= kingRadius * kingRadius) {
           damageKingSlime(state, projectile.damage, callbacks);
+          applyVampireLifesteal(state, projectile, callbacks);
           destroyed = true;
           break;
         }
@@ -1738,7 +1957,11 @@ export function updateProjectiles(
           if (dx * dx + dy * dy > hitRadius * hitRadius) {
             return false;
           }
-          return damageSkeletronPart(state, part, projectile.damage, callbacks);
+          const hit = damageSkeletronPart(state, part, projectile.damage, callbacks);
+          if (hit) {
+            applyVampireLifesteal(state, projectile, callbacks);
+          }
+          return hit;
         };
 
         if (
@@ -1772,6 +1995,7 @@ export function updateProjectiles(
           const rEye = eye.radius + 4;
           if (dxEye * dxEye + dyEye * dyEye <= rEye * rEye) {
             if (damageTwinEye(state, eye.id, projectile.damage, callbacks)) {
+              applyVampireLifesteal(state, projectile, callbacks);
               destroyed = true;
               break;
             }
@@ -1791,6 +2015,7 @@ export function updateProjectiles(
           const rS = seg.radius + 4;
           if (dxS * dxS + dyS * dyS <= rS * rS) {
             if (damageDestroyer(state, sIdx, projectile.damage, callbacks)) {
+              applyVampireLifesteal(state, projectile, callbacks);
               if (projectile.kind !== 'terra_beam') {
                 destroyed = true;
               }
@@ -1806,6 +2031,7 @@ export function updateProjectiles(
           const rP = probe.radius + 4;
           if (dxP * dxP + dyP * dyP <= rP * rP) {
             damageDestroyerProbe(state, pIdx, projectile.damage, callbacks);
+            applyVampireLifesteal(state, projectile, callbacks);
             destroyed = true;
             break;
           }
@@ -1820,6 +2046,7 @@ export function updateProjectiles(
         const rH = prime.radius + 4;
         if (dxH * dxH + dyH * dyH <= rH * rH) {
           if (damageSkeletronPrimePart(state, 'head', projectile.damage, callbacks)) {
+            applyVampireLifesteal(state, projectile, callbacks);
             destroyed = true;
             break;
           }
@@ -1831,6 +2058,7 @@ export function updateProjectiles(
           const rL = limb.radius + 4;
           if (dxL * dxL + dyL * dyL <= rL * rL) {
             if (damageSkeletronPrimePart(state, limb.kind, projectile.damage, callbacks)) {
+              applyVampireLifesteal(state, projectile, callbacks);
               if (!isPiercing) {
                 destroyed = true;
               }
@@ -1855,6 +2083,7 @@ export function updateProjectiles(
           const rM = part.radius + 6;
           if (dxM * dxM + dyM * dyM <= rM * rM) {
             if (damageMoonLordPart(state, part.id, projectile.damage, callbacks)) {
+              applyVampireLifesteal(state, projectile, callbacks);
               if (!isPiercing) {
                 destroyed = true;
                 break;
@@ -1872,6 +2101,7 @@ export function updateProjectiles(
         const rQ = queenBee.radius + 5;
         if (dxQ * dxQ + dyQ * dyQ <= rQ * rQ) {
           if (damageQueenBee(state, projectile.damage, callbacks)) {
+            applyVampireLifesteal(state, projectile, callbacks);
             if (!isPiercing) {
               destroyed = true;
               break;
@@ -1887,6 +2117,7 @@ export function updateProjectiles(
         const rP = plantera.radius + 5;
         if (dxP * dxP + dyP * dyP <= rP * rP) {
           if (damagePlantera(state, projectile.damage, callbacks)) {
+            applyVampireLifesteal(state, projectile, callbacks);
             if (!isPiercing) {
               destroyed = true;
               break;
@@ -1901,6 +2132,7 @@ export function updateProjectiles(
           const rT = tent.radius + 4;
           if (dxT * dxT + dyT * dyT <= rT * rT) {
             if (damagePlanteraTentacle(state, tIdx, projectile.damage, callbacks)) {
+              applyVampireLifesteal(state, projectile, callbacks);
               if (!isPiercing) {
                 destroyed = true;
                 break;
@@ -1927,6 +2159,7 @@ export function updateProjectiles(
           }
 
           damageWormSegment(state, segmentIndex, projectile.damage, callbacks);
+          applyVampireLifesteal(state, projectile, callbacks);
           destroyed = true;
           break;
         }
@@ -1956,8 +2189,46 @@ export function updateProjectiles(
         }
 
         const knockback = projectile.vx < 0 ? -190 : 190;
+        const primaryCenter = enemyCenter(enemy);
         hurtEnemy(state, enemy, projectile.damage, knockback, callbacks);
-        if (!isPiercing) {
+        applyVampireLifesteal(state, projectile, callbacks);
+
+        if (projectile.kind === 'influx_beam') {
+          // Influx Waver: arc electricity from the primary target to one more
+          // enemy within 140px for bonus damage.
+          callbacks?.onSpawnParticle?.(primaryCenter.x, primaryCenter.y, '#06b6d4', 8);
+          callbacks?.onSpawnParticle?.(primaryCenter.x, primaryCenter.y, '#fde047', 5);
+          let chainTarget: EnemyEntity | null = null;
+          let chainDistance = 140;
+          for (const other of state.enemies) {
+            if (other === enemy || other.hp <= 0 || other.invulnTimer > 0) {
+              continue;
+            }
+            const otherCenter = enemyCenter(other);
+            const distance = Math.hypot(
+              otherCenter.x - primaryCenter.x,
+              otherCenter.y - primaryCenter.y,
+            );
+            if (distance <= chainDistance) {
+              chainTarget = other;
+              chainDistance = distance;
+            }
+          }
+          if (chainTarget) {
+            const chainCenter = enemyCenter(chainTarget);
+            callbacks?.onSpawnParticle?.(chainCenter.x, chainCenter.y, '#06b6d4', 6);
+            callbacks?.onSpawnParticle?.(chainCenter.x, chainCenter.y, '#fde047', 4);
+            hurtEnemy(
+              state,
+              chainTarget,
+              34,
+              chainTarget.x < primaryCenter.x ? -160 : 160,
+              callbacks,
+            );
+          }
+        }
+
+        if (!isPiercing && projectile.kind !== 'shadowflame_dagger') {
           destroyed = true;
           break;
         }

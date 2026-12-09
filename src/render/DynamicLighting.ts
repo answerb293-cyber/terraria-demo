@@ -400,6 +400,30 @@ function getHeldItemLightSpec(
         bloomRadius: swinging ? 68 : 48,
         bloomAlpha: swinging ? 0.68 : 0.46,
       };
+    case 'vampire_knives':
+      return {
+        radius: swinging ? 6.2 : 4.9,
+        strength: swinging ? 0.82 : 0.68,
+        sprite: 'laser_red',
+        bloomRadius: swinging ? 48 : 34,
+        bloomAlpha: swinging ? 0.60 : 0.40,
+      };
+    case 'shadowflame_knife':
+      return {
+        radius: swinging ? 6.6 : 5.3,
+        strength: swinging ? 0.86 : 0.72,
+        sprite: 'demonite',
+        bloomRadius: swinging ? 54 : 40,
+        bloomAlpha: swinging ? 0.62 : 0.42,
+      };
+    case 'influx_waver':
+      return {
+        radius: swinging ? 8.8 : 7.2,
+        strength: swinging ? 0.98 : 0.88,
+        sprite: 'phantasmal',
+        bloomRadius: swinging ? 74 : 56,
+        bloomAlpha: swinging ? 0.78 : 0.54,
+      };
     default:
       return null;
   }
@@ -525,6 +549,41 @@ const PROJ_SPEC_ICE_BOLT: DynamicLightBloomSpec = {
   bloomRadius: 44,
   bloomAlpha: 0.72,
 };
+const PROJ_SPEC_CHAOS_BALL: DynamicLightBloomSpec = {
+  radius: 6.6,
+  strength: 0.90,
+  sprite: 'demonite',
+  bloomRadius: 52,
+  bloomAlpha: 0.78,
+};
+const PROJ_SPEC_MARTIAN_LASER: DynamicLightBloomSpec = {
+  radius: 6.2,
+  strength: 0.90,
+  sprite: 'phantasmal',
+  bloomRadius: 50,
+  bloomAlpha: 0.78,
+};
+const PROJ_SPEC_VAMPIRE_KNIFE: DynamicLightBloomSpec = {
+  radius: 4.8,
+  strength: 0.78,
+  sprite: 'laser_red',
+  bloomRadius: 34,
+  bloomAlpha: 0.60,
+};
+const PROJ_SPEC_SHADOWFLAME_DAGGER: DynamicLightBloomSpec = {
+  radius: 5.6,
+  strength: 0.86,
+  sprite: 'demonite',
+  bloomRadius: 42,
+  bloomAlpha: 0.70,
+};
+const PROJ_SPEC_INFLUX_BEAM: DynamicLightBloomSpec = {
+  radius: 8.8,
+  strength: 1.0,
+  sprite: 'phantasmal',
+  bloomRadius: 72,
+  bloomAlpha: 0.90,
+};
 
 function getProjectileLightSpec(
   kind: ProjectileKind | undefined,
@@ -566,6 +625,16 @@ function getProjectileLightSpec(
       return PROJ_SPEC_THORN_BALL;
     case 'ice_bolt':
       return PROJ_SPEC_ICE_BOLT;
+    case 'chaos_ball':
+      return PROJ_SPEC_CHAOS_BALL;
+    case 'martian_laser':
+      return PROJ_SPEC_MARTIAN_LASER;
+    case 'vampire_knife':
+      return PROJ_SPEC_VAMPIRE_KNIFE;
+    case 'shadowflame_dagger':
+      return PROJ_SPEC_SHADOWFLAME_DAGGER;
+    case 'influx_beam':
+      return PROJ_SPEC_INFLUX_BEAM;
     default:
       return null;
   }
@@ -667,6 +736,22 @@ function collectDynamicLights(
         lightTy,
         playerRadius,
         playerStrength,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+
+    // Bright cyan-teal UFO hover glow beneath the mounted player.
+    if (player.mountedUfo === true) {
+      const ufoPulse = 0.92 + 0.08 * Math.sin(tSec * 8.2);
+      count = pushDynamicLight(
+        count,
+        ptx,
+        pty + 0.95,
+        6.6,
+        0.90 * ufoPulse,
         startTx,
         endTx,
         startTy,
@@ -785,6 +870,9 @@ export function renderSmoothDynamicLightmap(
   baseB = lerp(baseB, 28, corruptMix);
 
   const baseHellMix = weights.underworldWeight * 0.92;
+  // Blood Moon: smoothly wash the environmental shadow toward eerie crimson.
+  const bloodMoonMix =
+    state.invasion?.active === true && state.invasion?.kind === 'blood_moon' ? 0.55 : 0;
   const dynCount = collectDynamicLights(state, startTx, endTx, startTy, endTy, tSec);
   const maxDarkAlpha = 0.91 * 255;
 
@@ -795,9 +883,9 @@ export function renderSmoothDynamicLightmap(
     // Smoothly warm shadow tint into scorched crimson when approaching underworld rows.
     const rowHellFactor = smoothstep((ty - (underworldStartY - 12)) / 12);
     const hellMix = rowHellFactor > baseHellMix ? rowHellFactor * 0.92 : baseHellMix;
-    const shadowR = Math.round(lerp(baseR, 24, hellMix));
-    const shadowG = Math.round(lerp(baseG, 7, hellMix));
-    const shadowB = Math.round(lerp(baseB, 10, hellMix));
+    const shadowR = Math.round(lerp(lerp(baseR, 24, hellMix), 34, bloodMoonMix));
+    const shadowG = Math.round(lerp(lerp(baseG, 7, hellMix), 6, bloodMoonMix));
+    const shadowB = Math.round(lerp(lerp(baseB, 10, hellMix), 12, bloodMoonMix));
 
     // Filter dynamic lights that vertically overlap this row.
     let activeRowLights = 0;
@@ -1036,6 +1124,17 @@ export function renderColoredLightBlooms(
       } else if (heldId === 'excalibur' && swinging) {
         drawGlowStamp(ctx, 'torch_core', hx, hy, 26, 0.62);
       }
+    }
+
+    // Bright cyan-teal UFO hover glow pooling beneath the mounted player.
+    if (player.mountedUfo === true) {
+      const ufoPulse = 0.5 + 0.5 * Math.sin(tSec * 8.2);
+      drawGlowStamp(ctx, 'phantasmal', px, py + 17, 54 + ufoPulse * 12, 0.62 + ufoPulse * 0.16);
+      ctx.globalAlpha = 0.5 + ufoPulse * 0.2;
+      ctx.fillStyle = '#ecfeff';
+      ctx.fillRect(px - 3, py + 16, 6, 1.4);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(px - 5, py + 18, 10, 1);
     }
 
     // Equipped high-tier armor ambient glow

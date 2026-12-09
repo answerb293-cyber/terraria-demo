@@ -82,6 +82,13 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       price: 35,
       description: '战地急救治疗药水 ×3',
     },
+    {
+      id: 'arms_blood_tear',
+      itemId: 'blood_tear',
+      count: 1,
+      price: 80,
+      description: '血泪：召唤「血月」猩红之夜入侵事件',
+    },
   ],
   goblin_tinkerer: [
     {
@@ -125,6 +132,13 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       count: 1,
       price: 160,
       description: '钴护盾：防御 +2 且免疫击退',
+    },
+    {
+      id: 'goblin_war_standard',
+      itemId: 'goblin_standard',
+      count: 1,
+      price: 90,
+      description: '哥布林战旗：召唤「哥布林军团」入侵事件',
     },
   ],
   wizard: [
@@ -304,6 +318,13 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       price: 260,
       description: '天界符：召唤最终古神「月亮领主」',
     },
+    {
+      id: 'steam_martian_beacon',
+      itemId: 'martian_beacon',
+      count: 1,
+      price: 180,
+      description: '火星探测器信标：召唤「火星暴乱」外星舰队入侵',
+    },
   ],
   dye_trader: [
     {
@@ -474,7 +495,8 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     canArrive: (state) =>
       Boolean(state.kingSlime?.defeated) ||
       state.boss.defeated ||
-      (state.player.coins ?? 0) >= 100,
+      (state.player.coins ?? 0) >= 100 ||
+      (state.invasion?.clearedCounts.goblin_army ?? 0) > 0,
   },
   {
     kind: 'wizard',

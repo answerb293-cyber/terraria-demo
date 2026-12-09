@@ -75,6 +75,11 @@ import {
 } from './TownNpcSprites';
 import { drawSolarWings } from './ZenithVfx';
 import { SpriteAtlas } from './SpriteAtlas';
+import {
+  drawInvasionEnemy,
+  drawInvasionSkyEffect,
+  drawUfoMount,
+} from '../systems/InvasionSystem';
 
 interface Star {
   x: number;
@@ -249,6 +254,7 @@ export class GameRenderer {
     );
 
     this.drawSky(state, viewWidth, viewHeight, now);
+    drawInvasionSkyEffect(this.ctx, state, viewWidth, viewHeight, now);
     this.drawParallaxBackground(state, viewWidth, viewHeight, now);
 
     const camera = state.camera;
@@ -1595,6 +1601,10 @@ export class GameRenderer {
       ) {
         continue;
       }
+      if (drawInvasionEnemy(this.ctx, enemy, now)) {
+        this.drawEnemyHealth(enemy);
+        continue;
+      }
       switch (enemy.kind) {
         case 'slime':
           this.drawSlime(enemy, now);
@@ -2920,9 +2930,10 @@ export class GameRenderer {
     }
     const ctx = this.ctx;
     const mounted = p.mountedSlime === true;
+    const mountedUfo = p.mountedUfo === true;
     const footY = Math.round(p.y + p.height);
     const x = Math.round(p.x);
-    const y = Math.round(p.y) - (mounted ? 12 : 0);
+    const y = Math.round(p.y) - (mountedUfo ? 14 : mounted ? 12 : 0);
     const blink = p.invulnTimer > 0 && Math.floor(p.invulnTimer * 24) % 2 === 0;
     const sprite = this.atlas.getEntitySprite('player');
     const moving = p.onGround && Math.abs(p.vx) > 12;
@@ -2942,7 +2953,9 @@ export class GameRenderer {
     );
     ctx.fill();
 
-    if (mounted) {
+    if (mountedUfo) {
+      drawUfoMount(ctx, x + p.width / 2, footY, p, performance.now());
+    } else if (mounted) {
       this.drawSlimeMount(x + p.width / 2, footY, p);
     }
 
@@ -3187,7 +3200,9 @@ export class GameRenderer {
       const size =
         selected.itemId === 'zenith'
           ? 31
-          : selected.itemId === 'terra_blade'
+          : selected.itemId === 'influx_waver'
+            ? 29
+            : selected.itemId === 'terra_blade'
             ? 29
             : selected.itemId === 'seedler'
               ? 28
@@ -3199,7 +3214,10 @@ export class GameRenderer {
                     ? 23
                     : selected.itemId === 'mandible_blade'
                       ? 21
-                      : selected.itemId === 'bee_gun'
+                      : selected.itemId === 'vampire_knives' ||
+                          selected.itemId === 'shadowflame_knife'
+                        ? 20
+                        : selected.itemId === 'bee_gun'
                   ? 20
           : selected.itemId === 'molten_sword'
             ? 25
@@ -3209,7 +3227,9 @@ export class GameRenderer {
                 ? 23
                 : selected.itemId === 'muramasa'
                   ? 22
-                  : selected.itemId === 'demonite_bow' ||
+                  : selected.itemId === 'cosmic_car_key'
+                    ? 16
+                    : selected.itemId === 'demonite_bow' ||
                     selected.itemId === 'molten_bow' ||
                     selected.itemId === 'star_staff' ||
                     selected.itemId === 'demonite_pickaxe' ||

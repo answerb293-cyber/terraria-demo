@@ -134,6 +134,11 @@ import {
 } from '../systems/WeatherSystem';
 import { getMaxWingFlightTime } from '../render/ZenithVfx';
 import {
+  createInitialInvasion,
+  startInvasion,
+  updateInvasion,
+} from '../systems/InvasionSystem';
+import {
   fireGrappleHook,
   releaseGrappleHook,
   updateGrappleHook,
@@ -414,17 +419,17 @@ export class GameEngine {
     player.mana = 100;
     player.coins = (player.coins ?? 0) + 300;
 
-    // Put flagship endgame showcase gear directly on hotbar slots 1..9 for instant play
+    // Put flagship endgame showcase gear directly on hotbar slots 0..8 for instant play
     const hotbarKit: Array<[number, ItemId, number]> = [
       [0, 'zenith', 1],
-      [1, 'celestial_sigil', 2],
-      [2, 'plantera_bulb', 2],
-      [3, 'abeemination', 2],
-      [4, 'seedler', 1],
-      [5, 'bee_gun', 1],
-      [6, 'grappling_hook', 1],
-      [7, 'healing_potion', 10],
-      [8, 'torch', 50],
+      [1, 'vampire_knives', 1],
+      [2, 'influx_waver', 1],
+      [3, 'shadowflame_knife', 1],
+      [4, 'blood_tear', 2],
+      [5, 'goblin_standard', 2],
+      [6, 'martian_beacon', 2],
+      [7, 'cosmic_car_key', 1],
+      [8, 'healing_potion', 10],
     ];
     for (const [slotIdx, itemId, count] of hotbarKit) {
       const existing = player.inventory[slotIdx];
@@ -433,30 +438,24 @@ export class GameEngine {
       }
       player.inventory[slotIdx] = { itemId, count };
     }
-    addItem(player, 'terra_blade', 1);
-    addItem(player, 'mythril_pickaxe', 1);
-    addItem(player, 'magic_mirror', 1);
-    addItem(player, 'honey_comb', 1);
-    addItem(player, 'spore_sac', 1);
-    addItem(player, 'platform', 50);
-    addItem(player, 'arrow', 99);
-    addItem(player, 'star_staff', 1);
-    addItem(player, 'worm_bait', 3);
-    addItem(player, 'life_crystal', 2);
-    addItem(player, 'suspicious_eye', 2);
-    addItem(player, 'slime_crown', 2);
-    addItem(player, 'slime_saddle', 1);
-    addItem(player, 'fishing_rod', 1);
+    addItem(player, 'celestial_sigil', 2);
+    addItem(player, 'plantera_bulb', 2);
+    addItem(player, 'abeemination', 2);
     addItem(player, 'mechanical_eye', 2);
     addItem(player, 'mechanical_worm', 2);
     addItem(player, 'mechanical_skull', 2);
-    addItem(player, 'luminite_bar', 15);
-    addItem(player, 'bomb', 15);
+    addItem(player, 'suspicious_eye', 2);
+    addItem(player, 'worm_bait', 2);
+    addItem(player, 'slime_crown', 2);
     addItem(player, 'voodoo_doll', 2);
+    addItem(player, 'grappling_hook', 1);
+    addItem(player, 'slime_saddle', 1);
+    addItem(player, 'mythril_pickaxe', 1);
+    addItem(player, 'magic_mirror', 1);
+    addItem(player, 'terra_blade', 1);
     addItem(player, 'ice_blade', 1);
     addItem(player, 'mandible_blade', 1);
     addItem(player, 'blade_of_grass', 1);
-    addItem(player, 'frost_core', 4);
     spawnAllTownNpcsForKit(this.state);
     spawnRosterNpcsForKit(this.state);
     saveToStorage(this.state);
@@ -469,7 +468,7 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放 v0.9 终局礼包，且全部 15 位城镇 NPC 已集结营地（加地牢老人共 16 位）！按 B 查看居民与 Boss 图鉴！',
+      '已发放 v1.1.0 史诗入侵终局礼包：快捷栏含吸血鬼刀/波涌之刃/影焰刀/三大入侵召唤物/UFO钥匙（按 U 驾驶飞碟，按 B 看图鉴）！',
       5.2,
     );
   }
@@ -606,6 +605,7 @@ export class GameEngine {
       miningTarget: null,
       animTimer: 0,
       mountedSlime: false,
+      mountedUfo: false,
     };
 
     const boss: GameState['boss'] = {
@@ -654,6 +654,7 @@ export class GameEngine {
       moonLord: createInitialMoonLord(),
       queenBee: createInitialQueenBee(),
       plantera: createInitialPlantera(),
+      invasion: createInitialInvasion(),
       grapple: null,
       projectiles: [],
       particles: [],
@@ -757,6 +758,9 @@ export class GameEngine {
       this.state.planteraVictoryShown;
     if (this.input.wasPressed('KeyR') && !uiOpen && !player.dead) {
       this.toggleSlimeMount();
+    }
+    if (this.input.wasPressed('KeyU') && !uiOpen && !player.dead) {
+      this.toggleUfoMount();
     }
     if (this.input.wasPressed('KeyF') && !uiOpen && !player.dead) {
       if (countItem(player, 'grappling_hook') > 0) {
@@ -1124,6 +1128,7 @@ export class GameEngine {
     }
     updateWallBoss(this.state, dt, this.buildBossCallbacks());
     updateSlimeRain(this.state, dt, this.buildBossCallbacks());
+    updateInvasion(this.state, dt, this.buildBossCallbacks());
     updateKingSlime(this.state, dt, this.buildBossCallbacks());
     updateSkeletron(this.state, dt, this.buildBossCallbacks());
     updateTwinsBoss(this.state, dt, this.buildBossCallbacks());
@@ -1137,6 +1142,7 @@ export class GameEngine {
     updateDungeonCurse(this.state, dt, this.buildBossCallbacks());
     if (this.state.player.dead) {
       this.state.player.mountedSlime = false;
+      this.state.player.mountedUfo = false;
     }
     if (!wasDead && this.state.player.dead) {
       this.state.inventoryOpen = false;
@@ -1168,6 +1174,7 @@ export class GameEngine {
     const player = this.state.player;
     if (player.dead) {
       player.mountedSlime = false;
+      player.mountedUfo = false;
       player.miningTarget = null;
       player.respawnTimer -= dt;
       if (player.respawnTimer <= 0) {
@@ -1180,6 +1187,7 @@ export class GameEngine {
       player.hp = 0;
       player.dead = true;
       player.mountedSlime = false;
+      player.mountedUfo = false;
       player.respawnTimer = 3;
       player.miningTarget = null;
       player.vx = 0;
@@ -1208,6 +1216,59 @@ export class GameEngine {
       }
     } else {
       player.holyDodgeReady = false;
+    }
+
+    if (player.mountedUfo === true) {
+      const left = this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
+      const right = this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
+      if (left && !right) {
+        player.vx = -280;
+        player.facing = -1;
+      } else if (right && !left) {
+        player.vx = 280;
+        player.facing = 1;
+      } else {
+        player.vx = 0;
+      }
+
+      const upHeld =
+        this.input.isDown('KeyW') ||
+        this.input.isDown('ArrowUp') ||
+        this.input.isDown('Space');
+      const downHeld = this.input.isDown('KeyS') || this.input.isDown('ArrowDown');
+      if (upHeld) {
+        player.vy = -240;
+      } else if (downHeld) {
+        player.vy = 240;
+      } else {
+        player.vy *= Math.pow(0.08, dt);
+      }
+
+      moveWithCollision(this.state.world, player, dt, downHeld);
+      if (Math.random() < 0.35) {
+        this.spawnParticles(
+          player.x + player.width / 2,
+          player.y + player.height,
+          '#38bdf8',
+          1,
+          0.45,
+        );
+      }
+
+      if (hasAccessory(player, 'regen_band') && player.hp < player.maxHp) {
+        player.regenAccumulator = (player.regenAccumulator ?? 0) + dt * 1.5;
+        while ((player.regenAccumulator ?? 0) >= 1 && player.hp < player.maxHp) {
+          player.hp = Math.min(player.maxHp, player.hp + 1);
+          player.regenAccumulator = (player.regenAccumulator ?? 0) - 1;
+        }
+      }
+
+      if (player.onGround && Math.abs(player.vx) > 1) {
+        player.animTimer += dt;
+      } else if (player.onGround) {
+        player.animTimer += dt * 0.35;
+      }
+      return;
     }
 
     const jumpPressedEarly =
@@ -1541,6 +1602,8 @@ export class GameEngine {
             }
           } else if (selected?.itemId === 'slime_saddle') {
             this.toggleSlimeMount();
+          } else if (selected?.itemId === 'cosmic_car_key') {
+            this.toggleUfoMount();
           } else if (selected?.itemId === 'fishing_rod') {
             castOrReelFishingRod(
               state,
@@ -1594,6 +1657,18 @@ export class GameEngine {
             });
           } else if (selected?.itemId === 'plantera_bulb') {
             summonPlantera(state, this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'blood_tear') {
+            startInvasion(state, 'blood_moon', this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'goblin_standard') {
+            startInvasion(state, 'goblin_army', this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'martian_beacon') {
+            startInvasion(state, 'martian_madness', this.buildBossCallbacks(), {
               consumeItem: true,
             });
           }
@@ -1750,6 +1825,7 @@ export class GameEngine {
     const centerX = player.x + player.width / 2;
     const centerY = player.y + player.height / 2;
     if (player.mountedSlime) {
+      player.mountedUfo = false;
       this.spawnParticles(centerX, centerY, '#7dd3fc', 12, 0.9);
       this.spawnParticles(centerX, centerY, '#e0f2fe', 8, 0.6);
       this.addFloatingText(centerX, player.y - 6, '史莱姆坐骑', '#bae6fd');
@@ -1761,6 +1837,37 @@ export class GameEngine {
     } else {
       this.spawnParticles(centerX, centerY, '#93c5fd', 8, 0.6);
       this.setStatus('已收起史莱姆坐骑', 1.8);
+    }
+  }
+
+  private toggleUfoMount(): void {
+    const player = this.state.player;
+    if (player.dead) {
+      return;
+    }
+    if (!player.mountedUfo && countItem(player, 'cosmic_car_key') <= 0) {
+      this.setStatus('需要宇宙车钥匙才能召唤 UFO 宇宙飞碟', 1.8);
+      return;
+    }
+
+    player.mountedUfo = !player.mountedUfo;
+    const centerX = player.x + player.width / 2;
+    const centerY = player.y + player.height / 2;
+    if (player.mountedUfo) {
+      player.mountedSlime = false;
+      player.onGround = false;
+      this.spawnParticles(centerX, centerY, '#38bdf8', 14, 0.9);
+      this.sound.playJump();
+      this.sound.playPickup();
+      this.addFloatingText(centerX, player.y - 8, 'UFO 启动！', '#a5f3fc');
+      this.setStatus(
+        '已启动 UFO 宇宙飞碟：WASD/空格全向无限悬浮飞行，按 U 降落！',
+        3.5,
+      );
+    } else {
+      this.spawnParticles(centerX, centerY, '#94a3b8', 8, 0.6);
+      this.addFloatingText(centerX, player.y - 8, 'UFO 降落', '#cbd5e1');
+      this.setStatus('已收起 UFO 宇宙飞碟', 1.8);
     }
   }
 

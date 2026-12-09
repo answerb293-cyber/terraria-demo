@@ -3552,6 +3552,13 @@ export class SpriteAtlas {
       'ice_blade',
       'mandible_blade',
       'blade_of_grass',
+      'blood_tear',
+      'goblin_standard',
+      'martian_beacon',
+      'vampire_knives',
+      'shadowflame_knife',
+      'influx_waver',
+      'cosmic_car_key',
     ]);
     if (!hardmodeSet.has(itemId)) {
       return null;
@@ -4675,6 +4682,602 @@ export class SpriteAtlas {
       ctx.fillRect(12, 6, 1.4, 1.4);
       ctx.fillRect(27, 12, 1.4, 1.4);
       ctx.lineCap = 'butt';
+      return canvas;
+    }
+
+    if (itemId === 'blood_tear') {
+      const halo = ctx.createRadialGradient(16, 17, 2, 16, 17, 16);
+      halo.addColorStop(0, 'rgba(251, 113, 133, 0.5)');
+      halo.addColorStop(0.45, 'rgba(220, 38, 38, 0.26)');
+      halo.addColorStop(1, 'rgba(127, 29, 29, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Faceted teardrop crystal silhouette.
+      const drop = ctx.createLinearGradient(10, 5, 23, 28);
+      drop.addColorStop(0, '#fda4af');
+      drop.addColorStop(0.28, '#ef4444');
+      drop.addColorStop(0.68, '#b91c1c');
+      drop.addColorStop(1, '#4c0519');
+      ctx.fillStyle = drop;
+      ctx.beginPath();
+      ctx.moveTo(16, 2.5);
+      ctx.bezierCurveTo(21.5, 9.5, 26.5, 15.5, 26, 21);
+      ctx.bezierCurveTo(25.5, 26.5, 21, 30, 16, 30);
+      ctx.bezierCurveTo(11, 30, 6.5, 26.5, 6, 21);
+      ctx.bezierCurveTo(5.5, 15.5, 10.5, 9.5, 16, 2.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(76, 5, 25, 0.9)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      // Inner ruby core heat.
+      const core = ctx.createRadialGradient(13.5, 20, 1, 14.5, 20, 8);
+      core.addColorStop(0, 'rgba(254, 226, 226, 0.95)');
+      core.addColorStop(0.35, 'rgba(248, 113, 113, 0.7)');
+      core.addColorStop(1, 'rgba(153, 27, 27, 0)');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(14.5, 20, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Bright specular glint + secondary facet shine.
+      ctx.fillStyle = '#ffe4e6';
+      ctx.beginPath();
+      ctx.ellipse(12.5, 18, 2.2, 5.2, -0.34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(12, 14, 1.6, 3);
+      ctx.fillStyle = 'rgba(254, 205, 211, 0.8)';
+      ctx.fillRect(20, 21, 1.4, 1.4);
+      ctx.fillRect(22, 18, 1, 1);
+
+      // Scarlet halo ring and tiny blood motes.
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(16, 17, 13.5, 14.5, 0.08, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(254, 202, 202, 0.9)';
+      ctx.fillRect(5, 12, 1.4, 1.4);
+      ctx.fillRect(26, 9, 1.2, 1.2);
+      ctx.fillRect(24, 26, 1.4, 1.4);
+      return canvas;
+    }
+
+    if (itemId === 'goblin_standard') {
+      // Tattered purple war-banner with lime trim.
+      const cloth = ctx.createLinearGradient(11, 5, 29, 22);
+      cloth.addColorStop(0, '#7e22ce');
+      cloth.addColorStop(0.52, '#581c87');
+      cloth.addColorStop(1, '#3b0764');
+      ctx.fillStyle = cloth;
+      ctx.beginPath();
+      ctx.moveTo(11, 5.5);
+      ctx.lineTo(29.5, 6.5);
+      ctx.lineTo(28.2, 12);
+      ctx.lineTo(30, 15.5);
+      ctx.lineTo(26.5, 15);
+      ctx.lineTo(25, 20.5);
+      ctx.lineTo(22, 18.5);
+      ctx.lineTo(20, 22.5);
+      ctx.lineTo(17.5, 18.5);
+      ctx.lineTo(15, 21);
+      ctx.lineTo(13.5, 16);
+      ctx.lineTo(11, 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#a3e635';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Lime border stripes and battle-worn seam.
+      ctx.fillStyle = 'rgba(163, 230, 53, 0.9)';
+      ctx.fillRect(11.5, 6.2, 17, 1.2);
+      ctx.fillStyle = 'rgba(77, 124, 15, 0.8)';
+      ctx.fillRect(14, 8.2, 1.2, 8.5);
+      ctx.fillRect(23, 8.2, 1, 6.5);
+
+      // Skull / glowing-eye emblem.
+      ctx.fillStyle = '#e5e7eb';
+      ctx.beginPath();
+      ctx.ellipse(20.5, 11.8, 3.7, 3.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(18.4, 13.7, 4.2, 2.2);
+      ctx.fillStyle = '#365314';
+      ctx.beginPath();
+      ctx.arc(19.2, 11.4, 1.2, 0, Math.PI * 2);
+      ctx.arc(21.8, 11.4, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#bef264';
+      ctx.fillRect(18.8, 11, 0.8, 0.8);
+      ctx.fillRect(21.4, 11, 0.8, 0.8);
+      ctx.fillStyle = '#4d7c0f';
+      ctx.fillRect(19.3, 14.3, 0.7, 1.2);
+      ctx.fillRect(21, 14.3, 0.7, 1.2);
+
+      // Dark wooden battle-spear shaft over the cloth.
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#3f2a1c';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(9, 30);
+      ctx.lineTo(11.5, 4);
+      ctx.stroke();
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(9.6, 29.4);
+      ctx.lineTo(11.9, 4.5);
+      ctx.stroke();
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(10.4, 28);
+      ctx.lineTo(11.5, 8);
+      ctx.stroke();
+
+      // Forged spearhead and iron butt-spike.
+      ctx.fillStyle = '#a3e635';
+      ctx.beginPath();
+      ctx.moveTo(11.2, 1.2);
+      ctx.lineTo(14.8, 5.6);
+      ctx.lineTo(11.4, 5.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#d9f99d';
+      ctx.beginPath();
+      ctx.moveTo(11.2, 1.2);
+      ctx.lineTo(12.6, 4.5);
+      ctx.lineTo(11.4, 4.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#57534e';
+      ctx.beginPath();
+      ctx.moveTo(8, 30);
+      ctx.lineTo(10, 27.2);
+      ctx.lineTo(10.4, 30);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rope bindings and drifting banner sparks.
+      ctx.fillStyle = '#a3e635';
+      ctx.fillRect(10.6, 9, 2.6, 0.8);
+      ctx.fillRect(10.9, 12, 2.6, 0.8);
+      ctx.fillRect(10.2, 25, 2.4, 0.8);
+      ctx.fillStyle = 'rgba(217, 249, 157, 0.85)';
+      ctx.fillRect(27, 9, 1.2, 1.2);
+      ctx.fillRect(24, 17, 1, 1);
+      return canvas;
+    }
+
+    if (itemId === 'martian_beacon') {
+      // Radiating yellow-cyan radar rings.
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.42)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 3; i += 1) {
+        ctx.beginPath();
+        ctx.ellipse(16, 17.5, 10 + i * 3, 3.4 + i * 1.3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.65)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(16, 16, 13, -Math.PI * 0.82, -Math.PI * 0.2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(16, 16, 9.5, -Math.PI * 0.74, -Math.PI * 0.3);
+      ctx.stroke();
+
+      // Probe antenna with beacon bulb.
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(16, 9);
+      ctx.lineTo(16, 3.5);
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(16, 3, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(15.6, 2.4, 0.7, 0.7);
+
+      // Sleek metallic saucer hull.
+      const hull = ctx.createLinearGradient(4, 12, 28, 24);
+      hull.addColorStop(0, '#f1f5f9');
+      hull.addColorStop(0.32, '#94a3b8');
+      hull.addColorStop(0.62, '#475569');
+      hull.addColorStop(1, '#0e7490');
+      ctx.fillStyle = hull;
+      ctx.beginPath();
+      ctx.ellipse(16, 18, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      // Lower shadow rim and cyan underside strip.
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(16, 20.4, 10, 2.4, 0, 0, Math.PI);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.8)';
+      ctx.fillRect(8, 20.2, 16, 1);
+
+      // Glass dome and glowing cyan core.
+      const dome = ctx.createLinearGradient(16, 8, 16, 17);
+      dome.addColorStop(0, '#ecfeff');
+      dome.addColorStop(0.55, '#67e8f9');
+      dome.addColorStop(1, '#0e7490');
+      ctx.fillStyle = dome;
+      ctx.beginPath();
+      ctx.arc(16, 15.8, 5.2, Math.PI, 0, false);
+      ctx.lineTo(21.2, 18);
+      ctx.lineTo(10.8, 18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.9)';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+      ctx.fillStyle = '#ecfeff';
+      ctx.beginPath();
+      ctx.arc(16, 17.6, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#22d3ee';
+      ctx.beginPath();
+      ctx.arc(16, 17.6, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Yellow beacon dots around the hull.
+      for (let i = 0; i < 5; i += 1) {
+        const bx = 6.5 + i * 4.8;
+        const by = 18 + Math.abs(i - 2) * 0.7;
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(bx, by, 1.4, 1.4);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bx + 0.3, by + 0.3, 0.6, 0.6);
+      }
+      return canvas;
+    }
+
+    if (itemId === 'vampire_knives') {
+      const halo = ctx.createRadialGradient(16, 15, 1, 16, 15, 16);
+      halo.addColorStop(0, 'rgba(254, 205, 211, 0.5)');
+      halo.addColorStop(0.45, 'rgba(225, 29, 72, 0.28)');
+      halo.addColorStop(1, 'rgba(127, 29, 29, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Fanned trio of curved crimson throwing daggers.
+      for (let i = 0; i < 3; i += 1) {
+        ctx.save();
+        ctx.translate(16, 15.5);
+        ctx.rotate((i - 1) * 0.6);
+        const blade = ctx.createLinearGradient(-3, -15, 4, 2);
+        blade.addColorStop(0, '#fecdd3');
+        blade.addColorStop(0.32, '#f43f5e');
+        blade.addColorStop(0.7, '#be123c');
+        blade.addColorStop(1, '#4c0519');
+        ctx.fillStyle = blade;
+        ctx.beginPath();
+        ctx.moveTo(0, -15);
+        ctx.quadraticCurveTo(4.9, -9, 3.2, -1);
+        ctx.lineTo(-0.2, 1.2);
+        ctx.quadraticCurveTo(-2.7, -7.5, 0, -15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#4c0519';
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 228, 230, 0.9)';
+        ctx.lineWidth = 0.7;
+        ctx.beginPath();
+        ctx.moveTo(0.3, -13.5);
+        ctx.quadraticCurveTo(2.4, -8, 1.2, -2.5);
+        ctx.stroke();
+
+        // Ruby-blooded guard and wrapped grip.
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(-2.2, 0.6, 4.4, 1.4);
+        ctx.fillStyle = '#450a0a';
+        ctx.fillRect(-1.3, 1.8, 2.6, 6.2);
+        ctx.fillStyle = '#fda4af';
+        ctx.fillRect(-1.3, 2.6, 2.6, 0.7);
+        ctx.fillRect(-1.3, 4.3, 2.6, 0.7);
+        ctx.fillStyle = '#9f1239';
+        ctx.beginPath();
+        ctx.arc(0, 8.4, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Bloody ruby glints around the fan.
+      ctx.fillStyle = '#ffe4e6';
+      ctx.fillRect(8, 9, 1.6, 1.6);
+      ctx.fillRect(23, 12, 1.5, 1.5);
+      ctx.fillRect(14, 27, 1.2, 1.2);
+      ctx.fillStyle = 'rgba(248, 113, 113, 0.85)';
+      ctx.fillRect(20, 24, 1.8, 1.8);
+      ctx.fillRect(4, 18, 1.4, 1.4);
+      return canvas;
+    }
+
+    if (itemId === 'shadowflame_knife') {
+      // Violet-magenta shadowflame shroud.
+      const shroud = ctx.createRadialGradient(16, 16, 1, 16, 16, 16);
+      shroud.addColorStop(0, 'rgba(232, 121, 249, 0.5)');
+      shroud.addColorStop(0.45, 'rgba(147, 51, 234, 0.26)');
+      shroud.addColorStop(1, 'rgba(59, 7, 100, 0)');
+      ctx.fillStyle = shroud;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Flickering shadowflame wisps licking around the blade.
+      for (let i = 0; i < 4; i += 1) {
+        const wx = 8 + i * 4.6;
+        const wy = 8 + (i % 2) * 2.4;
+        const flame = ctx.createLinearGradient(wx, wy + 7, wx, wy - 4);
+        flame.addColorStop(0, 'rgba(88, 28, 135, 0)');
+        flame.addColorStop(0.45, 'rgba(168, 85, 247, 0.7)');
+        flame.addColorStop(1, 'rgba(240, 171, 252, 0.9)');
+        ctx.fillStyle = flame;
+        ctx.beginPath();
+        ctx.moveTo(wx - 2.3, wy + 7);
+        ctx.quadraticCurveTo(wx - 3.8, wy + 1, wx + 0.6, wy - 5);
+        ctx.quadraticCurveTo(wx + 1.4, wy - 1, wx + 2.8, wy + 7);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Wicked obsidian curved dagger.
+      ctx.save();
+      ctx.translate(15.5, 17);
+      ctx.rotate(-0.52);
+      const obsidian = ctx.createLinearGradient(-3, -14, 4, 2);
+      obsidian.addColorStop(0, '#c084fc');
+      obsidian.addColorStop(0.24, '#6b21a8');
+      obsidian.addColorStop(0.58, '#2e1065');
+      obsidian.addColorStop(1, '#09090b');
+      ctx.fillStyle = obsidian;
+      ctx.beginPath();
+      ctx.moveTo(0, -14.5);
+      ctx.quadraticCurveTo(5.2, -8.2, 3.4, 0.2);
+      ctx.lineTo(-0.4, 1.8);
+      ctx.quadraticCurveTo(-3.1, -7, 0, -14.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#f0abfc';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(0.2, -13);
+      ctx.quadraticCurveTo(3.4, -7, 2, -0.5);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.65)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 6, 5.2, -0.5, 1.9);
+      ctx.stroke();
+
+      // Obsidian guard, grip and pommel.
+      ctx.fillStyle = '#3b0764';
+      ctx.fillRect(-2.5, 1.2, 5, 1.5);
+      ctx.fillStyle = '#1e1b4b';
+      ctx.fillRect(-1.4, 2.5, 2.8, 6);
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(-1.4, 3.2, 2.8, 0.6);
+      ctx.fillRect(-1.4, 4.8, 2.8, 0.6);
+      ctx.fillStyle = '#e879f9';
+      ctx.beginPath();
+      ctx.arc(0, 9.2, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Sparkling violet embers.
+      ctx.fillStyle = '#f5d0fe';
+      ctx.fillRect(7, 12, 1.4, 1.4);
+      ctx.fillRect(24, 9, 1.2, 1.2);
+      ctx.fillRect(20, 25, 1.6, 1.6);
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.8)';
+      ctx.fillRect(5, 22, 1.4, 1.4);
+      return canvas;
+    }
+
+    if (itemId === 'influx_waver') {
+      const aura = ctx.createRadialGradient(16, 15, 2, 16, 15, 16);
+      aura.addColorStop(0, 'rgba(236, 254, 255, 0.6)');
+      aura.addColorStop(0.4, 'rgba(6, 182, 212, 0.32)');
+      aura.addColorStop(1, 'rgba(8, 145, 178, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Futuristic plasma greatsword: layered teal-gold blade.
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 8.5;
+      ctx.beginPath();
+      ctx.moveTo(8, 27);
+      ctx.lineTo(27, 4);
+      ctx.stroke();
+      ctx.strokeStyle = '#a16207';
+      ctx.lineWidth = 6.2;
+      ctx.beginPath();
+      ctx.moveTo(8.4, 26.6);
+      ctx.lineTo(27, 4);
+      ctx.stroke();
+      ctx.strokeStyle = '#0e7490';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(8.8, 26.2);
+      ctx.lineTo(26.8, 4.2);
+      ctx.stroke();
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = 2.9;
+      ctx.beginPath();
+      ctx.moveTo(9.2, 25.8);
+      ctx.lineTo(26.6, 4.4);
+      ctx.stroke();
+      ctx.strokeStyle = '#a5f3fc';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(9.6, 25.4);
+      ctx.lineTo(26.3, 4.8);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      ctx.moveTo(10.2, 24.8);
+      ctx.lineTo(25.9, 5.4);
+      ctx.stroke();
+
+      // Gold energy facet along the cutting edge.
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(10.8, 23.6);
+      ctx.lineTo(22.5, 9.6);
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(18, 14, 2, 1);
+
+      // Tech hilt, crossguard and pommel.
+      ctx.strokeStyle = '#ca8a04';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(4, 18);
+      ctx.lineTo(14, 28);
+      ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(4.4, 18.4);
+      ctx.lineTo(13.6, 27.6);
+      ctx.stroke();
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(4, 29);
+      ctx.lineTo(8.6, 24.4);
+      ctx.stroke();
+      ctx.strokeStyle = '#06b6d4';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(4.2, 28.8);
+      ctx.lineTo(8.4, 24.6);
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(2.6, 28.4, 2.6, 2.2);
+
+      // Electric plasma crackles and tip star.
+      ctx.strokeStyle = 'rgba(103, 232, 249, 0.9)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(12, 21);
+      ctx.lineTo(16, 21);
+      ctx.lineTo(14, 18);
+      ctx.lineTo(20, 17);
+      ctx.stroke();
+      const tipStar = ctx.createRadialGradient(27, 4, 0, 27, 4, 4);
+      tipStar.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+      tipStar.addColorStop(0.5, 'rgba(165, 243, 252, 0.6)');
+      tipStar.addColorStop(1, 'rgba(6, 182, 212, 0)');
+      ctx.fillStyle = tipStar;
+      ctx.fillRect(21, 0, 11, 9);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(26, 3, 1.6, 1.6);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(14, 9, 1.2, 1.2);
+      ctx.fillRect(23, 22, 1.4, 1.4);
+      ctx.lineCap = 'butt';
+      return canvas;
+    }
+
+    if (itemId === 'cosmic_car_key') {
+      // Cool cyan-silver key fob halo.
+      const glow = ctx.createRadialGradient(16, 17, 2, 16, 17, 16);
+      glow.addColorStop(0, 'rgba(236, 254, 255, 0.55)');
+      glow.addColorStop(0.45, 'rgba(34, 211, 238, 0.28)');
+      glow.addColorStop(1, 'rgba(8, 145, 178, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Keychain ring with a small linking loop.
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(23.5, 6.5, 3.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#67e8f9';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(23.5, 6.5, 3.2, -1.2, 1.3);
+      ctx.stroke();
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(21.4, 9.2);
+      ctx.lineTo(19.2, 12.4);
+      ctx.stroke();
+
+      // Miniature UFO saucer body.
+      const body = ctx.createLinearGradient(4, 12, 28, 23);
+      body.addColorStop(0, '#f8fafc');
+      body.addColorStop(0.3, '#bae6fd');
+      body.addColorStop(0.58, '#22d3ee');
+      body.addColorStop(0.82, '#0e7490');
+      body.addColorStop(1, '#164e63');
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.ellipse(15, 17.5, 12, 4.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(8, 51, 68, 0.9)';
+      ctx.beginPath();
+      ctx.ellipse(15, 20, 8.8, 2.2, 0, 0, Math.PI);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(165, 243, 252, 0.9)';
+      ctx.fillRect(7.5, 19.6, 15, 0.9);
+
+      // Cockpit dome and cyan core.
+      const dome = ctx.createLinearGradient(15, 9, 15, 17);
+      dome.addColorStop(0, '#ffffff');
+      dome.addColorStop(0.5, '#a5f3fc');
+      dome.addColorStop(1, '#0891b2');
+      ctx.fillStyle = dome;
+      ctx.beginPath();
+      ctx.arc(15, 15.8, 4.6, Math.PI, 0, false);
+      ctx.lineTo(19.6, 17.5);
+      ctx.lineTo(10.4, 17.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 0.6;
+      ctx.stroke();
+      ctx.fillStyle = '#ecfeff';
+      ctx.beginPath();
+      ctx.arc(15, 17.2, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(15, 17.2, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Glowing yellow beacon dots around the rim.
+      for (let i = 0; i < 5; i += 1) {
+        const bx = 5.5 + i * 4.7;
+        const by = 17.4 + Math.abs(i - 2) * 0.6;
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(bx, by, 1.5, 1.5);
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(bx + 0.3, by + 0.3, 0.7, 0.7);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(13.8, 6.8, 1.4, 1.4);
+      ctx.fillStyle = 'rgba(165, 243, 252, 0.9)';
+      ctx.fillRect(27, 15, 1.2, 1.2);
+      ctx.fillRect(4, 20, 1.2, 1.2);
       return canvas;
     }
 

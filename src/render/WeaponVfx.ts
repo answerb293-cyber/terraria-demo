@@ -592,6 +592,195 @@ export function drawHeldWeaponAura(
       return;
     }
 
+    case 'vampire_knives': {
+      const pulse = 0.82 + 0.18 * Math.sin(t * 5.4);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Crimson-ruby mist aura pulsing around the fanned daggers.
+      drawRadialGlow(
+        ctx,
+        0,
+        midY,
+        size * 0.98 * pulse,
+        'rgba(254, 205, 211, 0.52)',
+        'rgba(225, 29, 72, 0.3)',
+        'rgba(127, 29, 29, 0)',
+        0.44,
+      );
+
+      // Slow blood-mist bands curling around the blade cluster.
+      for (let i = 0; i < 3; i += 1) {
+        const phase = t * 1.6 + i * 1.9;
+        const bx = Math.sin(phase) * size * 0.14;
+        const by = midY + Math.cos(phase * 1.3) * size * 0.3;
+        ctx.strokeStyle = `rgba(244, 63, 94, ${(0.16 + 0.1 * Math.sin(t * 4.2 + i)).toFixed(3)})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, size * (0.2 + i * 0.04), size * 0.11, phase * 0.35, 0, TAU);
+        ctx.stroke();
+      }
+
+      // Rising blood motes.
+      for (let i = 0; i < 4; i += 1) {
+        const life = (t * 0.7 + i * 0.24) % 1;
+        const mx = Math.sin(t * 3.4 + i * 2.1) * size * 0.22;
+        const my = -size * (0.12 + life * 0.72);
+        const alpha = Math.sin(life * Math.PI);
+        ctx.fillStyle =
+          i % 2 === 0
+            ? `rgba(251, 113, 133, ${(alpha * 0.86).toFixed(3)})`
+            : `rgba(190, 18, 60, ${(alpha * 0.74).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(mx, my, Math.max(0.6, 1.7 * alpha), 0, TAU);
+        ctx.fill();
+      }
+
+      // Sharp ruby glint near the dagger tips.
+      const starR = (3.1 + 0.8 * Math.sin(t * 6.8)) * (size / 24);
+      drawCrossStar(ctx, size * 0.05, tipY, starR, starR * 0.22, t * 1.4, 'rgba(255, 228, 230, 0.95)');
+      drawCrossStar(
+        ctx,
+        -size * 0.07,
+        midY,
+        starR * 0.7,
+        starR * 0.16,
+        -t * 1.1,
+        'rgba(244, 63, 94, 0.72)',
+      );
+      ctx.restore();
+      return;
+    }
+
+    case 'shadowflame_knife': {
+      const flicker = 0.84 + 0.12 * Math.sin(t * 8.6) + 0.05 * Math.sin(t * 17.3);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Vivid violet-magenta shadowflame halo.
+      drawRadialGlow(
+        ctx,
+        0,
+        midY,
+        size * 1.02 * flicker,
+        'rgba(245, 208, 254, 0.54)',
+        'rgba(168, 85, 247, 0.34)',
+        'rgba(59, 7, 100, 0)',
+        0.42,
+      );
+
+      // Licking shadowflame tongues spiralling up the dagger.
+      for (let i = 0; i < 4; i += 1) {
+        const phase = t * 1.9 + i * 1.55;
+        const fx = Math.sin(phase * 1.3) * size * 0.24;
+        const fy = midY + Math.cos(phase) * size * 0.34;
+        const h = size * (0.16 + 0.05 * Math.sin(phase * 2.1));
+        const flame = ctx.createLinearGradient(fx, fy + h, fx, fy - h);
+        flame.addColorStop(0, 'rgba(88, 28, 135, 0)');
+        flame.addColorStop(0.5, 'rgba(192, 38, 211, 0.5)');
+        flame.addColorStop(1, 'rgba(240, 171, 252, 0.88)');
+        ctx.fillStyle = flame;
+        ctx.beginPath();
+        ctx.moveTo(fx - size * 0.055, fy + h);
+        ctx.quadraticCurveTo(fx - size * 0.09, fy, fx + size * 0.02, fy - h);
+        ctx.quadraticCurveTo(fx + size * 0.035, fy, fx + size * 0.07, fy + h);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Dark void ring behind the flame shroud.
+      ctx.strokeStyle = `rgba(126, 34, 206, ${(0.22 + 0.12 * Math.sin(t * 5.1)).toFixed(3)})`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.ellipse(0, midY, size * 0.29 * flicker, size * 0.46 * flicker, 0, 0, TAU);
+      ctx.stroke();
+
+      const starR = (3.4 + 0.9 * Math.sin(t * 7.2)) * (size / 24);
+      drawCrossStar(ctx, size * 0.06, tipY, starR, starR * 0.2, t * 1.5, 'rgba(245, 208, 254, 0.94)');
+      drawCrossStar(
+        ctx,
+        -size * 0.06,
+        tipY + size * 0.12,
+        starR * 1.5,
+        starR * 0.14,
+        -t * 1.2,
+        'rgba(217, 70, 239, 0.62)',
+      );
+      ctx.restore();
+      return;
+    }
+
+    case 'influx_waver': {
+      const plasma = 0.86 + 0.14 * Math.sin(t * 9.4) + 0.05 * Math.sin(t * 21.7);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Cyan-gold high-tech plasma aura.
+      drawRadialGlow(
+        ctx,
+        0,
+        midY,
+        size * 1.06 * plasma,
+        'rgba(236, 254, 255, 0.5)',
+        'rgba(6, 182, 212, 0.32)',
+        'rgba(8, 145, 178, 0)',
+        0.4,
+      );
+      drawRadialGlow(
+        ctx,
+        0,
+        midY,
+        size * 0.62 * plasma,
+        'rgba(254, 240, 138, 0.34)',
+        'rgba(250, 204, 21, 0.18)',
+        'rgba(161, 98, 7, 0)',
+        0.5,
+      );
+
+      // Electric plasma containment rings.
+      ctx.strokeStyle = `rgba(103, 232, 249, ${(0.36 + 0.2 * Math.sin(t * 7.4)).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(0, midY, size * 0.3 * plasma, size * 0.48 * plasma, 0, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(254, 240, 138, ${(0.24 + 0.14 * Math.sin(t * 8.8 + 1.2)).toFixed(3)})`;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(0, midY, size * 0.22 * plasma, size * 0.38 * plasma, t * 0.35, 0, TAU);
+      ctx.stroke();
+
+      // Crackling electric arcs racing down the blade.
+      const fluxTick = Math.floor(now * 0.05);
+      for (let i = 0; i < 3; i += 1) {
+        const frac = 0.18 + i * 0.27 + (hash01(fluxTick + i * 4.7) - 0.5) * 0.06;
+        const ay = tipY + size * 1.02 * frac;
+        const wobble = (hash01(fluxTick * 2.1 + i * 9.3) - 0.5) * size * 0.16;
+        ctx.strokeStyle = i === 0 ? 'rgba(254, 240, 138, 0.82)' : 'rgba(165, 243, 252, 0.86)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(-size * 0.16, ay);
+        ctx.lineTo(-size * 0.04 + wobble, ay - size * 0.03);
+        ctx.lineTo(size * 0.06, ay + size * 0.02);
+        ctx.stroke();
+      }
+
+      // Sparkling cyan-gold cross star at the plasma tip.
+      const starR = (3.8 + 1.1 * Math.sin(t * 8.2)) * (size / 24);
+      drawCrossStar(ctx, size * 0.07, tipY, starR * 1.5, starR * 0.18, t * 1.8, 'rgba(6, 182, 212, 0.55)');
+      drawCrossStar(ctx, size * 0.07, tipY, starR, starR * 0.22, t * 1.8, 'rgba(236, 254, 255, 0.96)');
+      drawCrossStar(
+        ctx,
+        -size * 0.09,
+        tipY + size * 0.16,
+        starR * 0.55,
+        starR * 0.12,
+        -t,
+        'rgba(254, 240, 138, 0.9)',
+      );
+      ctx.restore();
+      return;
+    }
+
     case 'spark_wand': {
       const flicker = 0.82 + 0.2 * Math.sin(t * 13.4) + 0.08 * Math.cos(t * 23.1);
       ctx.save();
@@ -1679,6 +1868,268 @@ export function drawWeaponSwingVfx(
       return;
     }
 
+    case 'vampire_knives': {
+      const a0 = -Math.PI * (0.8 + sweepExpand);
+      const a1 = -Math.PI * 0.015;
+      const rOuter = size * 1.16;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      // Deep crimson speed wash.
+      const outerGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.05,
+        a0,
+        a1,
+        'rgba(127, 29, 29, 0)',
+        'rgba(185, 28, 28, 0.56)',
+        'rgba(251, 113, 133, 0.94)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.05, size * 0.34, a0, a1, outerGrad, 16, 0.6);
+
+      // Razor-sharp scarlet main slash.
+      const midGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.99,
+        a0 + 0.06,
+        a1,
+        'rgba(220, 38, 38, 0)',
+        'rgba(244, 63, 94, 0.82)',
+        'rgba(254, 205, 211, 0.99)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.99, size * 0.17, a0 + 0.06, a1, midGrad, 18, 0.7);
+
+      // Needle-white leading edge.
+      const coreGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.95,
+        a0 + 0.18,
+        a1,
+        'rgba(255, 255, 255, 0)',
+        'rgba(255, 228, 230, 0.9)',
+        '#ffffff',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.95, size * 0.065, a0 + 0.18, a1, coreGrad, 14, 0.76);
+
+      // Twin lingering blood-scar afterimages.
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.42)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, 0, rOuter * 1.12, a0 + 0.2, a1 - 0.12);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(254, 205, 211, 0.5)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, rOuter * 1.2, a0 + 0.32, a1 - 0.22);
+      ctx.stroke();
+
+      // Blood-droplet glints flung from the slash.
+      const bloodTick = Math.floor(now * 0.04);
+      for (let i = 0; i < 5; i += 1) {
+        const frac = 0.2 + i * 0.18 + (hash01(bloodTick + i * 5.9) - 0.5) * 0.05;
+        const a = a0 + (a1 - a0) * frac;
+        const sr = rOuter * (0.93 + hash01(i * 8.7 + bloodTick) * 0.22);
+        drawCrossStar(
+          ctx,
+          Math.cos(a) * sr,
+          Math.sin(a) * sr,
+          (2.3 + (i % 2) * 1.1) * envelope,
+          0.5 * envelope,
+          a + Math.PI * 0.25,
+          i % 2 === 0 ? '#ffe4e6' : '#f43f5e',
+        );
+      }
+      ctx.restore();
+      return;
+    }
+
+    case 'shadowflame_knife': {
+      const a0 = -Math.PI * (0.78 + sweepExpand);
+      const a1 = -Math.PI * 0.02;
+      const rOuter = size * 1.15;
+
+      ctx.save();
+      ctx.globalAlpha = envelope;
+
+      // Dark-violet void underlayer for dramatic shadow contrast.
+      const voidGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.06,
+        a0,
+        a1,
+        'rgba(30, 10, 56, 0)',
+        'rgba(76, 29, 149, 0.62)',
+        'rgba(112, 26, 117, 0.82)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.06, size * 0.4, a0, a1, voidGrad, 16, 0.58);
+
+      // Additive magenta shadowflame crescent.
+      ctx.globalCompositeOperation = 'lighter';
+      const outerGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.01,
+        a0 + 0.05,
+        a1,
+        'rgba(126, 34, 206, 0)',
+        'rgba(168, 85, 247, 0.72)',
+        'rgba(232, 121, 249, 0.96)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.01, size * 0.3, a0 + 0.05, a1, outerGrad, 18, 0.64);
+
+      // Flickering magenta inner flame slash.
+      const innerGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.96,
+        a0 + 0.16,
+        a1,
+        'rgba(217, 70, 239, 0)',
+        'rgba(240, 171, 252, 0.82)',
+        'rgba(253, 244, 255, 0.99)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.96, size * 0.11, a0 + 0.16, a1, innerGrad, 16, 0.72);
+
+      // Dark-violet crackling shadow-lightning along the wake.
+      const flameTick = Math.floor(now * 0.05);
+      drawArcLightning(
+        ctx,
+        rOuter * 1.03,
+        a0 + 0.18,
+        a1 - 0.06,
+        13,
+        size * 0.05,
+        flameTick,
+        'rgba(192, 38, 211, 0.72)',
+        1.1,
+      );
+
+      // Violet-magenta embers shed along the crescent.
+      for (let i = 0; i < 5; i += 1) {
+        const frac = 0.24 + i * 0.16 + (hash01(flameTick + i * 3.3) - 0.5) * 0.06;
+        const a = a0 + (a1 - a0) * frac;
+        const sr = rOuter * (0.97 + hash01(i * 6.1 + flameTick) * 0.16);
+        drawCrossStar(
+          ctx,
+          Math.cos(a) * sr,
+          Math.sin(a) * sr,
+          (2.5 + (i % 2) * 1.2) * envelope,
+          0.55 * envelope,
+          a + Math.PI * 0.25,
+          i % 2 === 0 ? '#f5d0fe' : '#d946ef',
+        );
+      }
+      ctx.restore();
+      return;
+    }
+
+    case 'influx_waver': {
+      const a0 = -Math.PI * (0.82 + sweepExpand);
+      const a1 = -Math.PI * 0.012;
+      const rOuter = size * 1.2;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      // Radiant cyan outer plasma crescent.
+      const cyanGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.05,
+        a0,
+        a1,
+        'rgba(8, 145, 178, 0)',
+        'rgba(6, 182, 212, 0.7)',
+        'rgba(165, 243, 252, 0.98)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.05, size * 0.34, a0, a1, cyanGrad, 18, 0.6);
+
+      // Golden inner energy crescent (double-crescent plasma wave).
+      const goldGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.99,
+        a0 + 0.06,
+        a1,
+        'rgba(161, 98, 7, 0)',
+        'rgba(250, 204, 21, 0.72)',
+        'rgba(254, 240, 138, 0.98)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.99, size * 0.19, a0 + 0.06, a1, goldGrad, 18, 0.68);
+
+      // Blinding white-hot core edge.
+      const coreGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.95,
+        a0 + 0.2,
+        a1,
+        'rgba(255, 255, 255, 0)',
+        'rgba(236, 254, 255, 0.92)',
+        '#ffffff',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.95, size * 0.07, a0 + 0.2, a1, coreGrad, 14, 0.76);
+
+      // Crackling cyan and gold lightning sparks along the plasma wake.
+      const sparkTick = Math.floor(now * 0.06);
+      drawArcLightning(
+        ctx,
+        rOuter * 1.08,
+        a0 + 0.12,
+        a1 - 0.05,
+        15,
+        size * 0.06,
+        sparkTick,
+        'rgba(165, 243, 252, 0.88)',
+        1.2,
+      );
+      drawArcLightning(
+        ctx,
+        rOuter * 1.02,
+        a0 + 0.24,
+        a1 - 0.12,
+        11,
+        size * 0.045,
+        sparkTick + 23,
+        'rgba(254, 240, 138, 0.82)',
+        0.9,
+      );
+
+      for (let i = 0; i < 7; i += 1) {
+        const frac = 0.16 + i * 0.115 + (hash01(sparkTick + i * 4.1) - 0.5) * 0.05;
+        const a = a0 + (a1 - a0) * frac;
+        const sr = rOuter * (0.96 + hash01(i * 7.7 + sparkTick) * 0.2);
+        drawCrossStar(
+          ctx,
+          Math.cos(a) * sr,
+          Math.sin(a) * sr,
+          (2.4 + (i % 3) * 0.9) * envelope,
+          0.5 * envelope,
+          a + Math.PI * 0.25,
+          i % 2 === 0 ? '#a5f3fc' : '#fef08a',
+        );
+      }
+      ctx.restore();
+      return;
+    }
+
     default:
       return;
   }
@@ -2595,6 +3046,498 @@ function drawIceBoltProjectile(
   ctx.restore();
 }
 
+function drawChaosBallProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 0.9 + 0.14 * Math.sin(t * 13 + projectile.id * 1.7);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Trailing violet sorcery wake.
+  ctx.save();
+  ctx.rotate(angle);
+  for (let i = 0; i < 4; i += 1) {
+    const u = (i + 1) / 5;
+    const wobble = Math.sin(t * 7.5 + i * 1.4 + projectile.id) * 2.1;
+    drawRadialGlow(
+      ctx,
+      -u * 17,
+      wobble,
+      9.5 * (1 - u * 0.55),
+      `rgba(216, 180, 254, ${(0.37 * (1 - u * 0.7)).toFixed(3)})`,
+      `rgba(147, 51, 234, ${(0.22 * (1 - u * 0.6)).toFixed(3)})`,
+      'rgba(59, 7, 100, 0)',
+      0.45,
+    );
+  }
+  ctx.restore();
+
+  // Pulsing dark-purple / magenta arcane bloom.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    17 * pulse,
+    'rgba(245, 208, 254, 0.72)',
+    'rgba(168, 85, 247, 0.44)',
+    'rgba(59, 7, 100, 0)',
+    0.42,
+  );
+
+  // Swirling chaos ring.
+  ctx.strokeStyle = `rgba(232, 121, 249, ${(0.5 + 0.24 * Math.sin(t * 9.2)).toFixed(3)})`;
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 9.5 * pulse, 6.4 * pulse, t * 2.2 + projectile.id * 0.4, 0, TAU);
+  ctx.stroke();
+
+  // Orbiting goblin-sorcery motes.
+  for (let i = 0; i < 3; i += 1) {
+    const a = t * 4.6 + (i * TAU) / 3 + projectile.id;
+    const rr = 7.2 + Math.sin(t * 6 + i) * 1.4;
+    drawCrossStar(
+      ctx,
+      Math.cos(a) * rr,
+      Math.sin(a) * rr,
+      2.4 + (i % 2) * 0.8,
+      0.55,
+      a,
+      i % 2 === 0 ? 'rgba(245, 208, 254, 0.92)' : 'rgba(192, 38, 211, 0.85)',
+    );
+  }
+
+  // Solid dark magic core with a hot magenta heart.
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#2e1065';
+  ctx.beginPath();
+  ctx.arc(0, 0, 6.4 * pulse, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#6b21a8';
+  ctx.beginPath();
+  ctx.arc(0, 0, 4.9 * pulse, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#d946ef';
+  ctx.beginPath();
+  ctx.arc(-0.7, -0.7, 2.6 * pulse, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#fdf4ff';
+  ctx.beginPath();
+  ctx.arc(-1.1, -1.1, 1.05, 0, TAU);
+  ctx.fill();
+
+  // Crackling violet rim.
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = 'rgba(240, 171, 252, 0.7)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.arc(0, 0, 6.4 * pulse, t * 1.7, t * 1.7 + Math.PI * 1.4);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawMartianLaserProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 0.94 + 0.08 * Math.sin(t * 24 + projectile.id * 1.9);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Aft cyan-yellow bloom.
+  drawRadialGlow(
+    ctx,
+    -5,
+    0,
+    19 * pulse,
+    'rgba(236, 254, 255, 0.66)',
+    'rgba(6, 182, 212, 0.4)',
+    'rgba(8, 145, 178, 0)',
+    0.42,
+  );
+
+  // Blazing tapered sci-fi beam bolt.
+  const beam = ctx.createLinearGradient(-22, 0, 20, 0);
+  beam.addColorStop(0, 'rgba(8, 145, 178, 0)');
+  beam.addColorStop(0.28, 'rgba(6, 182, 212, 0.46)');
+  beam.addColorStop(0.68, 'rgba(254, 240, 138, 0.82)');
+  beam.addColorStop(1, 'rgba(236, 254, 255, 0.98)');
+  ctx.fillStyle = beam;
+  ctx.beginPath();
+  ctx.moveTo(19, 0);
+  ctx.lineTo(4, -5.4);
+  ctx.lineTo(-16, -2.5);
+  ctx.lineTo(-22, 0);
+  ctx.lineTo(-16, 2.5);
+  ctx.lineTo(4, 5.4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Inner cyan bolt and white-hot core.
+  const inner = ctx.createLinearGradient(-15, 0, 18, 0);
+  inner.addColorStop(0, 'rgba(34, 211, 238, 0)');
+  inner.addColorStop(0.45, 'rgba(34, 211, 238, 0.9)');
+  inner.addColorStop(1, '#ecfeff');
+  ctx.fillStyle = inner;
+  ctx.beginPath();
+  ctx.moveTo(16, 0);
+  ctx.lineTo(2, -2.6);
+  ctx.lineTo(-14, -1.2);
+  ctx.lineTo(-14, 1.2);
+  ctx.lineTo(2, 2.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-15, -0.8, 32, 1.6);
+
+  // Yellow energy rings traveling down the beam.
+  for (let i = 0; i < 3; i += 1) {
+    const rx = -11 + i * 8.5;
+    ctx.strokeStyle =
+      i % 2 === 0 ? 'rgba(254, 240, 138, 0.78)' : 'rgba(165, 243, 252, 0.76)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.ellipse(rx, 0, 1.3, 3.9 - i * 0.5, 0, 0, TAU);
+    ctx.stroke();
+  }
+
+  // Glowing muzzle point and racing sparks.
+  ctx.fillStyle = '#ecfeff';
+  ctx.beginPath();
+  ctx.arc(18, 0, 2.5 * pulse, 0, TAU);
+  ctx.fill();
+  drawCrossStar(ctx, 16.5, 0, 5.2 * pulse, 1.0, 0, 'rgba(254, 240, 138, 0.9)');
+  drawCrossStar(ctx, 16.5, 0, 3.1 * pulse, 0.65, Math.PI * 0.25, '#ffffff');
+  for (let i = 0; i < 4; i += 1) {
+    const u = (t * 2.8 + i * 0.25 + projectile.id * 0.13) % 1;
+    ctx.fillStyle = u < 0.5 ? '#a5f3fc' : '#fef08a';
+    ctx.fillRect(-18 + u * 30, (i % 2 === 0 ? -1 : 1) * (2.5 + u * 2), 1.2, 1.2);
+  }
+  ctx.restore();
+}
+
+function drawVampireKnifeProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const spin = angle + t * 17 + projectile.id * 0.8;
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Scarlet afterimage tail streaming behind the spinning blade.
+  ctx.save();
+  ctx.rotate(angle);
+  for (let i = 0; i < 4; i += 1) {
+    const u = (i + 1) / 4;
+    drawRadialGlow(
+      ctx,
+      -u * 17,
+      Math.sin(t * 9 + i * 1.7 + projectile.id) * 1.8,
+      7.4 * (1 - u * 0.5),
+      `rgba(254, 205, 211, ${(0.42 * (1 - u * 0.65)).toFixed(3)})`,
+      `rgba(225, 29, 72, ${(0.26 * (1 - u * 0.55)).toFixed(3)})`,
+      'rgba(127, 29, 29, 0)',
+      0.45,
+    );
+  }
+  ctx.restore();
+
+  // Ruby corona around the blade.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    12.5,
+    'rgba(255, 228, 230, 0.72)',
+    'rgba(244, 63, 94, 0.4)',
+    'rgba(159, 18, 57, 0)',
+    0.44,
+  );
+
+  ctx.rotate(spin);
+
+  // Curved crimson throwing knife.
+  const blade = ctx.createLinearGradient(-6, -3, 11, 0);
+  blade.addColorStop(0, '#7f1d1d');
+  blade.addColorStop(0.45, '#e11d48');
+  blade.addColorStop(0.82, '#fda4af');
+  blade.addColorStop(1, '#ffe4e6');
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = blade;
+  ctx.beginPath();
+  ctx.moveTo(11.5, 0);
+  ctx.quadraticCurveTo(3.5, -4.1, -4.5, -2.5);
+  ctx.lineTo(-2.2, 0);
+  ctx.lineTo(-4.5, 2.5);
+  ctx.quadraticCurveTo(3.5, 4.1, 11.5, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#4c0519';
+  ctx.lineWidth = 0.6;
+  ctx.stroke();
+
+  // Dark grip, guard and pommel.
+  ctx.fillStyle = '#450a0a';
+  ctx.fillRect(-9.5, -1.4, 5.4, 2.8);
+  ctx.fillStyle = '#9f1239';
+  ctx.fillRect(-4.9, -2.3, 1.6, 4.6);
+  ctx.fillStyle = '#fda4af';
+  ctx.fillRect(-9.1, -1, 0.7, 2);
+  ctx.fillStyle = '#f43f5e';
+  ctx.beginPath();
+  ctx.arc(-10, 0, 1.4, 0, TAU);
+  ctx.fill();
+
+  // Razor highlight and spinning glint.
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = 'rgba(255, 228, 230, 0.9)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(10, -0.5);
+  ctx.quadraticCurveTo(3.2, -2.4, -2.8, -1.7);
+  ctx.stroke();
+  drawCrossStar(ctx, 11.5, 0, 3.8, 0.8, spin, '#ffffff');
+  drawCrossStar(ctx, 11.5, 0, 5.6, 0.55, spin + Math.PI * 0.25, 'rgba(244, 63, 94, 0.7)');
+  ctx.restore();
+}
+
+function drawShadowflameDaggerProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const flicker = 0.86 + 0.14 * Math.sin(t * 19 + projectile.id * 2.3);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Flickering violet-magenta flame wake.
+  ctx.save();
+  ctx.rotate(angle);
+  for (let i = 0; i < 5; i += 1) {
+    const u = (i + 1) / 5;
+    const fx = -u * 18;
+    const fy = Math.sin(t * 12 + i * 1.6 + projectile.id) * 2.6 * u;
+    drawRadialGlow(
+      ctx,
+      fx,
+      fy,
+      7.5 * (1 - u * 0.45) * flicker,
+      `rgba(245, 208, 254, ${(0.4 * (1 - u * 0.6)).toFixed(3)})`,
+      `rgba(192, 38, 211, ${(0.26 * (1 - u * 0.55)).toFixed(3)})`,
+      'rgba(59, 7, 100, 0)',
+      0.45,
+    );
+    if (i < 3) {
+      const tongue = ctx.createLinearGradient(fx, fy - 6, fx, fy + 5);
+      tongue.addColorStop(0, 'rgba(240, 171, 252, 0)');
+      tongue.addColorStop(0.55, 'rgba(217, 70, 239, 0.55)');
+      tongue.addColorStop(1, 'rgba(126, 34, 206, 0.82)');
+      ctx.fillStyle = tongue;
+      ctx.beginPath();
+      ctx.moveTo(fx - 2, fy + 5);
+      ctx.quadraticCurveTo(fx - 3.4, fy, fx + 0.6, fy - 6.5);
+      ctx.quadraticCurveTo(fx + 2.4, fy - 1, fx + 2.6, fy + 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
+  // Witchfire corona.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    13.5 * flicker,
+    'rgba(245, 208, 254, 0.68)',
+    'rgba(168, 85, 247, 0.42)',
+    'rgba(59, 7, 100, 0)',
+    0.43,
+  );
+
+  ctx.rotate(angle + Math.sin(t * 16 + projectile.id) * 0.18);
+
+  // Obsidian curved dagger.
+  const blade = ctx.createLinearGradient(-6, -3, 10, 0);
+  blade.addColorStop(0, '#09090b');
+  blade.addColorStop(0.42, '#2e1065');
+  blade.addColorStop(0.78, '#7e22ce');
+  blade.addColorStop(1, '#f0abfc');
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = blade;
+  ctx.beginPath();
+  ctx.moveTo(10.5, 0);
+  ctx.quadraticCurveTo(3, -4.3, -4.8, -2.4);
+  ctx.lineTo(-2.4, 0);
+  ctx.lineTo(-4.8, 2.4);
+  ctx.quadraticCurveTo(3, 4.3, 10.5, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#581c87';
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+
+  ctx.fillStyle = '#1e1b4b';
+  ctx.fillRect(-9, -1.5, 5.2, 3);
+  ctx.fillStyle = '#3b0764';
+  ctx.fillRect(-4.6, -2.4, 1.5, 4.8);
+  ctx.fillStyle = '#e879f9';
+  ctx.fillRect(-8.8, -1.1, 0.7, 2.2);
+  ctx.beginPath();
+  ctx.arc(-9.6, 0, 1.5, 0, TAU);
+  ctx.fill();
+
+  // Glowing shadowflame edge and sparks.
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.strokeStyle = 'rgba(240, 171, 252, 0.92)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(9.2, -0.4);
+  ctx.quadraticCurveTo(3, -2.5, -2.8, -1.6);
+  ctx.stroke();
+  drawCrossStar(ctx, 10, 0, 3.6 * flicker, 0.8, angle, 'rgba(253, 244, 255, 0.96)');
+  drawCrossStar(
+    ctx,
+    7.5,
+    0,
+    5.6 * flicker,
+    0.5,
+    angle + Math.PI * 0.25,
+    'rgba(217, 70, 239, 0.72)',
+  );
+  for (let i = 0; i < 3; i += 1) {
+    const a = t * 8 + i * 2.1 + projectile.id;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(245, 208, 254, 0.9)' : 'rgba(192, 38, 211, 0.8)';
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * 7, Math.sin(a) * 5, 0.9, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawInfluxBeamProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 0.95 + 0.07 * Math.sin(t * 20 + projectile.id * 1.4);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Huge cyan-gold electric bloom.
+  drawRadialGlow(
+    ctx,
+    -2,
+    0,
+    34 * pulse,
+    'rgba(236, 254, 255, 0.58)',
+    'rgba(6, 182, 212, 0.36)',
+    'rgba(8, 145, 178, 0)',
+    0.42,
+  );
+
+  const cx = -11;
+  const rOut = 23 * pulse;
+
+  // Outer cyan plasma sword-wave.
+  const cyanGrad = ctx.createLinearGradient(cx + 4, 0, cx + rOut + 3, 0);
+  cyanGrad.addColorStop(0, 'rgba(8, 145, 178, 0.1)');
+  cyanGrad.addColorStop(0.55, 'rgba(6, 182, 212, 0.66)');
+  cyanGrad.addColorStop(1, 'rgba(165, 243, 252, 0.96)');
+  drawCrescentArc(ctx, cx, 0, rOut + 2.4, 12.5, -Math.PI * 0.49, Math.PI * 0.49, cyanGrad, 20, 0);
+
+  // Golden inner plasma crescent.
+  const goldGrad = ctx.createLinearGradient(cx + 8, 0, cx + rOut, 0);
+  goldGrad.addColorStop(0, 'rgba(161, 98, 7, 0.16)');
+  goldGrad.addColorStop(0.58, 'rgba(250, 204, 21, 0.76)');
+  goldGrad.addColorStop(1, 'rgba(254, 240, 138, 1)');
+  drawCrescentArc(ctx, cx + 0.6, 0, rOut - 0.4, 7.8, -Math.PI * 0.45, Math.PI * 0.45, goldGrad, 20, 0);
+
+  // Blinding white-hot leading edge.
+  drawCrescentArc(
+    ctx,
+    cx + 1.4,
+    0,
+    rOut - 1.8,
+    2.9,
+    -Math.PI * 0.36,
+    Math.PI * 0.36,
+    '#ffffff',
+    16,
+    0,
+  );
+
+  // Crackling energy arcs around the wave.
+  ctx.save();
+  ctx.translate(cx, 0);
+  const sparkTick = Math.floor(now * 0.06);
+  drawArcLightning(
+    ctx,
+    rOut + 3.4,
+    -Math.PI * 0.46,
+    Math.PI * 0.46,
+    16,
+    3.4,
+    sparkTick,
+    'rgba(165, 243, 252, 0.9)',
+    1.3,
+  );
+  drawArcLightning(
+    ctx,
+    rOut + 0.4,
+    -Math.PI * 0.4,
+    Math.PI * 0.4,
+    12,
+    2.4,
+    sparkTick + 31,
+    'rgba(254, 240, 138, 0.86)',
+    0.9,
+  );
+  ctx.restore();
+
+  // Crackling energy sparks and sci-fi cross stars.
+  for (let i = 0; i < 7; i += 1) {
+    const a = -Math.PI * 0.44 + (i / 6) * Math.PI * 0.88;
+    const rr = rOut + (i % 2 === 0 ? 4.5 : 1.5);
+    drawCrossStar(
+      ctx,
+      cx + Math.cos(a) * rr,
+      Math.sin(a) * rr,
+      (2.6 + (i % 3) * 1.1) * pulse,
+      0.6 * pulse,
+      a + Math.PI * 0.25,
+      i % 2 === 0 ? '#a5f3fc' : '#fef08a',
+    );
+  }
+
+  ctx.restore();
+}
+
 export function drawEnhancedProjectile(
   ctx: CanvasRenderingContext2D,
   projectile: ProjectileEntity,
@@ -2755,6 +3698,21 @@ export function drawEnhancedProjectile(
       return;
     case 'ice_bolt':
       drawIceBoltProjectile(ctx, projectile, now);
+      return;
+    case 'chaos_ball':
+      drawChaosBallProjectile(ctx, projectile, now);
+      return;
+    case 'martian_laser':
+      drawMartianLaserProjectile(ctx, projectile, now);
+      return;
+    case 'vampire_knife':
+      drawVampireKnifeProjectile(ctx, projectile, now);
+      return;
+    case 'shadowflame_dagger':
+      drawShadowflameDaggerProjectile(ctx, projectile, now);
+      return;
+    case 'influx_beam':
+      drawInfluxBeamProjectile(ctx, projectile, now);
       return;
     case 'arrow':
     default:
