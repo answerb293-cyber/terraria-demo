@@ -139,6 +139,11 @@ import {
   updateInvasion,
 } from '../systems/InvasionSystem';
 import {
+  createInitialLunarEvent,
+  startLunarEvent,
+  updateLunarEvent,
+} from '../systems/LunarPillarsSystem';
+import {
   fireGrappleHook,
   releaseGrappleHook,
   updateGrappleHook,
@@ -337,6 +342,10 @@ export class GameEngine {
     } else {
       this.refreshLighting(true);
     }
+    if (!this.state.lunarEvent) {
+      this.state.lunarEvent = createInitialLunarEvent();
+    }
+    this.renderer.resetChunkCache(this.state.world);
     ensureAccessories(this.state.player);
     if (this.state.player.mountedSlime === undefined) {
       this.state.player.mountedSlime = false;
@@ -472,13 +481,13 @@ export class GameEngine {
 
     // Put flagship endgame showcase gear directly on hotbar slots 0..8 for instant play
     const hotbarKit: Array<[number, ItemId, number]> = [
-      [0, 'starfury', 1],
-      [1, 'stardust_dragon_staff', 1],
-      [2, 'treasure_bag', 3],
-      [3, 'campfire', 2],
-      [4, 'ironskin_potion', 3],
-      [5, 'swiftness_potion', 3],
-      [6, 'regen_potion', 3],
+      [0, 'solar_eruption', 1],
+      [1, 'vortex_beater', 1],
+      [2, 'nebula_arcanum', 1],
+      [3, 'phantasm', 1],
+      [4, 'cultist_medallion', 2],
+      [5, 'stardust_dragon_staff', 1],
+      [6, 'starfury', 1],
       [7, 'cosmic_car_key', 1],
       [8, 'healing_potion', 10],
     ];
@@ -491,7 +500,11 @@ export class GameEngine {
     }
     addItem(player, 'zenith', 1);
     addItem(player, 'optic_staff', 1);
-    addItem(player, 'slime_staff', 1);
+    addItem(player, 'treasure_bag', 3);
+    addItem(player, 'campfire', 2);
+    addItem(player, 'ironskin_potion', 3);
+    addItem(player, 'swiftness_potion', 3);
+    addItem(player, 'regen_potion', 3);
     addItem(player, 'vampire_knives', 1);
     addItem(player, 'influx_waver', 1);
     addItem(player, 'blood_tear', 2);
@@ -500,10 +513,6 @@ export class GameEngine {
     addItem(player, 'celestial_sigil', 2);
     addItem(player, 'plantera_bulb', 2);
     addItem(player, 'abeemination', 2);
-    addItem(player, 'mechanical_eye', 2);
-    addItem(player, 'suspicious_eye', 2);
-    addItem(player, 'slime_crown', 2);
-    addItem(player, 'voodoo_doll', 2);
     addItem(player, 'grappling_hook', 1);
     addItem(player, 'mythril_pickaxe', 1);
     addItem(player, 'magic_mirror', 1);
@@ -519,7 +528,7 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放 v1.3.0 空岛与专家终局礼包：快捷栏含星怒/星尘龙/专家宝藏袋/篝火/三大药水，按 U 飞上高空探索空岛！',
+      '已发放 v1.4.0 天界四柱与 3 倍超大世界终局礼包：按 5 召唤天界四柱，按 1-4 体验四职业天界神器，按 U 驾飞碟畅游 477 分块世界！',
       5.2,
     );
   }
@@ -707,6 +716,7 @@ export class GameEngine {
       queenBee: createInitialQueenBee(),
       plantera: createInitialPlantera(),
       invasion: createInitialInvasion(),
+      lunarEvent: createInitialLunarEvent(),
       grapple: null,
       projectiles: [],
       particles: [],
@@ -1149,6 +1159,7 @@ export class GameEngine {
   private handleNewWorld(): void {
     clearStorage();
     this.state = this.createInitialState(this.viewWidth, this.viewHeight);
+    this.renderer.resetChunkCache(this.state.world);
     this.autoSaveTimer = 0;
     this.digSoundTimer = 0;
     this.hermesParticleTimer = 0;
@@ -1224,10 +1235,46 @@ export class GameEngine {
     updateProjectiles(this.state, dt, this.combatCallbacks);
     updateMinions(this.state, dt, this.combatCallbacks);
     updateLavaHazard(this.state, dt, this.combatCallbacks);
+    const doorCenterTx = Math.floor(
+      (this.state.player.x + this.state.player.width / 2) / TILE_SIZE,
+    );
+    const doorCenterTy = Math.floor(
+      (this.state.player.y + this.state.player.height / 2) / TILE_SIZE,
+    );
+    const doorSnapshot: Array<[number, number, TileType]> = [];
+    for (let ty = doorCenterTy - 5; ty <= doorCenterTy + 5; ty += 1) {
+      for (let tx = doorCenterTx - 5; tx <= doorCenterTx + 5; tx += 1) {
+        const tile = getTile(this.state.world, tx, ty);
+        if (tile === TileType.DoorClosed || tile === TileType.DoorOpen) {
+          doorSnapshot.push([tx, ty, tile]);
+        }
+      }
+    }
     updateDoors(this.state);
+    for (const [tx, ty, tile] of doorSnapshot) {
+      if (getTile(this.state.world, tx, ty) !== tile) {
+        this.renderer.markTileDirty(tx, ty);
+      }
+    }
     updateNpcs(this.state, dt, this.combatCallbacks);
+    const bombsBefore = this.state.bombs ? [...this.state.bombs] : [];
     if (updateBombs(this.state, dt, this.buildBossCallbacks())) {
       this.lightDirty = true;
+      const remainingBombs = new Set(this.state.bombs ?? []);
+      for (const bomb of bombsBefore) {
+        if (remainingBombs.has(bomb)) {
+          continue;
+        }
+        const centerTx = Math.floor(bomb.x / TILE_SIZE);
+        const centerTy = Math.floor(bomb.y / TILE_SIZE);
+        const radius = Math.max(0, Math.floor(bomb.radius)) + 1;
+        this.renderer.markRegionDirty(
+          centerTx - radius,
+          centerTy - radius,
+          centerTx + radius,
+          centerTy + radius,
+        );
+      }
     }
     updateBoss(this.state, dt, this.buildBossCallbacks());
     if (!this.state.player.dead) {
@@ -1239,9 +1286,20 @@ export class GameEngine {
       );
       updateWormBoss(this.state, dt, this.buildBossCallbacks());
     }
+    const hardmodeOresBlessedBefore = this.state.hardmodeOresBlessed === true;
     updateWallBoss(this.state, dt, this.buildBossCallbacks());
+    if (!hardmodeOresBlessedBefore && this.state.hardmodeOresBlessed) {
+      this.renderer.markRegionDirty(
+        0,
+        0,
+        this.state.world.width - 1,
+        this.state.world.height - 1,
+      );
+    }
     updateSlimeRain(this.state, dt, this.buildBossCallbacks());
     updateInvasion(this.state, dt, this.buildBossCallbacks());
+    updateLunarEvent(this.state, dt, this.buildBossCallbacks());
+    this.state.chunkStats = this.renderer.getChunkStats();
     updateKingSlime(this.state, dt, this.buildBossCallbacks());
     updateSkeletron(this.state, dt, this.buildBossCallbacks());
     updateTwinsBoss(this.state, dt, this.buildBossCallbacks());
@@ -1359,6 +1417,16 @@ export class GameEngine {
       }
 
       moveWithCollision(this.state.world, player, dt, downHeld);
+
+      // Keep the flying mount below the world sky ceiling.
+      const minY = TILE_SIZE * 2;
+      if (player.y < minY) {
+        player.y = minY;
+        if (player.vy < 0) {
+          player.vy = 0;
+        }
+      }
+
       if (Math.random() < 0.35) {
         this.spawnParticles(
           player.x + player.width / 2,
@@ -1508,6 +1576,16 @@ export class GameEngine {
     }
 
     moveWithCollision(this.state.world, player, dt, dropThrough);
+
+    // Keep the player below the world sky ceiling (also blocks knockback upward).
+    const minY = TILE_SIZE * 2;
+    if (player.y < minY) {
+      player.y = minY;
+      if (player.vy < 0) {
+        player.vy = 0;
+      }
+    }
+
     if (player.onGround) {
       player.doubleJumpAvailable = true;
       player.wingFlightTime = getMaxWingFlightTime(player) || MAX_WING_FLIGHT_TIME;
@@ -1857,6 +1935,10 @@ export class GameEngine {
             summonPlantera(state, this.buildBossCallbacks(), {
               consumeItem: true,
             });
+          } else if (selected?.itemId === 'cultist_medallion') {
+            startLunarEvent(state, this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
           } else if (selected?.itemId === 'blood_tear') {
             startInvasion(state, 'blood_moon', this.buildBossCallbacks(), {
               consumeItem: true,
@@ -2199,6 +2281,7 @@ export class GameEngine {
     if (!loot) {
       return false;
     }
+    this.renderer.markTileDirty(tx, ty);
     const centerX = tx * TILE_SIZE + TILE_SIZE / 2;
     const centerY = ty * TILE_SIZE + TILE_SIZE / 2;
     this.lightDirty = true;
@@ -2324,6 +2407,7 @@ export class GameEngine {
     }
 
     setTile(state.world, tx, ty, tile);
+    this.renderer.markTileDirty(tx, ty);
     if (tile === TileType.StorageChest) {
       getOrCreateStorageChest(state.world, tx, ty);
     }
@@ -2367,6 +2451,7 @@ export class GameEngine {
     }
 
     setWall(state.world, tx, ty, wall);
+    this.renderer.markTileDirty(tx, ty);
     selected.count -= 1;
     if (selected.count <= 0) {
       player.inventory[player.selectedSlot] = null;
@@ -2400,6 +2485,7 @@ export class GameEngine {
       }
     }
     setTile(world, tx, ty, TileType.Air);
+    this.renderer.markTileDirty(tx, ty);
     if (tile === TileType.StorageChest) {
       removeStorageChest(world, tx, ty);
     }
@@ -2509,6 +2595,7 @@ export class GameEngine {
       }
     }
 
+    this.renderer.markRegionDirty(tx - 6, topY - 10, tx + 6, ty + 2);
     this.lightDirty = true;
     return felled;
   }

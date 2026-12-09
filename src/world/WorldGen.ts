@@ -17,12 +17,12 @@ export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
 export const DUNGEON_X = Math.floor(WORLD_WIDTH * 0.12);
 // v1.0.0 biome bands. They sit between the dungeon / spawn forest and the
 // corruption, so no two major surface features ever overlap.
-export const SNOW_START_X = 96;
-export const SNOW_END_X = 162;
-export const DESERT_START_X = 233;
-export const DESERT_END_X = 298;
-export const JUNGLE_START_X = 299;
-export const JUNGLE_END_X = 365;
+export const SNOW_START_X = Math.floor(WORLD_WIDTH * 0.17);
+export const SNOW_END_X = Math.floor(WORLD_WIDTH * 0.29);
+export const DESERT_START_X = Math.floor(WORLD_WIDTH * 0.42);
+export const DESERT_END_X = Math.floor(WORLD_WIDTH * 0.53);
+export const JUNGLE_START_X = Math.floor(WORLD_WIDTH * 0.54);
+export const JUNGLE_END_X = Math.floor(WORLD_WIDTH * 0.65);
 const SPAWN_FLAT_RADIUS = 5;
 const SPAWN_FLAT_CORE = 6;
 const SPAWN_BLEND_RADIUS = 18;
@@ -34,14 +34,14 @@ const MAX_SURFACE = 66;
 const CORRUPTION_START_X = Math.floor(WORLD_WIDTH * 0.66);
 /** Ordinary underground features never generate at or below this row. */
 const UNDERWORLD_CUTOFF = UNDERWORLD_START_Y - 2;
-const UNDERWORLD_CEILING_END = 172;
-const UNDERWORLD_CAVERN_TOP = 173;
-const UNDERWORLD_CAVERN_BOTTOM = 195;
-const UNDERWORLD_FLOOR_TOP = 196;
-const UNDERWORLD_HELLSTONE_BOTTOM = 207;
-const RUIN_COUNT = 5;
-const RUIN_SPACING = 90;
-const HELLSTONE_TARGET = 160;
+const UNDERWORLD_CEILING_END = UNDERWORLD_START_Y + 6;
+const UNDERWORLD_CAVERN_TOP = UNDERWORLD_START_Y + 7;
+const UNDERWORLD_CAVERN_BOTTOM = WORLD_HEIGHT - 15;
+const UNDERWORLD_FLOOR_TOP = WORLD_HEIGHT - 14;
+const UNDERWORLD_HELLSTONE_BOTTOM = WORLD_HEIGHT - 3;
+const RUIN_COUNT = 12;
+const RUIN_SPACING = 110;
+const HELLSTONE_TARGET = 300;
 
 /** Deterministic 32-bit PRNG. */
 function mulberry32(seed: number): () => number {
@@ -168,13 +168,13 @@ export function generateSkyIslands(
 ): SkyIslandData[] {
   const specs: SkyIslandSpec[] = [
     {
-      cx: 152,
+      cx: Math.round(width * 0.27),
       cy: 20,
       width: 24,
       loot: ['starfury', 'lucky_horseshoe', 'cloud_block'],
     },
     {
-      cx: 262,
+      cx: Math.round(width * 0.47),
       cy: 19,
       width: 24,
       loot: ['lucky_horseshoe', 'starfury', 'sunplate_block'],
@@ -356,9 +356,9 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
   }
 
-  // Corruption fissures: 3..4 vertical cracks with a horizontal passage at the
+  // Corruption fissures: 5..6 vertical cracks with a horizontal passage at the
   // bottom, all carved inside the corrupt region.
-  const fissureCount = 3 + (rng() < 0.5 ? 1 : 0);
+  const fissureCount = 5 + (rng() < 0.5 ? 1 : 0);
   for (let i = 0; i < fissureCount; i++) {
     const maxBaseX = WORLD_WIDTH - 14;
     const baseX =
@@ -613,10 +613,14 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     items: ChestSupply[];
   }
 
+  const snowVaultTx = Math.floor((SNOW_START_X + SNOW_END_X) / 2);
+  const desertVaultTx = Math.floor((DESERT_START_X + DESERT_END_X) / 2);
+  const jungleVaultTx = Math.floor((JUNGLE_START_X + JUNGLE_END_X) / 2);
+
   const biomeVaults: BiomeVaultSpec[] = [
     {
-      tx: 128,
-      ty: heights[128] + 22,
+      tx: snowVaultTx,
+      ty: heights[snowVaultTx] + 22,
       floorTile: TileType.IceBlock,
       items: [
         { itemId: 'ice_blade', count: 1 },
@@ -625,8 +629,8 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       ],
     },
     {
-      tx: 266,
-      ty: heights[266] + 20,
+      tx: desertVaultTx,
+      ty: heights[desertVaultTx] + 20,
       floorTile: TileType.SandstoneBlock,
       items: [
         { itemId: 'mandible_blade', count: 1 },
@@ -635,8 +639,8 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       ],
     },
     {
-      tx: 332,
-      ty: heights[332] + 22,
+      tx: jungleVaultTx,
+      ty: heights[jungleVaultTx] + 22,
       floorTile: TileType.MudBlock,
       items: [
         { itemId: 'blade_of_grass', count: 1 },
@@ -870,7 +874,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
 
   // Copper: shallow-to-mid underground.
   let copperCount = 0;
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 140; i++) {
     const x = randomSurfaceColumn();
     const depth = 6 + Math.floor(rng() * 40);
     const y = heights[x] + depth;
@@ -887,7 +891,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     );
   }
   let copperGuard = 0;
-  while (copperCount < 120 && copperGuard < 240) {
+  while (copperCount < 240 && copperGuard < 480) {
     copperGuard++;
     const x = randomSurfaceColumn();
     const depth = 6 + Math.floor(rng() * 36);
@@ -907,7 +911,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
 
   // Iron: mid-to-deep underground.
   let ironCount = 0;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 120; i++) {
     const x = randomSurfaceColumn();
     const depth = 28 + Math.floor(rng() * 70);
     const y = Math.min(UNDERWORLD_CUTOFF - 2, heights[x] + depth);
@@ -921,7 +925,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     );
   }
   let ironGuard = 0;
-  while (ironCount < 100 && ironGuard < 240) {
+  while (ironCount < 200 && ironGuard < 480) {
     ironGuard++;
     const x = randomSurfaceColumn();
     const depth = 28 + Math.floor(rng() * 70);
@@ -938,7 +942,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
 
   // Demonite: rich veins embedded in the corrupt ebonstone.
   let demoniteCount = 0;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 80; i++) {
     const x = randomCorruptColumn();
     const depth = 12 + Math.floor(rng() * 84);
     const y = Math.min(UNDERWORLD_CUTOFF - 2, heights[x] + depth);
@@ -953,7 +957,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     );
   }
   let demoniteGuard = 0;
-  while (demoniteCount < 125 && demoniteGuard < 320) {
+  while (demoniteCount < 250 && demoniteGuard < 640) {
     demoniteGuard++;
     const x = randomCorruptColumn();
     const depth = 12 + Math.floor(rng() * 84);
@@ -1036,11 +1040,11 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
   }
 
-  // Life crystals: 10..14 gems resting on solid cave floors.
-  const targetCrystals = 10 + Math.floor(rng() * 5);
+  // Life crystals: 20..25 gems resting on solid cave floors across the 3x world.
+  const targetCrystals = 20 + Math.floor(rng() * 6);
   let crystalCount = 0;
   let crystalAttempts = 0;
-  while (crystalCount < targetCrystals && crystalAttempts < 2400) {
+  while (crystalCount < targetCrystals && crystalAttempts < 6000) {
     crystalAttempts += 1;
     const tx = 8 + Math.floor(rng() * (WORLD_WIDTH - 16));
     const surface = heights[tx];
@@ -1113,7 +1117,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
   }
 
-  // Five obsidian ruin pavilions: twin pillars holding up a flat roof platform.
+  // Twelve obsidian ruin pavilions: twin pillars holding up a flat roof platform.
   const ruinStartX = Math.floor(
     (WORLD_WIDTH - (RUIN_COUNT - 1) * RUIN_SPACING) / 2,
   );
@@ -1205,7 +1209,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   let hellstoneAttempts = 0;
   while (
     hellstoneCount < HELLSTONE_TARGET &&
-    hellstoneAttempts < 500
+    hellstoneAttempts < 1200
   ) {
     hellstoneAttempts += 1;
     const startX = 2 + Math.floor(rng() * (WORLD_WIDTH - 4));

@@ -184,7 +184,17 @@ export type ItemId =
   | 'treasure_bag'
   | 'ironskin_potion'
   | 'swiftness_potion'
-  | 'regen_potion';
+  | 'regen_potion'
+  // v1.4.0 Lunar Events & Celestial Pillar Gear
+  | 'cultist_medallion'
+  | 'solar_fragment'
+  | 'vortex_fragment'
+  | 'nebula_fragment'
+  | 'stardust_fragment'
+  | 'solar_eruption'
+  | 'vortex_beater'
+  | 'nebula_arcanum'
+  | 'phantasm';
 
 export type ItemCategory =
   | 'block'
@@ -382,7 +392,12 @@ export type EnemyKind =
   | 'goblin_warrior'
   | 'goblin_sorcerer'
   | 'martian_saucer'
-  | 'harpy';
+  | 'harpy'
+  // v1.4.0 Celestial Pillar minions
+  | 'solar_corite'
+  | 'vortex_hornet'
+  | 'nebula_floater'
+  | 'stardust_cell';
 
 export interface EnemyEntity {
   id: number;
@@ -872,7 +887,13 @@ export type ProjectileKind =
   | 'influx_beam'
   | 'minion_laser'
   | 'starfury_star'
-  | 'harpy_feather';
+  | 'harpy_feather'
+  // v1.4.0 Lunar Event projectiles
+  | 'solar_flare'
+  | 'vortex_bullet'
+  | 'vortex_rocket'
+  | 'nebula_orb'
+  | 'celestial_bolt';
 
 export interface ProjectileEntity {
   id: number;
@@ -997,6 +1018,41 @@ export interface PylonNode {
   name: string;
 }
 
+export type PillarKind = 'solar' | 'vortex' | 'nebula' | 'stardust';
+
+export interface PillarEntity {
+  kind: PillarKind;
+  name: string;
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  shieldKills: number;
+  shieldTarget: number;
+  shieldBroken: boolean;
+  alive: boolean;
+  invulnTimer: number;
+  spawnTimer: number;
+  pulseTimer: number;
+}
+
+export interface LunarEventState {
+  active: boolean;
+  pillars: PillarEntity[];
+  clearedCount: number;
+}
+
+export interface ChunkStreamingStats {
+  chunkSize: number;
+  chunksX: number;
+  chunksY: number;
+  totalChunks: number;
+  loadedChunks: number;
+  visibleChunks: number;
+  dirtyChunks: number;
+  evictedTotal: number;
+}
+
 export interface GameState {
   world: WorldData;
   player: PlayerState;
@@ -1053,4 +1109,6 @@ export interface GameState {
   pylonOpen?: boolean;
   expertMode?: boolean;
   treasureBagsOpened?: number;
+  lunarEvent?: LunarEventState;
+  chunkStats?: ChunkStreamingStats;
 }

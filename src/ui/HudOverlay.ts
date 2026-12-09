@@ -34,6 +34,10 @@ import {
 } from '../systems/TownNpcExtras';
 import { getMinionCap } from '../systems/MinionSystem';
 import { renderPylonNetworkHtml } from '../systems/PylonSystem';
+import {
+  PILLAR_META,
+  getNearestActivePillar,
+} from '../systems/LunarPillarsSystem';
 
 export interface HudActions {
   onToggleInventory: () => void;
@@ -1382,6 +1386,15 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   ironskin_potion: '铁皮药',
   swiftness_potion: '敏捷药',
   regen_potion: '再生药',
+  cultist_medallion: '天界符',
+  solar_fragment: '日耀碎',
+  vortex_fragment: '星旋碎',
+  nebula_fragment: '星云碎',
+  stardust_fragment: '星尘碎',
+  solar_eruption: '日耀剑',
+  vortex_beater: '星旋枪',
+  nebula_arcanum: '星云球',
+  phantasm: '幻象弓',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1816,6 +1829,11 @@ export class HudOverlay {
     const regenSec = Math.ceil(state.player.buffs?.regenTimer ?? 0);
     const minionCount = state.minions?.length ?? 0;
     const minionCap = getMinionCap(state.player);
+    const lunarEvent = state.lunarEvent;
+    const lunarActive = lunarEvent?.active === true;
+    const alivePillars =
+      lunarEvent?.pillars.filter((pillar) => pillar.alive).length ?? 0;
+    const nearestPillar = getNearestActivePillar(state, 900);
     const statusSignature = [
       rainActive ? 'rain' : 'dry',
       rain?.kills ?? 0,
@@ -1835,6 +1853,11 @@ export class HudOverlay {
       ironskinSec,
       swiftnessSec,
       regenSec,
+      lunarActive ? 'lunar' : 'no-lunar',
+      alivePillars,
+      nearestPillar
+        ? `${nearestPillar.kind}:${nearestPillar.shieldBroken ? 'broken' : 'shield'}:${nearestPillar.shieldKills}:${nearestPillar.hp}`
+        : 'no-pillar',
     ].join('|');
     if (statusSignature !== this.lastStatusSignature) {
       this.lastStatusSignature = statusSignature;
@@ -1894,6 +1917,45 @@ export class HudOverlay {
               <div class="tr-rain-fill" style="width:${percent}%;background:${theme.fill};box-shadow:0 0 6px ${theme.glow}"></div>
             </div>
           </div>`);
+      }
+      if (lunarActive && lunarEvent) {
+        const percent = Math.max(
+          0,
+          Math.min(100, Math.round(((4 - alivePillars) / 4) * 100)),
+        );
+        capsules.push(`
+          <div class="tr-rain-capsule" style="border-color:rgba(99,102,241,0.72);background:linear-gradient(180deg, rgba(30,27,75,0.95), rgba(8,47,73,0.94));box-shadow:0 0 14px rgba(56,189,248,0.35)">
+            <div class="tr-rain-head">
+              <span class="tr-rain-title" style="color:#c7d2fe">🌌 月亮事件 · 剩余天界柱 ${alivePillars} / 4</span>
+              <span class="tr-rain-sub" style="color:#a5f3fc">${percent}%</span>
+            </div>
+            <div class="tr-rain-track" style="border-color:rgba(99,102,241,0.72)">
+              <div class="tr-rain-fill" style="width:${percent}%;background:linear-gradient(90deg, #4338ca, #06b6d4, #a5f3fc);box-shadow:0 0 8px rgba(56,189,248,0.75)"></div>
+            </div>
+          </div>`);
+        if (nearestPillar) {
+          const meta = PILLAR_META[nearestPillar.kind];
+          const ratio = nearestPillar.shieldBroken
+            ? nearestPillar.hp / Math.max(1, nearestPillar.maxHp)
+            : nearestPillar.shieldKills / Math.max(1, nearestPillar.shieldTarget);
+          const pillarPercent = Math.max(
+            0,
+            Math.min(100, Math.round(ratio * 100)),
+          );
+          const label = nearestPillar.shieldBroken
+            ? `${nearestPillar.name} 核心 · ${nearestPillar.hp}/${nearestPillar.maxHp}`
+            : `${nearestPillar.name} 护盾 · 击杀 ${nearestPillar.shieldKills}/${nearestPillar.shieldTarget}`;
+          capsules.push(`
+            <div class="tr-rain-capsule" style="border-color:${meta.color};background:linear-gradient(180deg, rgba(15,23,42,0.95), rgba(2,6,23,0.94));box-shadow:0 0 12px ${meta.glow}">
+              <div class="tr-rain-head">
+                <span class="tr-rain-title" style="color:${meta.accent}">${label}</span>
+                <span class="tr-rain-sub" style="color:${meta.accent}">${pillarPercent}%</span>
+              </div>
+              <div class="tr-rain-track" style="border-color:${meta.color}">
+                <div class="tr-rain-fill" style="width:${pillarPercent}%;background:linear-gradient(90deg, ${meta.color}, ${meta.accent});box-shadow:0 0 8px ${meta.glow}"></div>
+              </div>
+            </div>`);
+        }
       }
       if (mounted) {
         capsules.push('<div class="tr-mount-badge">史莱姆坐骑 (R 下马)</div>');

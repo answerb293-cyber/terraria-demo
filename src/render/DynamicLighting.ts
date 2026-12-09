@@ -4,6 +4,7 @@ import type {
   GameState,
   ItemId,
   MinionKind,
+  PillarKind,
   PlayerState,
   ProjectileKind,
   PylonBiome,
@@ -69,7 +70,12 @@ type GlowSpriteKey =
   | 'treasure'
   | 'starfury'
   | 'campfire'
-  | 'sky_shrine';
+  | 'sky_shrine'
+  | 'solar'
+  | 'vortex'
+  | 'nebula'
+  | 'celestial'
+  | 'cultist';
 
 const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
   torch_outer: [
@@ -237,6 +243,36 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
     { offset: 0.34, color: 'rgba(244, 114, 182, 0.38)' },
     { offset: 0.7, color: 'rgba(250, 204, 21, 0.14)' },
     { offset: 1, color: 'rgba(168, 85, 247, 0)' },
+  ],
+  solar: [
+    { offset: 0, color: 'rgba(254, 249, 195, 0.92)' },
+    { offset: 0.32, color: 'rgba(253, 224, 71, 0.52)' },
+    { offset: 0.68, color: 'rgba(249, 115, 22, 0.2)' },
+    { offset: 1, color: 'rgba(194, 65, 12, 0)' },
+  ],
+  vortex: [
+    { offset: 0, color: 'rgba(204, 251, 241, 0.88)' },
+    { offset: 0.34, color: 'rgba(94, 234, 212, 0.5)' },
+    { offset: 0.7, color: 'rgba(20, 184, 166, 0.18)' },
+    { offset: 1, color: 'rgba(15, 118, 110, 0)' },
+  ],
+  nebula: [
+    { offset: 0, color: 'rgba(245, 208, 254, 0.9)' },
+    { offset: 0.32, color: 'rgba(232, 121, 249, 0.52)' },
+    { offset: 0.68, color: 'rgba(192, 132, 252, 0.2)' },
+    { offset: 1, color: 'rgba(126, 34, 206, 0)' },
+  ],
+  celestial: [
+    { offset: 0, color: 'rgba(224, 242, 254, 0.9)' },
+    { offset: 0.32, color: 'rgba(34, 211, 238, 0.52)' },
+    { offset: 0.68, color: 'rgba(129, 140, 248, 0.2)' },
+    { offset: 1, color: 'rgba(76, 29, 149, 0)' },
+  ],
+  cultist: [
+    { offset: 0, color: 'rgba(224, 242, 254, 0.8)' },
+    { offset: 0.32, color: 'rgba(56, 189, 248, 0.46)' },
+    { offset: 0.68, color: 'rgba(250, 204, 21, 0.18)' },
+    { offset: 1, color: 'rgba(30, 64, 175, 0)' },
   ],
 };
 
@@ -577,6 +613,46 @@ function getHeldItemLightSpec(
         bloomRadius: swinging ? 65 : 50,
         bloomAlpha: swinging ? 0.62 : 0.44,
       };
+    case 'solar_eruption':
+      return {
+        radius: swinging ? 9.6 : 7.9,
+        strength: swinging ? 1.0 : 0.9,
+        sprite: 'solar',
+        bloomRadius: swinging ? 105 : 84,
+        bloomAlpha: swinging ? 0.80 : 0.58,
+      };
+    case 'vortex_beater':
+      return {
+        radius: swinging ? 8.2 : 6.8,
+        strength: swinging ? 0.94 : 0.84,
+        sprite: 'vortex',
+        bloomRadius: swinging ? 85 : 66,
+        bloomAlpha: swinging ? 0.74 : 0.52,
+      };
+    case 'nebula_arcanum':
+      return {
+        radius: swinging ? 9.3 : 7.8,
+        strength: swinging ? 0.98 : 0.9,
+        sprite: 'nebula',
+        bloomRadius: swinging ? 98 : 78,
+        bloomAlpha: swinging ? 0.78 : 0.56,
+      };
+    case 'phantasm':
+      return {
+        radius: swinging ? 8.5 : 7.1,
+        strength: swinging ? 0.94 : 0.86,
+        sprite: 'celestial',
+        bloomRadius: swinging ? 88 : 68,
+        bloomAlpha: swinging ? 0.74 : 0.52,
+      };
+    case 'cultist_medallion':
+      return {
+        radius: swinging ? 6.7 : 5.7,
+        strength: swinging ? 0.86 : 0.76,
+        sprite: 'cultist',
+        bloomRadius: swinging ? 72 : 60,
+        bloomAlpha: swinging ? 0.64 : 0.46,
+      };
     case 'forest_pylon':
     case 'snow_pylon':
     case 'desert_pylon':
@@ -771,6 +847,57 @@ const PROJ_SPEC_HARPY_FEATHER: DynamicLightBloomSpec = {
   bloomRadius: 36,
   bloomAlpha: 0.62,
 };
+const PROJ_SPEC_SOLAR_FLARE: DynamicLightBloomSpec = {
+  radius: 8.6,
+  strength: 0.98,
+  sprite: 'solar',
+  bloomRadius: 76,
+  bloomAlpha: 0.84,
+};
+const PROJ_SPEC_VORTEX_BULLET: DynamicLightBloomSpec = {
+  radius: 4.6,
+  strength: 0.8,
+  sprite: 'vortex',
+  bloomRadius: 46,
+  bloomAlpha: 0.66,
+};
+const PROJ_SPEC_VORTEX_ROCKET: DynamicLightBloomSpec = {
+  radius: 6.8,
+  strength: 0.94,
+  sprite: 'vortex',
+  bloomRadius: 68,
+  bloomAlpha: 0.8,
+};
+const PROJ_SPEC_NEBULA_ORB: DynamicLightBloomSpec = {
+  radius: 9.6,
+  strength: 1.0,
+  sprite: 'nebula',
+  bloomRadius: 92,
+  bloomAlpha: 0.9,
+};
+const PROJ_SPEC_CELESTIAL_BOLT: DynamicLightBloomSpec = {
+  radius: 5.6,
+  strength: 0.86,
+  sprite: 'celestial',
+  bloomRadius: 52,
+  bloomAlpha: 0.72,
+};
+
+/** Lunar pillar glow tint keyed by celestial pillar kind. */
+const PILLAR_GLOW_KEYS: Record<PillarKind, GlowSpriteKey> = {
+  solar: 'solar',
+  vortex: 'vortex',
+  nebula: 'nebula',
+  stardust: 'celestial',
+};
+
+/** RGB triplets for the tall celestial pillar beam gradients. */
+const PILLAR_BEAM_RGB: Record<PillarKind, string> = {
+  solar: '253, 186, 116',
+  vortex: '94, 234, 212',
+  nebula: '232, 121, 249',
+  stardust: '125, 211, 252',
+};
 
 function getProjectileLightSpec(
   kind: ProjectileKind | undefined,
@@ -828,6 +955,16 @@ function getProjectileLightSpec(
       return PROJ_SPEC_STARFURY_STAR;
     case 'harpy_feather':
       return PROJ_SPEC_HARPY_FEATHER;
+    case 'solar_flare':
+      return PROJ_SPEC_SOLAR_FLARE;
+    case 'vortex_bullet':
+      return PROJ_SPEC_VORTEX_BULLET;
+    case 'vortex_rocket':
+      return PROJ_SPEC_VORTEX_ROCKET;
+    case 'nebula_orb':
+      return PROJ_SPEC_NEBULA_ORB;
+    case 'celestial_bolt':
+      return PROJ_SPEC_CELESTIAL_BOLT;
     default:
       return null;
   }
@@ -1010,6 +1147,29 @@ function collectDynamicLights(
         (pylon.ty * TILE_SIZE) / TILE_SIZE,
         125 / TILE_SIZE,
         0.86,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+  }
+
+  // Living celestial pillars flood the battlefield with giant colored light.
+  const lunarPillars = state.lunarEvent?.pillars;
+  if (lunarPillars) {
+    for (let i = 0; i < lunarPillars.length && count < MAX_DYNAMIC_LIGHTS; i += 1) {
+      const pillar = lunarPillars[i];
+      if (!pillar.alive) {
+        continue;
+      }
+      const pulse = 0.94 + 0.06 * Math.sin(tSec * 3.4 + pillar.pulseTimer);
+      count = pushDynamicLight(
+        count,
+        pillar.x / TILE_SIZE,
+        pillar.y / TILE_SIZE,
+        (165 / TILE_SIZE) * pulse,
+        0.96,
         startTx,
         endTx,
         startTy,
@@ -1533,6 +1693,54 @@ export function renderColoredLightBlooms(
       ctx.globalAlpha = clamp01(0.45 + pulse * 0.3);
       ctx.fillStyle = '#fef9c3';
       ctx.fillRect(sx - 1, sy - 2, 2, 2);
+    }
+  }
+
+  // 6b. Living celestial pillars: giant colored blooms plus a radiant sky beam.
+  const lunarPillars = state.lunarEvent?.pillars;
+  if (lunarPillars) {
+    for (let i = 0; i < lunarPillars.length; i += 1) {
+      const pillar = lunarPillars[i];
+      if (!pillar.alive) {
+        continue;
+      }
+      const px = pillar.x;
+      const py = pillar.y;
+      const bloomR = 165;
+      if (
+        hasCamBounds &&
+        (px + bloomR < minX || px - bloomR > maxX || py + bloomR < minY || py - bloomR > maxY)
+      ) {
+        continue;
+      }
+      const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.2 + pillar.pulseTimer + i * 1.4);
+      const glowKey = PILLAR_GLOW_KEYS[pillar.kind];
+      const beamRgb = PILLAR_BEAM_RGB[pillar.kind];
+
+      // Giant ambient bloom + bright inner core. Kept deliberately restrained so
+      // the monolith spire, crystal core, rune shards and forcefield dome drawn
+      // on top of this additive pass stay razor-sharp instead of blowing out.
+      drawGlowStamp(ctx, glowKey, px, py, bloomR + pulse * 20, 0.24 + pulse * 0.08);
+      drawGlowStamp(ctx, 'star', px, py, 48 + pulse * 12, 0.16 + pulse * 0.06);
+
+      // Tall radiant pillar shaft fading up into the sky.
+      ctx.globalAlpha = 1;
+      const beam = ctx.createLinearGradient(px, py - 280, px, py + 24);
+      beam.addColorStop(0, `rgba(${beamRgb}, 0)`);
+      beam.addColorStop(0.42, `rgba(${beamRgb}, ${(0.05 + pulse * 0.03).toFixed(3)})`);
+      beam.addColorStop(0.86, `rgba(255, 255, 255, ${(0.16 + pulse * 0.06).toFixed(3)})`);
+      beam.addColorStop(1, `rgba(${beamRgb}, 0)`);
+      const beamHalfWidth = 13 + pulse * 4;
+      ctx.fillStyle = beam;
+      ctx.fillRect(px - beamHalfWidth, py - 280, beamHalfWidth * 2, 304);
+
+      // Rippling vertical highlight band makes the shaft feel alive.
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.06 + pulse * 0.04).toFixed(3)})`;
+      ctx.fillRect(px - 2, py - 230, 4, 244);
+      const sparkPulse = 2.6 + pulse * 1.4;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px - sparkPulse, py - 40, sparkPulse * 2, 1.4);
+      ctx.fillRect(px - 0.7, py - 40 - sparkPulse, 1.4, sparkPulse * 2);
     }
   }
 

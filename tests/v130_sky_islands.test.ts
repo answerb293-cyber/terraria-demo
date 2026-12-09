@@ -177,19 +177,19 @@ describe('v1.3.0 floating sky island generation', () => {
   it('generates exactly two iconic islands in the high sky', () => {
     expect(islands).toHaveLength(2);
     expect(islands[0]).toMatchObject({
-      cx: 152,
+      cx: 454,
       cy: 20,
       width: 24,
-      shrineTx: 152,
+      shrineTx: 454,
       shrineTy: 19,
       shrineOpened: false,
       loot: ['starfury', 'lucky_horseshoe', 'cloud_block'],
     });
     expect(islands[1]).toMatchObject({
-      cx: 262,
+      cx: 790,
       cy: 19,
       width: 24,
-      shrineTx: 262,
+      shrineTx: 790,
       shrineTy: 18,
       shrineOpened: false,
       loot: ['lucky_horseshoe', 'starfury', 'sunplate_block'],

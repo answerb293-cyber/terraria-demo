@@ -191,6 +191,13 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       price: 420,
       description: '星尘之龙法杖：召唤终局星尘之龙随从',
     },
+    {
+      id: 'wizard_cultist_medallion',
+      itemId: 'cultist_medallion',
+      count: 1,
+      price: 280,
+      description: '召唤天界四柱月亮事件，掉落四职业终极神器！',
+    },
   ],
   mechanic: [
     {

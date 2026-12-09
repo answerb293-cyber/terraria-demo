@@ -484,6 +484,11 @@ export class SpriteAtlas {
     if (cached) {
       return cached;
     }
+    const v140Icon = this.paintV140ItemIcon(itemId);
+    if (v140Icon) {
+      this.itemIcons.set(itemId, v140Icon);
+      return v140Icon;
+    }
     const v130Icon = this.paintV130ItemIcon(itemId);
     if (v130Icon) {
       this.itemIcons.set(itemId, v130Icon);
@@ -1515,6 +1520,489 @@ export class SpriteAtlas {
     ctx.ellipse(11, 17, 2, 3.2, -0.45, 0, Math.PI * 2);
     ctx.fill();
     drawIconSparkle(ctx, 25, 13, 2.6, isSwiftness ? '#dcfce7' : '#fef9c3');
+    return canvas;
+  }
+
+  /**
+   * 32x32 v1.4.0 HD icons for the Lunar Event summon medallion, the four
+   * celestial fragments and the four pillar weapons.
+   */
+  private paintV140ItemIcon(itemId: ItemId): HTMLCanvasElement | null {
+    if (
+      itemId !== 'cultist_medallion' &&
+      itemId !== 'solar_fragment' &&
+      itemId !== 'vortex_fragment' &&
+      itemId !== 'nebula_fragment' &&
+      itemId !== 'stardust_fragment' &&
+      itemId !== 'solar_eruption' &&
+      itemId !== 'vortex_beater' &&
+      itemId !== 'nebula_arcanum' &&
+      itemId !== 'phantasm'
+    ) {
+      return null;
+    }
+    const { canvas, ctx } = createCanvas(32);
+    const TAU = Math.PI * 2;
+
+    // Shared faceted crystal shard painter used by the four celestial fragments.
+    const paintShard = (
+      glowColor: string,
+      midColor: string,
+      lightColor: string,
+      deepColor: string,
+      rayCount: number,
+    ): void => {
+      const halo = ctx.createRadialGradient(16, 16, 1, 16, 16, 16);
+      halo.addColorStop(0, lightColor);
+      halo.addColorStop(0.34, midColor);
+      halo.addColorStop(0.72, glowColor);
+      halo.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+      ctx.globalAlpha = 1;
+
+      // Flaring corona rays behind the jagged shard.
+      ctx.strokeStyle = lightColor;
+      ctx.lineWidth = 1;
+      for (let i = 0; i < rayCount; i += 1) {
+        const angle = (i / rayCount) * TAU + 0.22;
+        const inner = 10 + (i % 3) * 1.2;
+        const outer = inner + 3.5 + (i % 2) * 2.4;
+        ctx.globalAlpha = i % 2 === 0 ? 0.72 : 0.42;
+        ctx.beginPath();
+        ctx.moveTo(16 + Math.cos(angle) * inner, 16 + Math.sin(angle) * inner);
+        ctx.lineTo(16 + Math.cos(angle) * outer, 16 + Math.sin(angle) * outer);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      // Main jagged crystal body.
+      const body = ctx.createLinearGradient(10, 4, 23, 29);
+      body.addColorStop(0, lightColor);
+      body.addColorStop(0.42, midColor);
+      body.addColorStop(0.78, glowColor);
+      body.addColorStop(1, deepColor);
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.moveTo(16, 2);
+      ctx.lineTo(22, 9);
+      ctx.lineTo(20, 15);
+      ctx.lineTo(24, 21);
+      ctx.lineTo(17, 30);
+      ctx.lineTo(12, 25);
+      ctx.lineTo(10, 16);
+      ctx.lineTo(12, 9);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bright left facet.
+      ctx.fillStyle = lightColor;
+      ctx.globalAlpha = 0.62;
+      ctx.beginPath();
+      ctx.moveTo(16, 2);
+      ctx.lineTo(22, 9);
+      ctx.lineTo(16, 17);
+      ctx.lineTo(12, 9);
+      ctx.closePath();
+      ctx.fill();
+
+      // Deep right facet.
+      ctx.fillStyle = deepColor;
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(22, 9);
+      ctx.lineTo(24, 21);
+      ctx.lineTo(17, 30);
+      ctx.lineTo(16, 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      // Inner incandescent core and crisp rim highlight.
+      const core = ctx.createRadialGradient(15, 14, 0.5, 15, 14, 5.5);
+      core.addColorStop(0, '#ffffff');
+      core.addColorStop(0.5, lightColor);
+      core.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(15, 14, 5.5, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(13, 9.6);
+      ctx.lineTo(16, 3.4);
+      ctx.lineTo(20.4, 8.6);
+      ctx.stroke();
+      drawIconSparkle(ctx, 25, 6, 2.8, lightColor);
+      drawIconSparkle(ctx, 7, 23, 2.2, '#ffffff');
+    };
+
+    if (itemId === 'cultist_medallion') {
+      // Ancient celestial halo behind the tablet.
+      const halo = ctx.createRadialGradient(16, 15, 1, 16, 15, 16);
+      halo.addColorStop(0, 'rgba(56, 189, 248, 0.62)');
+      halo.addColorStop(0.5, 'rgba(37, 99, 235, 0.3)');
+      halo.addColorStop(1, 'rgba(15, 23, 42, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Chamfered ancient tablet silhouette.
+      ctx.fillStyle = '#0b1220';
+      ctx.beginPath();
+      ctx.moveTo(8, 3);
+      ctx.lineTo(24, 3);
+      ctx.lineTo(24, 26);
+      ctx.lineTo(16, 30);
+      ctx.lineTo(8, 26);
+      ctx.closePath();
+      ctx.fill();
+
+      // Gold outer frame.
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.moveTo(9, 4);
+      ctx.lineTo(23, 4);
+      ctx.lineTo(23, 25);
+      ctx.lineTo(16, 28.5);
+      ctx.lineTo(9, 25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(9, 4, 2, 21);
+      ctx.fillRect(9, 4, 14, 2);
+      ctx.fillRect(21, 4, 2, 21);
+      ctx.fillRect(11, 23, 10, 2);
+
+      // Deep lapis lazuli tablet face.
+      const lapis = ctx.createLinearGradient(11, 6, 21, 23);
+      lapis.addColorStop(0, '#1e3a8a');
+      lapis.addColorStop(0.5, '#0c4a6e');
+      lapis.addColorStop(1, '#0b1220');
+      ctx.fillStyle = lapis;
+      ctx.fillRect(11, 6, 10, 17);
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
+      ctx.fillRect(11, 6, 10, 1);
+
+      // Glowing sky-gold crescent moon rune.
+      ctx.shadowColor = '#38bdf8';
+      ctx.shadowBlur = 5;
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(16, 14.5, 5.2, 0, TAU);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#0c4a6e';
+      ctx.beginPath();
+      ctx.arc(18.4, 12.8, 4.2, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(14, 10, 1, 1);
+      ctx.fillRect(13, 11, 1, 1);
+      // Tiny constellation studs.
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(13, 20, 1, 1);
+      ctx.fillRect(18, 20, 1, 1);
+      ctx.fillRect(16, 22, 1, 1);
+      drawIconSparkle(ctx, 25, 8, 3, '#fde047');
+      drawIconSparkle(ctx, 26, 8, 1.5, '#ffffff');
+      return canvas;
+    }
+
+    if (itemId === 'solar_fragment') {
+      paintShard('#f97316', '#fb923c', '#fde047', '#9a3412', 12);
+      // Extra blazing solar corona tongues.
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 4; i += 1) {
+        const angle = -Math.PI * 0.05 + i * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(16 + Math.cos(angle) * 12, 16 + Math.sin(angle) * 12);
+        ctx.lineTo(16 + Math.cos(angle) * 17, 16 + Math.sin(angle) * 17);
+        ctx.stroke();
+      }
+      drawIconSparkle(ctx, 6, 8, 3, '#fde047');
+      return canvas;
+    }
+
+    if (itemId === 'vortex_fragment') {
+      paintShard('#14b8a6', '#2dd4bf', '#99f6e4', '#115e59', 10);
+      // Faceted vortex swirl arcs.
+      ctx.strokeStyle = '#5eead4';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(16, 16, 9.5, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(16, 16, 6.5, Math.PI * 1.1, Math.PI * 1.7);
+      ctx.stroke();
+      drawIconSparkle(ctx, 24, 24, 2.6, '#ccfbf1');
+      return canvas;
+    }
+
+    if (itemId === 'nebula_fragment') {
+      paintShard('#e879f9', '#d946ef', '#f5d0fe', '#701a75', 9);
+      // Starry nebula dust specks.
+      ctx.fillStyle = '#f0abfc';
+      ctx.fillRect(8, 9, 1, 1);
+      ctx.fillRect(23, 13, 1, 1);
+      ctx.fillRect(11, 24, 1, 1);
+      ctx.fillRect(21, 26, 1, 1);
+      drawIconSparkle(ctx, 6, 6, 3.2, '#f5d0fe');
+      drawIconSparkle(ctx, 27, 21, 2.4, '#c084fc');
+      return canvas;
+    }
+
+    if (itemId === 'stardust_fragment') {
+      paintShard('#38bdf8', '#7dd3fc', '#bae6fd', '#075985', 11);
+      // Radiant starlight cross flare.
+      drawIconSparkle(ctx, 16, 15, 7.5, 'rgba(224, 242, 254, 0.82)');
+      drawIconSparkle(ctx, 16, 15, 4.2, '#ffffff');
+      drawIconSparkle(ctx, 26, 6, 2.6, '#bae6fd');
+      return canvas;
+    }
+
+    if (itemId === 'solar_eruption') {
+      // Blazing corona behind the segmented spear-whip.
+      const halo = ctx.createRadialGradient(19, 13, 1, 19, 13, 16);
+      halo.addColorStop(0, 'rgba(254, 240, 138, 0.7)');
+      halo.addColorStop(0.45, 'rgba(249, 115, 22, 0.36)');
+      halo.addColorStop(1, 'rgba(154, 52, 18, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Segmented molten spear-whip blade from lower-left to upper-right.
+      for (let i = 0; i < 10; i += 1) {
+        const x = 6 + i * 2.15;
+        const y = 26 - i * 2.1;
+        const width = 1.1 + (9 - i) * 0.26;
+        ctx.fillStyle = i % 3 === 0 ? '#fef08a' : i % 2 === 0 ? '#fde047' : '#f97316';
+        ctx.fillRect(x - width * 0.5, y - width * 0.5, width, width);
+        ctx.fillStyle = '#c2410c';
+        ctx.fillRect(x - width * 0.5, y + width * 0.35, width, Math.max(0.7, width * 0.3));
+      }
+      // Spear head.
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(28, 2);
+      ctx.lineTo(23, 8.5);
+      ctx.lineTo(27, 8);
+      ctx.closePath();
+      ctx.fill();
+      // Dark wrapped grip and gold guard.
+      ctx.strokeStyle = '#7c2d12';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(4, 28);
+      ctx.lineTo(9, 23);
+      ctx.stroke();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(8, 25);
+      ctx.lineTo(11, 22);
+      ctx.stroke();
+      // Licking flame tongues and embers.
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(14, 20);
+      ctx.quadraticCurveTo(10, 17, 12, 12);
+      ctx.quadraticCurveTo(14, 16, 16, 17);
+      ctx.stroke();
+      drawIconSparkle(ctx, 24, 6, 4, '#fef08a');
+      drawIconSparkle(ctx, 24, 6, 2, '#ffffff');
+      drawIconSparkle(ctx, 9, 23, 2.6, '#fdba74');
+      return canvas;
+    }
+
+    if (itemId === 'vortex_beater') {
+      // Teal energy bloom around the muzzle.
+      const halo = ctx.createRadialGradient(26, 14, 1, 26, 14, 12);
+      halo.addColorStop(0, 'rgba(94, 234, 212, 0.7)');
+      halo.addColorStop(0.5, 'rgba(20, 184, 166, 0.28)');
+      halo.addColorStop(1, 'rgba(13, 148, 136, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Sci-fi rifle body.
+      const body = ctx.createLinearGradient(4, 11, 4, 20);
+      body.addColorStop(0, '#134e4a');
+      body.addColorStop(0.5, '#0f766e');
+      body.addColorStop(1, '#042f2e');
+      ctx.fillStyle = body;
+      ctx.fillRect(5, 12, 18, 5);
+      ctx.fillRect(3, 13, 4, 4);
+      // Stock.
+      ctx.fillStyle = '#042f2e';
+      ctx.beginPath();
+      ctx.moveTo(5, 12);
+      ctx.lineTo(8, 9);
+      ctx.lineTo(11, 9);
+      ctx.lineTo(9, 12);
+      ctx.closePath();
+      ctx.fill();
+      // Barrel shroud.
+      ctx.fillStyle = '#115e59';
+      ctx.fillRect(22, 13, 6, 3);
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillRect(23, 13, 4, 1);
+      // Glowing turquoise muzzle core.
+      const muzzle = ctx.createRadialGradient(27.5, 14.5, 0.4, 27.5, 14.5, 4.2);
+      muzzle.addColorStop(0, '#ffffff');
+      muzzle.addColorStop(0.4, '#5eead4');
+      muzzle.addColorStop(1, 'rgba(20, 184, 166, 0)');
+      ctx.fillStyle = muzzle;
+      ctx.beginPath();
+      ctx.arc(27.5, 14.5, 4.2, 0, TAU);
+      ctx.fill();
+      // Magazine and grip.
+      ctx.fillStyle = '#0f766e';
+      ctx.fillRect(12, 17, 4, 6);
+      ctx.fillStyle = '#134e4a';
+      ctx.fillRect(15, 17, 2, 7);
+      ctx.fillStyle = '#042f2e';
+      ctx.fillRect(8, 17, 3, 5);
+      // Top rail and cooling vents.
+      ctx.fillStyle = '#5eead4';
+      ctx.fillRect(10, 10.5, 9, 1);
+      ctx.fillStyle = '#99f6e4';
+      ctx.fillRect(12, 15, 1.4, 1.4);
+      ctx.fillRect(15.4, 15, 1.4, 1.4);
+      ctx.fillRect(18.8, 15, 1.4, 1.4);
+      // Energy pulse rings.
+      ctx.strokeStyle = 'rgba(153, 246, 228, 0.8)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(27.5, 14.5, 6.2, -0.9, 0.9);
+      ctx.stroke();
+      drawIconSparkle(ctx, 28, 9, 2.4, '#ccfbf1');
+      return canvas;
+    }
+
+    if (itemId === 'nebula_arcanum') {
+      // Levitating cosmic orb aura.
+      const halo = ctx.createRadialGradient(16, 16, 1, 16, 16, 16);
+      halo.addColorStop(0, 'rgba(245, 208, 254, 0.72)');
+      halo.addColorStop(0.42, 'rgba(232, 121, 249, 0.34)');
+      halo.addColorStop(1, 'rgba(88, 28, 135, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Starry orbital bands behind the core.
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.78)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(16, 16, 13, 4.8, -0.5, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(245, 208, 254, 0.66)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(16, 16, 12, 5.2, 0.72, 0, TAU);
+      ctx.stroke();
+
+      // Magenta-violet singularity core.
+      const orb = ctx.createRadialGradient(13.5, 13, 1, 16, 16, 8.5);
+      orb.addColorStop(0, '#ffffff');
+      orb.addColorStop(0.3, '#f5d0fe');
+      orb.addColorStop(0.68, '#e879f9');
+      orb.addColorStop(1, '#7e22ce');
+      ctx.fillStyle = orb;
+      ctx.beginPath();
+      ctx.arc(16, 16, 8.5, 0, TAU);
+      ctx.fill();
+      // Orbiting star motes and ring highlights.
+      ctx.fillStyle = '#f5d0fe';
+      ctx.fillRect(26, 10, 2, 2);
+      ctx.fillRect(4, 20, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(12, 10, 1, 1);
+      ctx.fillRect(19, 14, 1, 1);
+      ctx.fillRect(15, 20, 1, 1);
+      drawIconSparkle(ctx, 25, 24, 3.4, '#f0abfc');
+      drawIconSparkle(ctx, 6, 6, 2.8, '#c084fc');
+      return canvas;
+    }
+
+    // phantasm: luminous cyan celestial recurve bow.
+    const halo = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+    halo.addColorStop(0, 'rgba(165, 243, 252, 0.6)');
+    halo.addColorStop(0.45, 'rgba(34, 211, 238, 0.26)');
+    halo.addColorStop(1, 'rgba(8, 145, 178, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, 32, 32);
+
+    // Curved bow limbs.
+    ctx.strokeStyle = '#0891b2';
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(8, 4);
+    ctx.quadraticCurveTo(22, 10, 21, 16);
+    ctx.quadraticCurveTo(22, 22, 8, 28);
+    ctx.stroke();
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(8, 4);
+    ctx.quadraticCurveTo(22, 10, 21, 16);
+    ctx.quadraticCurveTo(22, 22, 8, 28);
+    ctx.stroke();
+    ctx.strokeStyle = '#a5f3fc';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(8, 4);
+    ctx.quadraticCurveTo(20.4, 10, 19.4, 16);
+    ctx.stroke();
+    // Grip and riser.
+    ctx.fillStyle = '#0e7490';
+    ctx.fillRect(18, 13.4, 5, 5.2);
+    ctx.fillStyle = '#67e8f9';
+    ctx.fillRect(19, 14, 3, 1);
+    ctx.fillRect(19, 17, 3, 1);
+    // Glowing bowstring and nocked energy arrow.
+    ctx.shadowColor = '#22d3ee';
+    ctx.shadowBlur = 5;
+    ctx.strokeStyle = '#a5f3fc';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(8, 4);
+    ctx.lineTo(13.5, 16);
+    ctx.lineTo(8, 28);
+    ctx.stroke();
+    ctx.strokeStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.moveTo(12.5, 16);
+    ctx.lineTo(30, 16);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // Arrowhead.
+    ctx.fillStyle = '#a5f3fc';
+    ctx.beginPath();
+    ctx.moveTo(30, 16);
+    ctx.lineTo(25.5, 13.6);
+    ctx.lineTo(26.6, 16);
+    ctx.lineTo(25.5, 18.4);
+    ctx.closePath();
+    ctx.fill();
+    // Spectral fletching and starlight motes.
+    ctx.fillStyle = '#22d3ee';
+    ctx.beginPath();
+    ctx.moveTo(12.5, 16);
+    ctx.lineTo(15.5, 13.4);
+    ctx.lineTo(15.5, 16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(12.5, 16);
+    ctx.lineTo(15.5, 18.6);
+    ctx.lineTo(15.5, 16);
+    ctx.closePath();
+    ctx.fill();
+    drawIconSparkle(ctx, 24, 7, 3.6, '#a5f3fc');
+    drawIconSparkle(ctx, 24, 7, 1.8, '#ffffff');
+    drawIconSparkle(ctx, 6, 16, 2.8, '#67e8f9');
     return canvas;
   }
 

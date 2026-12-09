@@ -1,9 +1,10 @@
 import { ItemDef, ItemId, RecipeDef, ShopOffer, TileDef, TileType, WallType } from './types';
 
 export const TILE_SIZE = 16;
-export const WORLD_WIDTH = 560;
-export const WORLD_HEIGHT = 210;
-export const UNDERWORLD_START_Y = 166;
+export const CHUNK_SIZE = 32;
+export const WORLD_WIDTH = 1680;
+export const WORLD_HEIGHT = 260;
+export const UNDERWORLD_START_Y = 212;
 
 export const GRAVITY = 980;
 export const MAX_FALL_SPEED = 560;
@@ -1646,6 +1647,101 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#fda4af',
     description: '饮用后 180 秒内大幅提升生命自动再生速度',
   },
+  // v1.4.0 Lunar Events & Celestial Pillar Gear
+  cultist_medallion: {
+    id: 'cultist_medallion',
+    name: '天界信物',
+    category: 'summon',
+    maxStack: 20,
+    color: '#38bdf8',
+    accentColor: '#facc15',
+    description: '触发月亮事件：在世界中召唤日耀、星旋、星云、星尘四座天界柱！',
+  },
+  solar_fragment: {
+    id: 'solar_fragment',
+    name: '日耀碎片',
+    category: 'material',
+    maxStack: 999,
+    color: '#f97316',
+    accentColor: '#fde047',
+    description: '来自日耀柱的炽热天界碎片，可锻造终极近战神器',
+  },
+  vortex_fragment: {
+    id: 'vortex_fragment',
+    name: '星旋碎片',
+    category: 'material',
+    maxStack: 999,
+    color: '#14b8a6',
+    accentColor: '#99f6e4',
+    description: '来自星旋柱的苍青天界碎片，可锻造终极远程神器',
+  },
+  nebula_fragment: {
+    id: 'nebula_fragment',
+    name: '星云碎片',
+    category: 'material',
+    maxStack: 999,
+    color: '#e879f9',
+    accentColor: '#f5d0fe',
+    description: '来自星云柱的奥术天界碎片，可锻造终极魔法神器',
+  },
+  stardust_fragment: {
+    id: 'stardust_fragment',
+    name: '星尘碎片',
+    category: 'material',
+    maxStack: 999,
+    color: '#38bdf8',
+    accentColor: '#bae6fd',
+    description: '来自星尘柱的星光天界碎片，蕴含终极召唤之力',
+  },
+  solar_eruption: {
+    id: 'solar_eruption',
+    name: '日耀喷发剑',
+    category: 'weapon',
+    maxStack: 1,
+    damage: 78,
+    swingDuration: 0.24,
+    range: 64,
+    color: '#f97316',
+    accentColor: '#fde047',
+    description: '日耀终极神器！挥出穿透地形与敌群的炽烈伸缩烈焰矛',
+  },
+  vortex_beater: {
+    id: 'vortex_beater',
+    name: '星旋机枪',
+    category: 'weapon',
+    maxStack: 1,
+    damage: 46,
+    swingDuration: 0.16,
+    range: 48,
+    color: '#14b8a6',
+    accentColor: '#5eead4',
+    description: '星旋终极神器！极速连射星旋脉冲弹并周期发射追踪制导火箭',
+  },
+  nebula_arcanum: {
+    id: 'nebula_arcanum',
+    name: '星云奥秘',
+    category: 'weapon',
+    maxStack: 1,
+    damage: 64,
+    swingDuration: 0.34,
+    range: 50,
+    manaCost: 14,
+    color: '#e879f9',
+    accentColor: '#f5d0fe',
+    description: '星云终极神器！释放缓慢追踪并持续撕裂敌群的星云奇点球',
+  },
+  phantasm: {
+    id: 'phantasm',
+    name: '幻象弓',
+    category: 'weapon',
+    maxStack: 1,
+    damage: 48,
+    swingDuration: 0.2,
+    range: 48,
+    color: '#22d3ee',
+    accentColor: '#a5f3fc',
+    description: '天界终极神弓！一次齐射 4 支穿透幻影星光箭矢',
+  },
 };
 
 export const SHOP_OFFERS: ShopOffer[] = [
@@ -2269,6 +2365,43 @@ export const RECIPES: RecipeDef[] = [
     ingredients: [
       { itemId: 'mushroom', count: 3 },
       { itemId: 'gel', count: 4 },
+    ],
+    requiresWorkbench: true,
+  },
+  // v1.4.0 Lunar Events & Celestial Pillar Gear
+  {
+    id: 'craft_cultist_medallion',
+    result: { itemId: 'cultist_medallion', count: 1 },
+    ingredients: [
+      { itemId: 'hallowed_bar', count: 8 },
+      { itemId: 'soul_of_flight', count: 4 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_solar_eruption',
+    result: { itemId: 'solar_eruption', count: 1 },
+    ingredients: [{ itemId: 'solar_fragment', count: 12 }],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_vortex_beater',
+    result: { itemId: 'vortex_beater', count: 1 },
+    ingredients: [{ itemId: 'vortex_fragment', count: 12 }],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_nebula_arcanum',
+    result: { itemId: 'nebula_arcanum', count: 1 },
+    ingredients: [{ itemId: 'nebula_fragment', count: 12 }],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_phantasm',
+    result: { itemId: 'phantasm', count: 1 },
+    ingredients: [
+      { itemId: 'vortex_fragment', count: 8 },
+      { itemId: 'stardust_fragment', count: 4 },
     ],
     requiresWorkbench: true,
   },

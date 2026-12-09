@@ -4,10 +4,13 @@ import type {
   GameState,
   InventorySlot,
   ItemId,
+  LunarEventState,
   MinionEntity,
   MinionKind,
   NpcEntity,
   NpcKind,
+  PillarEntity,
+  PillarKind,
   PlayerBuffs,
   PylonBiome,
   PylonNode,
@@ -251,6 +254,27 @@ export function serializeGameState(state: GameState): string {
       : undefined,
     minionKinds: state.minions
       ? state.minions.map((minion) => minion.kind)
+      : undefined,
+    lunarEvent: state.lunarEvent
+      ? {
+          active: state.lunarEvent.active,
+          clearedCount: state.lunarEvent.clearedCount,
+          pillars: state.lunarEvent.pillars.map((pillar) => ({
+            kind: pillar.kind,
+            name: pillar.name,
+            x: pillar.x,
+            y: pillar.y,
+            hp: pillar.hp,
+            maxHp: pillar.maxHp,
+            shieldKills: pillar.shieldKills,
+            shieldTarget: pillar.shieldTarget,
+            shieldBroken: pillar.shieldBroken,
+            alive: pillar.alive,
+            invulnTimer: pillar.invulnTimer,
+            spawnTimer: pillar.spawnTimer,
+            pulseTimer: pillar.pulseTimer,
+          })),
+        }
       : undefined,
     expertMode: state.expertMode ?? false,
     treasureBagsOpened: state.treasureBagsOpened ?? 0,
@@ -685,6 +709,106 @@ function parsePylons(value: unknown): PylonNode[] | null {
     pylons.push({ biome, tx, ty, name });
   }
   return pylons;
+}
+
+const VALID_PILLAR_KINDS: ReadonlySet<string> = new Set<PillarKind>([
+  'solar',
+  'vortex',
+  'nebula',
+  'stardust',
+]);
+
+function isPillarKind(value: unknown): value is PillarKind {
+  return typeof value === 'string' && VALID_PILLAR_KINDS.has(value);
+}
+
+/** `null` only when the saved celestial pillar array is malformed. */
+function parseLunarPillars(value: unknown): PillarEntity[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const pillars: PillarEntity[] = [];
+  const entries: unknown[] = value;
+  for (const entry of entries) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    const kind = entry.kind;
+    const name = entry.name;
+    const x = readNumber(entry, 'x');
+    const y = readNumber(entry, 'y');
+    const hp = readNumber(entry, 'hp');
+    const maxHp = readNumber(entry, 'maxHp');
+    const shieldKills = readNumber(entry, 'shieldKills');
+    const shieldTarget = readNumber(entry, 'shieldTarget');
+    const invulnTimer = readNumber(entry, 'invulnTimer');
+    const spawnTimer = readNumber(entry, 'spawnTimer');
+    const pulseTimer = readNumber(entry, 'pulseTimer');
+    const shieldBroken = entry.shieldBroken;
+    const alive = entry.alive;
+    if (
+      !isPillarKind(kind) ||
+      typeof name !== 'string' ||
+      x === null ||
+      y === null ||
+      hp === null ||
+      maxHp === null ||
+      maxHp <= 0 ||
+      hp < 0 ||
+      shieldKills === null ||
+      !Number.isInteger(shieldKills) ||
+      shieldKills < 0 ||
+      shieldTarget === null ||
+      !Number.isInteger(shieldTarget) ||
+      shieldTarget < 0 ||
+      invulnTimer === null ||
+      invulnTimer < 0 ||
+      spawnTimer === null ||
+      spawnTimer < 0 ||
+      pulseTimer === null ||
+      pulseTimer < 0 ||
+      typeof shieldBroken !== 'boolean' ||
+      typeof alive !== 'boolean'
+    ) {
+      return null;
+    }
+    pillars.push({
+      kind,
+      name,
+      x,
+      y,
+      hp,
+      maxHp,
+      shieldKills,
+      shieldTarget,
+      invulnTimer,
+      spawnTimer,
+      pulseTimer,
+      shieldBroken,
+      alive,
+    });
+  }
+  return pillars;
+}
+
+/** v1.4.0 lunar event: optional for backward compatibility, strict when present. */
+function parseLunarEvent(value: unknown): LunarEventState | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const active = value.active;
+  const clearedCount = readNumber(value, 'clearedCount');
+  const pillars = parseLunarPillars(value.pillars);
+  if (
+    typeof active !== 'boolean' ||
+    clearedCount === null ||
+    !Number.isInteger(clearedCount) ||
+    clearedCount < 0 ||
+    !pillars
+  ) {
+    return null;
+  }
+  return { active, pillars, clearedCount };
 }
 
 const VALID_MINION_KINDS: ReadonlySet<string> = new Set<MinionKind>([
@@ -1292,6 +1416,18 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     minionKinds = parsedMinionKinds;
   }
 
+  // v1.4.0 lunar event is optional so pre-1.4.0 saves keep loading cleanly.
+  let lunarEvent: LunarEventState;
+  if (parsed.lunarEvent !== undefined) {
+    const parsedLunarEvent = parseLunarEvent(parsed.lunarEvent);
+    if (!parsedLunarEvent) {
+      return false;
+    }
+    lunarEvent = parsedLunarEvent;
+  } else {
+    lunarEvent = { active: false, pillars: [], clearedCount: 0 };
+  }
+
   // v1.3.0 expert-mode progress defaults cleanly for legacy saves.
   const expertMode = parsed.expertMode === true;
   const treasureBagsRaw = parsed.treasureBagsOpened;
@@ -1395,6 +1531,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   state.expertMode = expertMode;
   state.treasureBagsOpened = treasureBagsOpened;
   state.pylons = pylons ?? [];
+  state.lunarEvent = lunarEvent;
   if (minionKinds !== undefined) {
     const restoredMinions: MinionEntity[] = [];
     let nextMinionId = state.nextEntityId;

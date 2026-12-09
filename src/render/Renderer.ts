@@ -10,6 +10,7 @@ import { TileType, WallType } from '../types';
 import type {
   BombEntity,
   BossState,
+  ChunkStreamingStats,
   EnemyEntity,
   GameState,
   KingSlimeState,
@@ -19,8 +20,13 @@ import type {
   TwinEyeState,
   TwinsBossState,
   WallOfFleshState,
+  WorldData,
   WormSegment,
 } from '../types';
+import {
+  ChunkManager,
+  type ChunkEntry,
+} from '../world/ChunkManager';
 import { getPlayerDefense, hasAccessory } from '../systems/InventorySystem';
 import { MAX_WING_FLIGHT_TIME } from '../systems/CombatSystem';
 import {
@@ -86,6 +92,12 @@ import {
   drawHarpyEnemy,
   drawSkyIslandsShrines,
 } from '../systems/SkyIslandSystem';
+import {
+  PILLAR_META,
+  drawCelestialEnemy,
+  drawLunarPillars,
+  drawLunarSkyEffect,
+} from '../systems/LunarPillarsSystem';
 
 interface Star {
   x: number;
@@ -198,6 +210,7 @@ export class GameRenderer {
   private readonly lightCtx: CanvasRenderingContext2D;
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapCtx: CanvasRenderingContext2D;
+  private readonly chunkManager = new ChunkManager<HTMLCanvasElement>();
   private minimapUpdatedAt = Number.NEGATIVE_INFINITY;
   private minimapCenterTx = 0;
   private minimapCenterTy = 0;
@@ -240,6 +253,27 @@ export class GameRenderer {
     }
   }
 
+  markTileDirty(tx: number, ty: number): void {
+    this.chunkManager.markTileDirty(tx, ty);
+  }
+
+  markRegionDirty(
+    minTx: number,
+    minTy: number,
+    maxTx: number,
+    maxTy: number,
+  ): void {
+    this.chunkManager.markRegionDirty(minTx, minTy, maxTx, maxTy);
+  }
+
+  resetChunkCache(world: WorldData): void {
+    this.chunkManager.resetForWorld(world);
+  }
+
+  getChunkStats(): ChunkStreamingStats {
+    return this.chunkManager.getStats();
+  }
+
   render(state: GameState, mouseWorldX: number, mouseWorldY: number): void {
     const ratio = this.pixelRatio();
     const viewWidth = this.canvas.width / ratio;
@@ -261,6 +295,7 @@ export class GameRenderer {
 
     this.drawSky(state, viewWidth, viewHeight, now);
     drawInvasionSkyEffect(this.ctx, state, viewWidth, viewHeight, now);
+    drawLunarSkyEffect(this.ctx, state, viewWidth, viewHeight, now);
     this.drawParallaxBackground(state, viewWidth, viewHeight, now);
 
     const camera = state.camera;
@@ -281,6 +316,7 @@ export class GameRenderer {
     this.drawDrops(state, now);
     drawPylons(this.ctx, state, now);
     drawSkyIslandsShrines(this.ctx, state, now);
+    drawLunarPillars(this.ctx, state, now);
     this.drawEnemies(state, now);
     this.drawNpcs(state, now);
     this.drawBombs(state, now);
@@ -1341,6 +1377,136 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  /**
+   * Bakes the immutable terrain of one chunk into an offscreen canvas so the
+   * render loop can stream the giant world with one `drawImage` per chunk.
+   */
+  private bakeStaticChunk(
+    chunk: ChunkEntry<HTMLCanvasElement>,
+    world: WorldData,
+  ): HTMLCanvasElement {
+    const width = (chunk.maxTx - chunk.minTx + 1) * TILE_SIZE;
+    const height = (chunk.maxTy - chunk.minTy + 1) * TILE_SIZE;
+    let canvas = chunk.surface;
+    if (!canvas || canvas.width !== width || canvas.height !== height) {
+      canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return canvas;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, width, height);
+
+    const walls = world.walls;
+    const underworldStartY = world.underworldStartY ?? UNDERWORLD_START_Y;
+
+    for (let ty = chunk.minTy; ty <= chunk.maxTy; ty += 1) {
+      for (let tx = chunk.minTx; tx <= chunk.maxTx; tx += 1) {
+        const index = ty * world.width + tx;
+        const tile = world.tiles[index] as TileType;
+        const screenX = (tx - chunk.minTx) * TILE_SIZE;
+        const screenY = (ty - chunk.minTy) * TILE_SIZE;
+        const underground = ty > (world.surfaceHeights[tx] ?? world.height);
+        const hasDungeonWall =
+          walls !== undefined && walls[index] === WallType.DungeonWall;
+
+        // Background wood wall: warm dark planks that occlude the sky and make
+        // indoor rooms readable. Drawn before the foreground tile sprite.
+        if (walls !== undefined && walls[index] === WallType.WoodWall) {
+          ctx.fillStyle = '#3a2414';
+          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+          for (let row = 0; row < 4; row += 1) {
+            const plankY = screenY + row * 4;
+            ctx.fillStyle = row % 2 === 0 ? '#4a2e19' : '#422916';
+            ctx.fillRect(screenX, plankY, TILE_SIZE, 3);
+            ctx.fillStyle = row % 2 === 0 ? '#5d3a20' : '#54331d';
+            ctx.fillRect(screenX + ((tx * 3 + row * 5 + ty) % 6), plankY, 5, 1);
+            ctx.fillStyle = '#2a180d';
+            ctx.fillRect(screenX, plankY + 3, TILE_SIZE, 1);
+          }
+          ctx.fillStyle = '#2a180d';
+          ctx.fillRect(screenX + 5, screenY, 1, TILE_SIZE);
+          ctx.fillRect(screenX + 12, screenY, 1, TILE_SIZE);
+          ctx.fillStyle = '#6b4527';
+          ctx.fillRect(screenX + 2, screenY + 2, 1, 1);
+          ctx.fillRect(screenX + 9, screenY + 9, 1, 1);
+          ctx.fillStyle = 'rgba(255, 176, 92, 0.05)';
+          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+        }
+
+        if (hasDungeonWall) {
+          ctx.fillStyle = '#141d2c';
+          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+          for (let row = 0; row < 4; row += 1) {
+            const brickY = screenY + row * 4;
+            const offset = row % 2 === 0 ? 0 : 5;
+            for (let bx = -offset; bx < TILE_SIZE; bx += 10) {
+              const left = Math.max(0, bx);
+              const brickWidth = Math.min(9, TILE_SIZE - left);
+              if (brickWidth <= 0) {
+                continue;
+              }
+              ctx.fillStyle = row % 2 === 0 ? '#243147' : '#1e2a3d';
+              ctx.fillRect(screenX + left, brickY + 1, brickWidth, 2);
+              ctx.fillStyle = '#33445f';
+              ctx.fillRect(screenX + left, brickY + 1, Math.min(brickWidth, 4), 1);
+            }
+          }
+          ctx.fillStyle = '#0e1521';
+          ctx.fillRect(screenX, screenY + 3, TILE_SIZE, 1);
+          ctx.fillRect(screenX, screenY + 7, TILE_SIZE, 1);
+          ctx.fillRect(screenX, screenY + 11, TILE_SIZE, 1);
+          ctx.fillRect(screenX, screenY + 15, TILE_SIZE, 1);
+        }
+
+        // Underground rock backdrop. The translucent underworld bedrock is
+        // painted per-frame in the overlay pass because it reacts to the
+        // player being inside the underworld.
+        if (
+          !hasDungeonWall &&
+          underground &&
+          ty < underworldStartY &&
+          (tile === TileType.Air || !TILE_DEFS[tile].opaque)
+        ) {
+          const variation = (tx * 7 + ty * 13) % 3;
+          ctx.fillStyle =
+            variation === 0 ? '#211918' : variation === 1 ? '#281e1c' : '#2e2320';
+          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+          const fleckX = screenX + ((tx * 5 + ty * 3) % 12) + 2;
+          const fleckY = screenY + ((tx * 11 + ty * 7) % 11) + 2;
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.028)';
+          ctx.fillRect(fleckX, fleckY, 2, 1);
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
+          ctx.fillRect(
+            screenX + ((tx * 3 + ty * 9) % 13) + 1,
+            screenY + ((tx * 13 + ty * 5) % 13) + 1,
+            1,
+            2,
+          );
+        }
+
+        // Only static, non-animated foreground sprites are cached here.
+        if (
+          tile !== TileType.Air &&
+          tile !== TileType.WaterTile &&
+          tile !== TileType.LavaTile &&
+          tile !== TileType.Torch &&
+          tile !== TileType.Campfire
+        ) {
+          const sprite = this.atlas.getTileSprite(tile);
+          if (sprite) {
+            ctx.drawImage(sprite, screenX, screenY, TILE_SIZE, TILE_SIZE);
+          }
+        }
+      }
+    }
+
+    return canvas;
+  }
+
   private drawWorldTiles(state: GameState): void {
     const { world } = state;
     const camera = state.camera;
@@ -1367,108 +1533,78 @@ export class GameRenderer {
     const inUnderworld =
       playerTy >= (world.underworldStartY ?? UNDERWORLD_START_Y) - 4;
 
+    // Chunked partial loading: static terrain is baked into offscreen canvases
+    // and blitted with one drawImage per visible chunk.
+    const visibleChunks = this.chunkManager.updateStreamingWindow(world, camera, {
+      bakeChunk: (chunk, chunkWorld) => this.bakeStaticChunk(chunk, chunkWorld),
+    });
+    for (const chunk of visibleChunks) {
+      let surface = chunk.surface;
+      if (surface === null) {
+        // Initial warp / world load: bake immediately so the viewport never
+        // shows a missing or black chunk square.
+        surface = this.bakeStaticChunk(chunk, world);
+        chunk.surface = surface;
+        chunk.dirty = false;
+      }
+      ctx.drawImage(surface, chunk.minTx * TILE_SIZE, chunk.minTy * TILE_SIZE);
+    }
+
+    // Lightweight viewport overlay: animated tiles, underworld haze and the
+    // dynamic light emitter collection all stay per-frame.
     for (let ty = startTy; ty <= endTy; ty += 1) {
       for (let tx = startTx; tx <= endTx; tx += 1) {
         const index = ty * world.width + tx;
         const tile = world.tiles[index] as TileType;
-        const surface = world.surfaceHeights[tx] ?? world.height;
-        const underground = ty > surface;
         const screenX = tx * TILE_SIZE;
         const screenY = ty * TILE_SIZE;
 
-        // Background wood wall: warm dark planks that occlude the sky and make
-        // indoor rooms readable. Drawn before the foreground tile sprite.
-        if (walls !== undefined && walls[index] === WallType.WoodWall) {
-          ctx.fillStyle = '#3a2414';
-          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
-          for (let row = 0; row < 4; row += 1) {
-            const plankY = screenY + row * 4;
-            ctx.fillStyle = row % 2 === 0 ? '#4a2e19' : '#422916';
-            ctx.fillRect(screenX, plankY, TILE_SIZE, 3);
-            ctx.fillStyle = row % 2 === 0 ? '#5d3a20' : '#54331d';
-            ctx.fillRect(screenX + ((tx * 3 + row * 5 + ty) % 6), plankY, 5, 1);
-            ctx.fillStyle = '#2a180d';
-            ctx.fillRect(screenX, plankY + 3, TILE_SIZE, 1);
-          }
-          ctx.fillStyle = '#2a180d';
-          ctx.fillRect(screenX + 5, screenY, 1, TILE_SIZE);
-          ctx.fillRect(screenX + 12, screenY, 1, TILE_SIZE);
-          ctx.fillStyle = '#6b4527';
-          ctx.fillRect(screenX + 2, screenY + 2, 1, 1);
-          ctx.fillRect(screenX + 9, screenY + 9, 1, 1);
-          ctx.fillStyle = 'rgba(255, 176, 92, 0.05)';
-          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
-        }
-
-        if (walls !== undefined && walls[index] === WallType.DungeonWall) {
-          ctx.fillStyle = '#141d2c';
-          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
-          for (let row = 0; row < 4; row += 1) {
-            const brickY = screenY + row * 4;
-            const offset = row % 2 === 0 ? 0 : 5;
-            for (let bx = -offset; bx < TILE_SIZE; bx += 10) {
-              const left = Math.max(0, bx);
-              const width = Math.min(9, TILE_SIZE - left);
-              if (width <= 0) {
-                continue;
-              }
-              ctx.fillStyle = row % 2 === 0 ? '#243147' : '#1e2a3d';
-              ctx.fillRect(screenX + left, brickY + 1, width, 2);
-              ctx.fillStyle = '#33445f';
-              ctx.fillRect(screenX + left, brickY + 1, Math.min(width, 4), 1);
-            }
-          }
-          ctx.fillStyle = '#0e1521';
-          ctx.fillRect(screenX, screenY + 3, TILE_SIZE, 1);
-          ctx.fillRect(screenX, screenY + 7, TILE_SIZE, 1);
-          ctx.fillRect(screenX, screenY + 11, TILE_SIZE, 1);
-          ctx.fillRect(screenX, screenY + 15, TILE_SIZE, 1);
-        }
-
-        const hasDungeonWall =
-          walls !== undefined && walls[index] === WallType.DungeonWall;
         if (
-          !hasDungeonWall &&
-          underground &&
+          inUnderworld &&
+          (walls === undefined || walls[index] !== WallType.DungeonWall) &&
+          ty > (world.surfaceHeights[tx] ?? world.height) &&
           (tile === TileType.Air || !TILE_DEFS[tile].opaque)
         ) {
           const variation = (tx * 7 + ty * 13) % 3;
-          if (inUnderworld) {
-            // Scorched crimson bedrock stays translucent so the underworld
-            // parallax cavern, pillars and embers remain visible behind it.
-            ctx.fillStyle =
-              variation === 0
-                ? 'rgba(43, 17, 17, 0.42)'
-                : variation === 1
-                  ? 'rgba(56, 20, 20, 0.42)'
-                  : 'rgba(49, 18, 18, 0.42)';
-          } else {
-            ctx.fillStyle =
-              variation === 0 ? '#211918' : variation === 1 ? '#281e1c' : '#2e2320';
-          }
+          // Scorched crimson bedrock stays translucent so the underworld
+          // parallax cavern, pillars and embers remain visible behind it.
+          ctx.fillStyle =
+            variation === 0
+              ? 'rgba(43, 17, 17, 0.42)'
+              : variation === 1
+                ? 'rgba(56, 20, 20, 0.42)'
+                : 'rgba(49, 18, 18, 0.42)';
           ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
           const fleckX = screenX + ((tx * 5 + ty * 3) % 12) + 2;
           const fleckY = screenY + ((tx * 11 + ty * 7) % 11) + 2;
-          ctx.fillStyle = inUnderworld
-            ? 'rgba(255, 118, 64, 0.09)'
-            : 'rgba(255, 255, 255, 0.028)';
+          ctx.fillStyle = 'rgba(255, 118, 64, 0.09)';
           ctx.fillRect(fleckX, fleckY, 2, 1);
-          ctx.fillStyle = inUnderworld ? 'rgba(0, 0, 0, 0.18)' : 'rgba(0, 0, 0, 0.08)';
-          ctx.fillRect(screenX + ((tx * 3 + ty * 9) % 13) + 1, screenY + ((tx * 13 + ty * 5) % 13) + 1, 1, 2);
-          if (inUnderworld) {
-            ctx.fillStyle = 'rgba(239, 68, 68, 0.05)';
-            ctx.fillRect(
-              screenX + ((tx * 17 + ty * 29) % 12),
-              screenY + ((ty * 19 + tx * 23) % 12),
-              3,
-              2,
-            );
-          }
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+          ctx.fillRect(
+            screenX + ((tx * 3 + ty * 9) % 13) + 1,
+            screenY + ((tx * 13 + ty * 5) % 13) + 1,
+            1,
+            2,
+          );
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.05)';
+          ctx.fillRect(
+            screenX + ((tx * 17 + ty * 29) % 12),
+            screenY + ((ty * 19 + tx * 23) % 12),
+            3,
+            2,
+          );
         }
 
-        const sprite = this.atlas.getTileSprite(tile);
-        if (sprite) {
-          ctx.drawImage(sprite, screenX, screenY, TILE_SIZE, TILE_SIZE);
+        if (
+          tile === TileType.WaterTile ||
+          tile === TileType.LavaTile ||
+          tile === TileType.Torch ||
+          tile === TileType.Campfire
+        ) {
+          const sprite = this.atlas.getTileSprite(tile);
+          if (sprite) {
+            ctx.drawImage(sprite, screenX, screenY, TILE_SIZE, TILE_SIZE);
+          }
         }
 
         if (tile === TileType.WaterTile) {
@@ -1615,6 +1751,10 @@ export class GameRenderer {
         continue;
       }
       if (drawHarpyEnemy(this.ctx, enemy, now)) {
+        this.drawEnemyHealth(enemy);
+        continue;
+      }
+      if (drawCelestialEnemy(this.ctx, enemy, now)) {
         this.drawEnemyHealth(enemy);
         continue;
       }
@@ -3211,7 +3351,17 @@ export class GameRenderer {
       ctx.scale(p.facing, 1);
       ctx.rotate(angle * p.facing);
       const size =
-        selected.itemId === 'zenith'
+        selected.itemId === 'solar_eruption'
+          ? 30
+          : selected.itemId === 'vortex_beater'
+            ? 24
+            : selected.itemId === 'nebula_arcanum'
+              ? 22
+              : selected.itemId === 'phantasm'
+                ? 24
+                : selected.itemId === 'cultist_medallion'
+                  ? 18
+                  : selected.itemId === 'zenith'
           ? 31
           : selected.itemId === 'stardust_dragon_staff'
             ? 27
@@ -5754,14 +5904,23 @@ export class GameRenderer {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    const stats = this.chunkManager.getStats();
+    ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#d8b4fe';
-    ctx.fillText('小地图', frameX + 6, frameY + 12);
+    ctx.fillText(
+      `小地图 ${state.world.width}×${state.world.height}`,
+      frameX + 6,
+      frameY + 12,
+    );
     ctx.fillStyle = 'rgba(148, 163, 184, 0.7)';
-    ctx.font = '9px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.font = '8px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText('±110 格', frameX + frameW - 5, frameY + 12);
+    ctx.fillText(
+      `区块 ${stats.loadedChunks}/${stats.totalChunks}`,
+      frameX + frameW - 5,
+      frameY + 12,
+    );
     ctx.textAlign = 'left';
 
     const mapX = frameX + 4;
@@ -5794,6 +5953,44 @@ export class GameRenderer {
       ctx.fillRect(Math.round(playerPx) - 1, Math.round(playerPy) - 1, 3, 3);
       ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
       ctx.fillRect(Math.round(playerPx) - 2, Math.round(playerPy) - 2, 5, 5);
+    }
+
+    const lunarEvent = state.lunarEvent;
+    if (lunarEvent?.active) {
+      for (const pillar of lunarEvent.pillars) {
+        if (!pillar.alive) {
+          continue;
+        }
+        const pillarTx = Math.floor(pillar.x / TILE_SIZE);
+        const pillarTy = Math.floor(pillar.y / TILE_SIZE);
+        const pillarPx = mapX + ((pillarTx - startTx) * mapW) / gridW;
+        const pillarPy = mapY + ((pillarTy - startTy) * mapH) / gridH;
+        if (
+          pillarPx < mapX ||
+          pillarPx >= mapX + mapW ||
+          pillarPy < mapY ||
+          pillarPy >= mapY + mapH
+        ) {
+          continue;
+        }
+        const meta = PILLAR_META[pillar.kind];
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.004 + pillarTx);
+        ctx.save();
+        ctx.translate(pillarPx, pillarPy);
+        ctx.rotate(Math.PI / 4);
+        ctx.shadowColor = meta.color;
+        ctx.shadowBlur = 7 + pulse * 4;
+        ctx.fillStyle = meta.color;
+        const size = 3.4 + pulse * 1.1;
+        ctx.fillRect(-size, -size, size * 2, size * 2);
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = meta.accent;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-size, -size, size * 2, size * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.fillRect(-1, -1, 2, 2);
+        ctx.restore();
+      }
     }
 
     if (state.boss.active) {

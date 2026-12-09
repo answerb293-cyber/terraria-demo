@@ -23,6 +23,7 @@ import {
 } from './KingSlimeSystem';
 import { getPlayerDefense, hasAccessory, removeItem } from './InventorySystem';
 import { onInvasionEnemyKilled } from './InvasionSystem';
+import { damagePillar, onCelestialEnemyKilled } from './LunarPillarsSystem';
 import { damageWallBoss } from './WallBossSystem';
 import { damageWormSegment } from './WormBossSystem';
 import { damageSkeletronPart } from './SkeletronSystem';
@@ -138,6 +139,10 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   goblin_sorcerer: { hp: 68, damage: 18, width: 14, height: 26 },
   martian_saucer: { hp: 180, damage: 28, width: 34, height: 20 },
   harpy: { hp: 65, damage: 22, width: 22, height: 20 },
+  solar_corite: { hp: 130, damage: 34, width: 22, height: 18 },
+  vortex_hornet: { hp: 115, damage: 30, width: 22, height: 18 },
+  nebula_floater: { hp: 120, damage: 32, width: 22, height: 22 },
+  stardust_cell: { hp: 110, damage: 28, width: 20, height: 20 },
 };
 
 const COIN_REWARDS: Record<EnemyKind, number> = {
@@ -153,6 +158,18 @@ const COIN_REWARDS: Record<EnemyKind, number> = {
   goblin_sorcerer: 28,
   martian_saucer: 55,
   harpy: 26,
+  solar_corite: 40,
+  vortex_hornet: 38,
+  nebula_floater: 42,
+  stardust_cell: 36,
+};
+
+/** Celestial guard fragments, with a healing potion as the consolation drop. */
+const CELESTIAL_FRAGMENT_DROPS: Partial<Record<EnemyKind, ItemId>> = {
+  solar_corite: 'solar_fragment',
+  vortex_hornet: 'vortex_fragment',
+  nebula_floater: 'nebula_fragment',
+  stardust_cell: 'stardust_fragment',
 };
 
 /** Per-state spawn timers. GameState deliberately has no spawn bookkeeping field. */
@@ -321,6 +338,58 @@ function findHomingTarget(
       if (dx * dx + dy * dy <= nearestDistanceSquared) {
         nearest = { x: part.x, y: part.y };
         nearestDistanceSquared = dx * dx + dy * dy;
+      }
+    }
+  }
+
+  return nearest;
+}
+
+const CELESTIAL_HOMING_RANGE = 380;
+
+/**
+ * v1.4.0 celestial weapons home in on the nearest living enemy, falling back to
+ * an unshielded celestial pillar core when no enemy is in range.
+ */
+function findCelestialHomingTarget(
+  state: GameState,
+  projectile: ProjectileEntity,
+): PointLike | null {
+  let nearest: PointLike | null = null;
+  let nearestDistanceSquared = CELESTIAL_HOMING_RANGE * CELESTIAL_HOMING_RANGE;
+
+  for (const enemy of state.enemies) {
+    if (enemy.hp <= 0) {
+      continue;
+    }
+    const center = enemyCenter(enemy);
+    const dx = center.x - projectile.x;
+    const dy = center.y - projectile.y;
+    const distanceSquared = dx * dx + dy * dy;
+    if (distanceSquared <= nearestDistanceSquared) {
+      nearest = center;
+      nearestDistanceSquared = distanceSquared;
+    }
+  }
+
+  if (nearest) {
+    return nearest;
+  }
+
+  const pillars = state.lunarEvent?.pillars;
+  if (pillars) {
+    for (const pillar of pillars) {
+      if (!pillar.alive || !pillar.shieldBroken) {
+        continue;
+      }
+      const coreX = pillar.x + 22;
+      const coreY = pillar.y + 48;
+      const dx = coreX - projectile.x;
+      const dy = coreY - projectile.y;
+      const distanceSquared = dx * dx + dy * dy;
+      if (distanceSquared <= nearestDistanceSquared) {
+        nearest = { x: coreX, y: coreY };
+        nearestDistanceSquared = distanceSquared;
       }
     }
   }
@@ -624,6 +693,17 @@ function spawnLoot(
 }
 
 function dropEnemyLoot(state: GameState, enemy: EnemyEntity, callbacks?: CombatCallbacks): void {
+  const celestialFragment = CELESTIAL_FRAGMENT_DROPS[enemy.kind];
+  if (celestialFragment) {
+    const lootCenter = enemyCenter(enemy);
+    if (Math.random() < 0.6) {
+      spawnLoot(state, lootCenter.x, lootCenter.y, celestialFragment, 1, callbacks);
+    } else {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'healing_potion', 1, callbacks);
+    }
+    return;
+  }
+
   if (enemy.kind === 'eater') {
     if (Math.random() < 0.85) {
       const eaterCenter = enemyCenter(enemy);
@@ -759,6 +839,7 @@ function killEnemy(
     onSlimeKilledDuringRain(state, callbacks);
   }
   onInvasionEnemyKilled(state, enemy.kind, callbacks);
+  onCelestialEnemyKilled(state, enemy.kind, callbacks);
 }
 
 export function hurtEnemy(
@@ -1010,6 +1091,114 @@ export function updateEnemies(
         }
         callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#38bdf8', 6);
       }
+    } else if (enemy.kind === 'solar_corite') {
+      // Solar corite: a living meteor that charges the player through terrain.
+      const coriteDx = center.x - enemyPos.x;
+      const coriteDy = center.y - enemyPos.y;
+      const coriteDistance = Math.hypot(coriteDx, coriteDy);
+      if (coriteDistance > 1e-6) {
+        enemy.vx = (coriteDx / coriteDistance) * 210;
+        enemy.vy = (coriteDy / coriteDistance) * 210;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+    } else if (enemy.kind === 'vortex_hornet') {
+      // Vortex hornet: hovers off the player's shoulder and snipes celestial bolts.
+      const hornetSide = enemyPos.x < center.x ? -1 : 1;
+      const hornetTargetX = center.x + hornetSide * 140;
+      const hornetTargetY = center.y - 75;
+      const hornetDx = hornetTargetX - enemyPos.x;
+      const hornetDy = hornetTargetY - enemyPos.y;
+      const hornetDistance = Math.hypot(hornetDx, hornetDy);
+      if (hornetDistance > 1e-6) {
+        enemy.vx = (hornetDx / hornetDistance) * 165;
+        enemy.vy = (hornetDy / hornetDistance) * 165;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+
+      enemy.aiTimer += dt;
+      if (enemy.aiTimer >= 1.6) {
+        enemy.aiTimer -= 1.6;
+        const boltAngle = Math.atan2(
+          center.y - enemyPos.y,
+          center.x - enemyPos.x,
+        );
+        state.projectiles.push({
+          id: state.nextEntityId,
+          x: enemyPos.x,
+          y: enemyPos.y,
+          vx: Math.cos(boltAngle) * 380,
+          vy: Math.sin(boltAngle) * 380,
+          damage: 28,
+          fromPlayer: false,
+          life: 2.2,
+          kind: 'celestial_bolt',
+          color: '#14b8a6',
+        });
+        state.nextEntityId += 1;
+        callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#14b8a6', 6);
+      }
+    } else if (enemy.kind === 'nebula_floater') {
+      // Nebula floater: drifts above the player and lobs slow psychic bolts.
+      const floaterSide = enemyPos.x < center.x ? -1 : 1;
+      const floaterTargetX = center.x + floaterSide * 150;
+      const floaterTargetY = center.y - 60;
+      const floaterDx = floaterTargetX - enemyPos.x;
+      const floaterDy = floaterTargetY - enemyPos.y;
+      const floaterDistance = Math.hypot(floaterDx, floaterDy);
+      if (floaterDistance > 1e-6) {
+        enemy.vx = (floaterDx / floaterDistance) * 145;
+        enemy.vy = (floaterDy / floaterDistance) * 145;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+
+      enemy.aiTimer += dt;
+      if (enemy.aiTimer >= 1.8) {
+        enemy.aiTimer -= 1.8;
+        const boltAngle = Math.atan2(
+          center.y - enemyPos.y,
+          center.x - enemyPos.x,
+        );
+        state.projectiles.push({
+          id: state.nextEntityId,
+          x: enemyPos.x,
+          y: enemyPos.y,
+          vx: Math.cos(boltAngle) * 340,
+          vy: Math.sin(boltAngle) * 340,
+          damage: 30,
+          fromPlayer: false,
+          life: 2.4,
+          kind: 'celestial_bolt',
+          color: '#e879f9',
+        });
+        state.nextEntityId += 1;
+        callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#e879f9', 6);
+      }
+    } else if (enemy.kind === 'stardust_cell') {
+      // Stardust cell: a luminous mote that drifts smoothly through terrain.
+      const cellDx = center.x - enemyPos.x;
+      const cellDy = center.y - enemyPos.y;
+      const cellDistance = Math.hypot(cellDx, cellDy);
+      if (cellDistance > 1e-6) {
+        enemy.vx = (cellDx / cellDistance) * 130;
+        enemy.vy = (cellDy / cellDistance) * 130;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
     } else if (enemy.kind === 'eater' || enemy.kind === 'hornet') {
       // Eater / hornet: fly through everything and weave towards the player.
       const isHornet = enemy.kind === 'hornet';
@@ -1480,6 +1669,102 @@ export function performMeleeAttack(
       color: '#06b6d4',
     });
     state.nextEntityId += 1;
+  } else if (item.id === 'solar_eruption') {
+    for (const step of [-0.65, -0.25, 0.15, 0.55]) {
+      const px = center.x + player.facing * (24 + Math.cos(step) * 26);
+      const py = center.y + Math.sin(step) * 26;
+      callbacks?.onSpawnParticle?.(px, py, '#f97316', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#fde047', 2);
+    }
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 18,
+      y: center.y - 2,
+      vx: Math.cos(aimAngle) * 620,
+      vy: Math.sin(aimAngle) * 620,
+      damage: 78,
+      fromPlayer: true,
+      life: 0.45,
+      kind: 'solar_flare',
+      color: '#f97316',
+    });
+    state.nextEntityId += 1;
+  } else if (item.id === 'vortex_beater') {
+    for (const step of [-0.6, -0.2, 0.2, 0.55]) {
+      const px = center.x + player.facing * (22 + Math.cos(step) * 24);
+      const py = center.y + Math.sin(step) * 24;
+      callbacks?.onSpawnParticle?.(px, py, '#14b8a6', 3);
+    }
+    for (const offset of [-0.04, 0.04]) {
+      const bulletAngle = aimAngle + offset;
+      state.projectiles.push({
+        id: state.nextEntityId,
+        x: center.x + player.facing * 16,
+        y: center.y - 2,
+        vx: Math.cos(bulletAngle) * 680,
+        vy: Math.sin(bulletAngle) * 680,
+        damage: 46,
+        fromPlayer: true,
+        life: 1.1,
+        kind: 'vortex_bullet',
+        color: '#14b8a6',
+      });
+      state.nextEntityId += 1;
+    }
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 14,
+      y: center.y - 2,
+      vx: Math.cos(aimAngle) * 460,
+      vy: Math.sin(aimAngle) * 460,
+      damage: 72,
+      fromPlayer: true,
+      life: 1.8,
+      kind: 'vortex_rocket',
+      color: '#5eead4',
+    });
+    state.nextEntityId += 1;
+  } else if (item.id === 'nebula_arcanum') {
+    for (const step of [-0.6, -0.2, 0.2, 0.55]) {
+      const px = center.x + player.facing * (22 + Math.cos(step) * 24);
+      const py = center.y + Math.sin(step) * 24;
+      callbacks?.onSpawnParticle?.(px, py, '#e879f9', 3);
+    }
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 18,
+      y: center.y - 2,
+      vx: Math.cos(aimAngle) * 240,
+      vy: Math.sin(aimAngle) * 240,
+      damage: 64,
+      fromPlayer: true,
+      life: 2.6,
+      kind: 'nebula_orb',
+      color: '#e879f9',
+    });
+    state.nextEntityId += 1;
+  } else if (item.id === 'phantasm') {
+    for (const step of [-0.6, -0.2, 0.2, 0.55]) {
+      const px = center.x + player.facing * (22 + Math.cos(step) * 24);
+      const py = center.y + Math.sin(step) * 24;
+      callbacks?.onSpawnParticle?.(px, py, '#22d3ee', 3);
+    }
+    for (const offset of [-0.14, -0.045, 0.045, 0.14]) {
+      const arrowAngle = aimAngle + offset;
+      state.projectiles.push({
+        id: state.nextEntityId,
+        x: center.x + player.facing * 16,
+        y: center.y - 2,
+        vx: Math.cos(arrowAngle) * 640,
+        vy: Math.sin(arrowAngle) * 640,
+        damage: 48,
+        fromPlayer: true,
+        life: 1.3,
+        kind: 'vortex_bullet',
+        color: '#22d3ee',
+      });
+      state.nextEntityId += 1;
+    }
   }
 
   const range = item.range ?? 48;
@@ -1489,6 +1774,30 @@ export function performMeleeAttack(
   const minY = center.y - verticalHalf;
   const maxY = center.y + verticalHalf;
   const damage = Math.max(1, item.damage ?? 1);
+
+  // Melee swings can strike the celestial monoliths directly (44x96 hitbox).
+  const lunarPillars = state.lunarEvent?.pillars;
+  if (lunarPillars) {
+    for (const pillar of lunarPillars) {
+      if (!pillar.alive) {
+        continue;
+      }
+      if (
+        rectsOverlap(
+          minX,
+          minY,
+          maxX - minX,
+          maxY - minY,
+          pillar.x,
+          pillar.y,
+          44,
+          96,
+        )
+      ) {
+        damagePillar(state, pillar, damage, callbacks);
+      }
+    }
+  }
 
   if (
     state.boss.active &&
@@ -1956,8 +2265,20 @@ export function updateProjectiles(
       projectile.kind === 'influx_beam' ||
       projectile.kind === 'minion_laser' ||
       projectile.kind === 'starfury_star' ||
-      projectile.kind === 'harpy_feather';
+      projectile.kind === 'harpy_feather' ||
+      projectile.kind === 'solar_flare' ||
+      projectile.kind === 'vortex_bullet' ||
+      projectile.kind === 'vortex_rocket' ||
+      projectile.kind === 'nebula_orb' ||
+      projectile.kind === 'celestial_bolt';
     const isPiercing = projectile.kind === 'zenith_blade';
+    // Solar flares burn straight through solid terrain and enemy ranks.
+    const piercesTerrain = projectile.kind === 'solar_flare';
+    // Nebula orbs and solar flares keep travelling after damaging enemies.
+    const piercesEnemies =
+      projectile.kind === 'solar_flare' ||
+      projectile.kind === 'nebula_orb' ||
+      projectile.kind === 'shadowflame_dagger';
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
     } else if (
@@ -1965,6 +2286,16 @@ export function updateProjectiles(
       (projectile.kind === 'prime_bomb' || projectile.kind === 'thorn_ball')
     ) {
       projectile.vy += GRAVITY * 0.55 * dt;
+    }
+
+    if (
+      projectile.fromPlayer &&
+      (projectile.kind === 'vortex_rocket' || projectile.kind === 'nebula_orb')
+    ) {
+      const celestialTarget = findCelestialHomingTarget(state, projectile);
+      if (celestialTarget) {
+        steerHomingProjectile(projectile, celestialTarget, dt);
+      }
     }
 
     if (projectile.homing && projectile.fromPlayer) {
@@ -2015,6 +2346,7 @@ export function updateProjectiles(
         projectile.y < state.player.y - 60;
       if (
         !isPiercing &&
+        !piercesTerrain &&
         !starPassesOverhead &&
         TILE_DEFS[getTile(world, tx, ty)].solid
       ) {
@@ -2029,6 +2361,41 @@ export function updateProjectiles(
         );
         destroyed = true;
         break;
+      }
+
+      const lunarPillars = state.lunarEvent?.pillars;
+      if (lunarPillars) {
+        for (const pillar of lunarPillars) {
+          if (!pillar.alive) {
+            continue;
+          }
+          if (
+            !rectsOverlap(
+              projectile.x - 2,
+              projectile.y - 2,
+              4,
+              4,
+              pillar.x,
+              pillar.y,
+              44,
+              96,
+            )
+          ) {
+            continue;
+          }
+          damagePillar(state, pillar, projectile.damage, callbacks);
+          if (
+            projectile.kind !== 'solar_flare' &&
+            projectile.kind !== 'nebula_orb' &&
+            projectile.kind !== 'zenith_blade'
+          ) {
+            destroyed = true;
+          }
+          break;
+        }
+        if (destroyed) {
+          break;
+        }
       }
 
       const wall = state.wallBoss;
@@ -2354,7 +2721,7 @@ export function updateProjectiles(
           }
         }
 
-        if (!isPiercing && projectile.kind !== 'shadowflame_dagger') {
+        if (!isPiercing && !piercesEnemies) {
           destroyed = true;
           break;
         }

@@ -157,14 +157,17 @@ function findChestWith(target: WorldData, itemId: ItemId) {
 
 describe('v1.0.0 biome metadata & determinism', () => {
   it('exports the exact biome bands and attaches them to WorldData', () => {
-    expect({ SNOW_START_X, SNOW_END_X }).toEqual({ SNOW_START_X: 96, SNOW_END_X: 162 });
+    expect({ SNOW_START_X, SNOW_END_X }).toEqual({
+      SNOW_START_X: 285,
+      SNOW_END_X: 487,
+    });
     expect({ DESERT_START_X, DESERT_END_X }).toEqual({
-      DESERT_START_X: 233,
-      DESERT_END_X: 298,
+      DESERT_START_X: 705,
+      DESERT_END_X: 890,
     });
     expect({ JUNGLE_START_X, JUNGLE_END_X }).toEqual({
-      JUNGLE_START_X: 299,
-      JUNGLE_END_X: 365,
+      JUNGLE_START_X: 907,
+      JUNGLE_END_X: 1092,
     });
 
     expect(world.snowStartX).toBe(SNOW_START_X);
@@ -203,9 +206,10 @@ describe('v1.0.0 Snow biome', () => {
   });
 
   it('layers SnowBlock above IceBlock with no forest stone left behind', () => {
-    const surface = world.surfaceHeights[120];
-    expect(getTile(world, 120, surface + 1)).toBe(TileType.SnowBlock);
-    expect(getTile(world, 120, surface + 3)).toBe(TileType.SnowBlock);
+    const sampleX = SNOW_START_X + 20;
+    const surface = world.surfaceHeights[sampleX];
+    expect(getTile(world, sampleX, surface + 1)).toBe(TileType.SnowBlock);
+    expect(getTile(world, sampleX, surface + 3)).toBe(TileType.SnowBlock);
 
     const deepTop = surface + 12;
     const deepBottom = UNDERWORLD_START_Y - 4;
@@ -249,9 +253,10 @@ describe('v1.0.0 Desert biome', () => {
   });
 
   it('layers SandBlock above SandstoneBlock deep underground', () => {
-    const surface = world.surfaceHeights[270];
-    expect(getTile(world, 270, surface + 1)).toBe(TileType.SandBlock);
-    expect(getTile(world, 270, surface + 3)).toBe(TileType.SandBlock);
+    const sampleX = DESERT_START_X + 20;
+    const surface = world.surfaceHeights[sampleX];
+    expect(getTile(world, sampleX, surface + 1)).toBe(TileType.SandBlock);
+    expect(getTile(world, sampleX, surface + 3)).toBe(TileType.SandBlock);
 
     const deepTop = surface + 12;
     const deepBottom = UNDERWORLD_START_Y - 4;
@@ -285,9 +290,10 @@ describe('v1.0.0 Jungle biome', () => {
         TileType.JungleGrass,
       );
     }
-    const surface = world.surfaceHeights[330];
-    expect(getTile(world, 330, surface + 1)).toBe(TileType.MudBlock);
-    expect(getTile(world, 330, surface + 5)).toBe(TileType.MudBlock);
+    const sampleX = JUNGLE_START_X + 20;
+    const surface = world.surfaceHeights[sampleX];
+    expect(getTile(world, sampleX, surface + 1)).toBe(TileType.MudBlock);
+    expect(getTile(world, sampleX, surface + 5)).toBe(TileType.MudBlock);
     expect(
       countTilesInRange(
         world,
@@ -331,7 +337,7 @@ describe('v1.0.0 forest & corruption preservation', () => {
 
   it('keeps corruption grass, ebonstone and demonite intact', () => {
     const corruptionStartX = world.corruptionStartX ?? 0;
-    expect(corruptionStartX).toBe(Math.floor(560 * 0.66));
+    expect(corruptionStartX).toBe(Math.floor(world.width * 0.66));
 
     // Fissures can open a handful of surface columns, so count the intact
     // corrupt-grass surface rather than pinning a single deterministic column.
@@ -376,7 +382,7 @@ describe('v1.0.0 biome treasure chests', () => {
   it('places the snow ice vault with ice_blade, frost_core and potions', () => {
     const chest = findChestWith(world, 'ice_blade');
     expect(chest).toBeDefined();
-    expect(chest?.tx).toBe(128);
+    expect(chest?.tx).toBe(386);
     expect(getTile(world, chest?.tx ?? 0, chest?.ty ?? 0)).toBe(
       TileType.ChestTile,
     );
@@ -390,7 +396,7 @@ describe('v1.0.0 biome treasure chests', () => {
   it('places the desert pyramid vault with mandible_blade and sandstone', () => {
     const chest = findChestWith(world, 'mandible_blade');
     expect(chest).toBeDefined();
-    expect(chest?.tx).toBe(266);
+    expect(chest?.tx).toBe(797);
     expect(getTile(world, chest?.tx ?? 0, chest?.ty ?? 0)).toBe(
       TileType.ChestTile,
     );
@@ -404,7 +410,7 @@ describe('v1.0.0 biome treasure chests', () => {
   it('places the jungle shrine vault with blade_of_grass and abeemination', () => {
     const chest = findChestWith(world, 'blade_of_grass');
     expect(chest).toBeDefined();
-    expect(chest?.tx).toBe(332);
+    expect(chest?.tx).toBe(999);
     expect(getTile(world, chest?.tx ?? 0, chest?.ty ?? 0)).toBe(
       TileType.ChestTile,
     );
@@ -434,11 +440,11 @@ describe('v1.0.0 getBiomeAtTile', () => {
       'dungeon',
     );
     expect(
-      getBiomeAtTile(world, (world.corruptionStartX ?? 369) + 10, 60),
+      getBiomeAtTile(world, (world.corruptionStartX ?? 1108) + 10, 60),
     ).toBe('corruption');
-    expect(getBiomeAtTile(world, 120, 60)).toBe('snow');
-    expect(getBiomeAtTile(world, 265, 60)).toBe('desert');
-    expect(getBiomeAtTile(world, 330, 60)).toBe('jungle');
+    expect(getBiomeAtTile(world, 320, 60)).toBe('snow');
+    expect(getBiomeAtTile(world, 750, 60)).toBe('desert');
+    expect(getBiomeAtTile(world, 950, 60)).toBe('jungle');
     expect(getBiomeAtTile(world, SPAWN_CENTER, 60)).toBe('forest');
   });
 
@@ -455,9 +461,9 @@ describe('v1.0.0 getBiomeAtTile', () => {
     legacy.corruptionStartX = undefined;
     legacy.underworldStartY = undefined;
 
-    expect(getBiomeAtTile(legacy, 120, 60)).toBe('forest');
-    expect(getBiomeAtTile(legacy, 330, 60)).toBe('forest');
-    expect(getBiomeAtTile(legacy, 480, 60)).toBe('forest');
+    expect(getBiomeAtTile(legacy, 320, 60)).toBe('forest');
+    expect(getBiomeAtTile(legacy, 950, 60)).toBe('forest');
+    expect(getBiomeAtTile(legacy, 1300, 60)).toBe('forest');
   });
 });
 
@@ -499,9 +505,9 @@ describe('v1.0.0 parallax biome weights', () => {
     placeCamera(state, SNOW_END_X + 12, SURFACE_Y);
     expect(computeParallaxWeights(state).snowWeight).toBe(0);
 
-    placeCamera(state, 265, SURFACE_Y);
+    placeCamera(state, 750, SURFACE_Y);
     expect(computeParallaxWeights(state).desertWeight).toBe(1);
-    placeCamera(state, 330, SURFACE_Y);
+    placeCamera(state, 950, SURFACE_Y);
     expect(computeParallaxWeights(state).jungleWeight).toBe(1);
   });
 
@@ -515,7 +521,7 @@ describe('v1.0.0 parallax biome weights', () => {
     legacy.jungleEndX = undefined;
     const state = makeState(legacy);
 
-    for (const tx of [SNOW_START_X, 265, 330]) {
+    for (const tx of [SNOW_START_X, 750, 950]) {
       placeCamera(state, tx, SURFACE_Y);
       const weights = computeParallaxWeights(state);
       expect(weights.snowWeight).toBe(0);
@@ -526,7 +532,7 @@ describe('v1.0.0 parallax biome weights', () => {
 
   it('clips every biome weight for far-away and wrapped camera positions', () => {
     const state = makeState(world);
-    for (const tx of [-50, 0, 120, 265, 330, 559, 900]) {
+    for (const tx of [-50, 0, 320, 750, 950, 1679, 1900]) {
       placeCamera(state, tx, SURFACE_Y);
       const weights = computeParallaxWeights(state);
       for (const value of [

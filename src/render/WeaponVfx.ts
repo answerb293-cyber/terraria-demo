@@ -2245,6 +2245,315 @@ export function drawWeaponSwingVfx(
       return;
     }
 
+    case 'solar_eruption': {
+      // Blazing orange-gold flame whip sweeping through the strike arc.
+      const a0 = -Math.PI * (0.86 + sweepExpand);
+      const a1 = -Math.PI * 0.01;
+      const rOuter = size * 1.3;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      const emberGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.08,
+        a0,
+        a1,
+        'rgba(154, 52, 18, 0)',
+        'rgba(249, 115, 22, 0.62)',
+        'rgba(253, 224, 71, 0.92)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.08, size * 0.46, a0, a1, emberGrad, 20, 0.56);
+
+      const flameGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter,
+        a0 + 0.06,
+        a1,
+        'rgba(249, 115, 22, 0)',
+        'rgba(251, 146, 60, 0.86)',
+        'rgba(254, 240, 138, 0.99)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter, size * 0.26, a0 + 0.06, a1, flameGrad, 18, 0.68);
+
+      const whiteHotGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.94,
+        a0 + 0.18,
+        a1,
+        'rgba(254, 240, 138, 0)',
+        'rgba(254, 249, 195, 0.92)',
+        '#ffffff',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.94, size * 0.1, a0 + 0.18, a1, whiteHotGrad, 14, 0.76);
+
+      // Licking flame tongues peeling off the outer edge.
+      const lickTick = Math.floor(now * 0.03);
+      for (let i = 0; i < 6; i += 1) {
+        const frac = 0.1 + i * 0.16;
+        const a = a0 + (a1 - a0) * frac;
+        const lick = 4 + hash01(lickTick + i * 4.3) * 7;
+        const bx = Math.cos(a) * rOuter * 0.98;
+        const by = Math.sin(a) * rOuter * 0.98;
+        const tx = Math.cos(a) * (rOuter * 0.98 + lick);
+        const ty = Math.sin(a) * (rOuter * 0.98 + lick);
+        ctx.strokeStyle = i % 2 === 0 ? 'rgba(253, 224, 71, 0.88)' : 'rgba(249, 115, 22, 0.82)';
+        ctx.lineWidth = 2.2 - (i % 3) * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.quadraticCurveTo(
+          (bx + tx) * 0.5 + Math.sin(a) * 3,
+          (by + ty) * 0.5 - Math.cos(a) * 3,
+          tx,
+          ty,
+        );
+        ctx.stroke();
+      }
+
+      // Incandescent embers drifting off the whip.
+      for (let i = 0; i < 7; i += 1) {
+        const frac = 0.14 + i * 0.12;
+        const a = a0 + (a1 - a0) * frac;
+        const dist = rOuter * (0.92 + hash01(i * 5.9 + lickTick) * 0.28) + p * 4;
+        ctx.fillStyle = i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? '#fef08a' : '#fb923c';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * dist, Math.sin(a) * dist, Math.max(0.6, 2.1 * envelope), 0, TAU);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    case 'vortex_beater': {
+      // Razor teal pulse flash with concentric energy rings.
+      const a0 = -Math.PI * (0.72 + sweepExpand * 0.5);
+      const a1 = -Math.PI * 0.04;
+      const rOuter = size * 1.06;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      const pulseGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.1,
+        a0,
+        a1,
+        'rgba(13, 148, 136, 0)',
+        'rgba(20, 184, 166, 0.72)',
+        'rgba(94, 234, 212, 0.98)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.1, size * 0.32, a0, a1, pulseGrad, 16, 0.62);
+
+      const coreGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.96,
+        a0 + 0.12,
+        a1,
+        'rgba(153, 246, 228, 0)',
+        'rgba(204, 251, 241, 0.9)',
+        '#ffffff',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.96, size * 0.1, a0 + 0.12, a1, coreGrad, 14, 0.74);
+
+      // Expanding mach-diamond shock rings around the muzzle direction.
+      for (let ring = 0; ring < 3; ring += 1) {
+        const ringR = size * (0.34 + ring * 0.22) + p * size * 0.55;
+        ctx.strokeStyle =
+          ring === 0 ? 'rgba(204, 251, 241, 0.86)' : 'rgba(45, 212, 191, 0.42)';
+        ctx.lineWidth = 1.8 - ring * 0.4;
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, a0 + 0.2, a1 - 0.12);
+        ctx.stroke();
+      }
+
+      const sparkTick = Math.floor(now * 0.05);
+      for (let i = 0; i < 5; i += 1) {
+        const frac = 0.18 + i * 0.17;
+        const a = a0 + (a1 - a0) * frac;
+        const sr = rOuter * (0.9 + hash01(sparkTick + i * 3.7) * 0.25);
+        drawCrossStar(
+          ctx,
+          Math.cos(a) * sr,
+          Math.sin(a) * sr,
+          (2.4 + (i % 2) * 0.9) * envelope,
+          0.6 * envelope,
+          a + Math.PI * 0.25,
+          i % 2 === 0 ? '#ccfbf1' : '#5eead4',
+        );
+      }
+      ctx.restore();
+      return;
+    }
+
+    case 'nebula_arcanum': {
+      // Swirling violet arcane ring orbiting the caster's hand.
+      const baseR = size * 0.92;
+      const spin = now * 0.0024;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      // Broad cosmic aura.
+      drawRadialGlow(
+        ctx,
+        0,
+        0,
+        baseR * 1.15,
+        'rgba(245, 208, 254, 0.5)',
+        'rgba(232, 121, 249, 0.26)',
+        'rgba(126, 34, 206, 0)',
+        0.48,
+      );
+
+      // Twin counter-rotating arcane rings.
+      for (let ring = 0; ring < 2; ring += 1) {
+        const r = baseR * (0.86 + ring * 0.24);
+        const tilt = (ring === 0 ? 0.42 : -0.34) + Math.sin(now * 0.0013 + ring) * 0.1;
+        ctx.save();
+        ctx.rotate(tilt);
+        const ringGrad = ctx.createLinearGradient(-r, 0, r, 0);
+        ringGrad.addColorStop(0, 'rgba(192, 132, 252, 0)');
+        ringGrad.addColorStop(0.4, 'rgba(232, 121, 249, 0.68)');
+        ringGrad.addColorStop(1, 'rgba(245, 208, 254, 0.96)');
+        ctx.strokeStyle = ringGrad;
+        ctx.lineWidth = 2.6 - ring * 0.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, spin * (ring === 0 ? 1 : -1.35), spin * (ring === 0 ? 1 : -1.35) + Math.PI * 1.55);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Swirling violet crescent inside the ring.
+      const swirlGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        baseR * 0.78,
+        -Math.PI * 0.7,
+        Math.PI * 0.5,
+        'rgba(126, 34, 206, 0)',
+        'rgba(192, 132, 252, 0.78)',
+        'rgba(245, 208, 254, 0.98)',
+      );
+      drawCrescentArc(
+        ctx,
+        0,
+        0,
+        baseR * 0.78,
+        size * 0.16,
+        -Math.PI * 0.7,
+        Math.PI * 0.5,
+        swirlGrad,
+        16,
+        0.64,
+      );
+
+      // Orbiting starlight motes.
+      for (let i = 0; i < 7; i += 1) {
+        const a = spin * 1.6 + (i / 7) * TAU;
+        const r = baseR * (0.72 + (i % 3) * 0.14);
+        const sx = Math.cos(a) * r;
+        const sy = Math.sin(a) * r * 0.72;
+        const twinkle = 0.6 + 0.4 * Math.sin(now * 0.008 + i * 1.9);
+        drawCrossStar(
+          ctx,
+          sx,
+          sy,
+          (2.2 + (i % 3)) * envelope * twinkle,
+          0.5 * envelope,
+          a,
+          i % 2 === 0 ? '#f5d0fe' : '#e879f9',
+        );
+      }
+      ctx.restore();
+      return;
+    }
+
+    case 'phantasm': {
+      // Cyan spectral bow shimmer: twin mirrored crescents plus a glowing string.
+      const rOuter = size * 1.18;
+      const drawLimb = (dir: 1 | -1): void => {
+        const a0 = -Math.PI * 0.52;
+        const a1 = -Math.PI * 0.02;
+        const grad = createArcTrailGradient(
+          ctx,
+          0,
+          0,
+          rOuter,
+          a0,
+          a1,
+          'rgba(8, 145, 178, 0)',
+          'rgba(34, 211, 238, 0.62)',
+          'rgba(165, 243, 252, 0.98)',
+        );
+        ctx.save();
+        ctx.scale(dir, 1);
+        drawCrescentArc(ctx, 0, 0, rOuter, size * 0.16, a0, a1, grad, 14, 0.68);
+        const edge = createArcTrailGradient(
+          ctx,
+          0,
+          0,
+          rOuter * 0.96,
+          a0 + 0.1,
+          a1,
+          'rgba(255, 255, 255, 0)',
+          'rgba(224, 242, 254, 0.9)',
+          '#ffffff',
+        );
+        drawCrescentArc(ctx, 0, 0, rOuter * 0.96, size * 0.06, a0 + 0.1, a1, edge, 12, 0.76);
+        ctx.restore();
+      };
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      const aura = ctx.createRadialGradient(0, 0, size * 0.2, 0, 0, rOuter * 1.1);
+      aura.addColorStop(0, 'rgba(165, 243, 252, 0.34)');
+      aura.addColorStop(0.6, 'rgba(34, 211, 238, 0.16)');
+      aura.addColorStop(1, 'rgba(8, 145, 178, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 0, rOuter * 1.1, 0, TAU);
+      ctx.fill();
+
+      drawLimb(-1);
+      drawLimb(1);
+
+      // Spectral bowstring and nocked energy arrow.
+      ctx.strokeStyle = `rgba(165, 243, 252, ${(0.72 * envelope).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -rOuter * 0.94);
+      ctx.lineTo(size * 0.24, 0);
+      ctx.lineTo(0, rOuter * 0.94);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.9)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(size * 0.18, 0);
+      ctx.lineTo(size * 1.3, 0);
+      ctx.stroke();
+      drawCrossStar(ctx, size * 0.15, 0, 4.4 * envelope, 0.9, now * 0.002, '#a5f3fc');
+      drawCrossStar(ctx, 0, -rOuter * 0.94, 3 * envelope, 0.55, 0, '#67e8f9');
+      drawCrossStar(ctx, 0, rOuter * 0.94, 3 * envelope, 0.55, 0, '#67e8f9');
+      ctx.restore();
+      return;
+    }
+
     default:
       return;
   }
@@ -3918,6 +4227,409 @@ function drawHarpyFeatherProjectile(
   ctx.restore();
 }
 
+/** v1.4.0 Solar Eruption: blazing orange-gold fiery lance with ember trail. */
+function drawSolarFlareProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 1 + 0.14 * Math.sin(t * 21 + projectile.id * 1.7);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+
+  // Broad solar corona bloom.
+  ctx.globalCompositeOperation = 'lighter';
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    27 * pulse,
+    'rgba(254, 249, 195, 0.86)',
+    'rgba(249, 115, 22, 0.5)',
+    'rgba(154, 52, 18, 0)',
+    0.42,
+  );
+
+  // Fluttering flame tail streaming behind the lance.
+  const wave = Math.sin(t * 26 + projectile.id) * 2.6;
+  const tail = ctx.createLinearGradient(-30 * pulse, 0, 3, 0);
+  tail.addColorStop(0, 'rgba(154, 52, 18, 0)');
+  tail.addColorStop(0.4, 'rgba(249, 115, 22, 0.62)');
+  tail.addColorStop(0.82, 'rgba(253, 224, 71, 0.88)');
+  tail.addColorStop(1, 'rgba(255, 251, 235, 0.98)');
+  ctx.fillStyle = tail;
+  ctx.beginPath();
+  ctx.moveTo(-30 * pulse, wave * 0.5);
+  ctx.quadraticCurveTo(-12, 8 + wave * 0.25, 6, 2.6);
+  ctx.quadraticCurveTo(9, 0, 6, -2.6);
+  ctx.quadraticCurveTo(-12, -8 + wave * 0.25, -30 * pulse, wave * 0.5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Segmented white-hot spear core.
+  const core = ctx.createLinearGradient(-12, 0, 12, 0);
+  core.addColorStop(0, 'rgba(249, 115, 22, 0)');
+  core.addColorStop(0.4, '#fdba74');
+  core.addColorStop(0.78, '#fef08a');
+  core.addColorStop(1, '#ffffff');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.moveTo(15 * pulse, 0);
+  ctx.lineTo(2, -3.2);
+  ctx.lineTo(-9, -1.6);
+  ctx.lineTo(-9, 1.6);
+  ctx.lineTo(2, 3.2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Trailing embers.
+  for (let i = 0; i < 7; i += 1) {
+    const phase = (t * 3.4 + i * 0.19 + projectile.id * 0.11) % 1;
+    const ex = -5 - phase * 26;
+    const ey = Math.sin(phase * 9.5 + i * 2.3 + projectile.id) * (2.4 + phase * 4);
+    ctx.fillStyle = phase < 0.4 ? '#fef08a' : '#fb923c';
+    ctx.beginPath();
+    ctx.arc(ex, ey, Math.max(0.4, (1.8 - phase) * pulse), 0, TAU);
+    ctx.fill();
+  }
+
+  drawCrossStar(ctx, 12 * pulse, 0, 5.4 * pulse, 0.9, angle, 'rgba(254, 240, 138, 0.9)');
+  ctx.restore();
+}
+
+/** v1.4.0 Vortex Beater: razor-fast glowing cyan-teal energy pulse bolt. */
+function drawVortexBulletProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 1 + 0.1 * Math.sin(t * 30 + projectile.id);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    16 * pulse,
+    'rgba(204, 251, 241, 0.9)',
+    'rgba(20, 184, 166, 0.5)',
+    'rgba(13, 148, 136, 0)',
+    0.42,
+  );
+
+  // Hypersonic teal streak.
+  const streak = ctx.createLinearGradient(-24, 0, 6, 0);
+  streak.addColorStop(0, 'rgba(13, 148, 136, 0)');
+  streak.addColorStop(0.45, 'rgba(45, 212, 191, 0.56)');
+  streak.addColorStop(0.82, 'rgba(153, 246, 228, 0.92)');
+  streak.addColorStop(1, '#ffffff');
+  ctx.fillStyle = streak;
+  ctx.beginPath();
+  ctx.moveTo(-24, 0);
+  ctx.lineTo(3, -2.6);
+  ctx.lineTo(9, 0);
+  ctx.lineTo(3, 2.6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bright bolt head.
+  ctx.fillStyle = '#f0fdfa';
+  ctx.beginPath();
+  ctx.moveTo(10, 0);
+  ctx.lineTo(2, -2.2);
+  ctx.lineTo(2, 2.2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Razor shock-wave ticks.
+  for (let i = 0; i < 3; i += 1) {
+    const bx = -4 - i * 6;
+    const h = 4 - i * 0.9;
+    ctx.strokeStyle = i === 0 ? 'rgba(204, 251, 241, 0.9)' : 'rgba(94, 234, 212, 0.5)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(bx, -h);
+    ctx.lineTo(bx + 2.4, 0);
+    ctx.lineTo(bx, h);
+    ctx.stroke();
+  }
+
+  drawCrossStar(ctx, 9, 0, 4.6 * pulse, 0.7, angle, '#ffffff');
+  ctx.restore();
+}
+
+/** v1.4.0 Vortex Beater rocket: homing turquoise missile with spiral exhaust. */
+function drawVortexRocketProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 1 + 0.1 * Math.sin(t * 24 + projectile.id * 1.4);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Thruster exhaust cone.
+  const exhaust = ctx.createLinearGradient(-30, 0, -4, 0);
+  exhaust.addColorStop(0, 'rgba(13, 148, 136, 0)');
+  exhaust.addColorStop(0.4, 'rgba(45, 212, 191, 0.5)');
+  exhaust.addColorStop(0.82, 'rgba(153, 246, 228, 0.94)');
+  exhaust.addColorStop(1, '#ffffff');
+  ctx.fillStyle = exhaust;
+  ctx.beginPath();
+  ctx.moveTo(-30 * pulse, 0);
+  ctx.quadraticCurveTo(-16, -4.6, -4, -2.4);
+  ctx.lineTo(-4, 2.4);
+  ctx.quadraticCurveTo(-16, 4.6, -30 * pulse, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Spiral exhaust rings.
+  for (let i = 0; i < 5; i += 1) {
+    const phase = (t * 2.8 + i * 0.2 + projectile.id * 0.1) % 1;
+    const ex = -6 - phase * 22;
+    const spin = phase * 8 + i * 1.3;
+    const ey = Math.sin(spin) * (2.6 + phase * 2.4);
+    ctx.fillStyle = i % 2 === 0 ? '#99f6e4' : '#5eead4';
+    ctx.beginPath();
+    ctx.arc(ex, ey, Math.max(0.4, (1.8 - phase) * pulse), 0, TAU);
+    ctx.fill();
+  }
+
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    18 * pulse,
+    'rgba(204, 251, 241, 0.7)',
+    'rgba(20, 184, 166, 0.36)',
+    'rgba(13, 148, 136, 0)',
+    0.45,
+  );
+
+  // Missile body.
+  ctx.globalCompositeOperation = 'source-over';
+  const body = ctx.createLinearGradient(-10, -4, 10, 4);
+  body.addColorStop(0, '#042f2e');
+  body.addColorStop(0.5, '#0f766e');
+  body.addColorStop(1, '#2dd4bf');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(13, 0);
+  ctx.lineTo(5, -3.6);
+  ctx.lineTo(-8, -3.2);
+  ctx.lineTo(-10, 0);
+  ctx.lineTo(-8, 3.2);
+  ctx.lineTo(5, 3.6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Fins.
+  ctx.fillStyle = '#115e59';
+  ctx.beginPath();
+  ctx.moveTo(-7, -3.2);
+  ctx.lineTo(-12, -6.2);
+  ctx.lineTo(-9.5, -1.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-7, 3.2);
+  ctx.lineTo(-12, 6.2);
+  ctx.lineTo(-9.5, 1.2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Glowing nose sensor and hull stripes.
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = '#ccfbf1';
+  ctx.beginPath();
+  ctx.arc(8.5, 0, 2.1 * pulse, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#5eead4';
+  ctx.fillRect(-3, -1, 7, 1);
+  ctx.fillStyle = '#99f6e4';
+  ctx.fillRect(-5, 1.6, 4, 0.9);
+  drawCrossStar(ctx, 9, 0, 4.4 * pulse, 0.7, angle, '#ffffff');
+  ctx.restore();
+}
+
+/** v1.4.0 Nebula Arcanum: large swirling cosmic singularity with star rings. */
+function drawNebulaOrbProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const t = now * 0.001;
+  const pulse = 1 + 0.08 * Math.sin(t * 9 + projectile.id * 1.3);
+  const spin = t * 3.2 + projectile.id * 0.7;
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+
+  // Deep cosmic bloom.
+  ctx.globalCompositeOperation = 'lighter';
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    34 * pulse,
+    'rgba(245, 208, 254, 0.8)',
+    'rgba(192, 84, 252, 0.42)',
+    'rgba(88, 28, 135, 0)',
+    0.42,
+  );
+
+  // Swirling accretion wisps.
+  for (let i = 0; i < 5; i += 1) {
+    const a = spin * (i % 2 === 0 ? 1 : -1.2) + (i / 5) * TAU;
+    const r = 15 + (i % 3) * 3.5;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(232, 121, 249, 0.66)' : 'rgba(192, 132, 252, 0.5)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, a, a + Math.PI * 0.8);
+    ctx.stroke();
+  }
+
+  // Orbiting star rings.
+  for (let ring = 0; ring < 3; ring += 1) {
+    const r = (17 + ring * 5) * pulse;
+    ctx.save();
+    ctx.rotate(spin * (ring === 1 ? -1.35 : 1) + ring * 0.55);
+    ctx.strokeStyle =
+      ring === 0
+        ? 'rgba(245, 208, 254, 0.86)'
+        : ring === 1
+          ? 'rgba(232, 121, 249, 0.62)'
+          : 'rgba(192, 132, 252, 0.42)';
+    ctx.lineWidth = ring === 0 ? 1.8 : 1.1;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r, r * (0.42 + ring * 0.05), 0, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Singularity core.
+  ctx.globalCompositeOperation = 'source-over';
+  const core = ctx.createRadialGradient(-2.4, -2.4, 0.8, 0, 0, 11 * pulse);
+  core.addColorStop(0, '#ffffff');
+  core.addColorStop(0.28, '#f5d0fe');
+  core.addColorStop(0.62, '#e879f9');
+  core.addColorStop(1, '#7e22ce');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(0, 0, 11 * pulse, 0, TAU);
+  ctx.fill();
+
+  // Inner star cluster and rim glints.
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = '#f5d0fe';
+  ctx.fillRect(-3.5, -2.5, 2, 2);
+  ctx.fillRect(3.5, 2.5, 1.8, 1.8);
+  ctx.fillRect(1.5, -5.5, 1.4, 1.4);
+  for (let i = 0; i < 4; i += 1) {
+    const a = spin * 0.9 + (i / 4) * TAU;
+    const rr = 20 + (i % 2) * 4;
+    drawCrossStar(
+      ctx,
+      Math.cos(a) * rr,
+      Math.sin(a) * rr * 0.7,
+      2.4 + (i % 2) * 1.2,
+      0.5,
+      a,
+      i % 2 === 0 ? '#f5d0fe' : '#c084fc',
+    );
+  }
+  ctx.restore();
+}
+
+/** v1.4.0 Celestial enemy bolt: radiant energy lance tinted by projectile.color. */
+function drawCelestialBoltProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 1 + 0.13 * Math.sin(t * 18 + projectile.id * 2.1);
+  const color = projectile.color ?? '#38bdf8';
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    20 * pulse,
+    'rgba(255, 255, 255, 0.9)',
+    color,
+    'rgba(76, 29, 149, 0)',
+    0.46,
+  );
+
+  // Tapered celestial energy lance.
+  const lance = ctx.createLinearGradient(-22 * pulse, 0, 12, 0);
+  lance.addColorStop(0, 'rgba(76, 29, 149, 0)');
+  lance.addColorStop(0.5, color);
+  lance.addColorStop(1, '#ffffff');
+  ctx.fillStyle = lance;
+  ctx.beginPath();
+  ctx.moveTo(-22 * pulse, 0);
+  ctx.quadraticCurveTo(-6, -5.2 * pulse, 8, -1.8);
+  ctx.lineTo(13, 0);
+  ctx.lineTo(8, 1.8);
+  ctx.quadraticCurveTo(-6, 5.2 * pulse, -22 * pulse, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // White-hot core.
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.ellipse(1, 0, 6.4, 1.5, 0, 0, TAU);
+  ctx.fill();
+
+  // Crackling arcs and drifting motes.
+  const seed = Math.floor(now * 0.04);
+  drawArcLightning(
+    ctx,
+    11 * pulse,
+    -0.9,
+    0.9,
+    6,
+    2.4,
+    seed + projectile.id,
+    'rgba(224, 242, 254, 0.8)',
+    0.9,
+  );
+  for (let i = 0; i < 5; i += 1) {
+    const phase = (t * 3.8 + i * 0.2 + projectile.id * 0.17) % 1;
+    const ex = -4 - phase * 20;
+    const ey = Math.sin(phase * 10 + i * 2.4) * (1.6 + phase * 2.8);
+    ctx.fillStyle = i % 2 === 0 ? '#e0f2fe' : color;
+    ctx.beginPath();
+    ctx.arc(ex, ey, Math.max(0.35, 1.4 - phase * 0.9), 0, TAU);
+    ctx.fill();
+  }
+  drawCrossStar(ctx, 11, 0, 5.2 * pulse, 0.8, angle, '#ffffff');
+  ctx.restore();
+}
+
 export function drawEnhancedProjectile(
   ctx: CanvasRenderingContext2D,
   projectile: ProjectileEntity,
@@ -4102,6 +4814,21 @@ export function drawEnhancedProjectile(
       return;
     case 'harpy_feather':
       drawHarpyFeatherProjectile(ctx, projectile, now);
+      return;
+    case 'solar_flare':
+      drawSolarFlareProjectile(ctx, projectile, now);
+      return;
+    case 'vortex_bullet':
+      drawVortexBulletProjectile(ctx, projectile, now);
+      return;
+    case 'vortex_rocket':
+      drawVortexRocketProjectile(ctx, projectile, now);
+      return;
+    case 'nebula_orb':
+      drawNebulaOrbProjectile(ctx, projectile, now);
+      return;
+    case 'celestial_bolt':
+      drawCelestialBoltProjectile(ctx, projectile, now);
       return;
     case 'arrow':
     default:
