@@ -7,8 +7,11 @@ import type {
   NpcEntity,
   NpcKind,
   StorageChestData,
+  WeatherKind,
+  WeatherState,
 } from '../types';
 import { computeAmbientLight } from '../world/Lighting';
+import { createInitialWeather } from './WeatherSystem';
 import { createInitialKingSlime } from './KingSlimeSystem';
 import { createInitialSkeletron } from './SkeletronSystem';
 import { createInitialTwinsBoss } from './TwinsBossSystem';
@@ -97,6 +100,12 @@ export function serializeGameState(state: GameState): string {
       : undefined,
     surfaceHeights: Array.from(state.world.surfaceHeights),
     corruptionStartX: state.world.corruptionStartX,
+    snowStartX: state.world.snowStartX,
+    snowEndX: state.world.snowEndX,
+    desertStartX: state.world.desertStartX,
+    desertEndX: state.world.desertEndX,
+    jungleStartX: state.world.jungleStartX,
+    jungleEndX: state.world.jungleEndX,
     underworldStartY: state.world.underworldStartY,
     chests: state.world.chests,
     storageChests: state.world.storageChests,
@@ -210,6 +219,16 @@ export function serializeGameState(state: GameState): string {
       : undefined,
     hardmodeUnlocked: state.hardmodeUnlocked ?? false,
     hardmodeOresBlessed: state.hardmodeOresBlessed ?? false,
+    weather: state.weather
+      ? {
+          kind: state.weather.kind,
+          intensity: state.weather.intensity,
+          windSpeed: state.weather.windSpeed,
+          timer: state.weather.timer,
+          nextChangeTimer: state.weather.nextChangeTimer,
+          lightningFlash: state.weather.lightningFlash,
+        }
+      : undefined,
   });
 }
 
@@ -509,6 +528,66 @@ function readNumber(record: Record<string, unknown>, key: string): number | null
   return isFiniteNumber(value) ? value : null;
 }
 
+const VALID_WEATHER_KINDS: ReadonlySet<string> = new Set<WeatherKind>([
+  'clear',
+  'rain',
+  'blizzard',
+  'sandstorm',
+]);
+
+function isWeatherKind(value: unknown): value is WeatherKind {
+  return typeof value === 'string' && VALID_WEATHER_KINDS.has(value);
+}
+
+/** `undefined` = key absent (legacy save), `null` = present but malformed. */
+function readOptionalInteger(
+  record: Record<string, unknown>,
+  key: string,
+): number | undefined | null {
+  const value = record[key];
+  if (value === undefined) {
+    return undefined;
+  }
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    !Number.isInteger(value)
+  ) {
+    return null;
+  }
+  return value;
+}
+
+function parseWeather(value: unknown): WeatherState | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const kind = value.kind;
+  const intensity = readNumber(value, 'intensity');
+  const windSpeed = readNumber(value, 'windSpeed');
+  const timer = readNumber(value, 'timer');
+  const nextChangeTimer = readNumber(value, 'nextChangeTimer');
+  const lightningFlash = readNumber(value, 'lightningFlash');
+  if (
+    !isWeatherKind(kind) ||
+    intensity === null ||
+    windSpeed === null ||
+    timer === null ||
+    nextChangeTimer === null ||
+    lightningFlash === null
+  ) {
+    return null;
+  }
+  return {
+    kind,
+    intensity,
+    windSpeed,
+    timer,
+    nextChangeTimer,
+    lightningFlash,
+  };
+}
+
 export function deserializeGameState(json: string, state: GameState): boolean {
   let parsed: unknown;
   try {
@@ -573,6 +652,24 @@ export function deserializeGameState(json: string, state: GameState): boolean {
       return false;
     }
     corruptionStartX = value;
+  }
+
+  // v1.0.0 surface biome bands are optional so legacy saves still load.
+  const snowStartX = readOptionalInteger(parsed, 'snowStartX');
+  const snowEndX = readOptionalInteger(parsed, 'snowEndX');
+  const desertStartX = readOptionalInteger(parsed, 'desertStartX');
+  const desertEndX = readOptionalInteger(parsed, 'desertEndX');
+  const jungleStartX = readOptionalInteger(parsed, 'jungleStartX');
+  const jungleEndX = readOptionalInteger(parsed, 'jungleEndX');
+  if (
+    snowStartX === null ||
+    snowEndX === null ||
+    desertStartX === null ||
+    desertEndX === null ||
+    jungleStartX === null ||
+    jungleEndX === null
+  ) {
+    return false;
   }
 
   let underworldStartY: number | undefined;
@@ -945,6 +1042,18 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     hardmodeOresBlessed = parsed.hardmodeOresBlessed;
   }
 
+  // Legacy saves predate weather entirely: fall back to a clean sky.
+  let weather: WeatherState;
+  if (parsed.weather !== undefined) {
+    const parsedWeather = parseWeather(parsed.weather);
+    if (!parsedWeather) {
+      return false;
+    }
+    weather = parsedWeather;
+  } else {
+    weather = createInitialWeather();
+  }
+
   // All validation passed; commit the restored world and player atomically.
   const world = state.world;
   world.seed = seed;
@@ -955,6 +1064,12 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.light = new Float32Array(expectedLength);
   world.surfaceHeights = surfaceHeights;
   world.corruptionStartX = corruptionStartX;
+  world.snowStartX = snowStartX;
+  world.snowEndX = snowEndX;
+  world.desertStartX = desertStartX;
+  world.desertEndX = desertEndX;
+  world.jungleStartX = jungleStartX;
+  world.jungleEndX = jungleEndX;
   world.underworldStartY = underworldStartY;
   world.chests = chests;
   world.storageChests = storageChests;
@@ -1006,6 +1121,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   state.time.dayTime = dayTime;
   state.time.dayCount = dayCount;
   state.time.ambientLight = ambientLight;
+  state.weather = weather;
 
   state.boss.defeated = defeated;
   state.boss.defeatedCount = Math.floor(defeatedCount);

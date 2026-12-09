@@ -217,6 +217,160 @@ function paintOre(ctx: CanvasRenderingContext2D, seed: number, ore: string, shin
   }
 }
 
+interface IsoBlockPalette {
+  top: string;
+  topHi: string;
+  left: string;
+  leftHi: string;
+  right: string;
+  rightHi: string;
+  edge: string;
+  speckle: string;
+  sparkle: string;
+  strata: string | null;
+  facet: boolean;
+}
+
+/**
+ * 32x32 isometric framed block icon: a lit top rhombus, a deep left face and a
+ * shadowed right face, then per-biome speckles / strata / crystal facets.
+ */
+function paintIsoBlockIcon(ctx: CanvasRenderingContext2D, palette: IsoBlockPalette): void {
+  // Soft grounded contact shadow so the cube reads as a solid object.
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.26)';
+  ctx.beginPath();
+  ctx.ellipse(16, 29.4, 11, 2.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const topFace = new Path2D();
+  topFace.moveTo(16, 3);
+  topFace.lineTo(29, 10);
+  topFace.lineTo(16, 17);
+  topFace.lineTo(3, 10);
+  topFace.closePath();
+
+  const leftFace = new Path2D();
+  leftFace.moveTo(3, 10);
+  leftFace.lineTo(16, 17);
+  leftFace.lineTo(16, 30);
+  leftFace.lineTo(3, 23);
+  leftFace.closePath();
+
+  const rightFace = new Path2D();
+  rightFace.moveTo(16, 17);
+  rightFace.lineTo(29, 10);
+  rightFace.lineTo(29, 23);
+  rightFace.lineTo(16, 30);
+  rightFace.closePath();
+
+  const topGrad = ctx.createLinearGradient(5, 4, 27, 16);
+  topGrad.addColorStop(0, palette.topHi);
+  topGrad.addColorStop(1, palette.top);
+  ctx.fillStyle = topGrad;
+  ctx.fill(topFace);
+
+  const leftGrad = ctx.createLinearGradient(4, 11, 4, 29);
+  leftGrad.addColorStop(0, palette.leftHi);
+  leftGrad.addColorStop(1, palette.left);
+  ctx.fillStyle = leftGrad;
+  ctx.fill(leftFace);
+
+  const rightGrad = ctx.createLinearGradient(17, 17, 30, 29);
+  rightGrad.addColorStop(0, palette.rightHi);
+  rightGrad.addColorStop(1, palette.right);
+  ctx.fillStyle = rightGrad;
+  ctx.fill(rightFace);
+
+  // Texture per face, clipped so the pixel grain never bleeds off the cube.
+  const topSpeckles: ReadonlyArray<readonly [number, number]> = [
+    [11, 6], [20, 6], [14, 10], [19, 12], [16, 8], [8, 9], [23, 10],
+  ];
+  const leftSpeckles: ReadonlyArray<readonly [number, number]> = [
+    [6, 13], [9, 16], [13, 14], [7, 20], [12, 22], [5, 18], [10, 25],
+  ];
+  const rightSpeckles: ReadonlyArray<readonly [number, number]> = [
+    [19, 19], [24, 18], [21, 23], [26, 24], [20, 27], [25, 27], [27, 20],
+  ];
+
+  ctx.save();
+  ctx.clip(topFace);
+  for (let i = 0; i < topSpeckles.length; i += 1) {
+    ctx.fillStyle = i % 2 === 0 ? palette.speckle : palette.leftHi;
+    ctx.fillRect(topSpeckles[i][0], topSpeckles[i][1], 1.4, 1.4);
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.clip(leftFace);
+  for (let i = 0; i < leftSpeckles.length; i += 1) {
+    ctx.fillStyle = i % 2 === 0 ? palette.speckle : palette.leftHi;
+    ctx.fillRect(leftSpeckles[i][0], leftSpeckles[i][1], 1.4, 1.4);
+  }
+  if (palette.strata !== null) {
+    ctx.fillStyle = palette.strata;
+    ctx.fillRect(3, 15, 13, 1.2);
+    ctx.fillRect(3, 20, 13, 1);
+    ctx.fillRect(3, 25, 13, 1.2);
+  }
+  if (palette.facet) {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(4, 22);
+    ctx.lineTo(15, 12);
+    ctx.moveTo(5, 27);
+    ctx.lineTo(15, 17);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.clip(rightFace);
+  for (let i = 0; i < rightSpeckles.length; i += 1) {
+    ctx.fillStyle = i % 2 === 0 ? palette.speckle : palette.rightHi;
+    ctx.fillRect(rightSpeckles[i][0], rightSpeckles[i][1], 1.4, 1.4);
+  }
+  if (palette.strata !== null) {
+    ctx.fillStyle = palette.strata;
+    ctx.fillRect(16, 20, 13, 1);
+    ctx.fillRect(16, 25, 13, 1.2);
+    ctx.fillRect(16, 29, 11, 1);
+  }
+  if (palette.facet) {
+    ctx.strokeStyle = 'rgba(240, 249, 255, 0.42)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(17, 24);
+    ctx.lineTo(28, 14);
+    ctx.moveTo(18, 29);
+    ctx.lineTo(28, 19);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Crisp rim light around the silhouette plus faceted top edge.
+  ctx.strokeStyle = palette.edge;
+  ctx.lineWidth = 1;
+  ctx.stroke(topFace);
+  ctx.stroke(leftFace);
+  ctx.stroke(rightFace);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(3.4, 10);
+  ctx.lineTo(16, 3.4);
+  ctx.lineTo(28.6, 10);
+  ctx.stroke();
+
+  // A few bright mineral/crystal glints on the lit faces.
+  ctx.fillStyle = palette.sparkle;
+  ctx.fillRect(9, 7, 2, 1);
+  ctx.fillRect(14, 5, 1, 2);
+  ctx.fillRect(21, 8, 1.6, 1.6);
+  ctx.fillRect(6, 16, 1.4, 1.4);
+  ctx.fillRect(24, 20, 1.4, 1.4);
+}
+
 export class SpriteAtlas {
   private readonly tileSprites: Map<TileType, HTMLCanvasElement> = new Map();
   private readonly crackSprites: HTMLCanvasElement[] = [];
@@ -255,6 +409,12 @@ export class SpriteAtlas {
       TileType.DungeonBrick,
       TileType.MythrilOre,
       TileType.AdamantiteOre,
+      TileType.SnowBlock,
+      TileType.IceBlock,
+      TileType.SandBlock,
+      TileType.SandstoneBlock,
+      TileType.JungleGrass,
+      TileType.MudBlock,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -2029,6 +2189,217 @@ export class SpriteAtlas {
       ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
       return canvas;
     }
+    if (tile === TileType.SnowBlock) {
+      const rng = mulberry32(601);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#f8fafc', '#e2e8f0', '#cbd5e1', '#dbeafe', '#f1f5f9'], 82);
+      // Soft powdery drift cap and rounded mounds.
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(0, 0, SPRITE_SIZE, 3);
+      ctx.fillRect(2, 3, 6, 2);
+      ctx.fillRect(10, 3, 4, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(3, 1, 5, 1);
+      ctx.fillRect(11, 2, 3, 1);
+      // Layered blue-grey shadow pockets under the drifts.
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(1, 9, 5, 2);
+      ctx.fillRect(9, 11, 4, 2);
+      ctx.fillRect(5, 14, 6, 2);
+      ctx.fillStyle = '#b6c4d4';
+      ctx.fillRect(2, 12, 3, 1);
+      ctx.fillRect(12, 8, 2, 1);
+      // Bright ice-blue sparkles catching the light.
+      ctx.fillStyle = '#bae6fd';
+      px(ctx, 4, 6, '#bae6fd');
+      px(ctx, 13, 4, '#bae6fd');
+      px(ctx, 8, 10, '#bae6fd');
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 6, 5, '#ffffff');
+      px(ctx, 11, 12, '#ffffff');
+      px(ctx, 14, 13, '#e0f2fe');
+      return canvas;
+    }
+    if (tile === TileType.IceBlock) {
+      const rng = mulberry32(617);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#7dd3fc', '#38bdf8', '#0284c7', '#0ea5e9', '#bae6fd'], 64);
+      // Translucent glacial body with a darker frozen core.
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(1, 1, 6, 5);
+      ctx.fillRect(9, 8, 5, 4);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(10, 2, 4, 3);
+      ctx.fillRect(3, 10, 4, 3);
+      // Diagonal white crystal facet lines.
+      ctx.strokeStyle = 'rgba(240, 249, 255, 0.82)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0.5, 12.5);
+      ctx.lineTo(6.5, 6.5);
+      ctx.lineTo(12.5, 0.5);
+      ctx.moveTo(4.5, 15.5);
+      ctx.lineTo(11.5, 8.5);
+      ctx.lineTo(15.5, 4.5);
+      ctx.moveTo(9.5, 15.5);
+      ctx.lineTo(15.5, 9.5);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(0.5, 6.5);
+      ctx.lineTo(4.5, 10.5);
+      ctx.moveTo(11.5, 3.5);
+      ctx.lineTo(15.5, 7.5);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 3, 3, '#ffffff');
+      px(ctx, 12, 6, '#ffffff');
+      px(ctx, 7, 13, '#e0f2fe');
+      return canvas;
+    }
+    if (tile === TileType.SandBlock) {
+      const rng = mulberry32(631);
+      ctx.fillStyle = '#fcd34d';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#fde68a', '#fcd34d', '#f59e0b', '#fbbf24', '#fef3c7'], 88);
+      // Warm rippling wind-wave crests.
+      ctx.fillStyle = '#fde68a';
+      for (let x = 0; x < SPRITE_SIZE; x += 1) {
+        const y = 3 + Math.round(Math.sin(x * 0.85) * 1.4);
+        ctx.fillRect(x, y, 1, 1);
+        ctx.fillRect(x, y + 6, 1, 1);
+      }
+      ctx.fillStyle = '#f59e0b';
+      for (let x = 1; x < SPRITE_SIZE; x += 2) {
+        const y = 4 + Math.round(Math.sin(x * 0.85) * 1.4);
+        if (x % 4 === 1) {
+          ctx.fillRect(x, y + 1, 2, 1);
+        }
+      }
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(0, 7, SPRITE_SIZE, 1);
+      ctx.fillRect(2, 13, 11, 1);
+      // Tiny dark pebble speckles.
+      ctx.fillStyle = '#b45309';
+      px(ctx, 3, 5, '#b45309');
+      px(ctx, 11, 9, '#b45309');
+      px(ctx, 6, 12, '#b45309');
+      px(ctx, 13, 14, '#92400e');
+      px(ctx, 8, 2, '#92400e');
+      return canvas;
+    }
+    if (tile === TileType.SandstoneBlock) {
+      const rng = mulberry32(647);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#b45309', '#d97706', '#f59e0b', '#92400e', '#fbbf24'], 76);
+      // Horizontal sedimentary strata slabs.
+      const strataRows: ReadonlyArray<readonly [number, number, string]> = [
+        [0, 3, '#f59e0b'],
+        [4, 3, '#b45309'],
+        [8, 3, '#d97706'],
+        [12, 3, '#b45309'],
+      ];
+      for (const [rowY, rowH, color] of strataRows) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, rowY, SPRITE_SIZE, rowH);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(0, rowY, SPRITE_SIZE, 1);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(0, rowY + rowH, SPRITE_SIZE, 1);
+      }
+      // Sedimentary cracks splitting the slabs.
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(2.5, 0.5);
+      ctx.lineTo(4.5, 3.5);
+      ctx.lineTo(3.5, 6.5);
+      ctx.moveTo(11.5, 4.5);
+      ctx.lineTo(13.5, 7.5);
+      ctx.lineTo(12.5, 10.5);
+      ctx.moveTo(6.5, 8.5);
+      ctx.lineTo(8.5, 11.5);
+      ctx.lineTo(7.5, 14.5);
+      ctx.moveTo(14.5, 12.5);
+      ctx.lineTo(13.5, 15.5);
+      ctx.stroke();
+      ctx.fillStyle = '#fde68a';
+      px(ctx, 5, 2, '#fde68a');
+      px(ctx, 9, 6, '#fde68a');
+      px(ctx, 2, 10, '#fde68a');
+      return canvas;
+    }
+    if (tile === TileType.JungleGrass) {
+      const rng = mulberry32(659);
+      ctx.fillStyle = '#57413c';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#44332f', '#6b4f48', '#57413c', '#3c2b28', '#7a5a50'], 88);
+      // Rich lush grass tufts crowning the mud.
+      for (let x = 0; x < SPRITE_SIZE; x += 1) {
+        const depth = 3 + Math.floor(rng() * 3);
+        ctx.fillStyle = '#15803d';
+        ctx.fillRect(x, 0, 1, depth);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(x, 0, 1, Math.max(1, depth - 1));
+        if (rng() > 0.45) {
+          ctx.fillStyle = '#84cc16';
+          ctx.fillRect(x, 0, 1, 1);
+        }
+        if (rng() > 0.7) {
+          ctx.fillStyle = '#bef264';
+          ctx.fillRect(x, 0, 1, 1);
+        }
+        if (rng() > 0.52) {
+          ctx.fillStyle = '#166534';
+          ctx.fillRect(x, depth, 1, 1);
+        }
+      }
+      // Hanging roots and bright leafy fringe.
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(0, 5, SPRITE_SIZE, 1);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(2, 6, 1, 2);
+      ctx.fillRect(7, 6, 1, 3);
+      ctx.fillRect(12, 6, 1, 2);
+      ctx.fillStyle = '#84cc16';
+      px(ctx, 4, 2, '#84cc16');
+      px(ctx, 9, 2, '#bef264');
+      px(ctx, 14, 3, '#84cc16');
+      ctx.fillStyle = '#6b4f48';
+      ctx.fillRect(3, 10, 3, 2);
+      ctx.fillRect(10, 12, 2, 1);
+      return canvas;
+    }
+    if (tile === TileType.MudBlock) {
+      const rng = mulberry32(673);
+      ctx.fillStyle = '#57413c';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#44332f', '#6b4f48', '#57413c', '#3c2b28', '#7a5a50'], 96);
+      // Mottled clods of damp jungle earth.
+      ctx.fillStyle = '#44332f';
+      ctx.fillRect(2, 3, 4, 3);
+      ctx.fillRect(10, 8, 4, 3);
+      ctx.fillRect(5, 12, 3, 2);
+      ctx.fillStyle = '#6b4f48';
+      ctx.fillRect(9, 2, 3, 2);
+      ctx.fillRect(3, 8, 3, 2);
+      ctx.fillRect(12, 12, 2, 2);
+      ctx.fillStyle = '#3c2b28';
+      ctx.fillRect(6, 6, 2, 1);
+      ctx.fillRect(13, 5, 2, 1);
+      ctx.fillRect(1, 14, 3, 1);
+      // Faint olive moss in the crevices.
+      px(ctx, 2, 7, '#4d5c33');
+      px(ctx, 11, 11, '#4d5c33');
+      px(ctx, 7, 14, '#5c6b38');
+      ctx.fillStyle = '#7a5a50';
+      px(ctx, 4, 2, '#7a5a50');
+      px(ctx, 12, 9, '#7a5a50');
+      return canvas;
+    }
     // MushroomTile
     ctx.fillStyle = '#e8d3a9';
     ctx.fillRect(6, 9, 4, 6);
@@ -3172,6 +3543,15 @@ export class SpriteAtlas {
       'plantera_bulb',
       'seedler',
       'spore_sac',
+      'snow_block',
+      'ice_block',
+      'sand_block',
+      'sandstone_block',
+      'mud_block',
+      'frost_core',
+      'ice_blade',
+      'mandible_blade',
+      'blade_of_grass',
     ]);
     if (!hardmodeSet.has(itemId)) {
       return null;
@@ -3819,6 +4199,482 @@ export class SpriteAtlas {
       ctx.fillRect(12, 12, 2.5, 2.5);
       ctx.fillRect(18, 17, 2.5, 2.5);
       ctx.fillRect(14, 21, 2, 2);
+      return canvas;
+    }
+
+    if (
+      itemId === 'snow_block' ||
+      itemId === 'ice_block' ||
+      itemId === 'sand_block' ||
+      itemId === 'sandstone_block' ||
+      itemId === 'mud_block'
+    ) {
+      let palette: IsoBlockPalette;
+      if (itemId === 'snow_block') {
+        palette = {
+          top: '#e2e8f0',
+          topHi: '#ffffff',
+          left: '#cbd5e1',
+          leftHi: '#f1f5f9',
+          right: '#b6c4d4',
+          rightHi: '#e2e8f0',
+          edge: '#94a3b8',
+          speckle: '#f8fafc',
+          sparkle: '#ffffff',
+          strata: null,
+          facet: false,
+        };
+      } else if (itemId === 'ice_block') {
+        palette = {
+          top: '#7dd3fc',
+          topHi: '#e0f2fe',
+          left: '#38bdf8',
+          leftHi: '#7dd3fc',
+          right: '#0284c7',
+          rightHi: '#38bdf8',
+          edge: '#0c4a6e',
+          speckle: '#bae6fd',
+          sparkle: '#ffffff',
+          strata: null,
+          facet: true,
+        };
+      } else if (itemId === 'sand_block') {
+        palette = {
+          top: '#fde68a',
+          topHi: '#fef3c7',
+          left: '#fcd34d',
+          leftHi: '#fde68a',
+          right: '#f59e0b',
+          rightHi: '#fbbf24',
+          edge: '#b45309',
+          speckle: '#b45309',
+          sparkle: '#fff7ed',
+          strata: null,
+          facet: false,
+        };
+      } else if (itemId === 'sandstone_block') {
+        palette = {
+          top: '#f59e0b',
+          topHi: '#fde68a',
+          left: '#d97706',
+          leftHi: '#f59e0b',
+          right: '#b45309',
+          rightHi: '#d97706',
+          edge: '#78350f',
+          speckle: '#fbbf24',
+          sparkle: '#fef3c7',
+          strata: '#92400e',
+          facet: false,
+        };
+      } else {
+        palette = {
+          top: '#6b4f48',
+          topHi: '#7a5a50',
+          left: '#57413c',
+          leftHi: '#6b4f48',
+          right: '#44332f',
+          rightHi: '#57413c',
+          edge: '#2f2320',
+          speckle: '#3c2b28',
+          sparkle: '#84cc16',
+          strata: null,
+          facet: false,
+        };
+      }
+      paintIsoBlockIcon(ctx, palette);
+      return canvas;
+    }
+
+    if (itemId === 'frost_core') {
+      // Cyan-white snowflake core with a radial icy halo.
+      const halo = ctx.createRadialGradient(16, 16, 1.5, 16, 16, 15);
+      halo.addColorStop(0, 'rgba(240, 249, 255, 0.95)');
+      halo.addColorStop(0.34, 'rgba(125, 211, 252, 0.48)');
+      halo.addColorStop(0.7, 'rgba(56, 189, 248, 0.2)');
+      halo.addColorStop(1, 'rgba(14, 116, 144, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 6; i += 1) {
+        const angle = (i * Math.PI) / 3 - Math.PI * 0.5;
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        ctx.strokeStyle = '#0284c7';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(16 + cosA * 2, 16 + sinA * 2);
+        ctx.lineTo(16 + cosA * 12, 16 + sinA * 12);
+        ctx.stroke();
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(16 + cosA * 2, 16 + sinA * 2);
+        ctx.lineTo(16 + cosA * 11.4, 16 + sinA * 11.4);
+        ctx.stroke();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(16 + cosA * 3, 16 + sinA * 3);
+        ctx.lineTo(16 + cosA * 10.8, 16 + sinA * 10.8);
+        ctx.stroke();
+        // Side branches make each spoke a crystalline fern.
+        for (const branch of [0.45, 0.68]) {
+          const bx = 16 + cosA * 12 * branch;
+          const by = 16 + sinA * 12 * branch;
+          const leftAngle = angle + Math.PI * 0.28;
+          const rightAngle = angle - Math.PI * 0.28;
+          ctx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(leftAngle) * 3.4, by + Math.sin(leftAngle) * 3.4);
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(rightAngle) * 3.4, by + Math.sin(rightAngle) * 3.4);
+          ctx.stroke();
+        }
+        // Diamond shard tips.
+        ctx.save();
+        ctx.translate(16 + cosA * 13.2, 16 + sinA * 13.2);
+        ctx.rotate(angle + Math.PI * 0.5);
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#bae6fd';
+        ctx.beginPath();
+        ctx.moveTo(0, -2.6);
+        ctx.lineTo(1.5, 0);
+        ctx.lineTo(0, 2.6);
+        ctx.lineTo(-1.5, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Bright faceted nucleus.
+      ctx.fillStyle = '#0c4a6e';
+      ctx.beginPath();
+      ctx.arc(16, 16, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(16, 16, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(16, 16, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(15.2, 15.2, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineCap = 'butt';
+      return canvas;
+    }
+
+    if (itemId === 'ice_blade') {
+      // Gleaming frost-blue crystalline sword with an icy diamond hilt.
+      const halo = ctx.createRadialGradient(18, 14, 2, 18, 14, 16);
+      halo.addColorStop(0, 'rgba(224, 242, 254, 0.5)');
+      halo.addColorStop(0.55, 'rgba(56, 189, 248, 0.2)');
+      halo.addColorStop(1, 'rgba(14, 116, 144, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#082f49';
+      ctx.lineWidth = 7.4;
+      ctx.beginPath();
+      ctx.moveTo(9, 24);
+      ctx.lineTo(28, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#0284c7';
+      ctx.lineWidth = 5.2;
+      ctx.beginPath();
+      ctx.moveTo(9.4, 23.6);
+      ctx.lineTo(28, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(9.8, 23.2);
+      ctx.lineTo(28, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(10.4, 22.6);
+      ctx.lineTo(28, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(11, 22);
+      ctx.lineTo(27.6, 5.4);
+      ctx.stroke();
+
+      // Icy diamond crossguard.
+      ctx.fillStyle = '#0c4a6e';
+      ctx.beginPath();
+      ctx.moveTo(11, 17.5);
+      ctx.lineTo(16.5, 22.5);
+      ctx.lineTo(11, 27.5);
+      ctx.lineTo(5.5, 22.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#7dd3fc';
+      ctx.beginPath();
+      ctx.moveTo(11, 19);
+      ctx.lineTo(15, 22.5);
+      ctx.lineTo(11, 26);
+      ctx.lineTo(7, 22.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f0f9ff';
+      ctx.beginPath();
+      ctx.moveTo(11, 20.5);
+      ctx.lineTo(13.2, 22.5);
+      ctx.lineTo(11, 24.5);
+      ctx.lineTo(8.8, 22.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(10, 21, 2, 2);
+
+      // Wrapped grip and diamond pommel.
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(6, 27.5);
+      ctx.lineTo(9.5, 24);
+      ctx.stroke();
+      ctx.strokeStyle = '#1e3a8a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(6, 27.5);
+      ctx.lineTo(9.5, 24);
+      ctx.stroke();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.moveTo(4, 29);
+      ctx.lineTo(6, 27);
+      ctx.lineTo(8, 29);
+      ctx.lineTo(6, 31);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bright white gleam star at the tip.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(26, 2, 2, 6);
+      ctx.fillRect(24, 4, 6, 2);
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.85)';
+      ctx.fillRect(18, 11, 2, 1);
+      ctx.fillRect(22, 8, 1, 2);
+      ctx.lineCap = 'butt';
+      return canvas;
+    }
+
+    if (itemId === 'mandible_blade') {
+      // Jagged golden-amber antlion jaw serrated curved blade.
+      const halo = ctx.createRadialGradient(17, 15, 2, 17, 15, 16);
+      halo.addColorStop(0, 'rgba(254, 243, 199, 0.5)');
+      halo.addColorStop(0.58, 'rgba(245, 158, 11, 0.2)');
+      halo.addColorStop(1, 'rgba(146, 64, 14, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      const qx = (t: number): number => (1 - t) * (1 - t) * 7 + 2 * (1 - t) * t * 20 + t * t * 28;
+      const qy = (t: number): number => (1 - t) * (1 - t) * 25 + 2 * (1 - t) * t * 21 + t * t * 5;
+
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(7, 25);
+      ctx.quadraticCurveTo(20, 21, 28, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 4.6;
+      ctx.beginPath();
+      ctx.moveTo(7, 24.6);
+      ctx.quadraticCurveTo(20, 20.6, 28, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(7.5, 24);
+      ctx.quadraticCurveTo(20, 20, 27.8, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(8.5, 23.4);
+      ctx.quadraticCurveTo(19.5, 19.4, 27.4, 5);
+      ctx.stroke();
+
+      // Serrated antlion teeth bristling off the jaw's inner edge.
+      for (let i = 0; i < 6; i += 1) {
+        const t = 0.14 + i * 0.135;
+        const bx = qx(t);
+        const by = qy(t);
+        const dx = 21;
+        const dy = -20;
+        const len = Math.hypot(dx, dy);
+        const nx = -dy / len;
+        const ny = dx / len;
+        const halfW = 2.1;
+        ctx.fillStyle = i % 2 === 0 ? '#f59e0b' : '#d97706';
+        ctx.beginPath();
+        ctx.moveTo(bx + nx * halfW, by + ny * halfW);
+        ctx.lineTo(bx + nx * 5.2 + (dx / len) * 1.2, by + ny * 5.2 + (dy / len) * 1.2);
+        ctx.lineTo(bx - nx * halfW, by - ny * halfW);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#92400e';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+
+      // Dark chitin grip and flared mandible guard.
+      ctx.strokeStyle = '#451a03';
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(4, 28);
+      ctx.lineTo(8, 24);
+      ctx.stroke();
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(4, 28);
+      ctx.lineTo(8, 24);
+      ctx.stroke();
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath();
+      ctx.moveTo(4, 20);
+      ctx.lineTo(9, 23);
+      ctx.lineTo(5, 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(3, 28, 3, 2);
+      // Gold dust sparkles.
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(23, 7, 2, 2);
+      ctx.fillRect(12, 16, 2, 2);
+      ctx.fillRect(26, 15, 1, 1);
+      ctx.lineCap = 'butt';
+      return canvas;
+    }
+
+    if (itemId === 'blade_of_grass') {
+      // Broad emerald-lime thorn greatsword with a glowing jungle leaf aura.
+      const halo = ctx.createRadialGradient(17, 15, 2, 17, 15, 17);
+      halo.addColorStop(0, 'rgba(236, 252, 203, 0.5)');
+      halo.addColorStop(0.5, 'rgba(74, 222, 128, 0.24)');
+      halo.addColorStop(1, 'rgba(21, 128, 61, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(8, 25);
+      ctx.lineTo(28, 4);
+      ctx.stroke();
+      ctx.strokeStyle = '#15803d';
+      ctx.lineWidth = 6.4;
+      ctx.beginPath();
+      ctx.moveTo(8.4, 24.6);
+      ctx.lineTo(28, 4);
+      ctx.stroke();
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 4.2;
+      ctx.beginPath();
+      ctx.moveTo(8.8, 24.2);
+      ctx.lineTo(28, 4);
+      ctx.stroke();
+      ctx.strokeStyle = '#84cc16';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(9.4, 23.6);
+      ctx.lineTo(27.6, 4.4);
+      ctx.stroke();
+      ctx.strokeStyle = '#bef264';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(10, 23);
+      ctx.lineTo(27.4, 4.8);
+      ctx.stroke();
+
+      // Thorn barbs sprouting from both blade edges.
+      for (let i = 0; i < 4; i += 1) {
+        const t = 0.2 + i * 0.2;
+        const bx = 8 + 20 * t;
+        const by = 25 - 21 * t;
+        for (const side of [-1, 1]) {
+          ctx.fillStyle = side < 0 ? '#4ade80' : '#15803d';
+          ctx.beginPath();
+          ctx.moveTo(bx - 2.2, by + side * 1.4);
+          ctx.lineTo(bx + 1.6, by + side * 5.4);
+          ctx.lineTo(bx + 2.2, by - side * 1.4);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      // Vine crossguard curling into leaves.
+      ctx.strokeStyle = '#166534';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(4, 17);
+      ctx.quadraticCurveTo(9, 21, 15, 26);
+      ctx.stroke();
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(4.5, 17.2);
+      ctx.quadraticCurveTo(9, 20.8, 14.8, 25.8);
+      ctx.stroke();
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.ellipse(5.5, 16.5, 3.4, 1.7, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(13.5, 24.5, 3, 1.5, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#bef264';
+      ctx.fillRect(5, 15, 2, 1);
+      ctx.fillRect(12, 23, 2, 1);
+
+      // Wrapped root grip with a leaf pommel.
+      ctx.strokeStyle = '#3f2a1c';
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(4, 28);
+      ctx.lineTo(8, 24);
+      ctx.stroke();
+      ctx.strokeStyle = '#84cc16';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 3; i += 1) {
+        const hx = 4.6 + i * 1.2;
+        const hy = 27.4 - i * 1.2;
+        ctx.beginPath();
+        ctx.moveTo(hx - 1, hy + 0.6);
+        ctx.lineTo(hx + 1, hy - 0.6);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#65a30d';
+      ctx.beginPath();
+      ctx.ellipse(3.6, 29, 2.8, 1.6, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Drifting lime spore sparkles around the leaf aura.
+      ctx.fillStyle = '#ecfccb';
+      ctx.fillRect(7, 10, 2, 2);
+      ctx.fillRect(23, 20, 2, 2);
+      ctx.fillRect(18, 26, 1.4, 1.4);
+      ctx.fillStyle = '#bef264';
+      ctx.fillRect(12, 6, 1.4, 1.4);
+      ctx.fillRect(27, 12, 1.4, 1.4);
+      ctx.lineCap = 'butt';
       return canvas;
     }
 

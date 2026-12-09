@@ -12,6 +12,7 @@ import type {
   PlayerState,
   RecipeDef,
   StorageChestData,
+  WeatherKind,
 } from '../types';
 import { BGM_TRACK_LABELS, type BgmTrackId } from '../audio/SoundEngine';
 import {
@@ -21,6 +22,7 @@ import {
   getPlayerDefense,
   isNearWorkbench,
 } from '../systems/InventorySystem';
+import { getWeatherLabel } from '../systems/WeatherSystem';
 import { renderBossChecklistHtml } from './BossChecklist';
 import { renderNpcDirectoryHtml } from './NpcDirectory';
 import {
@@ -39,6 +41,7 @@ export interface HudActions {
   onNewWorld: () => void;
   onToggleMute: () => void;
   onToggleBgm: () => void;
+  onCycleWeather?: () => void;
   onCloseVictory: () => void;
   onBuyOffer: (offerId: string) => void;
   onCloseShop: () => void;
@@ -1337,6 +1340,15 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   plantera_bulb: '花球茎',
   seedler: '种子剑',
   spore_sac: '孢子囊',
+  snow_block: '雪块',
+  ice_block: '冰块',
+  sand_block: '沙块',
+  sandstone_block: '砂岩',
+  mud_block: '泥块',
+  frost_core: '冰核',
+  ice_blade: '寒冰刃',
+  mandible_blade: '蚁狮刃',
+  blade_of_grass: '草剑',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1361,6 +1373,7 @@ export class HudOverlay {
   private readonly nowPlaying: HTMLDivElement;
   private readonly inventoryButton: HTMLButtonElement;
   private readonly checklistButton: HTMLButtonElement;
+  private readonly weatherButton: HTMLButtonElement;
   private readonly inventory: HTMLDivElement;
   private readonly inventoryContent: HTMLDivElement;
   private readonly checklist: HTMLDivElement;
@@ -1391,6 +1404,7 @@ export class HudOverlay {
   private lastMuted: boolean | null = null;
   private lastBgmMuted: boolean | null = null;
   private lastTrack: BgmTrackId | null | undefined = undefined;
+  private lastWeatherKind: WeatherKind | null = null;
   private lastInventoryOpen: boolean | null = null;
   private lastDead: boolean | null = null;
   private lastRespawnText = '';
@@ -1419,6 +1433,9 @@ export class HudOverlay {
     this.checklistButton = this.createToolbarButton('图鉴(B)', 'checklist');
     this.checklistButton.title = '查看 9 大 Boss 冒险进度图鉴与召唤指南 (B)';
     this.checklistButton.addEventListener('click', () => this.actions.onToggleChecklist?.());
+    this.weatherButton = this.createToolbarButton('天气:晴朗', 'weather');
+    this.weatherButton.title = '切换动态天气：晴朗 / 暴雨 / 暴风雪 / 沙尘暴 (V)';
+    this.weatherButton.addEventListener('click', () => this.actions.onCycleWeather?.());
     const saveButton = this.createToolbarButton('保存', 'save');
     saveButton.addEventListener('click', this.actions.onSave);
     const newWorldButton = this.createToolbarButton('新世界', 'new-world');
@@ -1434,6 +1451,7 @@ export class HudOverlay {
     toolbar.append(
       kitButton,
       this.checklistButton,
+      this.weatherButton,
       this.inventoryButton,
       saveButton,
       newWorldButton,
@@ -1693,6 +1711,13 @@ export class HudOverlay {
         : '♪ 静默';
     }
     this.nowPlaying.classList.toggle('is-muted', bgmMuted || muted);
+
+    const weatherKind = state.weather?.kind ?? 'clear';
+    if (this.lastWeatherKind !== weatherKind) {
+      this.lastWeatherKind = weatherKind;
+      this.weatherButton.textContent = `天气:${getWeatherLabel(weatherKind)}`;
+      this.weatherButton.classList.toggle('is-active', weatherKind !== 'clear');
+    }
 
     const rain = state.slimeRain;
     const rainActive = rain?.active === true;

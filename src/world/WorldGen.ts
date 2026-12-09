@@ -8,6 +8,14 @@ import { TileType, WallType, type ChestData, type ItemId, type WorldData } from 
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
 export const DUNGEON_X = Math.floor(WORLD_WIDTH * 0.12);
+// v1.0.0 biome bands. They sit between the dungeon / spawn forest and the
+// corruption, so no two major surface features ever overlap.
+export const SNOW_START_X = 96;
+export const SNOW_END_X = 162;
+export const DESERT_START_X = 233;
+export const DESERT_END_X = 298;
+export const JUNGLE_START_X = 299;
+export const JUNGLE_END_X = 365;
 const SPAWN_FLAT_RADIUS = 5;
 const SPAWN_FLAT_CORE = 6;
 const SPAWN_BLEND_RADIUS = 18;
@@ -149,6 +157,12 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     surfaceHeights: new Int16Array(WORLD_WIDTH),
     corruptionStartX: CORRUPTION_START_X,
     underworldStartY: UNDERWORLD_START_Y,
+    snowStartX: SNOW_START_X,
+    snowEndX: SNOW_END_X,
+    desertStartX: DESERT_START_X,
+    desertEndX: DESERT_END_X,
+    jungleStartX: JUNGLE_START_X,
+    jungleEndX: JUNGLE_END_X,
     chests,
   };
 
@@ -178,20 +192,56 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   }
 
   // Grass / dirt / stone strata. The right-hand corruption uses corrupt grass and
-  // transitions into a deep ebonstone mass instead of ordinary stone.
+  // transitions into a deep ebonstone mass instead of ordinary stone. v1.0.0 adds
+  // fully deterministic snow, desert and jungle columns while every other column
+  // keeps the original forest / corruption layering.
   for (let x = 0; x < WORLD_WIDTH; x++) {
     const surface = heights[x];
+    // Always draw the depth randomness so the biome branches stay RNG-neutral
+    // and every pre-existing cave, ore and chest layout remains identical.
     const dirtDepth = 6 + Math.floor(rng() * 5); // 6..10
-    const corrupt = x >= CORRUPTION_START_X;
-    tiles[surface * WORLD_WIDTH + x] = corrupt ? TileType.CorruptGrass : TileType.Grass;
-
     const dirtEnd = Math.min(WORLD_HEIGHT - 1, surface + dirtDepth);
-    for (let y = surface + 1; y <= dirtEnd; y++) {
-      const transition = corrupt && y > surface + 3;
-      tiles[y * WORLD_WIDTH + x] = transition ? TileType.Ebonstone : TileType.Dirt;
-    }
-    for (let y = dirtEnd + 1; y < WORLD_HEIGHT; y++) {
-      tiles[y * WORLD_WIDTH + x] = corrupt ? TileType.Ebonstone : TileType.Stone;
+    const snow = x >= SNOW_START_X && x <= SNOW_END_X;
+    const desert = x >= DESERT_START_X && x <= DESERT_END_X;
+    const jungle = x >= JUNGLE_START_X && x <= JUNGLE_END_X;
+    const corrupt = x >= CORRUPTION_START_X;
+
+    if (snow) {
+      tiles[surface * WORLD_WIDTH + x] = TileType.SnowBlock;
+      for (let y = surface + 1; y <= dirtEnd; y++) {
+        tiles[y * WORLD_WIDTH + x] = TileType.SnowBlock;
+      }
+      for (let y = dirtEnd + 1; y < WORLD_HEIGHT; y++) {
+        tiles[y * WORLD_WIDTH + x] = TileType.IceBlock;
+      }
+    } else if (desert) {
+      tiles[surface * WORLD_WIDTH + x] = TileType.SandBlock;
+      for (let y = surface + 1; y <= dirtEnd; y++) {
+        tiles[y * WORLD_WIDTH + x] = TileType.SandBlock;
+      }
+      for (let y = dirtEnd + 1; y < WORLD_HEIGHT; y++) {
+        tiles[y * WORLD_WIDTH + x] = TileType.SandstoneBlock;
+      }
+    } else if (jungle) {
+      tiles[surface * WORLD_WIDTH + x] = TileType.JungleGrass;
+      for (let y = surface + 1; y < WORLD_HEIGHT; y++) {
+        tiles[y * WORLD_WIDTH + x] = TileType.MudBlock;
+      }
+    } else {
+      tiles[surface * WORLD_WIDTH + x] = corrupt
+        ? TileType.CorruptGrass
+        : TileType.Grass;
+      for (let y = surface + 1; y <= dirtEnd; y++) {
+        const transition = corrupt && y > surface + 3;
+        tiles[y * WORLD_WIDTH + x] = transition
+          ? TileType.Ebonstone
+          : TileType.Dirt;
+      }
+      for (let y = dirtEnd + 1; y < WORLD_HEIGHT; y++) {
+        tiles[y * WORLD_WIDTH + x] = corrupt
+          ? TileType.Ebonstone
+          : TileType.Stone;
+      }
     }
   }
 
@@ -450,13 +500,75 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   world.dungeonEntranceX = DUNGEON_X;
   world.dungeonEntranceY = dungeonSurfaceY;
 
-  // Underground treasure rooms: 6 scattered chambers with a solid floor and a
-  // chest resting in the middle of the bottom row. Together with the two
-  // dungeon vaults this yields the classic 8-chest world total. Their floors are
-  // protected from later ore replacement.
+  // Underground treasure rooms: 3 scattered forest chambers with a solid floor
+  // and a chest resting in the middle of the bottom row. Together with the two
+  // dungeon vaults and the 3 guaranteed biome vaults placed below, this keeps
+  // the classic 8-chest world total while every guaranteed unique loot item is
+  // still represented exactly once. Their floors are protected from ore.
   const protectedChestTiles = new Set<number>();
-  const chestRoomCount = 6;
+  const chestRoomCount = 3;
   const roomSpacing = Math.floor((WORLD_WIDTH - 80) / chestRoomCount);
+
+  interface BiomeVaultSpec {
+    tx: number;
+    ty: number;
+    floorTile: TileType;
+    items: ChestSupply[];
+  }
+
+  const biomeVaults: BiomeVaultSpec[] = [
+    {
+      tx: 128,
+      ty: heights[128] + 22,
+      floorTile: TileType.IceBlock,
+      items: [
+        { itemId: 'ice_blade', count: 1 },
+        { itemId: 'frost_core', count: 2 },
+        { itemId: 'healing_potion', count: 2 },
+      ],
+    },
+    {
+      tx: 266,
+      ty: heights[266] + 20,
+      floorTile: TileType.SandstoneBlock,
+      items: [
+        { itemId: 'mandible_blade', count: 1 },
+        { itemId: 'sandstone_block', count: 25 },
+        { itemId: 'healing_potion', count: 2 },
+      ],
+    },
+    {
+      tx: 332,
+      ty: heights[332] + 22,
+      floorTile: TileType.MudBlock,
+      items: [
+        { itemId: 'blade_of_grass', count: 1 },
+        { itemId: 'abeemination', count: 1 },
+        { itemId: 'healing_potion', count: 3 },
+      ],
+    },
+  ];
+
+  const BIOME_VAULT_HALF_WIDTH = 2;
+  const BIOME_VAULT_INTERIOR_HEIGHT = 3;
+  const overlapsBiomeVault = (
+    x0: number,
+    y0: number,
+    width: number,
+    height: number,
+  ): boolean =>
+    biomeVaults.some((vault) => {
+      const vaultLeft = vault.tx - BIOME_VAULT_HALF_WIDTH;
+      const vaultRight = vault.tx + BIOME_VAULT_HALF_WIDTH;
+      const vaultTop = vault.ty - BIOME_VAULT_INTERIOR_HEIGHT;
+      return (
+        x0 <= vaultRight &&
+        x0 + width - 1 >= vaultLeft &&
+        y0 <= vault.ty &&
+        y0 + height - 1 >= vaultTop
+      );
+    });
+
   const overlapsDungeon = (
     x0: number,
     y0: number,
@@ -476,6 +588,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
     return false;
   };
+  const randomRoomChests: ChestData[] = [];
   for (let i = 0; i < chestRoomCount; i++) {
     const jitter = Math.floor(rng() * 9) - 4;
     const roomX = Math.max(
@@ -504,6 +617,9 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     if (overlapsDungeon(roomX, roomY, 5, 4)) {
       continue;
     }
+    if (overlapsBiomeVault(roomX, roomY, 5, 4)) {
+      continue;
+    }
 
     for (let dy = 0; dy < 4; dy++) {
       for (let dx = 0; dx < 5; dx++) {
@@ -512,7 +628,15 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
 
     const floorTile =
-      roomX >= CORRUPTION_START_X ? TileType.Ebonstone : TileType.Stone;
+      roomX >= CORRUPTION_START_X
+        ? TileType.Ebonstone
+        : roomX >= SNOW_START_X && roomX <= SNOW_END_X
+          ? TileType.IceBlock
+          : roomX >= DESERT_START_X && roomX <= DESERT_END_X
+            ? TileType.SandstoneBlock
+            : roomX >= JUNGLE_START_X && roomX <= JUNGLE_END_X
+              ? TileType.MudBlock
+              : TileType.Stone;
     for (let dx = 0; dx < 5; dx++) {
       setTile(world, roomX + dx, roomY + 3, floorTile);
       protectedChestTiles.add((roomY + 3) * WORLD_WIDTH + roomX + dx);
@@ -524,9 +648,6 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     protectedChestTiles.add(chestY * WORLD_WIDTH + chestX);
 
     const items: ChestSupply[] = [];
-    if (i < GUARANTEED_CHEST_ITEMS.length) {
-      items.push({ itemId: GUARANTEED_CHEST_ITEMS[i], count: 1 });
-    }
     const extraCount = 1 + Math.floor(rng() * 2);
     const usedSupply = new Set<ItemId>();
     let guard = 0;
@@ -540,13 +661,68 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       items.push({ itemId: supply.itemId, count: supply.count });
     }
 
-    chests.push({
+    const roomChest: ChestData = {
       tx: chestX,
       ty: chestY,
       opened: false,
       items,
-    });
+    };
+    chests.push(roomChest);
+    randomRoomChests.push(roomChest);
   }
+
+  // Distribute the classic guaranteed uniques across whichever forest rooms
+  // survived relocation, so skipping a room can never remove unique loot.
+  if (randomRoomChests.length > 0) {
+    for (let i = 0; i < GUARANTEED_CHEST_ITEMS.length; i++) {
+      randomRoomChests[i % randomRoomChests.length].items.push({
+        itemId: GUARANTEED_CHEST_ITEMS[i],
+        count: 1,
+      });
+    }
+  }
+
+  // Biome treasure vaults: a compact 5x4 carved cavern with a solid biome floor
+  // and a guaranteed chest. They are dug after the random rooms so they always
+  // keep their exact deterministic positions.
+  const placeBiomeVault = (vault: BiomeVaultSpec): void => {
+    for (let dy = 1; dy <= BIOME_VAULT_INTERIOR_HEIGHT; dy++) {
+      for (let dx = -BIOME_VAULT_HALF_WIDTH; dx <= BIOME_VAULT_HALF_WIDTH; dx++) {
+        setTile(world, vault.tx + dx, vault.ty - dy, TileType.Air);
+      }
+    }
+    for (let dx = -BIOME_VAULT_HALF_WIDTH; dx <= BIOME_VAULT_HALF_WIDTH; dx++) {
+      setTile(world, vault.tx + dx, vault.ty, vault.floorTile);
+      protectedChestTiles.add(vault.ty * WORLD_WIDTH + vault.tx + dx);
+    }
+    const chestY = vault.ty - 1;
+    setTile(world, vault.tx, chestY, TileType.ChestTile);
+    protectedChestTiles.add(chestY * WORLD_WIDTH + vault.tx);
+    chests.push({
+      tx: vault.tx,
+      ty: chestY,
+      opened: false,
+      items: vault.items.map((item) => ({ ...item })),
+    });
+  };
+
+  for (const vault of biomeVaults) {
+    placeBiomeVault(vault);
+  }
+
+  // Copper and iron may carve their veins through the new biome stone
+  // equivalents as well. Demonite keeps its strict ebonstone-only rule.
+  const isOreReplaceable = (tile: number, requiredTile: TileType): boolean => {
+    if (tile === requiredTile) {
+      return true;
+    }
+    return (
+      requiredTile === TileType.Stone &&
+      (tile === TileType.IceBlock ||
+        tile === TileType.SandstoneBlock ||
+        tile === TileType.MudBlock)
+    );
+  };
 
   const placeOreVein = (
     tile: TileType,
@@ -570,7 +746,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
           y < UNDERWORLD_CUTOFF &&
           depth >= minDepth &&
           depth <= maxDepth &&
-          tiles[index] === requiredTile &&
+          isOreReplaceable(tiles[index], requiredTile) &&
           !protectedChestTiles.has(index)
         ) {
           positions.add(index);
@@ -696,7 +872,9 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     );
   }
 
-  // Trees: spaced across the surface, never in the corruption or near spawn.
+  // Trees: spaced across the surface. Forest trees only sprout on grass, while
+  // snow pines grow on SnowBlock and tall lush trees grow on JungleGrass.
+  // Sandy desert surfaces intentionally skip ordinary trees.
   for (let x = 4; x < WORLD_WIDTH - 4; ) {
     x += 6 + Math.floor(rng() * 15);
     if (x >= WORLD_WIDTH - 4) {
@@ -709,11 +887,19 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       continue;
     }
     const groundY = heights[x];
-    if (tiles[groundY * WORLD_WIDTH + x] !== TileType.Grass) {
+    const groundTile = tiles[groundY * WORLD_WIDTH + x] as TileType;
+    const snowTree = groundTile === TileType.SnowBlock;
+    const jungleTree = groundTile === TileType.JungleGrass;
+    if (groundTile !== TileType.Grass && !snowTree && !jungleTree) {
       continue;
     }
 
-    const trunkHeight = 4 + Math.floor(rng() * 5); // 4..8
+    const rngRoll = rng();
+    const trunkHeight = jungleTree
+      ? 7 + Math.floor(rngRoll * 5) // tall lush 7..11
+      : snowTree
+        ? 5 + Math.floor(rngRoll * 4) // pine 5..8
+        : 4 + Math.floor(rngRoll * 5); // ordinary 4..8
     let clear = true;
     for (let i = 1; i <= trunkHeight; i++) {
       if (getTile(world, x, groundY - i) !== TileType.Air) {
@@ -983,22 +1169,35 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
   };
 
-  const leftPoolCenter = SPAWN_CENTER - 40 - Math.floor(poolRng() * 18);
-  const rightPoolCenter = SPAWN_CENTER + 42 + Math.floor(poolRng() * 16);
+  // Both pools are kept inside the forest apron between the snow band, the
+  // spawn plateau, the desert band and the corruption. This preserves the
+  // exact snow / desert surface tiles required by the biome contract.
   const leftPoolWidth = 10 + Math.floor(poolRng() * 3);
   const rightPoolWidth = 10 + Math.floor(poolRng() * 3);
   const leftPoolDepth = 3 + Math.floor(poolRng() * 2);
   const rightPoolDepth = 3 + Math.floor(poolRng() * 2);
+  const leftPoolHalf = Math.ceil(leftPoolWidth / 2);
+  const rightPoolHalf = Math.ceil(rightPoolWidth / 2);
+  const leftPoolMin = SNOW_END_X + 3 + leftPoolHalf;
+  const leftPoolMax = SPAWN_CENTER - 11 - leftPoolHalf;
+  const rightPoolMin = SPAWN_CENTER + 11 + rightPoolHalf;
+  const rightPoolMax = DESERT_START_X - 2 - rightPoolHalf;
+  const leftPoolCenter =
+    leftPoolMin +
+    Math.floor(poolRng() * Math.max(1, leftPoolMax - leftPoolMin + 1));
+  const rightPoolCenter =
+    rightPoolMin +
+    Math.floor(poolRng() * Math.max(1, rightPoolMax - rightPoolMin + 1));
   const dungeonClearance = DUNGEON_X + DUNGEON_TEMPLE_HALF_WIDTH + 6;
   if (
-    leftPoolCenter - Math.ceil(leftPoolWidth / 2) > dungeonClearance &&
-    leftPoolCenter + Math.ceil(leftPoolWidth / 2) < SPAWN_CENTER - 10
+    leftPoolCenter - leftPoolHalf > dungeonClearance &&
+    leftPoolCenter + leftPoolHalf < SPAWN_CENTER - 10
   ) {
     carveFishingPool(leftPoolCenter, leftPoolWidth, leftPoolDepth);
   }
   if (
-    rightPoolCenter - Math.ceil(rightPoolWidth / 2) > SPAWN_CENTER + 10 &&
-    rightPoolCenter + Math.ceil(rightPoolWidth / 2) < CORRUPTION_START_X
+    rightPoolCenter - rightPoolHalf > SPAWN_CENTER + 10 &&
+    rightPoolCenter + rightPoolHalf < CORRUPTION_START_X
   ) {
     carveFishingPool(rightPoolCenter, rightPoolWidth, rightPoolDepth);
   }

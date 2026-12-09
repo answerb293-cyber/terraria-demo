@@ -466,6 +466,132 @@ export function drawHeldWeaponAura(
       return;
     }
 
+    case 'ice_blade': {
+      const chill = 0.86 + 0.14 * Math.sin(t * 5.6);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Chilly cyan-white frost halo wrapped around the crystalline blade.
+      drawRadialGlow(
+        ctx,
+        0,
+        midY,
+        size * 0.92 * chill,
+        'rgba(240, 249, 255, 0.52)',
+        'rgba(56, 189, 248, 0.3)',
+        'rgba(2, 132, 199, 0)',
+        0.44,
+      );
+
+      // Slow crystalline ring breathing around the blade.
+      ctx.strokeStyle = `rgba(186, 230, 253, ${(0.32 + 0.2 * Math.sin(t * 4.4)).toFixed(3)})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.ellipse(0, midY, size * 0.26 * chill, size * 0.44 * chill, 0, 0, TAU);
+      ctx.stroke();
+
+      // Rotating six-pointed ice star glint near the tip.
+      const starR = (4.0 + 0.9 * Math.sin(t * 6.2)) * (size / 24);
+      for (let i = 0; i < 3; i += 1) {
+        const rot = t * 1.25 + (i * Math.PI) / 3;
+        drawCrossStar(
+          ctx,
+          size * 0.07,
+          tipY,
+          i === 0 ? starR : starR * 0.72,
+          starR * 0.16,
+          rot,
+          i === 0 ? 'rgba(255, 255, 255, 0.95)' : 'rgba(125, 211, 252, 0.72)',
+        );
+      }
+
+      // Drifting frost shards orbiting the blade.
+      for (let i = 0; i < 3; i += 1) {
+        const phase = t * 2.2 + (i * TAU) / 3;
+        const fx = Math.cos(phase) * size * 0.24;
+        const fy = midY + Math.sin(phase * 1.4) * size * 0.32;
+        const fleck = 0.45 + 0.55 * Math.sin(t * 7.8 + i * 2.1);
+        drawCrossStar(
+          ctx,
+          fx,
+          fy,
+          2.1 * fleck,
+          0.5 * fleck,
+          -t * 1.6 + i,
+          'rgba(224, 242, 254, 0.88)',
+        );
+      }
+      ctx.restore();
+      return;
+    }
+
+    case 'blade_of_grass': {
+      const breathe = 0.88 + 0.15 * Math.sin(t * 4.4);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // Lush emerald-lime jungle spore aura.
+      drawRadialGlow(
+        ctx,
+        0,
+        midY,
+        size * 1.02 * breathe,
+        'rgba(236, 252, 203, 0.54)',
+        'rgba(74, 222, 128, 0.32)',
+        'rgba(21, 128, 61, 0)',
+        0.46,
+      );
+
+      ctx.strokeStyle = `rgba(190, 242, 100, ${(0.3 + 0.18 * Math.sin(t * 5.2)).toFixed(3)})`;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.ellipse(0, midY, size * 0.3 * breathe, size * 0.48 * breathe, 0, 0, TAU);
+      ctx.stroke();
+
+      // Leaf motes drifting upward through the aura.
+      for (let i = 0; i < 4; i += 1) {
+        const life = (t * 0.42 + i * 0.26) % 1;
+        const lx = Math.sin(t * 2.4 + i * 1.9) * size * 0.28;
+        const ly = -size * (0.15 + life * 0.8);
+        const alpha = Math.sin(life * Math.PI);
+        const r = (2.6 - life * 0.8) * (size / 24);
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(t * 1.6 + i * 0.9);
+        ctx.fillStyle =
+          i % 2 === 0
+            ? `rgba(132, 204, 22, ${(alpha * 0.82).toFixed(3)})`
+            : `rgba(190, 242, 100, ${(alpha * 0.72).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, Math.max(0.7, r), Math.max(0.4, r * 0.42), 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Glowing jungle-leaf aura star near the blade tip.
+      const starR = (3.3 + 0.9 * Math.sin(t * 6.4)) * (size / 24);
+      drawCrossStar(
+        ctx,
+        size * 0.06,
+        tipY,
+        starR * 1.35,
+        starR * 0.18,
+        t * 1.2,
+        'rgba(74, 222, 128, 0.6)',
+      );
+      drawCrossStar(
+        ctx,
+        size * 0.06,
+        tipY,
+        starR,
+        starR * 0.22,
+        t * 1.2,
+        'rgba(236, 252, 203, 0.95)',
+      );
+      ctx.restore();
+      return;
+    }
+
     case 'spark_wand': {
       const flicker = 0.82 + 0.2 * Math.sin(t * 13.4) + 0.08 * Math.cos(t * 23.1);
       ctx.save();
@@ -1213,6 +1339,272 @@ export function drawWeaponSwingVfx(
         drawCrossStar(ctx, sx, sy, starSize, starSize * 0.22, rot, '#ffffff');
       }
 
+      ctx.restore();
+      return;
+    }
+
+    case 'ice_blade': {
+      const a0 = -Math.PI * (0.82 + sweepExpand);
+      const a1 = -Math.PI * 0.015;
+      const rOuter = size * 1.16;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      // Deep glacial-blue speed wash.
+      const outerGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.04,
+        a0,
+        a1,
+        'rgba(2, 132, 199, 0)',
+        'rgba(56, 189, 248, 0.6)',
+        'rgba(224, 242, 254, 0.96)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.04, size * 0.38, a0, a1, outerGrad, 18, 0.6);
+
+      // Frost-cyan main crescent.
+      const midGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.98,
+        a0 + 0.07,
+        a1,
+        'rgba(56, 189, 248, 0)',
+        'rgba(125, 211, 252, 0.82)',
+        'rgba(240, 249, 255, 0.99)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.98, size * 0.22, a0 + 0.07, a1, midGrad, 16, 0.68);
+
+      // Razor-white icy edge core.
+      const coreGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.95,
+        a0 + 0.2,
+        a1,
+        'rgba(255, 255, 255, 0)',
+        'rgba(224, 242, 254, 0.92)',
+        '#ffffff',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.95, size * 0.08, a0 + 0.2, a1, coreGrad, 14, 0.75);
+
+      // Lingering frost afterimage arc.
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.46)';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, rOuter * 1.11, a0 + 0.2, a1 - 0.12);
+      ctx.stroke();
+
+      // Frost cross stars sparkling along the frozen slash.
+      const frostTick = Math.floor(now * 0.03);
+      for (let i = 0; i < 5; i += 1) {
+        const frac = 0.22 + i * 0.17 + (hash01(frostTick + i * 4.3) - 0.5) * 0.05;
+        const a = a0 + (a1 - a0) * frac;
+        const sr = rOuter * (0.93 + hash01(i * 9.1 + frostTick) * 0.2);
+        drawCrossStar(
+          ctx,
+          Math.cos(a) * sr,
+          Math.sin(a) * sr,
+          (2.7 + (i % 2) * 1.1) * envelope,
+          0.6 * envelope,
+          a + Math.PI * 0.25,
+          i % 2 === 0 ? '#ffffff' : '#7dd3fc',
+        );
+      }
+      ctx.restore();
+      return;
+    }
+
+    case 'mandible_blade': {
+      // Snappy, short golden-sand crescent with serrated antlion teeth.
+      const a0 = -Math.PI * (0.7 + sweepExpand * 0.9);
+      const a1 = -Math.PI * 0.03;
+      const rOuter = size * 1.12;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      const outerGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.05,
+        a0,
+        a1,
+        'rgba(120, 53, 15, 0)',
+        'rgba(217, 119, 6, 0.62)',
+        'rgba(251, 191, 36, 0.94)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.05, size * 0.34, a0, a1, outerGrad, 16, 0.6);
+
+      const midGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.98,
+        a0 + 0.07,
+        a1,
+        'rgba(217, 119, 6, 0)',
+        'rgba(251, 191, 36, 0.86)',
+        'rgba(254, 243, 199, 0.99)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.98, size * 0.18, a0 + 0.07, a1, midGrad, 14, 0.7);
+
+      const coreGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.94,
+        a0 + 0.18,
+        a1,
+        'rgba(255, 255, 255, 0)',
+        'rgba(254, 243, 199, 0.9)',
+        '#ffffff',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.94, size * 0.07, a0 + 0.18, a1, coreGrad, 12, 0.76);
+
+      // Serrated jaw teeth jutting off the leading edge.
+      for (let i = 0; i < 7; i += 1) {
+        const frac = 0.18 + i * 0.11;
+        const a = a0 + (a1 - a0) * frac;
+        const inner = rOuter * 0.92;
+        const outer = rOuter * (1.02 + (i % 2) * 0.03);
+        const tangent = a + Math.PI * 0.5;
+        const halfW = 0.045;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(245, 158, 11, 0.92)' : 'rgba(217, 119, 6, 0.88)';
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a - halfW) * inner, Math.sin(a - halfW) * inner);
+        ctx.lineTo(Math.cos(a) * outer, Math.sin(a) * outer);
+        ctx.lineTo(
+          Math.cos(a + halfW) * inner + Math.cos(tangent) * 0.4,
+          Math.sin(a + halfW) * inner + Math.sin(tangent) * 0.4,
+        );
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Dry golden-sand sparks spraying off the snap.
+      const sandTick = Math.floor(now * 0.028);
+      for (let i = 0; i < 5; i += 1) {
+        const frac = 0.2 + i * 0.16;
+        const a = a0 + (a1 - a0) * frac;
+        const sr = rOuter * (0.98 + hash01(sandTick + i * 6.2) * 0.16);
+        ctx.fillStyle = i % 2 === 0 ? '#fde68a' : '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(
+          Math.cos(a) * sr,
+          Math.sin(a) * sr,
+          Math.max(0.5, (1.7 - (i % 3) * 0.3) * envelope),
+          0,
+          TAU,
+        );
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    case 'blade_of_grass': {
+      // Wide emerald-lime thorn crescent trailing jungle leaf aura.
+      const a0 = -Math.PI * (0.9 + sweepExpand * 1.1);
+      const a1 = Math.PI * 0.03;
+      const rOuter = size * 1.3;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      const outerGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.07,
+        a0,
+        a1,
+        'rgba(21, 128, 61, 0)',
+        'rgba(34, 197, 94, 0.52)',
+        'rgba(132, 204, 22, 0.9)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.07, size * 0.5, a0, a1, outerGrad, 20, 0.56);
+
+      const midGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter,
+        a0 + 0.06,
+        a1,
+        'rgba(22, 163, 74, 0)',
+        'rgba(74, 222, 128, 0.82)',
+        'rgba(190, 242, 100, 0.98)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter, size * 0.3, a0 + 0.06, a1, midGrad, 18, 0.64);
+
+      const coreGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.95,
+        a0 + 0.16,
+        a1,
+        'rgba(236, 252, 203, 0)',
+        'rgba(236, 252, 203, 0.92)',
+        '#ffffff',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.95, size * 0.12, a0 + 0.16, a1, coreGrad, 16, 0.74);
+
+      // Thorn barbs bristling outward from the emerald arc.
+      for (let i = 0; i < 6; i += 1) {
+        const frac = 0.18 + i * 0.14;
+        const a = a0 + (a1 - a0) * frac;
+        const base = rOuter * 0.94;
+        const tip = rOuter * 1.08 + 3.2 * envelope;
+        const halfW = 0.035;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(74, 222, 128, 0.9)' : 'rgba(21, 128, 61, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a - halfW) * base, Math.sin(a - halfW) * base);
+        ctx.lineTo(Math.cos(a) * tip, Math.sin(a) * tip);
+        ctx.lineTo(Math.cos(a + halfW) * base, Math.sin(a + halfW) * base);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Bright lime sparkles and drifting leaf motes.
+      for (let i = 0; i < 6; i += 1) {
+        const frac = 0.14 + i * 0.15;
+        const a = a0 + (a1 - a0) * frac;
+        const sr = rOuter * (0.9 + (i % 2) * 0.12);
+        const sx = Math.cos(a) * sr;
+        const sy = Math.sin(a) * sr;
+        if (i % 3 === 0) {
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(a + t * 2.2);
+          ctx.fillStyle = 'rgba(132, 204, 22, 0.85)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 4.2 * envelope, 1.5 * envelope, 0, 0, TAU);
+          ctx.fill();
+          ctx.restore();
+        } else {
+          drawCrossStar(
+            ctx,
+            sx,
+            sy,
+            (3.2 - (i % 2) * 0.7) * envelope,
+            0.7 * envelope,
+            a + t * 2,
+            i % 2 === 0 ? '#bef264' : '#ecfccb',
+          );
+        }
+      }
       ctx.restore();
       return;
     }
@@ -2095,6 +2487,114 @@ function drawPrimeBombProjectile(
   ctx.restore();
 }
 
+function drawIceBoltProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 0.94 + 0.1 * Math.sin(t * 22 + projectile.id);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Sharp glowing frost aura.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    18 * pulse,
+    'rgba(240, 249, 255, 0.74)',
+    'rgba(56, 189, 248, 0.44)',
+    'rgba(2, 132, 199, 0)',
+    0.4,
+  );
+
+  // Streamlined icy slipstream wake.
+  const wakeGrad = ctx.createLinearGradient(-28 * pulse, 0, 4, 0);
+  wakeGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+  wakeGrad.addColorStop(0.45, 'rgba(56, 189, 248, 0.5)');
+  wakeGrad.addColorStop(1, 'rgba(224, 242, 254, 0.88)');
+  ctx.fillStyle = wakeGrad;
+  ctx.beginPath();
+  ctx.moveTo(-28 * pulse, 0);
+  ctx.quadraticCurveTo(-11, 5.2 * pulse, 4, 2.1);
+  ctx.quadraticCurveTo(-11, -5.2 * pulse, -28 * pulse, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Icy sparkling wake motes.
+  for (let i = 0; i < 4; i += 1) {
+    const phase = (t * 4.4 + i * 0.26 + projectile.id * 0.17) % 1;
+    const dx = -6 - phase * 21;
+    const dy = Math.sin(phase * 9 + i * 2.2 + projectile.id) * (2.4 + phase * 3.1);
+    const sr = (2.3 - phase * 1.4) * (0.7 + 0.3 * Math.sin(t * 17 + i));
+    drawCrossStar(
+      ctx,
+      dx,
+      dy,
+      Math.max(0.6, sr),
+      Math.max(0.2, sr * 0.25),
+      t * 3.2 + i,
+      i % 2 === 0 ? '#e0f2fe' : '#7dd3fc',
+    );
+  }
+
+  // Crystalline frost blade bolt body.
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#0284c7';
+  ctx.beginPath();
+  ctx.moveTo(13, 0);
+  ctx.lineTo(2, -5);
+  ctx.lineTo(-5, 0);
+  ctx.lineTo(2, 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.moveTo(11.5, 0);
+  ctx.lineTo(2.4, -3.6);
+  ctx.lineTo(-3.4, 0);
+  ctx.lineTo(2.4, 3.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#e0f2fe';
+  ctx.beginPath();
+  ctx.moveTo(10, 0);
+  ctx.lineTo(2.8, -2.3);
+  ctx.lineTo(-1.8, 0);
+  ctx.lineTo(2.8, 2.3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(8.4, 0);
+  ctx.lineTo(2.8, -1.1);
+  ctx.lineTo(0.6, 0);
+  ctx.lineTo(2.8, 1.1);
+  ctx.closePath();
+  ctx.fill();
+
+  // Frozen facet seam & tip glint.
+  ctx.strokeStyle = 'rgba(240, 249, 255, 0.9)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(11, 0);
+  ctx.lineTo(-1.4, 0);
+  ctx.stroke();
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillRect(-2, -1, 3, 1);
+
+  ctx.globalCompositeOperation = 'lighter';
+  drawCrossStar(ctx, 13.5, 0, 4.6 * pulse, 0.9, 0, '#ffffff');
+  drawCrossStar(ctx, 13.5, 0, 6.4 * pulse, 0.6, Math.PI * 0.25, 'rgba(125, 211, 252, 0.7)');
+
+  ctx.restore();
+}
+
 export function drawEnhancedProjectile(
   ctx: CanvasRenderingContext2D,
   projectile: ProjectileEntity,
@@ -2252,6 +2752,9 @@ export function drawEnhancedProjectile(
       return;
     case 'cursed_flame':
       drawCursedFlameProjectile(ctx, projectile, now);
+      return;
+    case 'ice_bolt':
+      drawIceBoltProjectile(ctx, projectile, now);
       return;
     case 'arrow':
     default:

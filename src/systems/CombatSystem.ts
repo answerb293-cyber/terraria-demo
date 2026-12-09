@@ -36,6 +36,7 @@ import {
   hasAnyWings,
   spawnZenithVolley,
 } from '../render/ZenithVfx';
+import { getBiomeAtTile } from '../render/parallax';
 
 export const MAX_WING_FLIGHT_TIME = 1.8;
 
@@ -101,6 +102,12 @@ const SPAWN_INTERVAL_MIN = 7.5;
 const SPAWN_INTERVAL_MAX = 13.0;
 const EYE_MINION_SPEED = 95;
 const EATER_SPEED = 105;
+const HORNET_SPEED = 118;
+const HORNET_FIRE_INTERVAL = 2.2;
+const ICE_SLIME_HOP_SPEED = 115;
+const ICE_SLIME_HOP_VY = -275;
+const ANTLION_PROWL_SPEED = 120;
+const ANTLION_LEAP_VY = -290;
 const PROJECTILE_SPEED = 440;
 const PROJECTILE_LIFE = 3.0;
 const HOMING_RANGE = 360;
@@ -118,6 +125,9 @@ const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   zombie: { hp: 48, damage: 14, width: 14, height: 26 },
   eye_minion: { hp: 30, damage: 12, width: 14, height: 14 },
   eater: { hp: 42, damage: 15, width: 20, height: 18 },
+  ice_slime: { hp: 46, damage: 14, width: 16, height: 12 },
+  antlion: { hp: 56, damage: 17, width: 18, height: 16 },
+  hornet: { hp: 62, damage: 19, width: 18, height: 16 },
 };
 
 const COIN_REWARDS: Record<EnemyKind, number> = {
@@ -125,6 +135,9 @@ const COIN_REWARDS: Record<EnemyKind, number> = {
   zombie: 14,
   eater: 22,
   eye_minion: 5,
+  ice_slime: 16,
+  antlion: 20,
+  hornet: 24,
 };
 
 /** Per-state spawn timers. GameState deliberately has no spawn bookkeeping field. */
@@ -455,11 +468,11 @@ function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
   return false;
 }
 
-/** Spawns a corrupt eater in the air above the player, ignoring terrain. */
-function trySpawnEater(state: GameState): boolean {
+/** Spawns an aerial biome enemy (eater / hornet) above the player, ignoring terrain. */
+function trySpawnFlyingEnemy(state: GameState, kind: 'eater' | 'hornet'): boolean {
   const world = state.world;
   const player = state.player;
-  const stats = ENEMY_STATS.eater;
+  const stats = ENEMY_STATS[kind];
   const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
   const playerTy = Math.floor((player.y + player.height / 2) / TILE_SIZE);
   const halfViewTilesX = Math.ceil(state.camera.width / 2 / TILE_SIZE);
@@ -486,7 +499,7 @@ function trySpawnEater(state: GameState): boolean {
     const y = ty * TILE_SIZE;
     state.enemies.push({
       id: state.nextEntityId,
-      kind: 'eater',
+      kind,
       x,
       y,
       vx: 0,
@@ -498,7 +511,8 @@ function trySpawnEater(state: GameState): boolean {
       damage: stats.damage,
       facing: playerTx < tx ? -1 : 1,
       onGround: false,
-      aiTimer: randomRange(0, Math.PI * 2),
+      // Hornets need a deterministic 2.2s first stinger volley.
+      aiTimer: kind === 'hornet' ? 0 : randomRange(0, Math.PI * 2),
       invulnTimer: 0,
     });
     state.nextEntityId += 1;
@@ -506,6 +520,11 @@ function trySpawnEater(state: GameState): boolean {
   }
 
   return false;
+}
+
+/** Spawns a corrupt eater in the air above the player, ignoring terrain. */
+function trySpawnEater(state: GameState): boolean {
+  return trySpawnFlyingEnemy(state, 'eater');
 }
 
 function spawnLoot(
@@ -543,6 +562,37 @@ function dropEnemyLoot(state: GameState, enemy: EnemyEntity, callbacks?: CombatC
     if (Math.random() < 0.85) {
       const eaterCenter = enemyCenter(enemy);
       spawnLoot(state, eaterCenter.x, eaterCenter.y, 'demonite_ore', 2, callbacks);
+    }
+    return;
+  }
+
+  if (enemy.kind === 'ice_slime') {
+    const lootCenter = enemyCenter(enemy);
+    spawnLoot(state, lootCenter.x, lootCenter.y, 'snow_block', 2, callbacks);
+    if (Math.random() < 0.35) {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'frost_core', 1, callbacks);
+    } else {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'ice_block', 2, callbacks);
+    }
+    return;
+  }
+
+  if (enemy.kind === 'antlion') {
+    const lootCenter = enemyCenter(enemy);
+    spawnLoot(state, lootCenter.x, lootCenter.y, 'sand_block', 2, callbacks);
+    if (Math.random() < 0.2) {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'mandible_blade', 1, callbacks);
+    } else {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'sandstone_block', 2, callbacks);
+    }
+    return;
+  }
+
+  if (enemy.kind === 'hornet') {
+    const lootCenter = enemyCenter(enemy);
+    spawnLoot(state, lootCenter.x, lootCenter.y, 'mud_block', 2, callbacks);
+    if (Math.random() < 0.5) {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'gel', 2, callbacks);
     }
     return;
   }
@@ -722,14 +772,24 @@ export function updateEnemies(
   const isDay = state.time.dayTime < 0.6;
   const maxEnemies = isDay ? MAX_ENEMIES_DAY : MAX_ENEMIES_NIGHT;
   const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
-  const inCorruption =
-    world.corruptionStartX !== undefined && playerTx >= world.corruptionStartX;
+  const biome = getBiomeAtTile(
+    world,
+    playerTx,
+    Math.floor((player.y + player.height / 2) / TILE_SIZE),
+  );
   let spawnTimer = spawnTimers.get(state) ?? randomRange(5.5, 8.5);
   spawnTimer -= dt;
   if (!player.dead && state.enemies.length < maxEnemies && spawnTimer <= 0) {
-    const spawned = inCorruption
-      ? trySpawnEater(state)
-      : trySpawnEnemy(state, isDay ? 'slime' : 'zombie');
+    const spawned =
+      biome === 'corruption'
+        ? trySpawnEater(state)
+        : biome === 'jungle'
+          ? trySpawnFlyingEnemy(state, 'hornet')
+          : biome === 'snow'
+            ? trySpawnEnemy(state, 'ice_slime')
+            : biome === 'desert'
+              ? trySpawnEnemy(state, 'antlion')
+              : trySpawnEnemy(state, isDay ? 'slime' : 'zombie');
     if (spawned) {
       spawnTimer = randomRange(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_MAX);
     } else {
@@ -760,8 +820,10 @@ export function updateEnemies(
       }
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
-    } else if (enemy.kind === 'eater') {
-      // Eater: flies through everything and weaves towards the player in a wave.
+    } else if (enemy.kind === 'eater' || enemy.kind === 'hornet') {
+      // Eater / hornet: fly through everything and weave towards the player.
+      const isHornet = enemy.kind === 'hornet';
+      const speed = isHornet ? HORNET_SPEED : EATER_SPEED;
       const dx = center.x - enemyPos.x;
       const dy = center.y - enemyPos.y;
       const distance = Math.hypot(dx, dy);
@@ -776,13 +838,43 @@ export function updateEnemies(
           targetX /= targetLength;
           targetY /= targetLength;
         }
-        enemy.vx = targetX * EATER_SPEED;
-        enemy.vy = targetY * EATER_SPEED;
+        enemy.vx = targetX * speed;
+        enemy.vy = targetY * speed;
       } else {
         enemy.vx = 0;
         enemy.vy = 0;
       }
+      const previousAiTimer = enemy.aiTimer;
       enemy.aiTimer += dt;
+      if (
+        isHornet &&
+        Math.floor(enemy.aiTimer / HORNET_FIRE_INTERVAL) >
+          Math.floor(previousAiTimer / HORNET_FIRE_INTERVAL)
+      ) {
+        let stingDx = center.x - enemyPos.x;
+        let stingDy = center.y - enemyPos.y;
+        const stingDistance = Math.hypot(stingDx, stingDy);
+        if (stingDistance > 1e-6) {
+          stingDx /= stingDistance;
+          stingDy /= stingDistance;
+        } else {
+          stingDx = enemy.facing;
+          stingDy = 0;
+        }
+        state.projectiles.push({
+          id: state.nextEntityId,
+          x: enemyPos.x,
+          y: enemyPos.y,
+          vx: stingDx * 290,
+          vy: stingDy * 290,
+          damage: 15,
+          fromPlayer: false,
+          life: 3.0,
+          kind: 'bee_stinger',
+          color: '#facc15',
+        });
+        state.nextEntityId += 1;
+      }
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
     } else {
@@ -803,6 +895,28 @@ export function updateEnemies(
           } else {
             enemy.vx = 0;
           }
+        }
+      } else if (enemy.kind === 'ice_slime') {
+        // Brisk frost slime: short, fast hops straight at the player.
+        if (enemy.onGround) {
+          if (enemy.aiTimer <= 0) {
+            enemy.vx = dirX * ICE_SLIME_HOP_SPEED;
+            enemy.vy = ICE_SLIME_HOP_VY;
+            enemy.aiTimer = randomRange(1.1, 1.8);
+            enemy.onGround = false;
+            jumped = true;
+          } else {
+            enemy.vx = 0;
+          }
+        }
+      } else if (enemy.kind === 'antlion') {
+        // Antlion prowls relentlessly and leaps at the player when ready.
+        enemy.vx = dirX * ANTLION_PROWL_SPEED;
+        if (enemy.onGround && enemy.aiTimer <= 0) {
+          enemy.vy = ANTLION_LEAP_VY;
+          enemy.aiTimer = randomRange(1.0, 1.6);
+          enemy.onGround = false;
+          jumped = true;
         }
       } else {
         // Zombie: walk towards the player and hop when a wall blocks the way.
@@ -879,7 +993,51 @@ export function performMeleeAttack(
   callbacks?.onSwing?.();
 
   // Pre-hardmode melee weapons: flashy swing particle trails only (no ranged sword beams)
-  if (item.id === 'demonite_sword') {
+  if (item.id === 'ice_blade') {
+    for (const step of [-0.6, -0.2, 0.2, 0.55]) {
+      const px = center.x + player.facing * (20 + Math.cos(step) * 22);
+      const py = center.y + Math.sin(step) * 22;
+      callbacks?.onSpawnParticle?.(px, py, '#38bdf8', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#e0f2fe', 2);
+    }
+    let boltDx = targetWorldX - center.x;
+    let boltDy = targetWorldY - center.y;
+    const boltDistance = Math.hypot(boltDx, boltDy);
+    if (boltDistance > 1e-6) {
+      boltDx /= boltDistance;
+      boltDy /= boltDistance;
+    } else {
+      boltDx = player.facing;
+      boltDy = 0;
+    }
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 14,
+      y: center.y - 2,
+      vx: boltDx * 450,
+      vy: boltDy * 450,
+      damage: 30,
+      fromPlayer: true,
+      life: 1.45,
+      kind: 'ice_bolt',
+      color: '#38bdf8',
+    });
+    state.nextEntityId += 1;
+  } else if (item.id === 'blade_of_grass') {
+    for (const step of [-0.65, -0.25, 0.15, 0.55]) {
+      const px = center.x + player.facing * (22 + Math.cos(step) * 24);
+      const py = center.y + Math.sin(step) * 24;
+      callbacks?.onSpawnParticle?.(px, py, '#22c55e', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#bef264', 2);
+    }
+  } else if (item.id === 'mandible_blade') {
+    for (const step of [-0.55, -0.15, 0.25, 0.6]) {
+      const px = center.x + player.facing * (18 + Math.cos(step) * 20);
+      const py = center.y + Math.sin(step) * 20;
+      callbacks?.onSpawnParticle?.(px, py, '#f59e0b', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#fef08a', 2);
+    }
+  } else if (item.id === 'demonite_sword') {
     for (const step of [-0.55, -0.2, 0.15, 0.45]) {
       const px = center.x + player.facing * (18 + Math.cos(step) * 20);
       const py = center.y + Math.sin(step) * 20;
@@ -1462,7 +1620,8 @@ export function updateProjectiles(
       projectile.kind === 'homing_bee' ||
       projectile.kind === 'seedler_nut' ||
       projectile.kind === 'seedler_shard' ||
-      projectile.kind === 'spore_orb';
+      projectile.kind === 'spore_orb' ||
+      projectile.kind === 'ice_bolt';
     const isPiercing = projectile.kind === 'zenith_blade';
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;

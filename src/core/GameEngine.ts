@@ -126,6 +126,12 @@ import {
   updateDryadBlessing,
 } from '../systems/TownNpcExtras';
 import { spawnRosterNpcsForKit } from '../systems/TownNpcRoster';
+import {
+  createInitialWeather,
+  cycleWeather,
+  getWeatherLabel,
+  updateWeather,
+} from '../systems/WeatherSystem';
 import { getMaxWingFlightTime } from '../render/ZenithVfx';
 import {
   fireGrappleHook,
@@ -320,6 +326,7 @@ export class GameEngine {
       onNewWorld: () => this.handleNewWorld(),
       onToggleMute: () => this.handleToggleMute(),
       onToggleBgm: () => this.handleToggleBgm(),
+      onCycleWeather: () => this.handleCycleWeather(),
       onCloseVictory: () => {
         this.state.victoryShown = false;
         this.state.wormVictoryShown = false;
@@ -446,6 +453,10 @@ export class GameEngine {
     addItem(player, 'luminite_bar', 15);
     addItem(player, 'bomb', 15);
     addItem(player, 'voodoo_doll', 2);
+    addItem(player, 'ice_blade', 1);
+    addItem(player, 'mandible_blade', 1);
+    addItem(player, 'blade_of_grass', 1);
+    addItem(player, 'frost_core', 4);
     spawnAllTownNpcsForKit(this.state);
     spawnRosterNpcsForKit(this.state);
     saveToStorage(this.state);
@@ -652,6 +663,7 @@ export class GameEngine {
         dayCount: 1,
         ambientLight: ambient,
       },
+      weather: createInitialWeather(),
       camera: {
         x: clamp(player.x + player.width / 2 - cameraWidth / 2, 0, Math.max(0, worldPixelWidth - cameraWidth)),
         y: clamp(player.y + player.height / 2 - cameraHeight / 2, 0, Math.max(0, worldPixelHeight - cameraHeight)),
@@ -723,6 +735,9 @@ export class GameEngine {
     if (this.input.wasPressed('KeyT')) {
       this.toggleDayNight();
     }
+    if (this.input.wasPressed('KeyV')) {
+      this.handleCycleWeather();
+    }
     const uiOpen =
       this.state.inventoryOpen ||
       this.state.checklistOpen === true ||
@@ -766,6 +781,14 @@ export class GameEngine {
     time.ambientLight = computeAmbientLight(time.dayTime);
     this.lightDirty = true;
     this.setStatus(toNight ? '时间切换到夜晚，火把能照亮洞穴' : '时间切换到白天', 2.2);
+  }
+
+  private handleCycleWeather(): void {
+    const next = cycleWeather(this.state);
+    this.setStatus(
+      `天气已切换为：${getWeatherLabel(next)}（按 V 键随时切换）`,
+      2.4,
+    );
   }
 
   private toggleInventory(): void {
@@ -1068,6 +1091,9 @@ export class GameEngine {
       this.setStatus(`第 ${time.dayCount} 天开始了`, 2.5);
     }
     time.ambientLight = computeAmbientLight(time.dayTime);
+    updateWeather(this.state, dt, {
+      onStatusMessage: (message) => this.setStatus(message, 3.0),
+    });
     if (this.state.statusMessageTimer > 0) {
       this.state.statusMessageTimer = Math.max(0, this.state.statusMessageTimer - dt);
     }

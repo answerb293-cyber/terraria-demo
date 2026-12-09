@@ -26,8 +26,15 @@ import { MAX_WING_FLIGHT_TIME } from '../systems/CombatSystem';
 import {
   computeLayerOffset,
   computeParallaxWeights,
+  getBiomeAtTile,
+  getBiomeLabel,
   type ParallaxWeights,
 } from './parallax';
+import {
+  drawWeatherOverlay,
+  getEffectiveWeather,
+  getWeatherLabel,
+} from '../systems/WeatherSystem';
 import {
   renderAtmosphericPostLighting,
   renderColoredLightBlooms,
@@ -231,6 +238,16 @@ export class GameRenderer {
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.clearRect(0, 0, viewWidth, viewHeight);
 
+    const activeBiome = getBiomeAtTile(
+      state.world,
+      Math.floor(
+        (state.player.x + state.player.width / 2) / TILE_SIZE,
+      ),
+      Math.floor(
+        (state.player.y + state.player.height / 2) / TILE_SIZE,
+      ),
+    );
+
     this.drawSky(state, viewWidth, viewHeight, now);
     this.drawParallaxBackground(state, viewWidth, viewHeight, now);
 
@@ -274,6 +291,15 @@ export class GameRenderer {
 
     renderAtmosphericPostLighting(this.ctx, state, viewWidth, viewHeight, now);
 
+    drawWeatherOverlay(
+      this.ctx,
+      state,
+      activeBiome,
+      viewWidth,
+      viewHeight,
+      now,
+    );
+
     this.drawHud(state, viewWidth, viewHeight);
     this.drawBossBar(state, viewWidth);
     this.drawMinimap(state, viewWidth, now);
@@ -307,6 +333,27 @@ export class GameRenderer {
     zenith = mixColor(zenith, '#0d1528', dungeon * 0.45);
     midSky = mixColor(midSky, '#1c2b47', dungeon * 0.42);
     horizonCol = mixColor(horizonCol, '#364d6e', dungeon * 0.38);
+
+    // Biome sky washes: crisp arctic snow, sunlit ochre desert and humid
+    // emerald jungle air, blended softly so the palette never turns flat.
+    const snow = weights.snowWeight;
+    if (snow > 0.01) {
+      zenith = mixColor(zenith, '#7dd3fc', snow * 0.26);
+      midSky = mixColor(midSky, '#7dd3fc', snow * 0.34);
+      horizonCol = mixColor(horizonCol, '#e0f2fe', snow * 0.48);
+    }
+    const desert = weights.desertWeight;
+    if (desert > 0.01) {
+      zenith = mixColor(zenith, '#f59e0b', desert * 0.2);
+      midSky = mixColor(midSky, '#f59e0b', desert * 0.28);
+      horizonCol = mixColor(horizonCol, '#fef3c7', desert * 0.44);
+    }
+    const jungle = weights.jungleWeight;
+    if (jungle > 0.01) {
+      zenith = mixColor(zenith, '#15803d', jungle * 0.16);
+      midSky = mixColor(midSky, '#15803d', jungle * 0.26);
+      horizonCol = mixColor(horizonCol, '#86efac', jungle * 0.36);
+    }
 
     // Golden-rose twilight glow near the horizon
     const duskHorizon = mixColor('#ff9a5a', '#f472b6', 0.22);
@@ -1561,6 +1608,15 @@ export class GameRenderer {
         case 'eater':
           this.drawEater(enemy, now);
           break;
+        case 'ice_slime':
+          this.drawIceSlime(enemy, now);
+          break;
+        case 'antlion':
+          this.drawAntlion(enemy, now);
+          break;
+        case 'hornet':
+          this.drawHornet(enemy, now);
+          break;
       }
       this.drawEnemyHealth(enemy);
     }
@@ -2280,6 +2336,337 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  private drawIceSlime(enemy: EnemyEntity, now: number): void {
+    const ctx = this.ctx;
+    const width = Math.max(14, enemy.width);
+    const height = Math.max(12, enemy.height);
+    const cx = enemy.x + width / 2;
+    const footY = enemy.y + height;
+    const flash = this.enemyFlash(enemy);
+    const idle = Math.sin(now * 0.0055 + enemy.id * 1.7) * 0.035;
+    const stretch = Math.max(-0.16, Math.min(0.2, enemy.vy / 1000));
+    const squash = 1 + idle - stretch * 0.35;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 1, width * 0.46, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(cx, footY);
+    ctx.scale(squash, 1 - idle + stretch);
+
+    // Frosted crystalline dome.
+    const body = ctx.createRadialGradient(
+      -width * 0.18,
+      -height * 0.78,
+      1,
+      0,
+      -height * 0.48,
+      width * 0.72,
+    );
+    body.addColorStop(0, flash ? '#ffffff' : '#f0f9ff');
+    body.addColorStop(0.36, flash ? '#f8fafc' : '#bae6fd');
+    body.addColorStop(0.72, flash ? '#e2e8f0' : '#38bdf8');
+    body.addColorStop(1, flash ? '#cbd5e1' : '#0369a1');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.ellipse(0, -height * 0.5, width * 0.5, height * 0.52, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.95)' : 'rgba(125, 211, 252, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Icy crystal shards jutting from the crown.
+    const shards: Array<[number, number, number]> = [
+      [-0.24, 0.36, 7],
+      [0.02, 0.5, 9],
+      [0.26, 0.3, 6],
+    ];
+    for (const [ox, scale, shardH] of shards) {
+      const baseX = ox * width;
+      const baseY = -height * 0.88;
+      ctx.fillStyle = flash ? '#ffffff' : 'rgba(224, 242, 254, 0.92)';
+      ctx.beginPath();
+      ctx.moveTo(baseX - width * 0.09 * scale, baseY + 2);
+      ctx.lineTo(baseX, baseY - shardH * scale);
+      ctx.lineTo(baseX + width * 0.09 * scale, baseY + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+      ctx.stroke();
+    }
+
+    // Glossy glaze highlight.
+    ctx.fillStyle = flash ? 'rgba(255, 255, 255, 0.9)' : 'rgba(255, 255, 255, 0.62)';
+    ctx.beginPath();
+    ctx.ellipse(-width * 0.17, -height * 0.74, width * 0.19, height * 0.12, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    const eyeY = -height * 0.56;
+    ctx.fillStyle = flash ? '#1e293b' : '#082f49';
+    ctx.beginPath();
+    ctx.arc(-width * 0.17, eyeY, 1.8, 0, Math.PI * 2);
+    ctx.arc(width * 0.17, eyeY, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.fillRect(Math.round(-width * 0.21), Math.round(eyeY - 1.4), 1, 1);
+    ctx.fillRect(Math.round(width * 0.13), Math.round(eyeY - 1.4), 1, 1);
+
+    // Deterministic frost sparkles drifting around the body.
+    for (let i = 0; i < 5; i += 1) {
+      const sx = (hash01(enemy.id * 7.3 + i * 3.1) - 0.5) * width * 1.35;
+      const sy =
+        -height * (0.3 + hash01(enemy.id * 5.1 + i * 1.9) * 0.9) +
+        Math.sin(now * 0.004 + i * 1.7 + enemy.id) * 2;
+      const alpha = 0.35 + 0.55 * Math.abs(Math.sin(now * 0.005 + i * 2.3));
+      ctx.globalAlpha = flash ? 0.95 : alpha;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(sx - 1, sy, 3, 1);
+      ctx.fillRect(sx, sy - 1, 1, 3);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  private drawAntlion(enemy: EnemyEntity, now: number): void {
+    const ctx = this.ctx;
+    const width = Math.max(20, enemy.width);
+    const height = Math.max(16, enemy.height);
+    const cx = enemy.x + width / 2;
+    const footY = enemy.y + height;
+    const flash = this.enemyFlash(enemy);
+    const dir = enemy.facing;
+    const snap = Math.abs(Math.sin(now * 0.012 + enemy.id * 1.9));
+    const scuttle = Math.sin(now * 0.013 + enemy.id) * 1.6;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(cx, footY + 1, width * 0.46, 2.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(cx, footY - height * 0.42);
+    ctx.scale(dir, 1);
+
+    // Six skittering desert legs.
+    ctx.strokeStyle = flash ? '#f8fafc' : '#92400e';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 3; i += 1) {
+      const legY = i * height * 0.16 - height * 0.08;
+      const swing = Math.sin(now * 0.014 + i * 2.1 + enemy.id) * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-width * 0.16, legY);
+      ctx.lineTo(-width * 0.42, legY + height * 0.18 + swing);
+      ctx.lineTo(-width * 0.52, legY + height * 0.4 + swing + scuttle * 0.3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(width * 0.16, legY);
+      ctx.lineTo(width * 0.42, legY + height * 0.18 - swing);
+      ctx.lineTo(width * 0.52, legY + height * 0.4 - swing + scuttle * 0.3);
+      ctx.stroke();
+    }
+
+    // Golden-amber segmented abdomen.
+    const abdomen = ctx.createRadialGradient(
+      -width * 0.2,
+      -height * 0.3,
+      1,
+      0,
+      0,
+      width * 0.62,
+    );
+    abdomen.addColorStop(0, flash ? '#ffffff' : '#fde68a');
+    abdomen.addColorStop(0.5, flash ? '#f8fafc' : '#f59e0b');
+    abdomen.addColorStop(1, flash ? '#cbd5e1' : '#92400e');
+    ctx.fillStyle = abdomen;
+    ctx.beginPath();
+    ctx.ellipse(-width * 0.08, 0, width * 0.42, height * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.9)' : 'rgba(120, 53, 15, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Chitin segment ridges.
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.6)' : 'rgba(180, 83, 9, 0.6)';
+    for (let i = 1; i <= 3; i += 1) {
+      const segX = -width * 0.08 + i * width * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(segX, -height * 0.22);
+      ctx.quadraticCurveTo(segX + 2, 0, segX, height * 0.22);
+      ctx.stroke();
+    }
+
+    // Broad head plate.
+    ctx.fillStyle = flash ? '#f1f5f9' : '#d97706';
+    ctx.beginPath();
+    ctx.ellipse(width * 0.32, -height * 0.02, width * 0.2, height * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#ffffff' : '#78350f';
+    ctx.stroke();
+
+    // Snapping pincer mandibles, animated open and closed.
+    const spread = height * (0.16 + snap * 0.3);
+    ctx.strokeStyle = flash ? '#ffffff' : '#fbbf24';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(width * 0.46, -height * 0.04);
+    ctx.quadraticCurveTo(
+      width * 0.68,
+      -spread,
+      width * 0.84,
+      -spread * 0.36,
+    );
+    ctx.moveTo(width * 0.46, height * 0.08);
+    ctx.quadraticCurveTo(
+      width * 0.68,
+      spread,
+      width * 0.84,
+      spread * 0.36,
+    );
+    ctx.stroke();
+    ctx.strokeStyle = flash ? '#e2e8f0' : '#92400e';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.8, -spread * 0.4);
+    ctx.lineTo(width * 0.9, -spread * 0.18);
+    ctx.moveTo(width * 0.8, spread * 0.4);
+    ctx.lineTo(width * 0.9, spread * 0.18);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+
+    // Glossy black eyes and antennae.
+    ctx.fillStyle = flash ? '#334155' : '#0c0a09';
+    ctx.beginPath();
+    ctx.arc(width * 0.28, -height * 0.12, 2, 0, Math.PI * 2);
+    ctx.arc(width * 0.38, -height * 0.1, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.fillRect(Math.round(width * 0.27), Math.round(-height * 0.14), 1, 1);
+    ctx.fillRect(Math.round(width * 0.37), Math.round(-height * 0.12), 1, 1);
+
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.85)' : '#a16207';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.4, -height * 0.16);
+    ctx.lineTo(width * 0.56, -height * 0.36);
+    ctx.moveTo(width * 0.44, -height * 0.12);
+    ctx.lineTo(width * 0.64, -height * 0.24);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  private drawHornet(enemy: EnemyEntity, now: number): void {
+    const ctx = this.ctx;
+    const width = Math.max(18, enemy.width);
+    const height = Math.max(14, enemy.height);
+    const cx = enemy.x + width / 2;
+    const cy = enemy.y + height / 2;
+    const flash = this.enemyFlash(enemy);
+    const dir = enemy.facing;
+    const hover = Math.sin(now * 0.008 + enemy.id * 1.4) * 2.2;
+    const flap = Math.sin(now * 0.05 + enemy.id * 2.3);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+    ctx.beginPath();
+    ctx.ellipse(cx, enemy.y + height + 1, width * 0.34, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.translate(cx, cy + hover);
+    ctx.scale(dir, 1);
+
+    // Rapidly flapping translucent wings (two pairs).
+    ctx.save();
+    ctx.globalAlpha = 0.34 + 0.26 * Math.abs(flap);
+    ctx.fillStyle = flash ? '#ffffff' : '#e0f2fe';
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.8)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 2; i += 1) {
+      ctx.save();
+      ctx.rotate(-0.5 + i * 0.32 + flap * 0.22);
+      ctx.beginPath();
+      ctx.ellipse(-width * 0.08 - i * 3, -height * 0.46, width * 0.34, height * 0.16, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      ctx.rotate(-0.36 + i * 0.3 - flap * 0.22);
+      ctx.beginPath();
+      ctx.ellipse(width * 0.02 + i * 3, -height * 0.42, width * 0.28, height * 0.13, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Striped abdomen: yellow base with black bands.
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(-width * 0.16, 0, width * 0.42, height * 0.3, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = flash ? '#ffffff' : '#facc15';
+    ctx.fillRect(-width * 0.7, -height * 0.4, width * 1.1, height * 0.8);
+    ctx.fillStyle = flash ? '#334155' : '#1c1917';
+    for (let i = 0; i < 4; i += 1) {
+      const bandX = -width * (0.44 - i * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(bandX, -height * 0.34);
+      ctx.lineTo(bandX + width * 0.07, -height * 0.34);
+      ctx.lineTo(bandX + width * 0.03, height * 0.34);
+      ctx.lineTo(bandX - width * 0.04, height * 0.34);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.9)' : 'rgba(120, 53, 15, 0.75)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(-width * 0.16, 0, width * 0.42, height * 0.3, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Thorax and head.
+    ctx.fillStyle = flash ? '#f1f5f9' : '#292524';
+    ctx.beginPath();
+    ctx.ellipse(width * 0.16, -height * 0.02, width * 0.18, height * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = flash ? '#ffffff' : '#facc15';
+    ctx.beginPath();
+    ctx.ellipse(width * 0.32, -height * 0.04, width * 0.15, height * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#cbd5e1' : '#78350f';
+    ctx.stroke();
+
+    // Compound eyes and antennae.
+    ctx.fillStyle = flash ? '#1e293b' : '#0c0a09';
+    ctx.beginPath();
+    ctx.ellipse(width * 0.38, -height * 0.1, width * 0.06, height * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.fillRect(Math.round(width * 0.36), Math.round(-height * 0.14), 1, 1);
+    ctx.strokeStyle = flash ? 'rgba(255, 255, 255, 0.85)' : '#57534e';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.4, -height * 0.16);
+    ctx.quadraticCurveTo(width * 0.52, -height * 0.3, width * 0.58, -height * 0.2);
+    ctx.stroke();
+
+    // Sharp venomous stinger at the rear.
+    ctx.fillStyle = flash ? '#e2e8f0' : '#292524';
+    ctx.beginPath();
+    ctx.moveTo(-width * 0.5, -height * 0.08);
+    ctx.lineTo(-width * 0.7, 0);
+    ctx.lineTo(-width * 0.5, height * 0.08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#ffffff' : '#a8a29e';
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
   private drawEnemyHealth(enemy: EnemyEntity): void {
     if (enemy.hp >= enemy.maxHp) {
       return;
@@ -2806,7 +3193,13 @@ export class GameRenderer {
               ? 28
               : selected.itemId === 'excalibur'
                 ? 27
-                : selected.itemId === 'bee_gun'
+                : selected.itemId === 'blade_of_grass'
+                  ? 27
+                  : selected.itemId === 'ice_blade'
+                    ? 23
+                    : selected.itemId === 'mandible_blade'
+                      ? 21
+                      : selected.itemId === 'bee_gun'
                   ? 20
           : selected.itemId === 'molten_sword'
             ? 25
@@ -5534,6 +5927,24 @@ export class GameRenderer {
           case TileType.AdamantiteOre:
             color = '#fb7185';
             break;
+          case TileType.SnowBlock:
+            color = '#e2e8f0';
+            break;
+          case TileType.IceBlock:
+            color = '#7dd3fc';
+            break;
+          case TileType.SandBlock:
+            color = '#fcd34d';
+            break;
+          case TileType.SandstoneBlock:
+            color = '#d97706';
+            break;
+          case TileType.JungleGrass:
+            color = '#22c55e';
+            break;
+          case TileType.MudBlock:
+            color = '#57413c';
+            break;
           default:
             break;
         }
@@ -5623,21 +6034,45 @@ export class GameRenderer {
     const inUnderworld =
       playerTileY >=
       (state.world.underworldStartY ?? UNDERWORLD_START_Y) - 4;
-    const corruptionStart = state.world.corruptionStartX;
-    const inCorruption =
-      corruptionStart !== undefined && playerTile >= corruptionStart;
+    const surfaceY =
+      state.world.surfaceHeights[playerTile] ?? state.world.height;
+    const underground = playerTileY > surfaceY + 8;
+    const biome = getBiomeAtTile(state.world, playerTile, playerTileY);
+    const effectiveWeather = getEffectiveWeather(
+      state.weather,
+      biome,
+      underground,
+    );
+    const biomeAccent =
+      biome === 'snow'
+        ? '#bae6fd'
+        : biome === 'desert'
+          ? '#fde68a'
+          : biome === 'jungle'
+            ? '#86efac'
+            : biome === 'corruption'
+              ? '#d8b4fe'
+              : biome === 'underworld'
+                ? '#fca5a5'
+                : biome === 'dungeon'
+                  ? '#cbd5e1'
+                  : '#86efac';
+    const biomeText = `${getBiomeLabel(biome)}${
+      effectiveWeather !== 'clear'
+        ? ` · ${getWeatherLabel(effectiveWeather)}`
+        : ''
+    }`;
     ctx.textAlign = 'right';
+    ctx.fillStyle = biomeAccent;
     if (inUnderworld) {
       ctx.save();
       ctx.font = 'bold 14px "Segoe UI", "Microsoft YaHei", sans-serif';
       ctx.shadowColor = '#ef4444';
       ctx.shadowBlur = 9;
-      ctx.fillStyle = '#fb923c';
-      ctx.fillText('地狱', panelX + panelW - 10, panelY + 18);
+      ctx.fillText(biomeText, panelX + panelW - 10, panelY + 18);
       ctx.restore();
     } else {
-      ctx.fillStyle = inCorruption ? '#d8b4fe' : '#86efac';
-      ctx.fillText(inCorruption ? '腐化之地' : '森林', panelX + panelW - 10, panelY + 17);
+      ctx.fillText(biomeText, panelX + panelW - 10, panelY + 17);
     }
     ctx.textAlign = 'left';
 

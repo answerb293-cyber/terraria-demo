@@ -384,6 +384,22 @@ function getHeldItemLightSpec(
         bloomRadius: swinging ? 50 : 38,
         bloomAlpha: swinging ? 0.54 : 0.36,
       };
+    case 'ice_blade':
+      return {
+        radius: swinging ? 6.8 : 5.6,
+        strength: swinging ? 0.90 : 0.74,
+        sprite: 'muramasa',
+        bloomRadius: swinging ? 58 : 42,
+        bloomAlpha: swinging ? 0.62 : 0.42,
+      };
+    case 'blade_of_grass':
+      return {
+        radius: swinging ? 8.0 : 6.4,
+        strength: swinging ? 0.94 : 0.80,
+        sprite: 'terra',
+        bloomRadius: swinging ? 68 : 48,
+        bloomAlpha: swinging ? 0.68 : 0.46,
+      };
     default:
       return null;
   }
@@ -502,6 +518,13 @@ const PROJ_SPEC_THORN_BALL: DynamicLightBloomSpec = {
   bloomRadius: 44,
   bloomAlpha: 0.68,
 };
+const PROJ_SPEC_ICE_BOLT: DynamicLightBloomSpec = {
+  radius: 5.8,
+  strength: 0.86,
+  sprite: 'muramasa',
+  bloomRadius: 44,
+  bloomAlpha: 0.72,
+};
 
 function getProjectileLightSpec(
   kind: ProjectileKind | undefined,
@@ -541,6 +564,8 @@ function getProjectileLightSpec(
       return PROJ_SPEC_PLANTERA_PROJ;
     case 'thorn_ball':
       return PROJ_SPEC_THORN_BALL;
+    case 'ice_bolt':
+      return PROJ_SPEC_ICE_BOLT;
     default:
       return null;
   }
@@ -962,6 +987,12 @@ export function renderColoredLightBlooms(
       case TileType.AdamantiteOre: {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.5 + tx * 2.4 + ty * 0.8);
         drawGlowStamp(ctx, 'adamantite', cx, cy, 26 + pulse * 5, 0.46 + pulse * 0.20);
+        break;
+      }
+      case TileType.IceBlock: {
+        // Barely-there cold shimmer so huge ice caverns stay readable.
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.0 + tx * 1.3 + ty * 0.9);
+        drawGlowStamp(ctx, 'muramasa', cx, cy, 18 + pulse * 4, 0.10 + pulse * 0.05);
         break;
       }
       case TileType.ChestTile: {

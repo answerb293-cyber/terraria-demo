@@ -1,5 +1,5 @@
 import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
-import type { GameState } from '../types';
+import type { BiomeId, GameState, WorldData } from '../types';
 
 /**
  * Blend weights for the day/night and biome parallax backdrop.
@@ -16,6 +16,12 @@ export interface ParallaxWeights {
   dungeonWeight: number;
   /** 0..1, smoothly rising just above the underworld ceiling. */
   underworldWeight: number;
+  /** 0..1, full inside the snow band, smoothly fading over 12 tiles. */
+  snowWeight: number;
+  /** 0..1, full inside the desert band, smoothly fading over 12 tiles. */
+  desertWeight: number;
+  /** 0..1, full inside the jungle band, smoothly fading over 12 tiles. */
+  jungleWeight: number;
   /** 0..1, warm dusk/dawn tint. */
   duskFactor: number;
   /** 0..1, full night factor. */
@@ -34,6 +40,8 @@ const NIGHT_FULL = 0.7;
 const DAWN_START = 0.95;
 const DUSK_HALF_WIDTH = 0.12;
 const DAWN_WARM_START = 0.94;
+/** Width in tiles of the smooth cosmetic blend either side of a biome band. */
+const BIOME_BLEND_TILES = 12;
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -47,6 +55,25 @@ function smoothstep(value: number): number {
 function wrap01(value: number): number {
   const wrapped = value % 1;
   return wrapped < 0 ? wrapped + 1 : wrapped;
+}
+
+/**
+ * Full weight inside `[start, end]`, easing smoothly to zero across a
+ * 12-tile band outside each edge. Legacy worlds without bounds yield 0.
+ */
+function biomeBandWeight(
+  tx: number,
+  start: number | undefined,
+  end: number | undefined,
+): number {
+  if (start === undefined || end === undefined) {
+    return 0;
+  }
+  const fadeIn = smoothstep(
+    (tx - (start - BIOME_BLEND_TILES)) / BIOME_BLEND_TILES,
+  );
+  const fadeOut = 1 - smoothstep((tx - end) / BIOME_BLEND_TILES);
+  return clamp01(fadeIn * fadeOut);
 }
 
 /**
@@ -108,6 +135,23 @@ export function computeParallaxWeights(state: GameState): ParallaxWeights {
       (UNDERWORLD_FADE_START - UNDERWORLD_FADE_END),
   );
 
+  // v1.0.0 surface biomes: purely horizontal cosmetic blends.
+  const snowWeight = biomeBandWeight(
+    camTx,
+    state.world.snowStartX,
+    state.world.snowEndX,
+  );
+  const desertWeight = biomeBandWeight(
+    camTx,
+    state.world.desertStartX,
+    state.world.desertEndX,
+  );
+  const jungleWeight = biomeBandWeight(
+    camTx,
+    state.world.jungleStartX,
+    state.world.jungleEndX,
+  );
+
   const t = wrap01(state.time.dayTime);
 
   // Night is full between 0.70 and 0.95, easing in at dusk and out at dawn.
@@ -126,9 +170,76 @@ export function computeParallaxWeights(state: GameState): ParallaxWeights {
     corruptionWeight: clamp01(corruptionWeight),
     dungeonWeight: clamp01(dungeonWeight),
     underworldWeight: clamp01(underworldWeight),
+    snowWeight,
+    desertWeight,
+    jungleWeight,
     duskFactor,
     nightFactor,
   };
+}
+
+/**
+ * Classifies a tile with the same precedence the renderer uses for weather,
+ * ambience and biome labels. Bounds are optional so legacy worlds still work.
+ */
+export function getBiomeAtTile(
+  world: WorldData,
+  tx: number,
+  ty: number,
+): BiomeId {
+  if (ty >= (world.underworldStartY ?? UNDERWORLD_START_Y) - 4) {
+    return 'underworld';
+  }
+  if (
+    world.dungeonEntranceX !== undefined &&
+    Math.abs(tx - world.dungeonEntranceX) <= 20 &&
+    ty >= (world.dungeonEntranceY ?? 52) - 10
+  ) {
+    return 'dungeon';
+  }
+  if (world.corruptionStartX !== undefined && tx >= world.corruptionStartX) {
+    return 'corruption';
+  }
+  if (
+    world.snowStartX !== undefined &&
+    world.snowEndX !== undefined &&
+    tx >= world.snowStartX &&
+    tx <= world.snowEndX
+  ) {
+    return 'snow';
+  }
+  if (
+    world.desertStartX !== undefined &&
+    world.desertEndX !== undefined &&
+    tx >= world.desertStartX &&
+    tx <= world.desertEndX
+  ) {
+    return 'desert';
+  }
+  if (
+    world.jungleStartX !== undefined &&
+    world.jungleEndX !== undefined &&
+    tx >= world.jungleStartX &&
+    tx <= world.jungleEndX
+  ) {
+    return 'jungle';
+  }
+  return 'forest';
+}
+
+const BIOME_LABELS: Record<BiomeId, string> = {
+  forest: '森林',
+  snow: '雪原',
+  desert: '沙漠',
+  jungle: '丛林',
+  corruption: '腐化',
+  dungeon: '地牢',
+  underworld: '地狱',
+};
+
+/** Localised display name for HUD / weather banners. */
+export function getBiomeLabel(biome: BiomeId): string {
+  return BIOME_LABELS[biome];
 }
 
 /**

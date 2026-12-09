@@ -33,6 +33,13 @@ export const enum TileType {
   // v0.5.0 Hardmode ores
   MythrilOre = 27,
   AdamantiteOre = 28,
+  // v1.0.0 Biomes (Snow, Desert, Jungle)
+  SnowBlock = 29,
+  IceBlock = 30,
+  SandBlock = 31,
+  SandstoneBlock = 32,
+  JungleGrass = 33,
+  MudBlock = 34,
 }
 
 export const enum WallType {
@@ -136,7 +143,17 @@ export type ItemId =
   | 'honey_comb'
   | 'plantera_bulb'
   | 'seedler'
-  | 'spore_sac';
+  | 'spore_sac'
+  // v1.0.0 Biomes & Weather gear/blocks
+  | 'snow_block'
+  | 'ice_block'
+  | 'sand_block'
+  | 'sandstone_block'
+  | 'mud_block'
+  | 'frost_core'
+  | 'ice_blade'
+  | 'mandible_blade'
+  | 'blade_of_grass';
 
 export type ItemCategory =
   | 'block'
@@ -235,6 +252,12 @@ export interface WorldData {
   storageChests?: StorageChestData[];
   dungeonEntranceX?: number;
   dungeonEntranceY?: number;
+  snowStartX?: number;
+  snowEndX?: number;
+  desertStartX?: number;
+  desertEndX?: number;
+  jungleStartX?: number;
+  jungleEndX?: number;
 }
 
 export interface MiningTarget {
@@ -296,7 +319,14 @@ export interface DropEntity {
   life: number;
 }
 
-export type EnemyKind = 'slime' | 'zombie' | 'eye_minion' | 'eater';
+export type EnemyKind =
+  | 'slime'
+  | 'zombie'
+  | 'eye_minion'
+  | 'eater'
+  | 'ice_slime'
+  | 'antlion'
+  | 'hornet';
 
 export interface EnemyEntity {
   id: number;
@@ -777,7 +807,8 @@ export type ProjectileKind =
   | 'thorn_ball'
   | 'seedler_nut'
   | 'seedler_shard'
-  | 'spore_orb';
+  | 'spore_orb'
+  | 'ice_bolt';
 
 export interface ProjectileEntity {
   id: number;
@@ -843,6 +874,26 @@ export interface FishingBobberState {
   bobPhase: number;
 }
 
+export type BiomeId =
+  | 'forest'
+  | 'snow'
+  | 'desert'
+  | 'jungle'
+  | 'corruption'
+  | 'dungeon'
+  | 'underworld';
+
+export type WeatherKind = 'clear' | 'rain' | 'blizzard' | 'sandstorm';
+
+export interface WeatherState {
+  kind: WeatherKind;
+  intensity: number; // 0..1
+  windSpeed: number; // -1..1
+  timer: number;
+  nextChangeTimer: number;
+  lightningFlash: number; // 0..1 brief flash during heavy rain
+}
+
 export interface GameState {
   world: WorldData;
   player: PlayerState;
@@ -892,4 +943,5 @@ export interface GameState {
   statusMessage: string;
   statusMessageTimer: number;
   fishingBobber?: FishingBobberState | null;
+  weather?: WeatherState;
 }
