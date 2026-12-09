@@ -3,6 +3,7 @@ import { TileType, type WorldData } from '../types';
 
 const LOCAL_MARGIN = 14;
 const AIR_ATTENUATION = 0.08;
+const WATER_ATTENUATION = 0.14;
 const OPAQUE_ATTENUATION = 0.24;
 const MIN_LIGHT = 0.04;
 const EPSILON = 1e-4;
@@ -117,10 +118,14 @@ export function updateLighting(
         continue;
       }
       const lastSkyY = Math.min(surface, endY);
+      let skyLight = ambient;
       for (let y = startY; y <= lastSkyY; y++) {
         const tile = tiles[y * width + x] as TileType;
         const def = TILE_DEFS[tile];
-        light[y * width + x] = ambient;
+        if (tile === TileType.WaterTile) {
+          skyLight = Math.max(MIN_LIGHT, skyLight - WATER_ATTENUATION);
+        }
+        light[y * width + x] = skyLight;
         enqueue(worldToLocal(x, y));
         if (def.opaque) {
           break;
@@ -178,9 +183,12 @@ export function updateLighting(
 
       const neighbourIndex = ny * width + nx;
       const neighbourTile = tiles[neighbourIndex] as TileType;
-      const attenuation = TILE_DEFS[neighbourTile].opaque
-        ? OPAQUE_ATTENUATION
-        : AIR_ATTENUATION;
+      const attenuation =
+        neighbourTile === TileType.WaterTile
+          ? WATER_ATTENUATION
+          : TILE_DEFS[neighbourTile].opaque
+            ? OPAQUE_ATTENUATION
+            : AIR_ATTENUATION;
       const nextLight = current - attenuation;
       if (nextLight < MIN_LIGHT || nextLight <= light[neighbourIndex] + EPSILON) {
         continue;

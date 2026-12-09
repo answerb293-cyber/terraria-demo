@@ -1268,6 +1268,45 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       // A solid dirt floor keeps the water from draining into the caves.
       setTile(world, x, poolSurface + depth, TileType.Dirt);
     }
+
+    // The rim clearing deletes trunks at startX - 1 / endX + 1, which can leave
+    // a disembodied strip of leaves hovering at the next column out. Only sweep
+    // those margin columns when no trunk remains in or beside them, so intact
+    // trees just outside the pool keep their full canopy.
+    const marginCols = [startX - 2, endX + 2];
+    for (const mx of marginCols) {
+      if (mx < 0 || mx >= WORLD_WIDTH) {
+        continue;
+      }
+      const height = heights[mx];
+      if (height <= 0) {
+        continue;
+      }
+      const hasTrunkInColumn = (col: number): boolean => {
+        if (col < 0 || col >= WORLD_WIDTH) {
+          return false;
+        }
+        const limit = Math.min(height, heights[col]);
+        for (let y = 0; y < limit; y += 1) {
+          if (getTile(world, col, y) === TileType.TreeTrunk) {
+            return true;
+          }
+        }
+        return false;
+      };
+      if (
+        hasTrunkInColumn(mx) ||
+        hasTrunkInColumn(mx - 1) ||
+        hasTrunkInColumn(mx + 1)
+      ) {
+        continue;
+      }
+      for (let y = 0; y < height; y += 1) {
+        if (getTile(world, mx, y) === TileType.TreeLeaves) {
+          setTile(world, mx, y, TileType.Air);
+        }
+      }
+    }
   };
 
   // Both pools are kept inside the forest apron between the snow band, the

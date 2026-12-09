@@ -81,6 +81,17 @@ import {
 } from './TownNpcSprites';
 import { drawSolarWings } from './ZenithVfx';
 import { SpriteAtlas } from './SpriteAtlas';
+import {
+  drawTerrariaTileFraming,
+  drawTerrariaTreeCanopies,
+  drawTerrariaTreeTrunkTile,
+} from './TerrariaVisuals';
+import {
+  computeEntitySubmersion,
+  drawEntityUnderwaterTint,
+  drawLitWaterBackdrop,
+  drawLitWaterForeground,
+} from './WaterVisuals';
 import { resolveWorldHoverPrompt } from '../ui/HoverPrompt';
 import {
   drawInvasionEnemy,
@@ -105,6 +116,14 @@ interface Star {
   y: number;
   size: number;
   phase: number;
+}
+
+interface WorldPassInfo {
+  startTx: number;
+  endTx: number;
+  startTy: number;
+  endTy: number;
+  emitters: LightEmitterTile[];
 }
 
 const WALL_HALF_WIDTH = 34;
@@ -425,8 +444,7 @@ export class GameRenderer {
     const camX = Math.floor(camera.x);
     const camY = Math.floor(camera.y);
     this.ctx.translate(-camX + shakeX, -camY + shakeY);
-    this.drawWorldTiles(state);
-    this.drawHover(state, mouseWorldX, mouseWorldY);
+    const worldPass = this.drawWorldTiles(state);
     this.drawDrops(state, now);
     drawPylons(this.ctx, state, now);
     drawSkyIslandsShrines(this.ctx, state, now);
@@ -450,8 +468,44 @@ export class GameRenderer {
     drawMoonLord(this.ctx, state, now);
     this.drawWormBoss(state);
     this.drawWallBoss(state);
+
+    // Foreground water veil & animated meniscus crest over submerged entities.
+    drawLitWaterForeground(
+      this.ctx,
+      state,
+      worldPass.startTx,
+      worldPass.endTx,
+      worldPass.startTy,
+      worldPass.endTy,
+      now,
+    );
+
+    // Smooth dynamic lightmap after entities & water so characters darken
+    // authentically in caves, at night and in deep water.
+    renderSmoothDynamicLightmap(
+      this.ctx,
+      this.lightCanvas,
+      this.lightCtx,
+      state,
+      worldPass.startTx,
+      worldPass.endTx,
+      worldPass.startTy,
+      worldPass.endTy,
+      now,
+    );
+
+    // Additive colored light blooms on top of the darkness so torches, lava,
+    // weapons and eyes shine brightly.
+    renderColoredLightBlooms(
+      this.ctx,
+      state,
+      worldPass.emitters,
+      now,
+    );
+
     this.drawParticles(state);
     this.drawFloatingTexts(state);
+    this.drawHover(state, mouseWorldX, mouseWorldY);
     this.ctx.restore();
 
     renderAtmosphericPostLighting(this.ctx, state, viewWidth, viewHeight, now);
@@ -1603,17 +1657,23 @@ export class GameRenderer {
         }
 
         // Only static, non-animated foreground sprites are cached here.
-        if (
+        // Organic tree canopies sway in world space, so square leaf tiles are
+        // never blitted; trunks use the dedicated pixel-art trunk renderer.
+        if (tile === TileType.TreeTrunk) {
+          drawTerrariaTreeTrunkTile(ctx, world, tx, ty, screenX, screenY);
+        } else if (
           tile !== TileType.Air &&
           tile !== TileType.WaterTile &&
           tile !== TileType.LavaTile &&
           tile !== TileType.Torch &&
-          tile !== TileType.Campfire
+          tile !== TileType.Campfire &&
+          tile !== TileType.TreeLeaves
         ) {
           const sprite = this.atlas.getTileSprite(tile);
           if (sprite) {
             ctx.drawImage(sprite, screenX, screenY, TILE_SIZE, TILE_SIZE);
           }
+          drawTerrariaTileFraming(ctx, world, tx, ty, screenX, screenY);
         }
       }
     }
@@ -1621,7 +1681,7 @@ export class GameRenderer {
     return canvas;
   }
 
-  private drawWorldTiles(state: GameState): void {
+  private drawWorldTiles(state: GameState): WorldPassInfo {
     const { world } = state;
     const camera = state.camera;
     const camX = Math.floor(camera.x);
@@ -1639,7 +1699,6 @@ export class GameRenderer {
     const ctx = this.ctx;
     const emitters: LightEmitterTile[] = [];
     const nowMs = performance.now();
-    const waveTime = nowMs * 0.001;
     const walls = world.walls;
     const playerTy = Math.floor(
       (state.player.y + state.player.height / 2) / TILE_SIZE,
@@ -1663,6 +1722,18 @@ export class GameRenderer {
       }
       ctx.drawImage(surface, chunk.minTx * TILE_SIZE, chunk.minTy * TILE_SIZE);
     }
+
+    // Organic swaying pixel-art canopies are drawn in world space above the
+    // baked terrain, immediately after the static chunks.
+    drawTerrariaTreeCanopies(
+      ctx,
+      state,
+      startTx,
+      endTx,
+      startTy,
+      endTy,
+      nowMs,
+    );
 
     // Lightweight viewport overlay: animated tiles, underworld haze and the
     // dynamic light emitter collection all stay per-frame.
@@ -1710,7 +1781,6 @@ export class GameRenderer {
         }
 
         if (
-          tile === TileType.WaterTile ||
           tile === TileType.LavaTile ||
           tile === TileType.Torch ||
           tile === TileType.Campfire
@@ -1718,40 +1788,6 @@ export class GameRenderer {
           const sprite = this.atlas.getTileSprite(tile);
           if (sprite) {
             ctx.drawImage(sprite, screenX, screenY, TILE_SIZE, TILE_SIZE);
-          }
-        }
-
-        if (tile === TileType.WaterTile) {
-          // Crystal-clear, slightly translucent water painted with three flat
-          // bands. No per-tile gradient allocations while the animated surface
-          // ripple below stays crisp.
-          ctx.fillStyle = 'rgba(14, 165, 233, 0.52)';
-          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
-          ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
-          ctx.fillRect(screenX, screenY, TILE_SIZE, 4);
-          ctx.fillStyle = 'rgba(3, 105, 161, 0.24)';
-          ctx.fillRect(screenX, screenY + TILE_SIZE - 4, TILE_SIZE, 4);
-
-          const above =
-            ty > 0
-              ? (world.tiles[(ty - 1) * world.width + tx] as TileType)
-              : TileType.Air;
-          if (above === TileType.Air) {
-            ctx.strokeStyle = 'rgba(240, 249, 255, 0.82)';
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            for (let px = 0; px <= TILE_SIZE; px += 2) {
-              const phase = waveTime * 2.4 + (tx * TILE_SIZE + px) * 0.22;
-              const wy = screenY + 2.4 + Math.sin(phase) * 1.3;
-              if (px === 0) {
-                ctx.moveTo(screenX + px, wy);
-              } else {
-                ctx.lineTo(screenX + px, wy);
-              }
-            }
-            ctx.stroke();
-            ctx.fillStyle = 'rgba(224, 242, 254, 0.5)';
-            ctx.fillRect(screenX + 2, screenY + 5, TILE_SIZE - 4, 1);
           }
         }
 
@@ -1770,11 +1806,10 @@ export class GameRenderer {
       }
     }
 
-    // Pass 2: biome-tinted smooth dynamic lightmap (held weapons, torches & projectiles pierce darkness).
-    renderSmoothDynamicLightmap(
+    // Light-reactive biome water backdrop, painted before entities so
+    // submerged characters are later veiled by the foreground pass.
+    drawLitWaterBackdrop(
       ctx,
-      this.lightCanvas,
-      this.lightCtx,
       state,
       startTx,
       endTx,
@@ -1783,8 +1818,7 @@ export class GameRenderer {
       nowMs,
     );
 
-    // Pass 3: additive colored light blooms for torches, lava, glowing ores, weapons & projectiles.
-    renderColoredLightBlooms(ctx, state, emitters, nowMs);
+    return { startTx, endTx, startTy, endTy, emitters };
   }
 
   private drawHover(state: GameState, mouseWorldX: number, mouseWorldY: number): void {
@@ -2048,6 +2082,27 @@ export class GameRenderer {
         this.drawNpcFallback(npc, x, y, width, height, now);
       }
       ctx.restore();
+
+      // Submerged NPCs receive the same water veil as the player before the
+      // floating nameplate pass.
+      const submersion = computeEntitySubmersion(
+        state,
+        npc.x,
+        npc.y,
+        npc.width,
+        npc.height,
+      );
+      if (submersion.inWater) {
+        drawEntityUnderwaterTint(
+          ctx,
+          submersion,
+          npc.x,
+          npc.y,
+          npc.width,
+          npc.height,
+          now,
+        );
+      }
 
       // Nameplates are collected and drawn in a second pass so sprites never
       // cover text and clustered town NPCs can be de-overlapped vertically.
@@ -3678,6 +3733,24 @@ export class GameRenderer {
       ctx.fillRect(x, barY + 1, Math.max(0, Math.round((barWidth - 2) * ratio)), 1);
     }
     ctx.globalAlpha = 1;
+    const submersion = computeEntitySubmersion(
+      state,
+      p.x,
+      p.y,
+      p.width,
+      p.height,
+    );
+    if (submersion.inWater) {
+      drawEntityUnderwaterTint(
+        ctx,
+        submersion,
+        p.x,
+        p.y,
+        p.width,
+        p.height,
+        performance.now(),
+      );
+    }
     ctx.restore();
   }
 
@@ -6632,25 +6705,6 @@ export class GameRenderer {
     ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.fillText(`防御 ${defense}`, panelX + panelW - 10, panelY + 63);
     ctx.textAlign = 'left';
-
-    // Compact control hint, shortened on narrow screens to stay in the viewport.
-    const helpLines = compact
-      ? ['A/D 移动 · E 背包 · B 图鉴 · ? 快捷键']
-      : ['A/D 移动 · Space 跳 · E 背包 · B 图鉴 · P 晶塔 · H 查房 · ? 快捷键'];
-    ctx.font = `${compact ? 9 : 10}px "Segoe UI", "Microsoft YaHei", sans-serif`;
-    let helpWidth = 0;
-    for (const line of helpLines) {
-      helpWidth = Math.max(helpWidth, ctx.measureText(line).width);
-    }
-    const lineHeight = compact ? 12 : 14;
-    const helpTop = panelY + panelH + 6;
-    ctx.fillStyle = 'rgba(7, 11, 20, 0.62)';
-    roundedRect(ctx, panelX, helpTop, helpWidth + 14, helpLines.length * lineHeight + 6, 4);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
-    helpLines.forEach((line, index) => {
-      ctx.fillText(line, panelX + 7, helpTop + 12 + index * lineHeight);
-    });
 
     // Hotbar backdrop.
     ctx.fillStyle = 'rgba(5, 9, 16, 0.74)';

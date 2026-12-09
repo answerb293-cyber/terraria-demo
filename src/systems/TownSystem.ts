@@ -65,13 +65,20 @@ const BOMB_DROP_CHANCE = 0.65;
 // Housing diagnosis for the merchant is helpful exactly once per game state.
 const merchantHousingDiagnosed = new WeakSet<GameState>();
 
-const GUIDE_DIALOGUES: string[] = [
+export const GUIDE_DIALOGUES: string[] = [
   '先用木材搭一间有木墙、木门和火把的安全屋，攒够 50 金币后商人就会入住你的安全屋。',
   '带上镐子向下挖矿，收集铜、铁与石头，再回到工作台旁打造更好的武器、护甲和镐子。',
   '向东一直走就是腐化之地，用铜镐以上的镐子挖黑檀石与魔矿，但要小心噬魂怪的围攻。',
   '挖穿灰烬层进入地狱前，记得先向商人购买黑曜石护符，否则岩浆会把你烧成灰。',
   '击败骷髅王后在地狱使用向导巫毒娃娃召唤血肉之墙，先备齐熔岩装备再迎接终局之战！',
+  '随时按 E 打开背包与合成、B 查看图鉴、P 使用晶塔传送、H 检测合格房屋；点击下方【操作与快捷键】可查看完整按键手册！',
+  '水下越深光线越暗，带上火把或发光武器潜入水潭，就能照亮水底秘密！',
 ];
+
+/** Read-only view of the Guide's rotating advice for UI and tests. */
+export function getGuideDialogues(): readonly string[] {
+  return GUIDE_DIALOGUES;
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));

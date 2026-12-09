@@ -21,6 +21,7 @@ import { moveWithCollision, tileIntersectsRect } from '../physics/Collision';
 import { isEntityInActiveSimulation } from '../world/ChunkManager';
 import { GameRenderer } from '../render/Renderer';
 import { SpriteAtlas } from '../render/SpriteAtlas';
+import { computeEntitySubmersion } from '../render/WaterVisuals';
 import {
   addItem,
   consumeHealingItem,
@@ -247,6 +248,8 @@ export class GameEngine {
   private lastLightCameraX = Number.NaN;
   private lastLightCameraY = Number.NaN;
   private lightDirty = true;
+  private playerWasInWater = false;
+  private waterBubbleTimer = 0;
 
   private readonly handleFirstInteraction = (): void => {
     window.removeEventListener('keydown', this.handleFirstInteraction);
@@ -425,6 +428,19 @@ export class GameEngine {
       },
       onTeleportPylon: (biome) => this.handleTeleportPylon(biome),
       onHousingQuery: () => this.handleHousingQuery(),
+      onGuideNextTip: () => {
+        const guide = (this.state.npcs ?? []).find(
+          (npc) => npc.kind === 'guide',
+        );
+        if (guide) {
+          interactWithNpc(
+            this.state,
+            guide.x + guide.width / 2,
+            guide.y + guide.height / 2,
+            this.combatCallbacks,
+          );
+        }
+      },
     });
     this.hud.sync(this.state, this.sound.muted, this.sound.bgmMuted, this.sound.currentTrack);
 
@@ -1204,6 +1220,8 @@ export class GameEngine {
     this.autoSaveTimer = 0;
     this.digSoundTimer = 0;
     this.hermesParticleTimer = 0;
+    this.waterBubbleTimer = 0;
+    this.playerWasInWater = false;
     this.lightingTimer = 0;
     this.lastLightAmbient = Number.NaN;
     this.lastLightCameraX = Number.NaN;
@@ -1494,6 +1512,52 @@ export class GameEngine {
       return;
     }
 
+    const submersion = computeEntitySubmersion(
+      this.state,
+      player.x,
+      player.y,
+      player.width,
+      player.height,
+    );
+
+    // Splash droplets when the player breaks the water line either way.
+    if (submersion.inWater !== this.playerWasInWater) {
+      const splashX = player.x + player.width / 2;
+      const splashY =
+        submersion.waterSurfaceY ?? player.y + player.height - 2;
+      this.spawnParticles(splashX, splashY, '#7dd3fc', 10, 0.85);
+      this.spawnParticles(splashX, splashY, '#e0f2fe', 6, 0.65);
+      this.playerWasInWater = submersion.inWater;
+    }
+
+    // Rising pixel air bubbles while the player is mostly submerged.
+    if (submersion.submersionRatio >= 0.55) {
+      this.waterBubbleTimer -= dt;
+      if (this.waterBubbleTimer <= 0) {
+        this.waterBubbleTimer = 0.45 + Math.random() * 0.35;
+        this.state.particles.push({
+          x:
+            player.x +
+            player.width / 2 +
+            (Math.random() - 0.5) * 6,
+          y: player.y + 4,
+          vx: (Math.random() - 0.5) * 14,
+          vy: -42 - Math.random() * 18,
+          life: 0.72,
+          maxLife: 0.72,
+          size: 2,
+          color: '#e0f2fe',
+          gravity: 0,
+        });
+        if (this.state.particles.length > 520) {
+          this.state.particles.splice(
+            0,
+            this.state.particles.length - 520,
+          );
+        }
+      }
+    }
+
     const jumpPressedEarly =
       this.input.wasPressed('Space') ||
       this.input.wasPressed('KeyW') ||
@@ -1531,6 +1595,10 @@ export class GameEngine {
       player.facing = 1;
     } else {
       player.vx = 0;
+    }
+    if (submersion.inWater) {
+      // Water drag: roughly 78% of dry-land speed.
+      player.vx *= 0.86;
     }
 
     const jumpPressed =
@@ -1585,19 +1653,28 @@ export class GameEngine {
       player.dropThroughTimer = Math.max(0, player.dropThroughTimer - dt);
     }
 
-    const fallSpeedCap = mountedSlime
-      ? MAX_FALL_SPEED * (downHeld ? 1.9 : 1.3)
-      : MAX_FALL_SPEED;
-    const gravityScale = mountedSlime && downHeld ? 1.4 : 1;
-    player.vy = Math.min(
-      fallSpeedCap,
-      player.vy + GRAVITY * gravityScale * dt,
-    );
-
     const jumpHeld =
       this.input.isDown('Space') ||
       this.input.isDown('KeyW') ||
       this.input.isDown('ArrowUp');
+    let fallSpeedCap = mountedSlime
+      ? MAX_FALL_SPEED * (downHeld ? 1.9 : 1.3)
+      : MAX_FALL_SPEED;
+    let gravityScale = mountedSlime && downHeld ? 1.4 : 1;
+    if (submersion.inWater) {
+      // Buoyancy: sink gracefully instead of dropping like a rock, and let
+      // held jump input swim smoothly up out of lakes.
+      gravityScale *= 0.42;
+      fallSpeedCap *= 0.42;
+    }
+    player.vy = Math.min(
+      fallSpeedCap,
+      player.vy + GRAVITY * gravityScale * dt,
+    );
+    if (submersion.inWater && jumpHeld) {
+      player.vy = Math.max(player.vy - 420 * dt, -150);
+    }
+
     const wingThrust = applyWingFlightStep(player, jumpHeld, dt);
     if (wingThrust && Math.random() < 0.55) {
       const solar = hasAccessory(player, 'solar_wings');
@@ -2901,6 +2978,8 @@ export class GameEngine {
     player.miningTarget = null;
     player.swingTimer = 0;
     player.useCooldown = 0;
+    this.playerWasInWater = false;
+    this.waterBubbleTimer = 0;
     this.state.camera.x = clamp(
       player.x + player.width / 2 - this.state.camera.width / 2,
       0,

@@ -1338,7 +1338,11 @@ export function renderSmoothDynamicLightmap(
       const underground = ty > surface;
       const hasWall = walls !== undefined && walls[index] !== WallType.None;
 
-      if (!underground && tile === TileType.Air && !hasWall) {
+      if (
+        !underground &&
+        (tile === TileType.Air || tile === TileType.TreeLeaves) &&
+        !hasWall
+      ) {
         // Keep open sky & parallax backdrop crisp without double-darkening.
         data[ptr + 3] = 0;
         ptr += 4;

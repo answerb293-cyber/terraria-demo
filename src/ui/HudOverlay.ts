@@ -75,6 +75,7 @@ export interface HudActions {
   onClosePylons?: () => void;
   onTeleportPylon?: (biome: PylonBiome) => void;
   onHousingQuery?: () => void;
+  onGuideNextTip?: () => void;
 }
 
 const HUD_CSS = `
@@ -96,8 +97,9 @@ const HUD_CSS = `
   top: 10px;
   right: 12px;
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
   z-index: 60;
   pointer-events: auto;
 }
@@ -132,6 +134,33 @@ const HUD_CSS = `
   border-color: rgba(251, 191, 36, 0.7);
   color: #fde68a;
   background: rgba(48, 38, 14, 0.72);
+}
+.tr-menu-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  min-width: 186px;
+  padding: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 8px;
+  background: rgba(8, 13, 24, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  animation: trMenuIn 110ms ease-out;
+}
+@keyframes trMenuIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.tr-menu-popover button {
+  width: 100%;
+  padding: 5px 8px;
+  text-align: left;
+  white-space: nowrap;
 }
 .tr-toolbar .tr-muted { color: #94a3b8; }
 .tr-now-playing {
@@ -1334,6 +1363,21 @@ const HUD_CSS = `
   background: linear-gradient(180deg, rgba(20, 16, 9, 0.96), rgba(8, 7, 5, 0.97));
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 235, 180, 0.12);
 }
+.tr-dialogue.is-guide {
+  width: min(680px, calc(100vw - 32px));
+  max-width: min(680px, calc(100vw - 32px));
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px 12px 11px;
+  border-color: rgba(214, 168, 74, 0.58);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(40, 30, 15, 0.97), rgba(14, 11, 6, 0.98));
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.58),
+    inset 0 0 26px rgba(120, 80, 20, 0.16),
+    inset 0 1px 0 rgba(253, 230, 138, 0.18);
+}
 .tr-dialogue-name {
   flex: 0 0 auto;
   padding-top: 1px;
@@ -1342,6 +1386,12 @@ const HUD_CSS = `
   font-weight: 700;
   white-space: nowrap;
 }
+.tr-dialogue.is-guide .tr-dialogue-name {
+  color: #ffe9a8;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 10px rgba(251, 191, 36, 0.22), 0 2px 0 #2b1c07;
+}
 .tr-dialogue-text {
   flex: 1;
   min-width: 0;
@@ -1349,11 +1399,87 @@ const HUD_CSS = `
   font-size: 11px;
   line-height: 1.5;
 }
+.tr-dialogue.is-guide .tr-dialogue-text {
+  flex: 0 0 auto;
+  color: #f1e4c8;
+  font-size: 12px;
+  line-height: 1.62;
+}
 .tr-dialogue .tr-close { flex: 0 0 auto; }
+.tr-dialogue.is-guide .tr-dialogue-close {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+}
+.tr-dialogue-tabs {
+  display: none;
+  align-items: center;
+  gap: 4px;
+}
+.tr-dialogue.is-guide .tr-dialogue-tabs { display: flex; }
+.tr-guide-tab {
+  padding: 3px 10px;
+  border: 1px solid rgba(182, 134, 60, 0.36);
+  border-radius: 4px;
+  background: rgba(18, 13, 6, 0.7);
+  color: #b9a071;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+.tr-guide-tab:hover {
+  border-color: rgba(251, 191, 36, 0.62);
+  color: #fde68a;
+}
+.tr-guide-tab.is-active {
+  border-color: rgba(251, 191, 36, 0.72);
+  background: rgba(120, 86, 16, 0.4);
+  color: #ffe9a8;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 200, 0.16);
+}
+.tr-dialogue-tips-foot {
+  display: none;
+  justify-content: flex-end;
+}
+.tr-dialogue.is-guide .tr-dialogue-tips-foot { display: flex; }
+.tr-guide-next {
+  padding: 4px 12px;
+  border: 1px solid rgba(214, 168, 74, 0.62);
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(72, 52, 18, 0.92), rgba(36, 26, 9, 0.94));
+  color: #ffe9a8;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 245, 200, 0.18), 0 2px 0 #0c0904;
+  transition: background 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+.tr-guide-next:hover {
+  border-color: #fde68a;
+  background: linear-gradient(180deg, rgba(102, 74, 26, 0.96), rgba(48, 35, 12, 0.96));
+  color: #fffbe8;
+}
+.tr-dialogue-controls {
+  display: none;
+  max-height: 340px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.tr-dialogue.is-guide .tr-dialogue-controls:not([hidden]) { display: block; }
+.tr-dialogue-controls .tr-hg-wrap {
+  padding: 10px 11px;
+  border-radius: 6px;
+}
 @media (max-width: 560px) {
   .tr-shop-offer { gap: 6px; }
   .tr-shop-price, .tr-shop-buy { min-width: 0; }
   .tr-dialogue { bottom: 80px; }
+  .tr-dialogue.is-guide { bottom: 76px; }
 }
 .tr-checklist-modal {
   position: absolute;
@@ -1566,6 +1692,9 @@ export class HudOverlay {
   private readonly actions: HudActions;
   private readonly root: HTMLDivElement;
   private readonly style: HTMLStyleElement;
+  private readonly toolbar: HTMLDivElement;
+  private readonly menuButton: HTMLButtonElement;
+  private readonly menuPopover: HTMLDivElement;
   private readonly muteButton: HTMLButtonElement;
   private readonly bgmButton: HTMLButtonElement;
   private readonly helpButton: HTMLButtonElement;
@@ -1600,6 +1729,12 @@ export class HudOverlay {
   private readonly dialogue: HTMLDivElement;
   private readonly dialogueName: HTMLDivElement;
   private readonly dialogueText: HTMLDivElement;
+  private readonly dialogueTabs: HTMLDivElement;
+  private readonly guideTipsTab: HTMLButtonElement;
+  private readonly guideControlsTab: HTMLButtonElement;
+  private readonly guideTipsFoot: HTMLDivElement;
+  private readonly guideControls: HTMLDivElement;
+  private activeGuideTab: 'tips' | 'controls' = 'tips';
   private lastShopSignature = '';
   private lastChestSignature = '';
   private lastDialogueSignature = '';
@@ -1641,62 +1776,78 @@ export class HudOverlay {
     this.root.addEventListener('mouseover', this.handleTooltipOver);
     this.root.addEventListener('mouseout', this.handleTooltipOut);
 
-    const toolbar = document.createElement('div');
-    toolbar.className = 'tr-toolbar';
-    this.inventoryButton = this.createToolbarButton('背包(E)', 'inventory');
+    this.toolbar = document.createElement('div');
+    this.toolbar.className = 'tr-toolbar';
+    this.inventoryButton = this.createToolbarButton('背包', 'inventory');
     this.inventoryButton.addEventListener('click', this.actions.onToggleInventory);
-    this.checklistButton = this.createToolbarButton('图鉴(B)', 'checklist');
+    this.checklistButton = this.createToolbarButton('图鉴', 'checklist');
     this.checklistButton.title = '查看 Boss 与 16 NPC 入住条件/住房状态 (B)';
     this.checklistButton.addEventListener('click', () => this.actions.onToggleChecklist?.());
-    this.pylonButton = this.createToolbarButton('晶塔(P)', 'pylons');
+    this.pylonButton = this.createToolbarButton('晶塔', 'pylons');
     this.pylonButton.title = '打开四大生物群落晶塔传送网络 (P)';
     this.pylonButton.addEventListener('click', () => this.actions.onTogglePylons?.());
+    const housingButton = this.createToolbarButton('查房', 'housing-query');
+    housingButton.title = '检测当前房屋是否合格并查询 NPC 入住条件 (H)';
+    housingButton.addEventListener('click', () => this.actions.onHousingQuery?.());
+
+    this.menuPopover = document.createElement('div');
+    this.menuPopover.className = 'tr-menu-popover';
+    this.menuPopover.hidden = true;
+    this.menuPopover.addEventListener('click', () => this.closeMenu());
+
     this.weatherButton = this.createToolbarButton('天气:晴朗', 'weather');
     this.weatherButton.title = '切换动态天气：晴朗 / 暴雨 / 暴风雪 / 沙尘暴 (V)';
     this.weatherButton.addEventListener('click', () => this.actions.onCycleWeather?.());
     this.expertButton = this.createToolbarButton('专家:关', 'expert');
     this.expertButton.title = '切换专家模式：Boss 额外掉落专家宝藏袋';
     this.expertButton.addEventListener('click', () => this.actions.onToggleExpertMode?.());
+    const kitButton = this.createToolbarButton('测试礼包', 'v2-kit');
+    kitButton.title = '一键领取全阶段测试装备、翅膀、天顶剑与 Boss 召唤物';
+    kitButton.addEventListener('click', () => this.actions.onGrantV2Kit?.());
     const saveButton = this.createToolbarButton('保存', 'save');
     saveButton.addEventListener('click', this.actions.onSave);
     const newWorldButton = this.createToolbarButton('新世界', 'new-world');
     newWorldButton.addEventListener('click', this.actions.onNewWorld);
-    const kitButton = this.createToolbarButton('测试礼包', 'v2-kit');
-    kitButton.title = '一键领取全阶段测试装备、翅膀、天顶剑与 Boss 召唤物';
-    kitButton.addEventListener('click', () => this.actions.onGrantV2Kit?.());
-    const housingButton = this.createToolbarButton('查房(H)', 'housing-query');
-    housingButton.title = '检测当前房屋是否合格并查询 NPC 入住条件 (H)';
-    housingButton.addEventListener('click', () => this.actions.onHousingQuery?.());
     this.muteButton = this.createToolbarButton('音效', 'mute');
     this.muteButton.addEventListener('click', this.actions.onToggleMute);
     this.bgmButton = this.createToolbarButton('音乐 开', 'bgm');
     this.bgmButton.title = '切换背景音乐';
     this.bgmButton.addEventListener('click', this.actions.onToggleBgm);
+    // Kept as a detached control so Slash still opens the help overlay without
+    // putting a `?` button in the clean top-right sky cluster.
     this.helpButton = this.createToolbarButton('?', 'help');
     this.helpButton.title = '快捷键与操作指南 (?)';
     this.helpButton.addEventListener('click', () => this.toggleHelp());
 
-    const explorationGroup = document.createElement('div');
-    explorationGroup.className = 'tr-toolbar-group';
-    explorationGroup.append(
-      this.checklistButton,
-      this.pylonButton,
-      this.inventoryButton,
-      housingButton,
-    );
-    const worldGroup = document.createElement('div');
-    worldGroup.className = 'tr-toolbar-group';
-    worldGroup.append(this.weatherButton, this.expertButton, kitButton);
-    const systemGroup = document.createElement('div');
-    systemGroup.className = 'tr-toolbar-group';
-    systemGroup.append(
+    this.menuButton = this.createToolbarButton('菜单 ▾', 'system-menu');
+    this.menuButton.title = '展开世界与系统菜单';
+    this.menuButton.addEventListener('click', (event) => {
+      event.stopPropagation();
+      this.setMenuOpen(this.menuPopover.hidden);
+    });
+
+    this.menuPopover.append(
+      this.weatherButton,
+      this.expertButton,
+      kitButton,
       saveButton,
       newWorldButton,
       this.muteButton,
       this.bgmButton,
-      this.helpButton,
     );
-    toolbar.append(explorationGroup, worldGroup, systemGroup);
+
+    const quickGroup = document.createElement('div');
+    quickGroup.className = 'tr-toolbar-group';
+    quickGroup.append(
+      this.inventoryButton,
+      this.checklistButton,
+      this.pylonButton,
+      housingButton,
+      this.menuButton,
+    );
+    this.toolbar.append(quickGroup, this.menuPopover);
+    document.addEventListener('click', this.handleDocumentClick);
+    document.addEventListener('keydown', this.handleDocumentKeyDown);
 
     this.nowPlaying = document.createElement('div');
     this.nowPlaying.className = 'tr-now-playing';
@@ -1872,17 +2023,52 @@ export class HudOverlay {
     this.dialogue = document.createElement('div');
     this.dialogue.className = 'tr-dialogue';
     this.dialogue.hidden = true;
+    this.dialogue.addEventListener('click', this.handleDialogueClick);
     this.dialogueName = document.createElement('div');
     this.dialogueName.className = 'tr-dialogue-name';
+    this.dialogueTabs = document.createElement('div');
+    this.dialogueTabs.className = 'tr-dialogue-tabs';
+    this.dialogueTabs.hidden = true;
+    this.guideTipsTab = document.createElement('button');
+    this.guideTipsTab.type = 'button';
+    this.guideTipsTab.className = 'tr-guide-tab is-active';
+    this.guideTipsTab.dataset.guideTab = 'tips';
+    this.guideTipsTab.textContent = '冒险提示';
+    this.guideControlsTab = document.createElement('button');
+    this.guideControlsTab.type = 'button';
+    this.guideControlsTab.className = 'tr-guide-tab';
+    this.guideControlsTab.dataset.guideTab = 'controls';
+    this.guideControlsTab.textContent = '操作与快捷键';
+    this.dialogueTabs.append(this.guideTipsTab, this.guideControlsTab);
     this.dialogueText = document.createElement('div');
     this.dialogueText.className = 'tr-dialogue-text';
+    this.guideTipsFoot = document.createElement('div');
+    this.guideTipsFoot.className = 'tr-dialogue-tips-foot';
+    this.guideTipsFoot.hidden = true;
+    const guideNextButton = document.createElement('button');
+    guideNextButton.type = 'button';
+    guideNextButton.className = 'tr-guide-next';
+    guideNextButton.dataset.action = 'guide-next-tip';
+    guideNextButton.textContent = '下一条提示';
+    this.guideTipsFoot.appendChild(guideNextButton);
+    this.guideControls = document.createElement('div');
+    this.guideControls.className = 'tr-dialogue-controls';
+    this.guideControls.hidden = true;
+    this.guideControls.innerHTML = renderHelpGuideHtml();
     const dialogueClose = document.createElement('button');
     dialogueClose.type = 'button';
-    dialogueClose.className = 'tr-close';
+    dialogueClose.className = 'tr-close tr-dialogue-close';
     dialogueClose.textContent = '×';
     dialogueClose.title = '关闭对话 (Esc)';
     dialogueClose.addEventListener('click', this.actions.onCloseDialogue);
-    this.dialogue.append(this.dialogueName, this.dialogueText, dialogueClose);
+    this.dialogue.append(
+      this.dialogueName,
+      this.dialogueTabs,
+      this.dialogueText,
+      this.guideTipsFoot,
+      this.guideControls,
+      dialogueClose,
+    );
 
     this.checklist = document.createElement('div');
     this.checklist.className = 'tr-checklist-modal';
@@ -1956,7 +2142,7 @@ export class HudOverlay {
     this.helpOverlayEl.appendChild(helpPanel);
 
     this.root.append(
-      toolbar,
+      this.toolbar,
       this.nowPlaying,
       this.statusStack,
       this.inventory,
@@ -2365,6 +2551,7 @@ export class HudOverlay {
     }
 
     const dialogue = state.activeDialogue ?? null;
+    const isGuideDialogue = dialogue !== null && dialogue.npcName === '向导';
     const dialogueSignature = dialogue ? `${dialogue.npcName}|${dialogue.text}` : '';
     if (dialogueSignature !== this.lastDialogueSignature) {
       this.lastDialogueSignature = dialogueSignature;
@@ -2372,6 +2559,15 @@ export class HudOverlay {
       if (dialogue) {
         this.dialogueName.textContent = dialogue.npcName;
         this.dialogueText.textContent = dialogue.text;
+        this.dialogue.classList.toggle('is-guide', isGuideDialogue);
+        this.dialogueTabs.hidden = !isGuideDialogue;
+        if (isGuideDialogue) {
+          this.setGuideTab('tips');
+        } else {
+          this.guideTipsFoot.hidden = true;
+          this.guideControls.hidden = true;
+          this.dialogueText.hidden = false;
+        }
       }
     }
 
@@ -2578,6 +2774,8 @@ export class HudOverlay {
   }
 
   destroy(): void {
+    document.removeEventListener('click', this.handleDocumentClick);
+    document.removeEventListener('keydown', this.handleDocumentKeyDown);
     this.inventory.removeEventListener('click', this.handleInventoryClick);
     this.inventory.removeEventListener('contextmenu', this.handleInventoryContextMenu);
     this.checklist.removeEventListener('click', this.handleChecklistClick);
@@ -2585,6 +2783,7 @@ export class HudOverlay {
     this.shop.removeEventListener('click', this.handleShopClick);
     this.chest.removeEventListener('click', this.handleChestClick);
     this.helpOverlayEl.removeEventListener('click', this.handleHelpClick);
+    this.dialogue.removeEventListener('click', this.handleDialogueClick);
     this.root.removeEventListener('mousemove', this.handleTooltipMove);
     this.root.removeEventListener('mouseover', this.handleTooltipOver);
     this.root.removeEventListener('mouseout', this.handleTooltipOut);
@@ -2596,6 +2795,60 @@ export class HudOverlay {
   dispose(): void {
     this.destroy();
   }
+
+  closeMenu(): void {
+    this.setMenuOpen(false);
+  }
+
+  private setMenuOpen(open: boolean): void {
+    this.menuPopover.hidden = !open;
+    this.menuButton.classList.toggle('is-active', open);
+  }
+
+  private readonly handleDocumentClick = (event: MouseEvent): void => {
+    if (this.menuPopover.hidden) {
+      return;
+    }
+    const target = event.target;
+    if (target instanceof Node && this.toolbar.contains(target)) {
+      return;
+    }
+    this.closeMenu();
+  };
+
+  private readonly handleDocumentKeyDown = (event: KeyboardEvent): void => {
+    if ((event.key === 'Escape' || event.key === 'Esc') && !this.menuPopover.hidden) {
+      this.closeMenu();
+    }
+  };
+
+  private setGuideTab(tab: 'tips' | 'controls'): void {
+    this.activeGuideTab = tab;
+    const controlsActive = this.activeGuideTab === 'controls';
+    this.guideTipsTab.classList.toggle('is-active', !controlsActive);
+    this.guideControlsTab.classList.toggle('is-active', controlsActive);
+    this.dialogueText.hidden = controlsActive;
+    this.guideTipsFoot.hidden = controlsActive;
+    this.guideControls.hidden = !controlsActive;
+  }
+
+  private readonly handleDialogueClick = (event: MouseEvent): void => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const tab = target.closest<HTMLElement>('[data-guide-tab]');
+    if (tab) {
+      const value = tab.dataset.guideTab;
+      if (value === 'tips' || value === 'controls') {
+        this.setGuideTab(value);
+      }
+      return;
+    }
+    if (target.closest<HTMLElement>('[data-action="guide-next-tip"]')) {
+      this.actions.onGuideNextTip?.();
+    }
+  };
 
   toggleHelp(): void {
     this.setHelpOpen(this.helpOverlayEl.hidden);
