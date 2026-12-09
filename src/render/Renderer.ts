@@ -106,6 +106,12 @@ import {
   drawTerrariaTreeTrunkTile,
 } from './TerrariaVisuals';
 import {
+  drawMaterialSpecularGlints,
+  drawSkyBirdsOverlay,
+  drawSwayingFoliageAndLife,
+  drawTileMaterialDetail,
+} from './MaterialDetails';
+import {
   computeEntitySubmersion,
   drawEntityUnderwaterTint,
   drawLitWaterBackdrop,
@@ -538,6 +544,19 @@ export class GameRenderer {
     this.drawWormBoss(state);
     this.drawWallBoss(state);
 
+    // Wind-swaying surface foliage and daytime critters, lit by the dynamic
+    // lightmap that is painted immediately afterwards.
+    drawSwayingFoliageAndLife(
+      this.ctx,
+      state,
+      worldPass.startTx,
+      worldPass.endTx,
+      worldPass.startTy,
+      worldPass.endTy,
+      now,
+      getGraphicsSettings(),
+    );
+
     // Foreground water veil & animated meniscus crest over submerged entities.
     drawLitWaterForeground(
       this.ctx,
@@ -570,6 +589,19 @@ export class GameRenderer {
       state,
       worldPass.emitters,
       now,
+    );
+
+    // Crisp metallic ore/gem glints and water-surface shimmer read on top of
+    // the dynamic darkness but stay beneath the spelunker overlay.
+    drawMaterialSpecularGlints(
+      this.ctx,
+      state,
+      worldPass.startTx,
+      worldPass.endTx,
+      worldPass.startTy,
+      worldPass.endTy,
+      now,
+      getGraphicsSettings(),
     );
 
     drawSpelunkerHighlights(
@@ -1020,6 +1052,17 @@ export class GameRenderer {
       this.lastHorizonY,
       getGraphicsSettings(),
       now,
+    );
+
+    // Distant songbird flocks glide through the sky layer, behind all
+    // foreground terrain and scenic silhouettes.
+    drawSkyBirdsOverlay(
+      mainCtx,
+      state,
+      width,
+      height,
+      now,
+      getGraphicsSettings(),
     );
   }
 
@@ -1812,6 +1855,7 @@ export class GameRenderer {
             ctx.drawImage(sprite, screenX, screenY, TILE_SIZE, TILE_SIZE);
           }
           drawTerrariaTileFraming(ctx, world, tx, ty, screenX, screenY);
+          drawTileMaterialDetail(ctx, world, tile, tx, ty, screenX, screenY);
         }
       }
     }

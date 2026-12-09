@@ -26,6 +26,11 @@ export interface GraphicsSettings {
   fogEnabled: boolean; // default true
   fogDensity: number; // 0..1.5 (default 0.72)
   fogHeight: number; // 0.15..0.75 (default 0.42)
+  // 5. Material Micro-Details & Living World Dynamics (v2.2.0)
+  materialDetailEnabled: boolean; // default true
+  specularGlintStrength: number; // 0..1.5 (default 0.85)
+  foliageSwayStrength: number; // 0..1.5 (default 1.0)
+  ambientLifeDensity: number; // 0..1.5 (default 1.0)
 }
 
 export type GraphicsPresetId =
@@ -64,6 +69,10 @@ export const DEFAULT_GRAPHICS_SETTINGS: Readonly<GraphicsSettings> = Object.free
   fogEnabled: true,
   fogDensity: 0.72,
   fogHeight: 0.42,
+  materialDetailEnabled: true,
+  specularGlintStrength: 0.85,
+  foliageSwayStrength: 1.0,
+  ambientLifeDensity: 1.0,
 });
 
 const STORAGE_KEY = 'terraria_demo_graphics_v1';
@@ -102,6 +111,15 @@ export function clampGraphicsSettings(input: Partial<GraphicsSettings>): Graphic
     fogEnabled: bool(input.fogEnabled, base.fogEnabled),
     fogDensity: num(input.fogDensity, 0, 1.5, base.fogDensity),
     fogHeight: num(input.fogHeight, 0.15, 0.75, base.fogHeight),
+    materialDetailEnabled: bool(input.materialDetailEnabled, base.materialDetailEnabled),
+    specularGlintStrength: num(
+      input.specularGlintStrength,
+      0,
+      1.5,
+      base.specularGlintStrength,
+    ),
+    foliageSwayStrength: num(input.foliageSwayStrength, 0, 1.5, base.foliageSwayStrength),
+    ambientLifeDensity: num(input.ambientLifeDensity, 0, 1.5, base.ambientLifeDensity),
   };
 }
 
@@ -127,6 +145,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetId, GraphicsPreset> = Object
     acesContrast: 1.16,
     acesSaturation: 1.12,
     fogDensity: 0.9,
+    materialDetailEnabled: true,
+    specularGlintStrength: 1.05,
+    foliageSwayStrength: 1.15,
+    ambientLifeDensity: 1.1,
   }),
   soft_retro: createPreset('柔和复古', {
     sunWarmth: 0.48,
@@ -138,6 +160,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetId, GraphicsPreset> = Object
     acesContrast: 1.02,
     acesSaturation: 0.98,
     fogDensity: 0.48,
+    materialDetailEnabled: true,
+    specularGlintStrength: 0.5,
+    foliageSwayStrength: 0.7,
+    ambientLifeDensity: 0.65,
   }),
   vivid_bloom: createPreset('绚丽泛光', {
     sunWarmth: 0.82,
@@ -150,6 +176,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetId, GraphicsPreset> = Object
     acesExposure: 1.08,
     acesSaturation: 1.18,
     fogDensity: 0.82,
+    materialDetailEnabled: true,
+    specularGlintStrength: 1.3,
+    foliageSwayStrength: 1.1,
+    ambientLifeDensity: 1.25,
   }),
 });
 
@@ -203,7 +233,8 @@ export function getGraphicsSettings(): Readonly<GraphicsSettings> {
 function commit(next: GraphicsSettings): Readonly<GraphicsSettings> {
   const aoChanged =
     next.aoEnabled !== currentSettings.aoEnabled ||
-    next.aoStrength !== currentSettings.aoStrength;
+    next.aoStrength !== currentSettings.aoStrength ||
+    next.materialDetailEnabled !== currentSettings.materialDetailEnabled;
 
   const snapshot: Readonly<GraphicsSettings> = Object.freeze({ ...next });
   currentSettings = snapshot;

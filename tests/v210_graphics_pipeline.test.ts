@@ -105,6 +105,7 @@ const PRESET_IDS: readonly GraphicsPresetId[] = [
 describe('v2.1.0 graphics settings defaults and presets', () => {
   it('exposes the frozen v2.1.0 default parameter set', () => {
     const expected: GraphicsSettings = {
+      ...DEFAULT_GRAPHICS_SETTINGS,
       sunWarmth: 0.72,
       shadowCoolness: 0.78,
       keyLightIntensity: 1.08,

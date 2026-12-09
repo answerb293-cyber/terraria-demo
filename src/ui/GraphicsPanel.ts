@@ -66,6 +66,9 @@ const NUMERIC_KEYS: readonly NumericGraphicsKey[] = [
   'acesSaturation',
   'fogDensity',
   'fogHeight',
+  'specularGlintStrength',
+  'foliageSwayStrength',
+  'ambientLifeDensity',
 ];
 
 const BOOLEAN_KEYS: readonly BooleanGraphicsKey[] = [
@@ -73,6 +76,7 @@ const BOOLEAN_KEYS: readonly BooleanGraphicsKey[] = [
   'bloomEnabled',
   'acesEnabled',
   'fogEnabled',
+  'materialDetailEnabled',
 ];
 
 const NUMERIC_KEY_SET: ReadonlySet<string> = new Set<string>(NUMERIC_KEYS);
@@ -186,6 +190,44 @@ const SECTIONS: readonly SectionSpec[] = [
         label: '雾层高度',
         min: 0.15,
         max: 0.75,
+        step: 0.01,
+      },
+    ],
+  },
+  {
+    id: 'material-life',
+    title: '材质质感与动态生机',
+    icon: '✨',
+    accent: '#f472b6',
+    open: true,
+    controls: [
+      {
+        kind: 'toggle',
+        key: 'materialDetailEnabled',
+        label: '材质微倒角与拼缝过渡',
+      },
+      {
+        kind: 'range',
+        key: 'specularGlintStrength',
+        label: '矿石/水面高光闪烁',
+        min: 0,
+        max: 1.5,
+        step: 0.01,
+      },
+      {
+        kind: 'range',
+        key: 'foliageSwayStrength',
+        label: '风吹草动与拂草摆幅',
+        min: 0,
+        max: 1.5,
+        step: 0.01,
+      },
+      {
+        kind: 'range',
+        key: 'ambientLifeDensity',
+        label: '生态活物与微尘密度',
+        min: 0,
+        max: 1.5,
         step: 0.01,
       },
     ],
@@ -354,7 +396,7 @@ export const GRAPHICS_PANEL_CSS: string = `
   right:12px;
   width:288px;
   max-height:calc(100vh - 160px);
-  z-index:60;
+  z-index:38;
   pointer-events:auto;
   display:flex;
   flex-direction:column;
@@ -922,11 +964,14 @@ export class GraphicsPanel {
       if (isPresetId(presetId)) {
         applyGraphicsPreset(presetId);
       }
+      presetButton.blur();
       return;
     }
 
-    if (target.closest('[data-gfx-reset]') !== null) {
+    const resetButton = target.closest<HTMLButtonElement>('[data-gfx-reset]');
+    if (resetButton !== null) {
       resetGraphicsSettings();
+      resetButton.blur();
       return;
     }
 
