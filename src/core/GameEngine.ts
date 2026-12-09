@@ -424,6 +424,7 @@ export class GameEngine {
         this.state.pylonOpen = false;
       },
       onTeleportPylon: (biome) => this.handleTeleportPylon(biome),
+      onHousingQuery: () => this.handleHousingQuery(),
     });
     this.hud.sync(this.state, this.sound.muted, this.sound.bgmMuted, this.sound.currentTrack);
 
@@ -770,6 +771,9 @@ export class GameEngine {
   private handleFrameInput(): void {
     const player = this.state.player;
     if (this.input.wasPressed('Escape')) {
+      if (this.hud.isHelpOpen()) {
+        this.hud.closeHelp();
+      }
       this.state.inventoryOpen = false;
       this.state.checklistOpen = false;
       this.state.shopOpen = false;
@@ -831,6 +835,7 @@ export class GameEngine {
       (this.state.openStorageChest ?? null) !== null ||
       (this.state.activeDialogue ?? null) !== null ||
       this.state.pylonOpen === true ||
+      this.hud.isHelpOpen() ||
       victoryModalOpen;
     if (this.input.wasPressed('KeyX') && !uiOpen && !player.dead) {
       const dismissed = dismissAllMinions(this.state, this.combatCallbacks);
@@ -860,6 +865,18 @@ export class GameEngine {
     }
     if (this.input.wasPressed('KeyH') && !uiOpen && !player.dead) {
       this.handleHousingQuery();
+    }
+    if (this.input.wasPressed('Slash') && !player.dead) {
+      if (!this.hud.isHelpOpen()) {
+        this.state.inventoryOpen = false;
+        this.state.checklistOpen = false;
+        this.state.shopOpen = false;
+        this.state.openStorageChest = null;
+        this.state.activeDialogue = null;
+        this.state.pylonOpen = false;
+        player.miningTarget = null;
+      }
+      this.hud.toggleHelp();
     }
   }
 
@@ -1657,6 +1674,7 @@ export class GameEngine {
       state.shopOpen === true ||
       (state.openStorageChest ?? null) !== null ||
       state.pylonOpen === true ||
+      this.hud.isHelpOpen() ||
       state.victoryShown ||
       state.wormVictoryShown ||
       state.wallVictoryShown ||

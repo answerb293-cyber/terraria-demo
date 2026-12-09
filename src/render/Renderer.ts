@@ -81,6 +81,7 @@ import {
 } from './TownNpcSprites';
 import { drawSolarWings } from './ZenithVfx';
 import { SpriteAtlas } from './SpriteAtlas';
+import { resolveWorldHoverPrompt } from '../ui/HoverPrompt';
 import {
   drawInvasionEnemy,
   drawInvasionSkyEffect,
@@ -1802,19 +1803,40 @@ export class GameRenderer {
     const ctx = this.ctx;
     const x = tx * TILE_SIZE;
     const y = ty * TILE_SIZE;
+
     ctx.save();
-    ctx.lineWidth = inReach ? 1.5 : 1;
-    ctx.strokeStyle = inReach ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 92, 92, 0.65)';
-    ctx.strokeRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+
+    // Crisp L-shaped corner brackets instead of a heavy boxed tile outline.
     if (inReach) {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-      ctx.fillRect(x + 2, y + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.fillRect(x + 1, y + 1, 3, 1);
-      ctx.fillRect(x + 1, y + 1, 1, 3);
-      ctx.fillRect(x + TILE_SIZE - 4, y + 1, 3, 1);
-      ctx.fillRect(x + TILE_SIZE - 2, y + 1, 1, 3);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.08)';
+      ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
     }
+    const bracket = 4;
+    const left = x + 1;
+    const top = y + 1;
+    const right = x + TILE_SIZE - 1;
+    const bottom = y + TILE_SIZE - 1;
+    ctx.strokeStyle = inReach ? '#fde047' : 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    // Top-left.
+    ctx.moveTo(left + bracket, top);
+    ctx.lineTo(left, top);
+    ctx.lineTo(left, top + bracket);
+    // Top-right.
+    ctx.moveTo(right - bracket, top);
+    ctx.lineTo(right, top);
+    ctx.lineTo(right, top + bracket);
+    // Bottom-left.
+    ctx.moveTo(left, bottom - bracket);
+    ctx.lineTo(left, bottom);
+    ctx.lineTo(left + bracket, bottom);
+    // Bottom-right.
+    ctx.moveTo(right, bottom - bracket);
+    ctx.lineTo(right, bottom);
+    ctx.lineTo(right - bracket, bottom);
+    ctx.stroke();
+
     const target = player.miningTarget;
     if (target && target.tx === tx && target.ty === ty && target.progress > 0) {
       const stage = Math.max(0, Math.min(3, Math.floor(target.progress * 4)));
@@ -1823,6 +1845,60 @@ export class GameRenderer {
         ctx.drawImage(crack, x, y);
       }
     }
+
+    // Contextual world hover prompt for nearby interactables.
+    const prompt = resolveWorldHoverPrompt(state, mouseWorldX, mouseWorldY);
+    if (
+      prompt !== null &&
+      !state.inventoryOpen &&
+      !state.shopOpen &&
+      !state.checklistOpen &&
+      !state.pylonOpen &&
+      !state.openStorageChest
+    ) {
+      const pulse = Math.sin(performance.now() * 0.008) * 2;
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = prompt.accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(prompt.worldX, prompt.worldY, 15 + pulse, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      const label = `${prompt.title} · ${prompt.action}`;
+      ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+      const textWidth = ctx.measureText(label).width;
+      const pillHeight = 18;
+      const dotRadius = 2.5;
+      const paddingX = 8;
+      const gap = 6;
+      const pillWidth = paddingX * 2 + dotRadius * 2 + gap + textWidth;
+      const pillX = prompt.worldX - pillWidth / 2;
+      const pillY = prompt.worldY - 28 - pillHeight;
+
+      ctx.fillStyle = 'rgba(6, 11, 22, 0.9)';
+      roundedRect(ctx, pillX, pillY, pillWidth, pillHeight, 6);
+      ctx.fill();
+      ctx.strokeStyle = prompt.accent;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = prompt.accent;
+      ctx.beginPath();
+      ctx.arc(pillX + paddingX + dotRadius, pillY + pillHeight / 2, dotRadius, 0, TAU);
+      ctx.fill();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        label,
+        pillX + paddingX + dotRadius * 2 + gap,
+        pillY + pillHeight / 2 + 0.5,
+      );
+      ctx.textBaseline = 'alphabetic';
+    }
+
     ctx.restore();
   }
 
@@ -6557,16 +6633,10 @@ export class GameRenderer {
     ctx.fillText(`防御 ${defense}`, panelX + panelW - 10, panelY + 63);
     ctx.textAlign = 'left';
 
-    // Controls help strip, wrapped on narrow screens to stay inside the viewport.
+    // Compact control hint, shortened on narrow screens to stay in the viewport.
     const helpLines = compact
-      ? [
-          'A/D 移动 | Space 跳 | S 穿平台',
-          '左键 挖掘/攻击/使用 | 右键 放置',
-          '1-9/滚轮 切栏 | E 背包/合成 | T 昼夜',
-        ]
-      : [
-          'A/D 移动 | Space 跳 | S 穿平台 | 左键 挖掘/攻击/使用 | 右键 放置 | 1-9/滚轮 切栏 | E 背包/合成 | T 昼夜',
-        ];
+      ? ['A/D 移动 · E 背包 · B 图鉴 · ? 快捷键']
+      : ['A/D 移动 · Space 跳 · E 背包 · B 图鉴 · P 晶塔 · H 查房 · ? 快捷键'];
     ctx.font = `${compact ? 9 : 10}px "Segoe UI", "Microsoft YaHei", sans-serif`;
     let helpWidth = 0;
     for (const line of helpLines) {

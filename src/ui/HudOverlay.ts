@@ -38,6 +38,13 @@ import {
   PILLAR_META,
   getNearestActivePillar,
 } from '../systems/LunarPillarsSystem';
+import {
+  CRAFT_FILTER_TABS,
+  matchesCraftFilter,
+  renderItemTooltipHtml,
+  type CraftFilterTab,
+} from './ItemTooltip';
+import { renderHelpGuideHtml } from './HelpGuide';
 
 export interface HudActions {
   onToggleInventory: () => void;
@@ -67,6 +74,7 @@ export interface HudActions {
   onTogglePylons?: () => void;
   onClosePylons?: () => void;
   onTeleportPylon?: (biome: PylonBiome) => void;
+  onHousingQuery?: () => void;
 }
 
 const HUD_CSS = `
@@ -88,20 +96,31 @@ const HUD_CSS = `
   top: 10px;
   right: 12px;
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
   z-index: 60;
   pointer-events: auto;
+}
+.tr-toolbar-group {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 7px;
+  background: rgba(6, 10, 20, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 .tr-toolbar button {
   padding: 4px 7px;
   border-radius: 5px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  background: rgba(7, 11, 20, 0.68);
+  border: 1px solid transparent;
+  background: transparent;
   color: #dbe6f3;
   font-size: 11px;
   letter-spacing: 0.02em;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 .tr-toolbar button:hover {
@@ -143,15 +162,109 @@ const HUD_CSS = `
   max-width: min(60vw, 560px);
   padding: 6px 14px;
   transform: translateX(-50%);
-  border: 1px solid rgba(125, 211, 252, 0.32);
-  border-radius: 5px;
-  background: rgba(6, 12, 21, 0.92);
-  color: #bae6fd;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(6, 12, 21, 0.94));
+  color: #fde68a;
   font-size: 11px;
   line-height: 1.4;
   text-align: center;
   pointer-events: none;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.42),
+    0 0 16px rgba(56, 189, 248, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  animation: trToastIn 180ms ease-out;
+}
+@keyframes trToastIn {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+.tr-tooltip {
+  position: fixed;
+  z-index: 95;
+  pointer-events: none;
+  max-width: 260px;
+}
+.tr-tt-card {
+  min-width: 180px;
+  max-width: 260px;
+  padding: 8px 10px;
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  border-radius: 8px;
+  background: linear-gradient(165deg, rgba(12, 19, 34, 0.97), rgba(6, 10, 19, 0.98));
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  color: #e5edf7;
+  font-family: inherit;
+  animation: trTooltipIn 90ms ease-out;
+}
+@keyframes trTooltipIn {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.tr-tt-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.tr-tt-name {
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 2px #000;
+}
+.tr-tt-count {
+  color: #fbbf24;
+  font-size: 10px;
+  font-weight: 700;
+}
+.tr-tt-cat {
+  margin-left: auto;
+  padding: 1px 5px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #94a3b8;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.tr-tt-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 5px;
+  margin-top: 6px;
+}
+.tr-tt-stat {
+  padding: 1px 5px;
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  border-radius: 3px;
+  background: rgba(30, 64, 175, 0.18);
+  color: #bfdbfe;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.tr-tt-desc {
+  margin-top: 6px;
+  color: #a9b8cc;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.tr-tt-hint {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.22);
+  color: #fcd34d;
+  font-size: 9px;
+  line-height: 1.4;
 }
 .tr-status-stack {
   position: absolute;
@@ -720,6 +833,45 @@ const HUD_CSS = `
   border-color: rgba(74, 222, 128, 0.4);
   color: #86efac;
   background: rgba(20, 83, 45, 0.28);
+}
+.tr-craft-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-bottom: 7px;
+}
+.tr-craft-tab {
+  padding: 3px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+  background: rgba(8, 13, 24, 0.6);
+  color: #94a3b8;
+  font-family: inherit;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+.tr-craft-tab:hover {
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+.tr-craft-tab.is-active {
+  border-color: rgba(251, 191, 36, 0.7);
+  background: rgba(120, 86, 16, 0.3);
+  color: #fde68a;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.tr-craft-empty {
+  grid-column: 1 / -1;
+  padding: 18px 10px;
+  border: 1px dashed rgba(148, 163, 184, 0.2);
+  border-radius: 6px;
+  color: #64748b;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-align: center;
 }
 .tr-recipe-list {
   display: grid;
@@ -1416,6 +1568,7 @@ export class HudOverlay {
   private readonly style: HTMLStyleElement;
   private readonly muteButton: HTMLButtonElement;
   private readonly bgmButton: HTMLButtonElement;
+  private readonly helpButton: HTMLButtonElement;
   private readonly nowPlaying: HTMLDivElement;
   private readonly inventoryButton: HTMLButtonElement;
   private readonly checklistButton: HTMLButtonElement;
@@ -1428,6 +1581,8 @@ export class HudOverlay {
   private readonly checklistBody: HTMLDivElement;
   private readonly pylonOverlayEl: HTMLDivElement;
   private readonly pylonBodyEl: HTMLDivElement;
+  private readonly helpOverlayEl: HTMLDivElement;
+  private readonly tooltipEl: HTMLDivElement;
   private readonly statusStack: HTMLDivElement;
   private readonly toast: HTMLDivElement;
   private readonly death: HTMLDivElement;
@@ -1463,6 +1618,8 @@ export class HudOverlay {
   private lastToastText = '';
   private lastVictoryShown: boolean | null = null;
   private lastVictorySignature = '';
+  private activeCraftTab: CraftFilterTab = 'all';
+  private tooltipKey = '';
 
   constructor(actions: HudActions) {
     this.actions = actions;
@@ -1477,6 +1634,12 @@ export class HudOverlay {
 
     this.root = document.createElement('div');
     this.root.className = 'tr-hud-root';
+    this.tooltipEl = document.createElement('div');
+    this.tooltipEl.className = 'tr-tooltip';
+    this.tooltipEl.hidden = true;
+    this.root.addEventListener('mousemove', this.handleTooltipMove);
+    this.root.addEventListener('mouseover', this.handleTooltipOver);
+    this.root.addEventListener('mouseout', this.handleTooltipOut);
 
     const toolbar = document.createElement('div');
     toolbar.className = 'tr-toolbar';
@@ -1501,23 +1664,39 @@ export class HudOverlay {
     const kitButton = this.createToolbarButton('测试礼包', 'v2-kit');
     kitButton.title = '一键领取全阶段测试装备、翅膀、天顶剑与 Boss 召唤物';
     kitButton.addEventListener('click', () => this.actions.onGrantV2Kit?.());
+    const housingButton = this.createToolbarButton('查房(H)', 'housing-query');
+    housingButton.title = '检测当前房屋是否合格并查询 NPC 入住条件 (H)';
+    housingButton.addEventListener('click', () => this.actions.onHousingQuery?.());
     this.muteButton = this.createToolbarButton('音效', 'mute');
     this.muteButton.addEventListener('click', this.actions.onToggleMute);
     this.bgmButton = this.createToolbarButton('音乐 开', 'bgm');
     this.bgmButton.title = '切换背景音乐';
     this.bgmButton.addEventListener('click', this.actions.onToggleBgm);
-    toolbar.append(
-      kitButton,
+    this.helpButton = this.createToolbarButton('?', 'help');
+    this.helpButton.title = '快捷键与操作指南 (?)';
+    this.helpButton.addEventListener('click', () => this.toggleHelp());
+
+    const explorationGroup = document.createElement('div');
+    explorationGroup.className = 'tr-toolbar-group';
+    explorationGroup.append(
       this.checklistButton,
       this.pylonButton,
-      this.weatherButton,
-      this.expertButton,
       this.inventoryButton,
+      housingButton,
+    );
+    const worldGroup = document.createElement('div');
+    worldGroup.className = 'tr-toolbar-group';
+    worldGroup.append(this.weatherButton, this.expertButton, kitButton);
+    const systemGroup = document.createElement('div');
+    systemGroup.className = 'tr-toolbar-group';
+    systemGroup.append(
       saveButton,
       newWorldButton,
       this.muteButton,
       this.bgmButton,
+      this.helpButton,
     );
+    toolbar.append(explorationGroup, worldGroup, systemGroup);
 
     this.nowPlaying = document.createElement('div');
     this.nowPlaying.className = 'tr-now-playing';
@@ -1527,7 +1706,7 @@ export class HudOverlay {
     this.inventory.className = 'tr-inventory';
     this.inventory.hidden = true;
     this.inventory.addEventListener('click', this.handleInventoryClick);
-    this.inventory.addEventListener('contextmenu', (event) => event.preventDefault());
+    this.inventory.addEventListener('contextmenu', this.handleInventoryContextMenu);
 
     const panel = document.createElement('div');
     panel.className = 'tr-panel';
@@ -1752,6 +1931,30 @@ export class HudOverlay {
     pylonPanel.append(pylonHead, this.pylonBodyEl);
     this.pylonOverlayEl.appendChild(pylonPanel);
 
+    this.helpOverlayEl = document.createElement('div');
+    this.helpOverlayEl.className = 'tr-inventory';
+    this.helpOverlayEl.hidden = true;
+    this.helpOverlayEl.addEventListener('click', this.handleHelpClick);
+    const helpPanel = document.createElement('div');
+    helpPanel.className = 'tr-panel';
+    const helpHead = document.createElement('div');
+    helpHead.className = 'tr-panel-head';
+    const helpTitle = document.createElement('div');
+    helpTitle.className = 'tr-panel-title';
+    helpTitle.innerHTML = '冒险快捷键指南 <small>按 ? 或 Esc 关闭</small>';
+    const helpClose = document.createElement('button');
+    helpClose.type = 'button';
+    helpClose.className = 'tr-close';
+    helpClose.textContent = '×';
+    helpClose.title = '关闭指南 (? / Esc)';
+    helpClose.addEventListener('click', () => this.closeHelp());
+    helpHead.append(helpTitle, helpClose);
+    const helpBody = document.createElement('div');
+    helpBody.className = 'tr-checklist-body';
+    helpBody.innerHTML = renderHelpGuideHtml();
+    helpPanel.append(helpHead, helpBody);
+    this.helpOverlayEl.appendChild(helpPanel);
+
     this.root.append(
       toolbar,
       this.nowPlaying,
@@ -1762,9 +1965,11 @@ export class HudOverlay {
       this.shop,
       this.chest,
       this.dialogue,
+      this.helpOverlayEl,
       this.toast,
       this.death,
       this.victory,
+      this.tooltipEl,
     );
     app.appendChild(this.root);
   }
@@ -2010,6 +2215,7 @@ export class HudOverlay {
       this.inventoryButton.classList.toggle('is-active', state.inventoryOpen);
       if (!state.inventoryOpen) {
         this.lastInventorySignature = '';
+        this.hideTooltip();
       }
     }
 
@@ -2019,8 +2225,10 @@ export class HudOverlay {
       if (signature !== this.lastInventorySignature) {
         this.lastInventorySignature = signature;
         this.inventoryContent.innerHTML = this.renderInventory(state, nearWorkbench);
+        this.hideTooltip();
       }
     }
+    this.helpButton.classList.toggle('is-active', this.isHelpOpen());
 
     const checklistOpen = state.checklistOpen === true;
     const checklistSignature = checklistOpen
@@ -2345,6 +2553,10 @@ export class HudOverlay {
       }
     }
 
+    if (!state.inventoryOpen && shopOpen !== true && openStorage === null) {
+      this.hideTooltip();
+    }
+
     // Canvas toasts sit underneath the inventory/shop modals, so mirror
     // important craft/save/purchase messages in a DOM toast while one is open.
     const showToast =
@@ -2367,12 +2579,132 @@ export class HudOverlay {
 
   destroy(): void {
     this.inventory.removeEventListener('click', this.handleInventoryClick);
+    this.inventory.removeEventListener('contextmenu', this.handleInventoryContextMenu);
     this.checklist.removeEventListener('click', this.handleChecklistClick);
     this.pylonOverlayEl.removeEventListener('click', this.handlePylonClick);
     this.shop.removeEventListener('click', this.handleShopClick);
     this.chest.removeEventListener('click', this.handleChestClick);
+    this.helpOverlayEl.removeEventListener('click', this.handleHelpClick);
+    this.root.removeEventListener('mousemove', this.handleTooltipMove);
+    this.root.removeEventListener('mouseover', this.handleTooltipOver);
+    this.root.removeEventListener('mouseout', this.handleTooltipOut);
     this.root.remove();
     this.style.remove();
+  }
+
+  /** Alias for destroy(), matching the shared overlay lifecycle contract. */
+  dispose(): void {
+    this.destroy();
+  }
+
+  toggleHelp(): void {
+    this.setHelpOpen(this.helpOverlayEl.hidden);
+  }
+
+  closeHelp(): void {
+    this.setHelpOpen(false);
+  }
+
+  isHelpOpen(): boolean {
+    return !this.helpOverlayEl.hidden;
+  }
+
+  private setHelpOpen(open: boolean): void {
+    this.helpOverlayEl.hidden = !open;
+    this.helpButton.classList.toggle('is-active', open);
+    this.hideTooltip();
+  }
+
+  private readonly handleHelpClick = (event: MouseEvent): void => {
+    if (event.target === this.helpOverlayEl) {
+      this.closeHelp();
+    }
+  };
+
+  private findTooltipTarget(
+    target: EventTarget | null,
+  ): HTMLElement | null {
+    return target instanceof HTMLElement
+      ? target.closest<HTMLElement>('[data-tt-item]')
+      : null;
+  }
+
+  private readonly handleTooltipOver = (event: MouseEvent): void => {
+    this.updateTooltip(
+      this.findTooltipTarget(event.target),
+      event.clientX,
+      event.clientY,
+    );
+  };
+
+  private readonly handleTooltipMove = (event: MouseEvent): void => {
+    this.updateTooltip(
+      this.findTooltipTarget(event.target),
+      event.clientX,
+      event.clientY,
+    );
+  };
+
+  private readonly handleTooltipOut = (event: MouseEvent): void => {
+    const from = this.findTooltipTarget(event.target);
+    if (!from) {
+      return;
+    }
+    const to = this.findTooltipTarget(event.relatedTarget);
+    if (to !== from) {
+      this.hideTooltip();
+    }
+  };
+
+  private updateTooltip(
+    el: HTMLElement | null,
+    clientX: number,
+    clientY: number,
+  ): void {
+    if (!el) {
+      this.hideTooltip();
+      return;
+    }
+    const itemId = el.dataset.ttItem as ItemId | undefined;
+    if (!itemId || !(itemId in ITEMS)) {
+      this.hideTooltip();
+      return;
+    }
+    const rawCount = el.dataset.ttCount;
+    const parsedCount = rawCount !== undefined ? Number(rawCount) : undefined;
+    const count =
+      parsedCount !== undefined && Number.isFinite(parsedCount)
+        ? parsedCount
+        : undefined;
+    const hint = el.dataset.ttHint;
+    const key = `${itemId}|${count ?? ''}|${hint ?? ''}`;
+    if (key !== this.tooltipKey) {
+      this.tooltipKey = key;
+      this.tooltipEl.innerHTML = renderItemTooltipHtml(itemId, count, hint);
+    }
+    this.tooltipEl.hidden = false;
+    this.positionTooltip(clientX, clientY);
+  }
+
+  private positionTooltip(clientX: number, clientY: number): void {
+    const rect = this.tooltipEl.getBoundingClientRect();
+    const left = Math.max(
+      8,
+      Math.min(clientX + 14, window.innerWidth - rect.width - 10),
+    );
+    const top = Math.max(
+      8,
+      Math.min(clientY + 14, window.innerHeight - rect.height - 10),
+    );
+    this.tooltipEl.style.left = `${left}px`;
+    this.tooltipEl.style.top = `${top}px`;
+  }
+
+  private hideTooltip(): void {
+    if (!this.tooltipEl.hidden) {
+      this.tooltipEl.hidden = true;
+    }
+    this.tooltipKey = '';
   }
 
   private readonly handleChecklistClick = (event: MouseEvent): void => {
@@ -2436,6 +2768,16 @@ export class HudOverlay {
       this.actions.onRestoreTrash();
       return;
     }
+    const craftTab = target.closest<HTMLElement>('[data-craft-tab]');
+    if (craftTab) {
+      const tabId = craftTab.dataset.craftTab as CraftFilterTab | undefined;
+      if (tabId && CRAFT_FILTER_TABS.some((tab) => tab.id === tabId)) {
+        this.activeCraftTab = tabId;
+        this.lastInventorySignature = '';
+        this.hideTooltip();
+      }
+      return;
+    }
     const slotButton = target.closest<HTMLElement>('[data-slot]');
     if (slotButton) {
       const index = Number(slotButton.dataset.slot);
@@ -2454,6 +2796,22 @@ export class HudOverlay {
       if (recipeId) {
         this.actions.onCraft(recipeId);
       }
+    }
+  };
+
+  private readonly handleInventoryContextMenu = (event: MouseEvent): void => {
+    event.preventDefault();
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const slotButton = target.closest<HTMLElement>('.tr-slot[data-slot]');
+    if (!slotButton) {
+      return;
+    }
+    const index = Number(slotButton.dataset.slot);
+    if (Number.isInteger(index) && index >= 0) {
+      this.actions.onSlotClick(index);
     }
   };
 
@@ -2509,7 +2867,7 @@ export class HudOverlay {
       const affordable = coins >= offer.price;
       const accent = itemAccent(offer.itemId);
       const offerClass = affordable ? 'tr-shop-offer is-affordable' : 'tr-shop-offer';
-      return `<div class="${offerClass}">
+      return `<div class="${offerClass}" data-tt-item="${escapeHtml(offer.itemId)}" data-tt-count="${offer.count}" data-tt-hint="金币 ${offer.price} · 点击「购买」加入背包">
         <span class="tr-shop-swatch" style="background:linear-gradient(145deg, ${item.color}, ${accent})">${escapeHtml(SLOT_SHORT_NAMES[offer.itemId])}</span>
         <div class="tr-shop-main">
           <div class="tr-shop-name">${escapeHtml(item.name)}<span>×${offer.count}</span></div>
@@ -2540,6 +2898,7 @@ export class HudOverlay {
       nearWorkbench ? 'bench' : 'nobench',
       slots,
       trash,
+      this.activeCraftTab,
     ].join('|');
   }
 
@@ -2550,6 +2909,9 @@ export class HudOverlay {
     const armorColor = player.equippedArmor
       ? itemAccent(player.equippedArmor)
       : 'rgba(148, 163, 184, 0.35)';
+    const armorTooltip = player.equippedArmor
+      ? ` data-tt-item="${escapeHtml(player.equippedArmor)}" data-tt-hint="当前穿戴护甲 · 防御 ${defense}"`
+      : '';
     const hotbarSlots: string[] = [];
     for (let index = 0; index < 9; index += 1) {
       hotbarSlots.push(this.renderSlot(player, index, true));
@@ -2562,9 +2924,30 @@ export class HudOverlay {
     for (let index = 0; index < ACCESSORY_SLOTS; index += 1) {
       accessorySlots.push(this.renderAccessory(player, index));
     }
-    const recipes = RECIPES.map((recipe) =>
-      this.renderRecipe(state, recipe, nearWorkbench),
-    ).join('');
+    let craftableCount = 0;
+    const visibleRecipes: RecipeDef[] = [];
+    for (const recipe of RECIPES) {
+      const craftable = canCraft(state.world, player, recipe);
+      if (craftable) {
+        craftableCount += 1;
+      }
+      if (matchesCraftFilter(recipe, this.activeCraftTab, craftable)) {
+        visibleRecipes.push(recipe);
+      }
+    }
+    const recipes = visibleRecipes
+      .map((recipe) => this.renderRecipe(state, recipe, nearWorkbench))
+      .join('');
+    const recipeListMarkup =
+      recipes.length > 0
+        ? recipes
+        : '<div class="tr-craft-empty">当前分类暂无可合成配方</div>';
+    const craftTabs = CRAFT_FILTER_TABS.map((tab) => {
+      const label =
+        tab.id === 'craftable' ? `可合成 (${craftableCount})` : tab.label;
+      const active = tab.id === this.activeCraftTab ? ' is-active' : '';
+      return `<button type="button" class="tr-craft-tab${active}" data-craft-tab="${tab.id}">${escapeHtml(label)}</button>`;
+    }).join('');
 
     const workbenchClass = nearWorkbench ? 'tr-workbench is-ready' : 'tr-workbench';
     const workbenchText = nearWorkbench ? '工作台就绪' : '需靠近工作台';
@@ -2574,7 +2957,7 @@ export class HudOverlay {
       const trashItem = ITEMS[trash.itemId];
       const trashShort = SLOT_SHORT_NAMES[trash.itemId];
       const trashAccent = itemAccent(trash.itemId);
-      trashMarkup = `<button type="button" class="tr-trash-slot is-filled" data-trash="1" title="垃圾桶暂存：${escapeHtml(trashItem.name)} ×${trash.count}，点击取回">
+      trashMarkup = `<button type="button" class="tr-trash-slot is-filled" data-trash="1" data-tt-item="${escapeHtml(trash.itemId)}" data-tt-count="${trash.count}" data-tt-hint="垃圾桶暂存 · 点击取回">
         <span class="tr-trash-swatch" style="background:linear-gradient(145deg, ${trashItem.color}, ${trashAccent})">${escapeHtml(trashShort)}</span>
         <span class="tr-trash-main">
           <span class="tr-trash-title">${escapeHtml(trashItem.name)} ×${trash.count}</span>
@@ -2589,7 +2972,7 @@ export class HudOverlay {
 
     return `
       <section class="tr-left">
-        <div class="tr-armor">
+        <div class="tr-armor"${armorTooltip}>
           <div class="tr-armor-icon" style="color:${armorColor}">${player.equippedArmor ? '🛡' : '◇'}</div>
           <div class="tr-armor-main">
             <div class="tr-armor-label">当前穿戴</div>
@@ -2609,7 +2992,7 @@ export class HudOverlay {
           ${trashMarkup}
         </div>
         <div class="tr-inv-hint">
-          第 1 行为<b>快捷栏 1-9</b>。点击槽位：盔甲直接穿戴，饰品装入上方 3 格饰品栏，回复品直接使用，其余与当前选中快捷栏交换。<b>Shift + 点击任意槽位</b>可秒扔进垃圾桶，点击垃圾桶可取回。
+          第 1 行为<b>快捷栏 1-9</b>。点击槽位：盔甲直接穿戴，饰品装入上方 3 格饰品栏，回复品直接使用，其余与当前选中快捷栏交换。<b>右键任意槽位</b>可快速装备/使用，<b>Shift + 点击</b>可秒扔进垃圾桶，点击垃圾桶可取回。
         </div>
       </section>
       <section class="tr-right">
@@ -2617,7 +3000,8 @@ export class HudOverlay {
           <div class="tr-craft-title">合成配方</div>
           <div class="${workbenchClass}">${workbenchText}</div>
         </div>
-        <div class="tr-recipe-list">${recipes}</div>
+        <div class="tr-craft-tabs">${craftTabs}</div>
+        <div class="tr-recipe-list">${recipeListMarkup}</div>
       </section>
     `;
   }
@@ -2665,7 +3049,7 @@ export class HudOverlay {
     const iconClass = shortName.length > 2 ? 'tr-slot-icon is-long' : 'tr-slot-icon';
     const accent = itemAccent(slot.itemId);
     const hint = mode === 'deposit' ? '点击存入' : '点击取回';
-    return `<button type="button" class="tr-slot" ${action}="${index}" title="${escapeHtml(item.name)} ×${slot.count} · ${hint}">
+    return `<button type="button" class="tr-slot" ${action}="${index}" data-tt-item="${escapeHtml(slot.itemId)}" data-tt-count="${slot.count}" data-tt-hint="${hint}" aria-label="${escapeHtml(item.name)} ×${slot.count} · ${hint}">
       <span class="${iconClass}" style="background:linear-gradient(145deg, ${item.color}, ${accent})">${escapeHtml(shortName)}</span>
       ${slot.count > 1 ? `<span class="tr-slot-count">${slot.count}</span>` : ''}
     </button>`;
@@ -2759,7 +3143,7 @@ export class HudOverlay {
     const shortName = SLOT_SHORT_NAMES[slot.itemId];
     const iconClass = shortName.length > 2 ? 'tr-slot-icon is-long' : 'tr-slot-icon';
     const count = slot.count > 1 ? `<span class="tr-slot-count">${slot.count}</span>` : '';
-    return `<button type="button" class="${classes}" data-slot="${index}" title="${escapeHtml(label)} ×${slot.count}">
+    return `<button type="button" class="${classes}" data-slot="${index}" data-tt-item="${escapeHtml(slot.itemId)}" data-tt-count="${slot.count}" data-tt-hint="左键选中/交换 · 右键快速装备或使用 · Shift+左键丢弃" aria-label="${escapeHtml(label)} ×${slot.count}">
       ${key}
       <span class="${iconClass}" style="background:linear-gradient(145deg, ${color}, ${accent})">${escapeHtml(shortName)}</span>
       ${count}
@@ -2780,7 +3164,7 @@ export class HudOverlay {
     const item = ITEMS[itemId];
     const shortName = SLOT_SHORT_NAMES[itemId];
     const accent = itemAccent(itemId);
-    return `<button type="button" class="tr-accessory is-filled" data-unequip="${index}" title="点击卸下 ${escapeHtml(item.name)}">
+    return `<button type="button" class="tr-accessory is-filled" data-unequip="${index}" data-tt-item="${escapeHtml(itemId)}" data-tt-hint="点击卸下饰品" aria-label="卸下 ${escapeHtml(item.name)}">
       <span class="tr-accessory-icon" style="background:linear-gradient(145deg, ${item.color}, ${accent})">${escapeHtml(shortName)}</span>
       <span class="tr-accessory-main">
         <span class="tr-accessory-label">饰品 ${index + 1} · 点击卸下</span>
@@ -2809,7 +3193,7 @@ export class HudOverlay {
     const recipeClass = craftable ? 'tr-recipe is-craftable' : 'tr-recipe';
     const buttonClass = craftable ? 'tr-craft-button is-craftable' : 'tr-craft-button';
     const disabled = craftable ? '' : 'disabled';
-    return `<div class="${recipeClass}">
+    return `<div class="${recipeClass}" data-tt-item="${escapeHtml(recipe.result.itemId)}" data-tt-count="${recipe.result.count}" data-tt-hint="合成产出 ×${recipe.result.count} · 点击「合成」消耗材料制作">
       <div class="tr-recipe-top">
         <span class="tr-recipe-swatch" style="background:${result.color}"></span>
         <span class="tr-recipe-name">${escapeHtml(result.name)}</span>
@@ -2818,7 +3202,7 @@ export class HudOverlay {
       <div class="tr-ingredients">${ingredients}</div>
       <div class="tr-recipe-foot">
         ${requirement}
-        <button type="button" class="${buttonClass}" data-craft="${escapeHtml(recipe.id)}" ${disabled}>合成</button>
+        <button type="button" class="${buttonClass}" data-craft="${escapeHtml(recipe.id)}" data-tt-item="${escapeHtml(recipe.result.itemId)}" data-tt-count="${recipe.result.count}" data-tt-hint="点击消耗材料合成 ${escapeHtml(result.name)}" ${disabled}>合成</button>
       </div>
     </div>`;
   }
