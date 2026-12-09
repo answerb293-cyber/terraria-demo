@@ -359,6 +359,328 @@ function drawCeilingDecorations(
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/* Material micro-variation & cross-material seams                            */
+/* -------------------------------------------------------------------------- */
+
+/** Large repetitive blocks that receive one of four deterministic variants. */
+const MICRO_VARIATION_TILES: ReadonlySet<TileType> = new Set<TileType>([
+  TileType.Dirt,
+  TileType.Stone,
+  TileType.Grass,
+  TileType.SnowBlock,
+  TileType.IceBlock,
+  TileType.SandBlock,
+  TileType.SandstoneBlock,
+  TileType.MudBlock,
+  TileType.Ebonstone,
+  TileType.Ash,
+  TileType.Wood,
+  TileType.DungeonBrick,
+  TileType.ObsidianBrick,
+  TileType.GlowingMushroomGrass,
+]);
+
+function materialWash(variant: number): string | null {
+  if (variant === 0) {
+    return 'rgba(0, 0, 0, 0.06)';
+  }
+  if (variant === 1) {
+    return 'rgba(255, 255, 255, 0.04)';
+  }
+  if (variant === 2) {
+    return 'rgba(0, 0, 0, 0.03)';
+  }
+  return null;
+}
+
+function isMineralDetailTile(tile: TileType): boolean {
+  return (
+    tile === TileType.Stone ||
+    tile === TileType.Ebonstone ||
+    tile === TileType.DungeonBrick ||
+    tile === TileType.SandstoneBlock
+  );
+}
+
+function isLoamDetailTile(tile: TileType): boolean {
+  return (
+    tile === TileType.Dirt ||
+    tile === TileType.MudBlock ||
+    tile === TileType.Ash
+  );
+}
+
+function isFrostDetailTile(tile: TileType): boolean {
+  return tile === TileType.SnowBlock || tile === TileType.IceBlock;
+}
+
+/** Subtle tint used to blend a seam toward the neighbouring material. */
+function seamTint(tile: TileType): string {
+  if (
+    tile === TileType.Grass ||
+    tile === TileType.JungleGrass ||
+    tile === TileType.GlowingMushroomGrass
+  ) {
+    return 'rgba(74, 160, 90, 0.20)';
+  }
+  if (tile === TileType.CorruptGrass) {
+    return 'rgba(126, 68, 170, 0.20)';
+  }
+  if (tile === TileType.Dirt) {
+    return 'rgba(120, 78, 46, 0.22)';
+  }
+  if (tile === TileType.MudBlock) {
+    return 'rgba(62, 44, 28, 0.24)';
+  }
+  if (tile === TileType.SandBlock) {
+    return 'rgba(214, 172, 92, 0.22)';
+  }
+  if (tile === TileType.SandstoneBlock) {
+    return 'rgba(190, 142, 70, 0.22)';
+  }
+  if (tile === TileType.SnowBlock) {
+    return 'rgba(226, 240, 252, 0.22)';
+  }
+  if (tile === TileType.IceBlock) {
+    return 'rgba(150, 214, 245, 0.22)';
+  }
+  if (tile === TileType.Ash || tile === TileType.Hellstone) {
+    return 'rgba(170, 86, 54, 0.20)';
+  }
+  if (tile === TileType.Wood) {
+    return 'rgba(146, 100, 58, 0.20)';
+  }
+  if (
+    tile === TileType.Stone ||
+    tile === TileType.Ebonstone ||
+    tile === TileType.DungeonBrick ||
+    tile === TileType.ObsidianBrick
+  ) {
+    return 'rgba(126, 138, 158, 0.20)';
+  }
+  return 'rgba(255, 255, 255, 0.10)';
+}
+
+/** Stepped dark mineral cracks plus a couple of sunlit pebble highlights. */
+function drawMineralDetail(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  x: number,
+  y: number,
+): void {
+  const cracks = 2 + Math.floor(tileHash(tx, ty, 302) * 2);
+  for (let i = 0; i < cracks; i += 1) {
+    let px = 2 + Math.floor(tileHash(tx, ty, 310 + i) * 11);
+    let py = 2 + Math.floor(tileHash(tx, ty, 320 + i) * 10);
+    const steps = 3 + Math.floor(tileHash(tx, ty, 330 + i) * 3);
+    for (let step = 0; step < steps; step += 1) {
+      paint(ctx, 'rgba(10, 14, 22, 0.28)', x + px, y + py, 1, 1);
+      if (tileHash(tx, ty, 340 + i * 7 + step) > 0.5) {
+        px = clamp(px + 1, 1, 14);
+      } else {
+        py = clamp(py + 1, 1, 14);
+      }
+    }
+  }
+  const pebbles = 1 + (tileHash(tx, ty, 350) > 0.45 ? 1 : 0);
+  for (let i = 0; i < pebbles; i += 1) {
+    const px = 1 + Math.floor(tileHash(tx, ty, 360 + i) * 13);
+    const py = 1 + Math.floor(tileHash(tx, ty, 370 + i) * 13);
+    paint(ctx, 'rgba(255, 255, 255, 0.12)', x + px, y + py, 1, 1);
+  }
+}
+
+/** Scattered dark loam clumps and warm pebble specks. */
+function drawLoamDetail(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  x: number,
+  y: number,
+): void {
+  const clumps = 2 + Math.floor(tileHash(tx, ty, 302) * 2);
+  for (let i = 0; i < clumps; i += 1) {
+    const px = 1 + Math.floor(tileHash(tx, ty, 380 + i) * 12);
+    const py = 1 + Math.floor(tileHash(tx, ty, 390 + i) * 13);
+    paint(ctx, 'rgba(20, 10, 5, 0.24)', x + px, y + py, 2, 1);
+    if (tileHash(tx, ty, 400 + i) > 0.55) {
+      paint(ctx, 'rgba(20, 10, 5, 0.20)', x + px, y + py + 1, 1, 1);
+    }
+  }
+  const specks = 1 + (tileHash(tx, ty, 410) > 0.5 ? 1 : 0);
+  for (let i = 0; i < specks; i += 1) {
+    const px = 1 + Math.floor(tileHash(tx, ty, 420 + i) * 13);
+    const py = 1 + Math.floor(tileHash(tx, ty, 430 + i) * 13);
+    paint(ctx, 'rgba(214, 180, 140, 0.16)', x + px, y + py, 1, 1);
+  }
+}
+
+/** Frost crystal glints over cool shadow drift strips. */
+function drawFrostDetail(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  x: number,
+  y: number,
+): void {
+  const glints = 2 + Math.floor(tileHash(tx, ty, 302) * 2);
+  for (let i = 0; i < glints; i += 1) {
+    const px = 1 + Math.floor(tileHash(tx, ty, 440 + i) * 13);
+    const py = 1 + Math.floor(tileHash(tx, ty, 450 + i) * 13);
+    paint(ctx, 'rgba(240, 249, 255, 0.24)', x + px, y + py, 1, 1);
+    if (tileHash(tx, ty, 460 + i) > 0.5) {
+      paint(ctx, 'rgba(240, 249, 255, 0.14)', x + px + 1, y + py, 1, 1);
+    }
+  }
+  const drifts = 2;
+  for (let i = 0; i < drifts; i += 1) {
+    const px = 1 + Math.floor(tileHash(tx, ty, 470 + i) * 10);
+    const py = 2 + Math.floor(tileHash(tx, ty, 480 + i) * 11);
+    const width = 3 + Math.floor(tileHash(tx, ty, 490 + i) * 3);
+    paint(ctx, 'rgba(56, 130, 190, 0.14)', x + px, y + py, width, 1);
+  }
+}
+
+/** Fine diagonal wind-ripple streaks alternating dark and bright grains. */
+function drawSandRipples(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  x: number,
+  y: number,
+): void {
+  const streaks = 2 + Math.floor(tileHash(tx, ty, 302) * 2);
+  for (let i = 0; i < streaks; i += 1) {
+    let px = 1 + Math.floor(tileHash(tx, ty, 500 + i) * 12);
+    let py = 2 + Math.floor(tileHash(tx, ty, 510 + i) * 12);
+    const length = 4 + Math.floor(tileHash(tx, ty, 520 + i) * 3);
+    for (let step = 0; step < length; step += 1) {
+      paint(
+        ctx,
+        step % 2 === 0
+          ? 'rgba(180, 115, 30, 0.18)'
+          : 'rgba(254, 249, 195, 0.18)',
+        x + px,
+        y + py,
+        1,
+        1,
+      );
+      px = clamp(px + 1, 0, 15);
+      py = clamp(py - 1, 0, 15);
+    }
+  }
+}
+
+/**
+ * Organic 2-3px tooth fringe along a horizontal transition plus broken
+ * mortar/soil seams where different solid materials touch sideways.
+ */
+function drawCrossMaterialSeams(
+  ctx: CanvasRenderingContext2D,
+  world: WorldData,
+  tile: TileType,
+  tx: number,
+  ty: number,
+  x: number,
+  y: number,
+): void {
+  const above = tileAt(world, tx, ty - 1);
+  if (
+    above !== tile &&
+    isSolidTileType(above) &&
+    isFramableTerrainTile(above)
+  ) {
+    paint(ctx, 'rgba(0, 0, 0, 0.18)', x, y, TILE_SIZE, 1);
+    const tint = seamTint(above);
+    for (let px = 0; px < TILE_SIZE; px += 1) {
+      const bite = tileHash(tx * TILE_SIZE + px, ty, 701);
+      if (bite < 0.34) {
+        continue;
+      }
+      const depth = 1 + Math.floor(tileHash(tx * TILE_SIZE + px, ty, 702) * 2);
+      paint(ctx, tint, x + px, y, 1, depth);
+      if (bite > 0.78) {
+        paint(ctx, 'rgba(0, 0, 0, 0.20)', x + px, y + depth, 1, 1);
+      }
+    }
+  }
+
+  const left = tileAt(world, tx - 1, ty);
+  if (
+    left !== tile &&
+    isSolidTileType(left) &&
+    isFramableTerrainTile(left)
+  ) {
+    const gap = Math.floor(tileHash(tx, ty, 703) * 4);
+    for (let py = 0; py < TILE_SIZE; py += 1) {
+      if ((py + gap) % 4 === 0) {
+        continue;
+      }
+      paint(ctx, 'rgba(8, 12, 18, 0.22)', x, y + py, 1, 1);
+    }
+  }
+
+  const right = tileAt(world, tx + 1, ty);
+  if (
+    right !== tile &&
+    isSolidTileType(right) &&
+    isFramableTerrainTile(right)
+  ) {
+    const gap = Math.floor(tileHash(tx, ty, 704) * 4);
+    for (let py = 0; py < TILE_SIZE; py += 1) {
+      if ((py + gap) % 4 === 0) {
+        continue;
+      }
+      paint(ctx, 'rgba(8, 12, 18, 0.22)', x + TILE_SIZE - 1, y + py, 1, 1);
+    }
+  }
+}
+
+/**
+ * Bakes deterministic material depth into a terrain tile: one of four tonal
+ * variants, material-specific organic micro-details and soft seams where
+ * different solid materials meet. Never touches `Math.random()`, so chunk
+ * re-bakes remain pixel-identical.
+ */
+export function drawTerrariaTileMaterialDetail(
+  ctx: CanvasRenderingContext2D,
+  world: WorldData,
+  tx: number,
+  ty: number,
+  screenX: number,
+  screenY: number,
+): void {
+  const tile = tileAt(world, tx, ty);
+  if (!isFramableTerrainTile(tile)) {
+    return;
+  }
+
+  const x = Math.round(screenX);
+  const y = Math.round(screenY);
+
+  if (MICRO_VARIATION_TILES.has(tile)) {
+    const variant = Math.floor(tileHash(tx, ty, 301) * 4);
+    const wash = materialWash(variant);
+    if (wash !== null) {
+      paint(ctx, wash, x, y, TILE_SIZE, TILE_SIZE);
+    }
+
+    if (isMineralDetailTile(tile)) {
+      drawMineralDetail(ctx, tx, ty, x, y);
+    } else if (isLoamDetailTile(tile)) {
+      drawLoamDetail(ctx, tx, ty, x, y);
+    } else if (isFrostDetailTile(tile)) {
+      drawFrostDetail(ctx, tx, ty, x, y);
+    } else if (tile === TileType.SandBlock) {
+      drawSandRipples(ctx, tx, ty, x, y);
+    }
+  }
+
+  drawCrossMaterialSeams(ctx, world, tile, tx, ty, x, y);
+}
+
 export function drawTerrariaTileFraming(
   ctx: CanvasRenderingContext2D,
   world: WorldData,
@@ -371,6 +693,9 @@ export function drawTerrariaTileFraming(
   if (!isFramableTerrainTile(tile)) {
     return;
   }
+
+  // Material depth first, so exposed edge outlines read on top of it.
+  drawTerrariaTileMaterialDetail(ctx, world, tx, ty, screenX, screenY);
 
   const mask = computeTileEdgeMask(world, tx, ty);
   const right = screenX + TILE_SIZE - 1;

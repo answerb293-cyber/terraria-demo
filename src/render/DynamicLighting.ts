@@ -10,7 +10,7 @@ import type {
   PylonBiome,
 } from '../types';
 import { hasAccessory } from '../systems/InventorySystem';
-import { computeParallaxWeights } from './parallax';
+import { computeParallaxWeights, type ParallaxWeights } from './parallax';
 
 export interface LightEmitterTile {
   tx: number;
@@ -18,16 +18,18 @@ export interface LightEmitterTile {
   tile: TileType;
 }
 
-const MAX_DYNAMIC_LIGHTS = 24;
+const MAX_DYNAMIC_LIGHTS = 48;
 const GLOW_SPRITE_SIZE = 128;
 
 // Pre-allocated flat SoA buffers for real-time dynamic lights (zero per-frame GC).
 const dynLightTx = new Float32Array(MAX_DYNAMIC_LIGHTS);
 const dynLightTy = new Float32Array(MAX_DYNAMIC_LIGHTS);
-const dynLightRadius = new Float32Array(MAX_DYNAMIC_LIGHTS);
 const dynLightRadiusSq = new Float32Array(MAX_DYNAMIC_LIGHTS);
 const dynLightInvRadius = new Float32Array(MAX_DYNAMIC_LIGHTS);
 const dynLightStrength = new Float32Array(MAX_DYNAMIC_LIGHTS);
+const dynLightR = new Float32Array(MAX_DYNAMIC_LIGHTS);
+const dynLightG = new Float32Array(MAX_DYNAMIC_LIGHTS);
+const dynLightB = new Float32Array(MAX_DYNAMIC_LIGHTS);
 
 // Per-row active light shortlist to skip irrelevant lights in the inner pixel loop.
 const rowLightIndex = new Int32Array(MAX_DYNAMIC_LIGHTS);
@@ -313,6 +315,65 @@ function smoothstep(t: number): number {
   return c * c * (3 - 2 * c);
 }
 
+/** A single linear RGB sample in the 0..1 range. */
+export interface RgbLightSample {
+  r: number;
+  g: number;
+  b: number;
+}
+
+/**
+ * Computes the rich colored shadow floor used by the true-RGB lightmap.
+ *
+ * The result is deliberately chromatic (never muddy grey): a cool slate-indigo
+ * base is pushed toward dusk violet, corruption purple, mushroom navy, or the
+ * warm crimson of the underworld / a blood moon.
+ */
+export function computeAmbientShadowRgb(
+  weights: ParallaxWeights,
+  hellMix: number,
+  bloodMoonMix: number,
+  inMushroom: boolean,
+): RgbLightSample {
+  // Standard day/night cavern: cool deep Terraria slate-indigo.
+  let r = lerp(0.11, 0.09, weights.nightFactor);
+  let g = lerp(0.14, 0.12, weights.nightFactor);
+  let b = lerp(0.22, 0.21, weights.nightFactor);
+
+  // Dusk: subtle dusky violet.
+  const duskMix = clamp01(weights.duskFactor);
+  r = lerp(r, 0.15, duskMix);
+  g = lerp(g, 0.12, duskMix);
+  b = lerp(b, 0.22, duskMix);
+
+  // Corruption: deep eerie purple.
+  const corruptMix = clamp01(weights.corruptionWeight);
+  r = lerp(r, 0.16, corruptMix);
+  g = lerp(g, 0.1, corruptMix);
+  b = lerp(b, 0.24, corruptMix);
+
+  // Mushroom zone: deep bioluminescent navy.
+  if (inMushroom) {
+    r = 0.09;
+    g = 0.16;
+    b = 0.3;
+  }
+
+  // Underworld: warm volcanic crimson.
+  const hell = clamp01(hellMix);
+  r = lerp(r, 0.24, hell);
+  g = lerp(g, 0.09, hell);
+  b = lerp(b, 0.09, hell);
+
+  // Blood Moon: crimson wash.
+  const blood = clamp01(bloodMoonMix);
+  r = lerp(r, 0.24, blood);
+  g = lerp(g, 0.08, blood);
+  b = lerp(b, 0.11, blood);
+
+  return { r: clamp01(r), g: clamp01(g), b: clamp01(b) };
+}
+
 function getGlowSprite(key: GlowSpriteKey): HTMLCanvasElement | null {
   const existing = glowSpriteCache[key];
   if (existing !== undefined) {
@@ -447,6 +508,180 @@ function isWingsFlying(player: PlayerState): boolean {
     return false;
   }
   return (player.wingFlightTime ?? 0) > 0 || player.isGliding === true;
+}
+
+type RgbTriplet = readonly [number, number, number];
+
+const RGB_TORCH: RgbTriplet = [1.0, 0.78, 0.44];
+const RGB_PYLON_FOREST: RgbTriplet = [0.55, 1.0, 0.65];
+const RGB_PYLON_SNOW: RgbTriplet = [0.72, 0.9, 1.0];
+const RGB_PYLON_DESERT: RgbTriplet = [1.0, 0.82, 0.45];
+const RGB_PYLON_JUNGLE: RgbTriplet = [0.52, 1.0, 0.62];
+
+function getPylonBiomeRgb(biome: PylonBiome): RgbTriplet {
+  switch (biome) {
+    case 'snow':
+      return RGB_PYLON_SNOW;
+    case 'desert':
+      return RGB_PYLON_DESERT;
+    case 'jungle':
+      return RGB_PYLON_JUNGLE;
+    case 'forest':
+    default:
+      return RGB_PYLON_FOREST;
+  }
+}
+
+/** Natural RGB tint for the light carried by the held item. */
+function getHeldItemLightRgb(itemId: ItemId | null): RgbTriplet {
+  switch (itemId) {
+    case 'torch':
+      return RGB_TORCH;
+    case 'campfire':
+      return [1.0, 0.72, 0.38];
+    case 'zenith':
+      return [0.72, 0.95, 1.0];
+    case 'seedler':
+      return [0.42, 1.0, 0.62];
+    case 'bee_gun':
+      return [1.0, 0.88, 0.35];
+    case 'terra_blade':
+      return [0.42, 1.0, 0.66];
+    case 'excalibur':
+      return [1.0, 0.92, 0.64];
+    case 'starfury':
+      return [1.0, 0.9, 0.62];
+    case 'gem_staff':
+      return [0.4, 0.8, 1.0];
+    case 'gold_sword':
+      return [1.0, 0.85, 0.42];
+    case 'molten_sword':
+      return [1.0, 0.48, 0.2];
+    case 'star_staff':
+      return [1.0, 0.94, 0.7];
+    case 'spark_wand':
+      return RGB_TORCH;
+    case 'mythril_sword':
+      return [0.62, 0.9, 1.0];
+    case 'muramasa':
+      return [0.68, 0.52, 1.0];
+    case 'demonite_sword':
+      return [0.7, 0.4, 1.0];
+    case 'ice_blade':
+      return [0.58, 0.88, 1.0];
+    case 'blade_of_grass':
+      return [0.42, 1.0, 0.5];
+    case 'vampire_knives':
+      return [1.0, 0.3, 0.38];
+    case 'shadowflame_knife':
+      return [0.68, 0.4, 1.0];
+    case 'influx_waver':
+      return [0.45, 1.0, 0.88];
+    case 'stardust_dragon_staff':
+      return [0.62, 0.85, 1.0];
+    case 'optic_staff':
+      return [1.0, 0.3, 0.35];
+    case 'slime_staff':
+      return [0.55, 0.9, 1.0];
+    case 'solar_eruption':
+      return [1.0, 0.62, 0.24];
+    case 'vortex_beater':
+      return [0.3, 0.92, 0.88];
+    case 'nebula_arcanum':
+      return [0.93, 0.42, 1.0];
+    case 'phantasm':
+      return [0.68, 0.88, 1.0];
+    case 'cultist_medallion':
+      return [0.62, 0.48, 1.0];
+    case 'forest_pylon':
+      return RGB_PYLON_FOREST;
+    case 'snow_pylon':
+      return RGB_PYLON_SNOW;
+    case 'desert_pylon':
+      return RGB_PYLON_DESERT;
+    case 'jungle_pylon':
+      return RGB_PYLON_JUNGLE;
+    default:
+      return [1.0, 0.94, 0.76];
+  }
+}
+
+/** Natural RGB tint for glowing projectiles, keyed by projectile kind. */
+function getProjectileLightRgb(kind: ProjectileKind | undefined): RgbTriplet {
+  switch (kind) {
+    case 'cursed_flame':
+      return [0.45, 1.0, 0.4];
+    case 'excalibur_beam':
+      return [1.0, 0.92, 0.65];
+    case 'terra_beam':
+      return [0.42, 1.0, 0.6];
+    case 'zenith_blade':
+      return [0.72, 0.95, 1.0];
+    case 'phantasmal_sphere':
+    case 'phantasmal_bolt':
+    case 'martian_laser':
+      return [0.45, 0.75, 1.0];
+    case 'influx_beam':
+      return [0.5, 1.0, 0.9];
+    case 'minion_laser':
+      return [1.0, 0.3, 0.2];
+    case 'starfury_star':
+      return [1.0, 0.9, 0.6];
+    case 'harpy_feather':
+      return [1.0, 0.85, 0.6];
+    case 'solar_flare':
+      return [1.0, 0.6, 0.2];
+    case 'vortex_bullet':
+    case 'vortex_rocket':
+      return [0.3, 0.9, 0.9];
+    case 'nebula_orb':
+      return [0.9, 0.4, 1.0];
+    case 'celestial_bolt':
+      return [0.7, 0.85, 1.0];
+    case 'gem_bolt':
+      return [0.4, 0.8, 1.0];
+    case 'ice_bolt':
+      return [0.6, 0.9, 1.0];
+    case 'chaos_ball':
+    case 'shadowflame_dagger':
+      return [0.72, 0.5, 1.0];
+    case 'vampire_knife':
+    case 'flesh_laser':
+    case 'twin_laser':
+      return [1.0, 0.25, 0.35];
+    case 'thorn_ball':
+      return [1.0, 0.6, 0.8];
+    case 'plantera_seed':
+    case 'seedler_nut':
+    case 'seedler_shard':
+    case 'spore_orb':
+      return [0.5, 1.0, 0.45];
+    case 'homing_bee':
+    case 'bee_stinger':
+      return [1.0, 0.9, 0.35];
+    case 'star':
+      return [1.0, 0.94, 0.7];
+    case 'fireball':
+    case 'prime_bomb':
+    case 'hell_arrow':
+    default:
+      return [1.0, 0.5, 0.2];
+  }
+}
+
+/** RGB tint for each celestial pillar kind. */
+function getPillarLightRgb(kind: PillarKind): RgbTriplet {
+  switch (kind) {
+    case 'solar':
+      return [1.0, 0.6, 0.22];
+    case 'vortex':
+      return [0.3, 0.92, 0.9];
+    case 'nebula':
+      return [0.93, 0.45, 1.0];
+    case 'stardust':
+    default:
+      return [0.6, 0.85, 1.0];
+  }
 }
 
 function getHeldItemLightSpec(
@@ -1023,6 +1258,9 @@ function pushDynamicLight(
   ty: number,
   radius: number,
   strength: number,
+  r: number,
+  g: number,
+  b: number,
   startTx: number,
   endTx: number,
   startTy: number,
@@ -1041,10 +1279,12 @@ function pushDynamicLight(
   }
   dynLightTx[count] = tx;
   dynLightTy[count] = ty;
-  dynLightRadius[count] = radius;
   dynLightRadiusSq[count] = radius * radius;
   dynLightInvRadius[count] = 1 / radius;
   dynLightStrength[count] = clamp01(strength);
+  dynLightR[count] = clamp01(r);
+  dynLightG[count] = clamp01(g);
+  dynLightB[count] = clamp01(b);
   return count + 1;
 }
 
@@ -1062,18 +1302,30 @@ function collectDynamicLights(
   if (!player.dead) {
     const ptx = (player.x + player.width * 0.5) / TILE_SIZE;
     const pty = (player.y + player.height * 0.5) / TILE_SIZE;
+
+    // Baseline subtle cave-sight: cool blue-white so dark caverns stay readable.
+    count = pushDynamicLight(
+      count,
+      ptx,
+      pty,
+      5.0,
+      0.46,
+      0.88,
+      0.92,
+      1.0,
+      startTx,
+      endTx,
+      startTy,
+      endTy,
+    );
+
     const swinging = player.swingTimer > 0;
     const heldId = getHeldItemId(player);
     const heldSpec = getHeldItemLightSpec(heldId, swinging, tSec);
 
-    let playerRadius = 0;
-    let playerStrength = 0;
-    let lightTx = ptx;
-    let lightTy = pty;
-
     if (heldSpec) {
-      playerRadius = heldSpec.radius;
-      playerStrength = heldSpec.strength;
+      let lightTx = ptx;
+      let lightTy = pty;
       if (heldId === 'torch') {
         lightTx = ptx + player.facing * 0.45;
         lightTy = pty - 0.15;
@@ -1081,43 +1333,16 @@ function collectDynamicLights(
         lightTx = ptx + Math.cos(player.swingAngle) * 1.1;
         lightTy = pty + Math.sin(player.swingAngle) * 1.1;
       }
-    }
-
-    // Gentle baseline cave-sight so an empty hand or plain pickaxe still lets the
-    // player navigate dark caverns comfortably without any added screen glare.
-    playerRadius = Math.max(playerRadius, 5.0);
-    playerStrength = Math.max(playerStrength, 0.48);
-
-    // Glowing high-tier armor aura
-    if (player.equippedArmor === 'hallowed_armor') {
-      playerRadius = Math.max(playerRadius, 5.4);
-      playerStrength = Math.max(playerStrength, 0.62);
-    } else if (player.equippedArmor === 'molten_armor') {
-      playerRadius = Math.max(playerRadius, 5.2);
-      playerStrength = Math.max(playerStrength, 0.64);
-    } else if (player.equippedArmor === 'adamantite_armor') {
-      playerRadius = Math.max(playerRadius, 4.2);
-      playerStrength = Math.max(playerStrength, 0.46);
-    } else if (player.equippedArmor === 'demonite_armor') {
-      playerRadius = Math.max(playerRadius, 3.8);
-      playerStrength = Math.max(playerStrength, 0.40);
-    }
-
-    // Wings radiance during active flight / gliding
-    if (isWingsFlying(player)) {
-      const hasSolar = hasSolarWingsEquipped(player);
-      const wingPulse = 0.94 + 0.06 * Math.sin(tSec * (hasSolar ? 11.0 : 8.5));
-      playerRadius = Math.max(playerRadius, (hasSolar ? 8.2 : 6.8) * wingPulse);
-      playerStrength = Math.max(playerStrength, hasSolar ? 0.92 : 0.80);
-    }
-
-    if (playerRadius > 0) {
+      const [hr, hg, hb] = getHeldItemLightRgb(heldId);
       count = pushDynamicLight(
         count,
         lightTx,
         lightTy,
-        playerRadius,
-        playerStrength,
+        heldSpec.radius,
+        heldSpec.strength,
+        hr,
+        hg,
+        hb,
         startTx,
         endTx,
         startTy,
@@ -1125,7 +1350,69 @@ function collectDynamicLights(
       );
     }
 
-    // Mining helmet headlamp: a bright continuous beam emitter at the head.
+    // Glowing high-tier armor aura
+    let auraRadius = 0;
+    let auraStrength = 0;
+    let auraRgb: RgbTriplet = [0.86, 0.62, 1.0];
+    if (player.equippedArmor === 'hallowed_armor') {
+      auraRadius = 5.4;
+      auraStrength = 0.62;
+      auraRgb = [0.8, 0.95, 1.0];
+    } else if (player.equippedArmor === 'molten_armor') {
+      auraRadius = 5.2;
+      auraStrength = 0.64;
+      auraRgb = [1.0, 0.52, 0.24];
+    } else if (player.equippedArmor === 'adamantite_armor') {
+      auraRadius = 4.2;
+      auraStrength = 0.46;
+      auraRgb = [0.86, 0.62, 1.0];
+    } else if (player.equippedArmor === 'demonite_armor') {
+      auraRadius = 3.8;
+      auraStrength = 0.4;
+      auraRgb = [0.65, 0.45, 1.0];
+    }
+    if (auraRadius > 0) {
+      const [ar, ag, ab] = auraRgb;
+      count = pushDynamicLight(
+        count,
+        ptx,
+        pty,
+        auraRadius,
+        auraStrength,
+        ar,
+        ag,
+        ab,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+
+    // Wings radiance during active flight / gliding
+    if (isWingsFlying(player)) {
+      const hasSolar = hasSolarWingsEquipped(player);
+      const wingPulse = 0.94 + 0.06 * Math.sin(tSec * (hasSolar ? 11.0 : 8.5));
+      const wingR = hasSolar ? 1.0 : 0.82;
+      const wingG = hasSolar ? 0.72 : 0.92;
+      const wingB = hasSolar ? 0.32 : 1.0;
+      count = pushDynamicLight(
+        count,
+        ptx,
+        pty,
+        (hasSolar ? 8.2 : 6.8) * wingPulse,
+        hasSolar ? 0.92 : 0.8,
+        wingR,
+        wingG,
+        wingB,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+
+    // Mining helmet headlamp: a bright continuous warm beam emitter at the head.
     if (hasAccessory(player, 'mining_helmet')) {
       count = pushDynamicLight(
         count,
@@ -1133,6 +1420,9 @@ function collectDynamicLights(
         pty - 0.55,
         9.2,
         0.96,
+        1.0,
+        0.94,
+        0.76,
         startTx,
         endTx,
         startTy,
@@ -1148,7 +1438,112 @@ function collectDynamicLights(
         ptx,
         pty + 0.95,
         6.6,
-        0.90 * ufoPulse,
+        0.9 * ufoPulse,
+        0.35,
+        0.92,
+        1.0,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+  }
+
+  // Visible colored tile emitters: scan only the visible viewport (+6 tile apron)
+  // so lanterns, lava, crystals and glowing mushrooms paint genuine RGB light.
+  const world = state.world;
+  const tiles = world.tiles;
+  const scanStartTx = Math.max(0, startTx - 6);
+  const scanEndTx = Math.min(world.width - 1, endTx + 6);
+  const scanStartTy = Math.max(0, startTy - 6);
+  const scanEndTy = Math.min(world.height - 1, endTy + 6);
+  for (let ty = scanStartTy; ty <= scanEndTy && count < MAX_DYNAMIC_LIGHTS; ty += 1) {
+    const rowOffset = ty * world.width;
+    for (
+      let tx = scanStartTx;
+      tx <= scanEndTx && count < MAX_DYNAMIC_LIGHTS;
+      tx += 1
+    ) {
+      const tile = tiles[rowOffset + tx] as TileType;
+      if (tile === TileType.Air) {
+        continue;
+      }
+      let radius = 0;
+      let strength = 0;
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      switch (tile) {
+        case TileType.Torch:
+          radius = 6.5;
+          strength = 0.85;
+          r = 1.0;
+          g = 0.78;
+          b = 0.44;
+          break;
+        case TileType.Campfire:
+          radius = 7.2;
+          strength = 0.9;
+          r = 1.0;
+          g = 0.72;
+          b = 0.38;
+          break;
+        case TileType.LavaTile:
+          // Stride lava pools so huge seas do not exhaust the light budget.
+          if (((tx + ty) & 1) !== 0) {
+            continue;
+          }
+          radius = 5.5;
+          strength = 0.78;
+          r = 1.0;
+          g = 0.46;
+          b = 0.18;
+          break;
+        case TileType.GlowingMushroom:
+          radius = 5.8;
+          strength = 0.82;
+          r = 0.34;
+          g = 0.8;
+          b = 1.0;
+          break;
+        case TileType.GlowingMushroomGrass:
+          // Stride grass so dense fungal fields stay cheap.
+          if (((tx + ty) & 1) !== 0) {
+            continue;
+          }
+          radius = 5.8;
+          strength = 0.82;
+          r = 0.34;
+          g = 0.8;
+          b = 1.0;
+          break;
+        case TileType.GemOre:
+          radius = 4.4;
+          strength = 0.68;
+          r = 0.58;
+          g = 0.76;
+          b = 1.0;
+          break;
+        case TileType.LifeCrystal:
+          radius = 5.2;
+          strength = 0.76;
+          r = 1.0;
+          g = 0.56;
+          b = 0.8;
+          break;
+        default:
+          continue;
+      }
+      count = pushDynamicLight(
+        count,
+        tx + 0.5,
+        ty + 0.5,
+        radius,
+        strength,
+        r,
+        g,
+        b,
         startTx,
         endTx,
         startTy,
@@ -1165,12 +1560,16 @@ function collectDynamicLights(
     if (!spec) {
       continue;
     }
+    const [pr, pg, pb] = getProjectileLightRgb(proj.kind);
     count = pushDynamicLight(
       count,
       proj.x / TILE_SIZE,
       proj.y / TILE_SIZE,
       spec.radius,
       spec.strength,
+      pr,
+      pg,
+      pb,
       startTx,
       endTx,
       startTy,
@@ -1186,18 +1585,33 @@ function collectDynamicLights(
     const ey = (enemy.y + enemy.height * 0.5) / TILE_SIZE;
     let enemyRadius = 0;
     let enemyStrength = 0;
+    let enemyR = 1.0;
+    let enemyG = 0.8;
+    let enemyB = 0.4;
     if (enemy.kind === 'undead_miner') {
       enemyRadius = 5.5;
       enemyStrength = 0.72;
+      enemyR = 1.0;
+      enemyG = 0.78;
+      enemyB = 0.4;
     } else if (enemy.kind === 'hellbat') {
       enemyRadius = 3.8;
       enemyStrength = 0.52;
+      enemyR = 1.0;
+      enemyG = 0.45;
+      enemyB = 0.18;
     } else if (enemy.kind === 'fire_imp') {
       enemyRadius = 4.8;
       enemyStrength = 0.68;
+      enemyR = 1.0;
+      enemyG = 0.55;
+      enemyB = 0.2;
     } else if (enemy.kind === 'spore_zombie') {
       enemyRadius = 4.2;
       enemyStrength = 0.58;
+      enemyR = 0.35;
+      enemyG = 0.8;
+      enemyB = 1.0;
     }
     if (enemyRadius <= 0) {
       continue;
@@ -1208,6 +1622,9 @@ function collectDynamicLights(
       ey,
       enemyRadius,
       enemyStrength,
+      enemyR,
+      enemyG,
+      enemyB,
       startTx,
       endTx,
       startTy,
@@ -1226,12 +1643,27 @@ function collectDynamicLights(
           : minion.kind === 'mini_twins'
             ? 68 / TILE_SIZE
             : 48 / TILE_SIZE;
+      let minionR = 0.6;
+      let minionG = 0.85;
+      let minionB = 1.0;
+      if (minion.kind === 'mini_twins') {
+        minionR = 1.0;
+        minionG = 0.3;
+        minionB = 0.4;
+      } else if (minion.kind === 'baby_slime') {
+        minionR = 0.55;
+        minionG = 0.9;
+        minionB = 1.0;
+      }
       count = pushDynamicLight(
         count,
         (minion.x + minion.width * 0.5) / TILE_SIZE,
         (minion.y + minion.height * 0.5) / TILE_SIZE,
         auraRadius,
         minion.kind === 'stardust_dragon' ? 0.92 : 0.78,
+        minionR,
+        minionG,
+        minionB,
         startTx,
         endTx,
         startTy,
@@ -1245,12 +1677,16 @@ function collectDynamicLights(
   if (pylons) {
     for (let i = 0; i < pylons.length && count < MAX_DYNAMIC_LIGHTS; i += 1) {
       const pylon = pylons[i];
+      const [yr, yg, yb] = getPylonBiomeRgb(pylon.biome);
       count = pushDynamicLight(
         count,
-        (pylon.tx * TILE_SIZE + 8) / TILE_SIZE,
-        (pylon.ty * TILE_SIZE) / TILE_SIZE,
+        pylon.tx + 0.5,
+        pylon.ty,
         125 / TILE_SIZE,
         0.86,
+        yr,
+        yg,
+        yb,
         startTx,
         endTx,
         startTy,
@@ -1268,12 +1704,16 @@ function collectDynamicLights(
         continue;
       }
       const pulse = 0.94 + 0.06 * Math.sin(tSec * 3.4 + pillar.pulseTimer);
+      const [lr, lg, lb] = getPillarLightRgb(pillar.kind);
       count = pushDynamicLight(
         count,
         pillar.x / TILE_SIZE,
         pillar.y / TILE_SIZE,
         (165 / TILE_SIZE) * pulse,
         0.96,
+        lr,
+        lg,
+        lb,
         startTx,
         endTx,
         startTy,
@@ -1296,6 +1736,9 @@ function collectDynamicLights(
         island.shrineTy + 0.5,
         110 / TILE_SIZE,
         0.84,
+        1.0,
+        0.85,
+        0.55,
         startTx,
         endTx,
         startTy,
@@ -1316,6 +1759,9 @@ function collectDynamicLights(
         bomb.y / TILE_SIZE,
         3.2 * spark,
         0.58,
+        1.0,
+        0.7,
+        0.35,
         startTx,
         endTx,
         startTy,
@@ -1329,7 +1775,7 @@ function collectDynamicLights(
 
 /**
  * Renders a single-texture bilinearly smoothed lightmap over the visible tile grid,
- * tinted by time-of-day and biome shadows and penetrated by up to 24 real-time dynamic lights.
+ * tinted by time-of-day and biome shadows and penetrated by up to 48 colored real-time dynamic lights.
  */
 export function renderSmoothDynamicLightmap(
   ctx: CanvasRenderingContext2D,
@@ -1375,29 +1821,37 @@ export function renderSmoothDynamicLightmap(
   const underworldStartY = world.underworldStartY ?? UNDERWORLD_START_Y;
   const tSec = now * 0.001;
 
-  // Environmental shadow tint: Day (7,11,20), Dusk (18,12,24), Night (5,8,19),
-  // Corruption (16,8,28), Underworld (24,7,10).
   const weights = computeParallaxWeights(state);
-  let baseR = lerp(7, 5, weights.nightFactor);
-  let baseG = lerp(11, 8, weights.nightFactor);
-  let baseB = lerp(20, 19, weights.nightFactor);
-
-  const duskMix = weights.duskFactor * 0.85;
-  baseR = lerp(baseR, 18, duskMix);
-  baseG = lerp(baseG, 12, duskMix);
-  baseB = lerp(baseB, 24, duskMix);
-
-  const corruptMix = weights.corruptionWeight * 0.85;
-  baseR = lerp(baseR, 16, corruptMix);
-  baseG = lerp(baseG, 8, corruptMix);
-  baseB = lerp(baseB, 28, corruptMix);
-
-  const baseHellMix = weights.underworldWeight * 0.92;
-  // Blood Moon: smoothly wash the environmental shadow toward eerie crimson.
   const bloodMoonMix =
     state.invasion?.active === true && state.invasion?.kind === 'blood_moon' ? 0.55 : 0;
+
+  // Mushroom-zone detection for the deep bioluminescent navy shadow floor.
+  let inMushroom = false;
+  const mushroomZones = world.mushroomZones;
+  if (mushroomZones && mushroomZones.length > 0) {
+    const mtx = Math.floor((state.player.x + state.player.width * 0.5) / TILE_SIZE);
+    const mty = Math.floor((state.player.y + state.player.height * 0.5) / TILE_SIZE);
+    for (let i = 0; i < mushroomZones.length; i += 1) {
+      const zone = mushroomZones[i];
+      if (mtx >= zone.minTx && mtx <= zone.maxTx && mty >= zone.minTy && mty <= zone.maxTy) {
+        inMushroom = true;
+        break;
+      }
+    }
+  }
+
+  // Daylight / dusk / moon sun tint (linear RGB).
+  const nightMix = clamp01(weights.nightFactor);
+  const duskSunMix = clamp01(weights.duskFactor);
+  let sunR = lerp(1.0, 0.68, nightMix);
+  let sunG = lerp(0.99, 0.78, nightMix);
+  let sunB = lerp(0.97, 0.98, nightMix);
+  sunR = lerp(sunR, 1.0, duskSunMix);
+  sunG = lerp(sunG, 0.84, duskSunMix);
+  sunB = lerp(sunB, 0.68, duskSunMix);
+
+  const baseHellMix = weights.underworldWeight * 0.92;
   const dynCount = collectDynamicLights(state, startTx, endTx, startTy, endTy, tSec);
-  const maxDarkAlpha = 0.84 * 255;
 
   let ptr = 0;
   for (let ty = startTy; ty <= endTy; ty += 1) {
@@ -1406,9 +1860,10 @@ export function renderSmoothDynamicLightmap(
     // Smoothly warm shadow tint into scorched crimson when approaching underworld rows.
     const rowHellFactor = smoothstep((ty - (underworldStartY - 12)) / 12);
     const hellMix = rowHellFactor > baseHellMix ? rowHellFactor * 0.92 : baseHellMix;
-    const shadowR = Math.round(lerp(lerp(baseR, 24, hellMix), 34, bloodMoonMix));
-    const shadowG = Math.round(lerp(lerp(baseG, 7, hellMix), 6, bloodMoonMix));
-    const shadowB = Math.round(lerp(lerp(baseB, 10, hellMix), 12, bloodMoonMix));
+    const shadow = computeAmbientShadowRgb(weights, hellMix, bloodMoonMix, inMushroom);
+    const shadowR = shadow.r;
+    const shadowG = shadow.g;
+    const shadowB = shadow.b;
 
     // Filter dynamic lights that vertically overlap this row.
     let activeRowLights = 0;
@@ -1426,10 +1881,6 @@ export function renderSmoothDynamicLightmap(
     const rowOffset = ty * worldWidth;
 
     for (let tx = startTx; tx <= endTx; tx += 1) {
-      data[ptr] = shadowR;
-      data[ptr + 1] = shadowG;
-      data[ptr + 2] = shadowB;
-
       if (rowOutOfBounds || tx < 0 || tx >= worldWidth) {
         data[ptr + 3] = 0;
         ptr += 4;
@@ -1447,16 +1898,21 @@ export function renderSmoothDynamicLightmap(
         (tile === TileType.Air || tile === TileType.TreeLeaves) &&
         !hasWall
       ) {
-        // Keep open sky & parallax backdrop crisp without double-darkening.
+        // Open sky: alpha 0 = identity, so sky & parallax stay 100% untouched.
         data[ptr + 3] = 0;
         ptr += 4;
         continue;
       }
 
       const rawLight = light[index];
-      let lightVal = Number.isFinite(rawLight) ? clamp01(rawLight) : 0;
+      const lightVal = Number.isFinite(rawLight) ? clamp01(rawLight) : 0;
 
-      if (activeRowLights > 0 && lightVal < 0.995) {
+      // Blend the colored shadow floor into the tinted sunlight.
+      let r = shadowR + (sunR - shadowR) * lightVal;
+      let g = shadowG + (sunG - shadowG) * lightVal;
+      let b = shadowB + (sunB - shadowB) * lightVal;
+
+      if (activeRowLights > 0) {
         const txCenter = tx + 0.5;
         for (let k = 0; k < activeRowLights; k += 1) {
           const li = rowLightIndex[k];
@@ -1465,24 +1921,28 @@ export function renderSmoothDynamicLightmap(
           if (distSq < dynLightRadiusSq[li]) {
             const t = 1 - Math.sqrt(distSq) * dynLightInvRadius[li];
             const contrib = dynLightStrength[li] * t * t * (3 - 2 * t);
-            // Screen-like blend: brightens dark tiles cleanly without hard contour seams.
-            lightVal = lightVal + contrib * (1 - lightVal);
-            if (lightVal >= 0.995) {
-              lightVal = 1;
-              break;
+            if (contrib > 0.0015) {
+              r = Math.min(1, r + contrib * dynLightR[li] * (1 - r * 0.65));
+              g = Math.min(1, g + contrib * dynLightG[li] * (1 - g * 0.65));
+              b = Math.min(1, b + contrib * dynLightB[li] * (1 - b * 0.65));
             }
           }
         }
       }
 
-      const darkness = 1 - lightVal;
-      data[ptr + 3] = darkness <= 0.002 ? 0 : Math.round(darkness * maxDarkAlpha);
+      data[ptr] = Math.round(r * 255);
+      data[ptr + 1] = Math.round(g * 255);
+      data[ptr + 2] = Math.round(b * 255);
+      data[ptr + 3] = 255;
       ptr += 4;
     }
   }
 
   lightCtx.putImageData(imgData, 0, 0);
   ctx.save();
+  // True RGB multiply: bright sunlit pixels stay vivid, while colored torchlight
+  // and fungal blues genuinely tint the cool cavern shadows.
+  ctx.globalCompositeOperation = 'multiply';
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(
@@ -2029,9 +2489,34 @@ export function renderAtmosphericPostLighting(
     ctx.fillRect(0, height - hazeHeight, width, hazeHeight);
   }
 
-  // 3. Cinematic adaptive screen-edge vignette (very light in daytime, deeper in caves/night/hell)
-  ctx.globalCompositeOperation = 'source-over';
+  // 3. Restrained cinematic biome / time-of-day color grade (soft-light wash).
+  // One lightweight screen-space gradient keeps pixel-art colors rich and cohesive.
   const caveFactor = 1 - weights.surfaceVisibility;
+  const gradeGrad = ctx.createLinearGradient(0, 0, 0, height);
+  if (weights.underworldWeight > 0.3) {
+    gradeGrad.addColorStop(0, 'rgba(234, 88, 12, 0.11)');
+    gradeGrad.addColorStop(1, 'rgba(140, 30, 10, 0.07)');
+  } else if (caveFactor > 0.3) {
+    gradeGrad.addColorStop(0, 'rgba(30, 58, 110, 0.10)');
+    gradeGrad.addColorStop(1, 'rgba(10, 22, 48, 0.06)');
+  } else if (weights.duskFactor > 0.2) {
+    gradeGrad.addColorStop(0, 'rgba(255, 168, 92, 0.11)');
+    gradeGrad.addColorStop(1, 'rgba(120, 68, 138, 0.08)');
+  } else if (weights.nightFactor > 0.3) {
+    gradeGrad.addColorStop(0, 'rgba(56, 98, 184, 0.10)');
+    gradeGrad.addColorStop(1, 'rgba(18, 34, 78, 0.06)');
+  } else {
+    gradeGrad.addColorStop(0, 'rgba(255, 248, 224, 0.07)');
+    gradeGrad.addColorStop(1, 'rgba(148, 197, 255, 0.05)');
+  }
+  // Fallback-safe: if 'soft-light' is unsupported the previous op stays source-over.
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalCompositeOperation = 'soft-light';
+  ctx.fillStyle = gradeGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  // 4. Cinematic adaptive screen-edge vignette (very light in daytime, deeper in caves/night/hell)
+  ctx.globalCompositeOperation = 'source-over';
   const vignetteStrength = clamp01(
     0.13 +
       weights.duskFactor * 0.07 +

@@ -1,4 +1,4 @@
-import { TILE_SIZE } from '../constants';
+import { TILE_DEFS, TILE_SIZE } from '../constants';
 import { TileType } from '../types';
 import type { EnemyEntity, GameState, WorldData } from '../types';
 import { getBiomeAtTile } from './parallax';
@@ -77,6 +77,119 @@ function localSurface(world: WorldData, tx: number): number {
   return Math.floor(world.height * 0.38);
 }
 
+/* -------------------------------------------------------------------------- */
+/* 2.5D cavern contact ambient occlusion                                      */
+/* -------------------------------------------------------------------------- */
+
+/** True when the foreground tile at `(tx, ty)` is a solid block. */
+function isSolidForegroundBlock(
+  world: WorldData,
+  tx: number,
+  ty: number,
+): boolean {
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) {
+    return false;
+  }
+  const tile = world.tiles[ty * world.width + tx] as TileType;
+  return TILE_DEFS[tile].solid;
+}
+
+/**
+ * Pure contact mask for one wall tile: each flag is true when the matching
+ * cardinal or diagonal neighbour is a solid foreground block.
+ */
+export function computeContactAOMask(
+  world: WorldData,
+  tx: number,
+  ty: number,
+): {
+  top: boolean;
+  bottom: boolean;
+  left: boolean;
+  right: boolean;
+  topLeft: boolean;
+  topRight: boolean;
+  bottomLeft: boolean;
+  bottomRight: boolean;
+} {
+  return {
+    top: isSolidForegroundBlock(world, tx, ty - 1),
+    bottom: isSolidForegroundBlock(world, tx, ty + 1),
+    left: isSolidForegroundBlock(world, tx - 1, ty),
+    right: isSolidForegroundBlock(world, tx + 1, ty),
+    topLeft: isSolidForegroundBlock(world, tx - 1, ty - 1),
+    topRight: isSolidForegroundBlock(world, tx + 1, ty - 1),
+    bottomLeft: isSolidForegroundBlock(world, tx - 1, ty + 1),
+    bottomRight: isSolidForegroundBlock(world, tx + 1, ty + 1),
+  };
+}
+
+/**
+ * Projects crisp multi-step 2.5D contact shadows from adjacent solid
+ * foreground blocks onto the background wall at `(tx, ty)`. Baked once into
+ * the static chunk, so it costs nothing per frame.
+ */
+export function drawCavernContactAO(
+  ctx: CanvasRenderingContext2D,
+  world: WorldData,
+  tx: number,
+  ty: number,
+  screenX: number,
+  screenY: number,
+): void {
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) {
+    return;
+  }
+  const foreground = world.tiles[ty * world.width + tx] as TileType;
+  if (TILE_DEFS[foreground].opaque) {
+    return;
+  }
+
+  const x = Math.round(screenX);
+  const y = Math.round(screenY);
+  const size = TILE_SIZE;
+  const mask = computeContactAOMask(world, tx, ty);
+
+  // Foreground ceiling overhang: a stepped five-pixel drop shadow.
+  if (mask.top) {
+    fill(ctx, 'rgba(3, 6, 14, 0.50)', x, y, size, 2);
+    fill(ctx, 'rgba(3, 6, 14, 0.28)', x, y + 2, size, 2);
+    fill(ctx, 'rgba(3, 6, 14, 0.12)', x, y + 4, size, 1);
+  }
+
+  // Side walls cast a three-step shadow toward the open cavern.
+  if (mask.left) {
+    fill(ctx, 'rgba(3, 6, 14, 0.36)', x, y, 1, size);
+    fill(ctx, 'rgba(3, 6, 14, 0.18)', x + 1, y, 1, size);
+    fill(ctx, 'rgba(3, 6, 14, 0.08)', x + 2, y, 1, size);
+  }
+  if (mask.right) {
+    fill(ctx, 'rgba(3, 6, 14, 0.36)', x + size - 1, y, 1, size);
+    fill(ctx, 'rgba(3, 6, 14, 0.18)', x + size - 2, y, 1, size);
+    fill(ctx, 'rgba(3, 6, 14, 0.08)', x + size - 3, y, 1, size);
+  }
+
+  // Floor contact: a short grounding shadow rising from the bottom edge.
+  if (mask.bottom) {
+    fill(ctx, 'rgba(3, 6, 14, 0.24)', x, y + size - 1, size, 1);
+    fill(ctx, 'rgba(3, 6, 14, 0.10)', x, y + size - 2, size, 1);
+  }
+
+  // Diagonal-only contacts become soft 3x3 inner-corner AO pockets.
+  if (!mask.top && !mask.left && mask.topLeft) {
+    fill(ctx, 'rgba(3, 6, 14, 0.24)', x, y, 3, 3);
+  }
+  if (!mask.top && !mask.right && mask.topRight) {
+    fill(ctx, 'rgba(3, 6, 14, 0.24)', x + size - 3, y, 3, 3);
+  }
+  if (!mask.bottom && !mask.left && mask.bottomLeft) {
+    fill(ctx, 'rgba(3, 6, 14, 0.24)', x, y + size - 3, 3, 3);
+  }
+  if (!mask.bottom && !mask.right && mask.bottomRight) {
+    fill(ctx, 'rgba(3, 6, 14, 0.24)', x + size - 3, y + size - 3, 3, 3);
+  }
+}
+
 /**
  * Paints one 16x16 stratified underground wall tile.
  *
@@ -88,6 +201,19 @@ function localSurface(world: WorldData, tx: number): number {
  * pixel-identical.
  */
 export function drawStratifiedCavernBackdrop(
+  ctx: CanvasRenderingContext2D,
+  world: WorldData,
+  tx: number,
+  ty: number,
+  screenX: number,
+  screenY: number,
+): void {
+  paintStratifiedCavernBackdrop(ctx, world, tx, ty, screenX, screenY);
+  // 2.5D overhang and corner depth is baked on top of the wall strata.
+  drawCavernContactAO(ctx, world, tx, ty, screenX, screenY);
+}
+
+function paintStratifiedCavernBackdrop(
   ctx: CanvasRenderingContext2D,
   world: WorldData,
   tx: number,

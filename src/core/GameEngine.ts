@@ -21,6 +21,7 @@ import { moveWithCollision, tileIntersectsRect } from '../physics/Collision';
 import { isEntityInActiveSimulation } from '../world/ChunkManager';
 import { GameRenderer } from '../render/Renderer';
 import { SpriteAtlas } from '../render/SpriteAtlas';
+import { getFootstepDustSpec } from '../render/AmbientEffects';
 import { computeEntitySubmersion } from '../render/WaterVisuals';
 import {
   addItem,
@@ -257,6 +258,8 @@ export class GameEngine {
   private lightDirty = true;
   private playerWasInWater = false;
   private waterBubbleTimer = 0;
+  private playerWasOnGround = true;
+  private footstepDustTimer = 0;
 
   private readonly handleFirstInteraction = (): void => {
     window.removeEventListener('keydown', this.handleFirstInteraction);
@@ -1229,6 +1232,8 @@ export class GameEngine {
     this.hermesParticleTimer = 0;
     this.waterBubbleTimer = 0;
     this.playerWasInWater = false;
+    this.playerWasOnGround = true;
+    this.footstepDustTimer = 0;
     this.lightingTimer = 0;
     this.lastLightAmbient = Number.NaN;
     this.lastLightCameraX = Number.NaN;
@@ -1517,6 +1522,7 @@ export class GameEngine {
       } else if (player.onGround) {
         player.animTimer += dt * 0.35;
       }
+      this.playerWasOnGround = player.onGround;
       return;
     }
 
@@ -1711,7 +1717,81 @@ export class GameEngine {
       );
     }
 
+    // Capture the takeoff surface before moving so the jump puff still reads
+    // the tile the player is pushing off from.
+    const takeoffDust = getFootstepDustSpec(
+      getTile(
+        this.state.world,
+        Math.floor((player.x + player.width * 0.5) / TILE_SIZE),
+        Math.floor((player.y + player.height + 2) / TILE_SIZE),
+      ),
+    );
+
     moveWithCollision(this.state.world, player, dt, dropThrough);
+
+    if (!submersion.inWater) {
+      const footTx = Math.floor(
+        (player.x + player.width * 0.5) / TILE_SIZE,
+      );
+      const footTy = Math.floor(
+        (player.y + player.height + 2) / TILE_SIZE,
+      );
+      const dust = getFootstepDustSpec(
+        getTile(this.state.world, footTx, footTy),
+      );
+
+      // Running footsteps: periodic puffs kicked up behind the trailing boot.
+      if (
+        player.onGround &&
+        Math.abs(player.vx) > 45 &&
+        dust !== null
+      ) {
+        this.footstepDustTimer -= dt;
+        if (this.footstepDustTimer <= 0) {
+          this.footstepDustTimer = 0.16;
+          this.emitFootstepDust(
+            player.x + player.width * 0.5 - player.facing * 4,
+            player.y + player.height - 1,
+            dust.primary,
+            dust.secondary,
+            2,
+            22,
+            34,
+          );
+        }
+      }
+
+      // Landing puff: a gentle material-matched burst on touchdown.
+      if (!this.playerWasOnGround && player.onGround && dust !== null) {
+        this.emitFootstepDust(
+          player.x + player.width * 0.5,
+          player.y + player.height - 1,
+          dust.primary,
+          dust.secondary,
+          5,
+          55,
+          38,
+        );
+      }
+
+      // Jump takeoff puff: dust from the surface left behind.
+      if (
+        this.playerWasOnGround &&
+        !player.onGround &&
+        player.vy < -100 &&
+        takeoffDust !== null
+      ) {
+        this.emitFootstepDust(
+          player.x + player.width * 0.5,
+          player.y + player.height - 1,
+          takeoffDust.primary,
+          takeoffDust.secondary,
+          4,
+          38,
+          46,
+        );
+      }
+    }
 
     // Keep the player below the world sky ceiling (also blocks knockback upward).
     const minY = TILE_SIZE * 2;
@@ -1757,6 +1837,7 @@ export class GameEngine {
     } else if (player.onGround) {
       player.animTimer += dt * 0.35;
     }
+    this.playerWasOnGround = player.onGround;
   }
 
   private updateActions(dt: number): void {
@@ -2949,6 +3030,36 @@ export class GameEngine {
     this.lightDirty = false;
   }
 
+  private emitFootstepDust(
+    x: number,
+    y: number,
+    primary: string,
+    secondary: string,
+    count: number,
+    spreadX: number,
+    liftY: number,
+  ): void {
+    const particles = this.state.particles;
+    for (let index = 0; index < count; index += 1) {
+      const life = 0.28 + Math.random() * 0.14;
+      const direction = index % 2 === 0 ? -1 : 1;
+      particles.push({
+        x: x + (Math.random() * 2 - 1) * spreadX * 0.35,
+        y: y + (Math.random() * 2 - 1) * 2,
+        vx: direction * spreadX * (0.35 + Math.random() * 0.65),
+        vy: -liftY - Math.random() * liftY * 0.4,
+        color: index % 2 === 0 ? primary : secondary,
+        size: 2,
+        life,
+        maxLife: life,
+        gravity: 160,
+      });
+    }
+    if (particles.length > 520) {
+      particles.splice(0, particles.length - 520);
+    }
+  }
+
   private spawnParticles(
     x: number,
     y: number,
@@ -3014,6 +3125,8 @@ export class GameEngine {
     player.useCooldown = 0;
     this.playerWasInWater = false;
     this.waterBubbleTimer = 0;
+    this.playerWasOnGround = true;
+    this.footstepDustTimer = 0;
     this.state.camera.x = clamp(
       player.x + player.width / 2 - this.state.camera.width / 2,
       0,

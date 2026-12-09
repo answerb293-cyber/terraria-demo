@@ -29,10 +29,12 @@ import {
 } from '../world/ChunkManager';
 import { getDepthLayerLabel } from '../world/UndergroundGen';
 import {
+  drawCavernContactAO,
   drawCavernEnemy,
   drawSpelunkerHighlights,
   drawStratifiedCavernBackdrop,
 } from './UndergroundVisuals';
+import { drawAmbientWorldParticles } from './AmbientEffects';
 import { drawBiomeMob } from './BiomeMobsVisuals';
 import { getPlayerDefense, hasAccessory } from '../systems/InventorySystem';
 import { MAX_WING_FLIGHT_TIME } from '../systems/CombatSystem';
@@ -348,11 +350,13 @@ export function getMinimapTileRgba(
 }
 export class GameRenderer {
   private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D;
+  private ctx: CanvasRenderingContext2D;
   private readonly atlas: SpriteAtlas;
   private readonly stars: Star[] = [];
   private readonly lightCanvas: HTMLCanvasElement;
   private readonly lightCtx: CanvasRenderingContext2D;
+  private readonly parallaxCanvas: HTMLCanvasElement;
+  private readonly parallaxCtx: CanvasRenderingContext2D;
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapCtx: CanvasRenderingContext2D;
   private readonly chunkManager = new ChunkManager<HTMLCanvasElement>();
@@ -384,6 +388,15 @@ export class GameRenderer {
     }
     this.minimapCtx = minimapCtx;
     this.minimapCtx.imageSmoothingEnabled = false;
+    this.parallaxCanvas = document.createElement('canvas');
+    this.parallaxCanvas.width = 1;
+    this.parallaxCanvas.height = 1;
+    const parallaxCtx = this.parallaxCanvas.getContext('2d');
+    if (!parallaxCtx) {
+      throw new Error('Parallax Canvas 2D context is unavailable');
+    }
+    this.parallaxCtx = parallaxCtx;
+    this.parallaxCtx.imageSmoothingEnabled = false;
     let seed = 1337;
     const random = (): number => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -523,6 +536,17 @@ export class GameRenderer {
       worldPass.endTx,
       worldPass.startTy,
       worldPass.endTy,
+      now,
+    );
+
+    drawAmbientWorldParticles(
+      this.ctx,
+      state,
+      worldPass.startTx,
+      worldPass.endTx,
+      worldPass.startTy,
+      worldPass.endTy,
+      worldPass.emitters,
       now,
     );
 
@@ -872,32 +896,65 @@ export class GameRenderer {
     height: number,
     now: number,
   ): void {
+    const pixelScale = 3;
+    const pw = Math.max(1, Math.ceil(width / pixelScale));
+    const ph = Math.max(1, Math.ceil(height / pixelScale));
+    if (this.parallaxCanvas.width !== pw || this.parallaxCanvas.height !== ph) {
+      this.parallaxCanvas.width = pw;
+      this.parallaxCanvas.height = ph;
+    }
+    this.parallaxCtx.setTransform(1, 0, 0, 1, 0, 0);
+    this.parallaxCtx.imageSmoothingEnabled = false;
+    this.parallaxCtx.clearRect(0, 0, pw, ph);
+    this.parallaxCtx.setTransform(1 / pixelScale, 0, 0, 1 / pixelScale, 0, 0);
+
     const weights = computeParallaxWeights(state);
     const camX = state.camera.x;
-    if (weights.surfaceVisibility > 0.02) {
-      const camTx = Math.floor(
-        (state.camera.x + state.camera.width / 2) / TILE_SIZE,
-      );
-      const surfaceHeights = state.world.surfaceHeights;
-      const surfaceIndex = Math.max(
-        0,
-        Math.min(surfaceHeights.length - 1, camTx),
-      );
-      const surfaceTile =
-        surfaceHeights[surfaceIndex] ?? state.world.height;
-      const horizon = clamp(
-        surfaceTile * TILE_SIZE - state.camera.y,
-        height * 0.34,
-        height * 0.78,
-      );
-      this.drawParallaxClouds(weights, width, height, now, camX);
-      this.drawFarMountains(weights, width, height, horizon, camX, now);
-      this.drawMidgroundForest(weights, width, height, horizon, camX);
-      this.drawNearMist(weights, width, height, horizon, camX, now);
+    const mainCtx = this.ctx;
+    try {
+      this.ctx = this.parallaxCtx;
+      if (weights.surfaceVisibility > 0.02) {
+        const camTx = Math.floor(
+          (state.camera.x + state.camera.width / 2) / TILE_SIZE,
+        );
+        const surfaceHeights = state.world.surfaceHeights;
+        const surfaceIndex = Math.max(
+          0,
+          Math.min(surfaceHeights.length - 1, camTx),
+        );
+        const surfaceTile =
+          surfaceHeights[surfaceIndex] ?? state.world.height;
+        const horizon = clamp(
+          surfaceTile * TILE_SIZE - state.camera.y,
+          height * 0.34,
+          height * 0.78,
+        );
+        this.drawParallaxClouds(weights, width, height, now, camX);
+        this.drawFarMountains(weights, width, height, horizon, camX, now);
+        this.drawMidgroundForest(weights, width, height, horizon, camX);
+        this.drawNearMist(weights, width, height, horizon, camX, now);
+      }
+      if (weights.underworldWeight > 0.02) {
+        this.drawUnderworldParallax(weights, width, height, now, camX);
+      }
+    } finally {
+      this.ctx = mainCtx;
     }
-    if (weights.underworldWeight > 0.02) {
-      this.drawUnderworldParallax(weights, width, height, now, camX);
-    }
+
+    mainCtx.save();
+    mainCtx.imageSmoothingEnabled = false;
+    mainCtx.drawImage(
+      this.parallaxCanvas,
+      0,
+      0,
+      pw,
+      ph,
+      0,
+      0,
+      pw * pixelScale,
+      ph * pixelScale,
+    );
+    mainCtx.restore();
   }
 
   /** Layered volumetric clouds with sunlit crests and shaded undersides. */
@@ -1626,6 +1683,9 @@ export class GameRenderer {
           ctx.fillRect(screenX + 9, screenY + 9, 1, 1);
           ctx.fillStyle = 'rgba(255, 176, 92, 0.05)';
           ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+          if (tile === TileType.Air || !TILE_DEFS[tile].opaque) {
+            drawCavernContactAO(ctx, world, tx, ty, screenX, screenY);
+          }
         }
 
         if (hasDungeonWall) {
@@ -1651,6 +1711,9 @@ export class GameRenderer {
           ctx.fillRect(screenX, screenY + 7, TILE_SIZE, 1);
           ctx.fillRect(screenX, screenY + 11, TILE_SIZE, 1);
           ctx.fillRect(screenX, screenY + 15, TILE_SIZE, 1);
+          if (tile === TileType.Air || !TILE_DEFS[tile].opaque) {
+            drawCavernContactAO(ctx, world, tx, ty, screenX, screenY);
+          }
         }
 
         // Stratified cavern backdrop. The translucent underworld bedrock is
