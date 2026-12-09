@@ -12,6 +12,7 @@ import {
   type SkyIslandData,
   type WorldData,
 } from '../types';
+import { generateUndergroundFeatures } from './UndergroundGen';
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
 export const DUNGEON_X = Math.floor(WORLD_WIDTH * 0.12);
@@ -1341,6 +1342,30 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   ) {
     carveFishingPool(rightPoolCenter, rightPoolWidth, rightPoolDepth);
   }
+
+  // v1.8.0 Underground Caverns: entrances, glowing mushroom biomes, mine
+  // cabins, gold / gem veins and cave clutter. This uses an independent PRNG
+  // and only mutates underground tiles, so pools, chests and the surface stay
+  // byte-for-byte deterministic.
+  generateUndergroundFeatures(world, actualSeed, {
+    spawnCenterX: SPAWN_CENTER,
+    dungeonCenterX: DUNGEON_X,
+    protectedRanges: [
+      [SPAWN_CENTER - 24, SPAWN_CENTER + 24] as const,
+      [
+        DUNGEON_X - DUNGEON_TEMPLE_HALF_WIDTH - 14,
+        DUNGEON_X + DUNGEON_TEMPLE_HALF_WIDTH + 14,
+      ] as const,
+      [leftPoolCenter - leftPoolHalf - 12, leftPoolCenter + leftPoolHalf + 12] as const,
+      [rightPoolCenter - rightPoolHalf - 12, rightPoolCenter + rightPoolHalf + 12] as const,
+      // Protect the full biome bands (plus a small margin) so cave mouths can
+      // never punch an Air column through a snow / desert / jungle surface.
+      [SNOW_START_X - 4, SNOW_END_X + 4] as const,
+      [DESERT_START_X - 4, DESERT_END_X + 4] as const,
+      [JUNGLE_START_X - 4, JUNGLE_END_X + 4] as const,
+      [CORRUPTION_START_X - 4, WORLD_WIDTH - 1] as const,
+    ],
+  });
 
   // Floating sky islands are written last, far above the surface, so they never
   // disturb the established ground, tree, pool, dungeon or chest layout.

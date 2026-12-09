@@ -440,6 +440,12 @@ export class SpriteAtlas {
       TileType.CloudBlock,
       TileType.SunplateBlock,
       TileType.Campfire,
+      TileType.GoldOre,
+      TileType.GemOre,
+      TileType.GlowingMushroomGrass,
+      TileType.GlowingMushroom,
+      TileType.Cobweb,
+      TileType.CavePot,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -483,6 +489,11 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    const v180Icon = this.paintV180ItemIcon(itemId);
+    if (v180Icon) {
+      this.itemIcons.set(itemId, v180Icon);
+      return v180Icon;
     }
     const v140Icon = this.paintV140ItemIcon(itemId);
     if (v140Icon) {
@@ -4035,6 +4046,253 @@ export class SpriteAtlas {
       px(ctx, 12, 9, '#7a5a50');
       return canvas;
     }
+    if (tile === TileType.GoldOre) {
+      // Dark stone laced with fat, gleaming gold veins.
+      const rng = mulberry32(701);
+      paintStoneBase(ctx, 701);
+      const goldBlobs: Array<[number, number, number]> = [
+        [3, 3, 2],
+        [10, 2, 2],
+        [5, 9, 3],
+        [12, 11, 2],
+      ];
+      for (const [bx, by, radius] of goldBlobs) {
+        ctx.fillStyle = '#b45309';
+        for (let y = -radius; y <= radius; y += 1) {
+          for (let x = -radius; x <= radius; x += 1) {
+            if (x * x + y * y <= radius * radius) {
+              px(ctx, bx + x, by + y, '#b45309');
+            }
+          }
+        }
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(bx - radius + 1, by - 1, radius * 2 - 1, 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(bx - 1, by - 1, 2, 2);
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(bx - 1, by - 1, 1, 1);
+      }
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(4, 6, 3, 1);
+      ctx.fillRect(9, 7, 2, 1);
+      ctx.fillRect(5, 12, 1, 3);
+      ctx.fillStyle = '#fde68a';
+      px(ctx, 6, 6, '#fde68a');
+      px(ctx, 11, 4, '#fde68a');
+      px(ctx, 13, 10, '#fde68a');
+      if (rng() > 0.4) {
+        px(ctx, 2, 7, '#fef9c3');
+      }
+      return canvas;
+    }
+    if (tile === TileType.GemOre) {
+      // Stone studded with luminous cyan crystal shards.
+      paintStoneBase(ctx, 733);
+      const shards: Array<[number, number, number]> = [
+        [4, 5, 2],
+        [11, 3, 1],
+        [10, 10, 2],
+        [3, 11, 1],
+      ];
+      for (const [cx, cy, radius] of shards) {
+        for (let row = -radius; row <= radius; row += 1) {
+          const half = radius - Math.abs(row) + 1;
+          ctx.fillStyle = '#0e7490';
+          ctx.fillRect(cx - half, cy + row, half * 2 + 1, 1);
+          ctx.fillStyle = '#22d3ee';
+          ctx.fillRect(cx - half + 1, cy + row, Math.max(1, half * 2 - 1), 1);
+          if (row < 0) {
+            ctx.fillStyle = '#a5f3fc';
+            ctx.fillRect(cx - half + 1, cy + row, 1, 1);
+          }
+        }
+        ctx.fillStyle = '#ecfeff';
+        px(ctx, cx, cy - radius, '#ecfeff');
+        px(ctx, cx - radius + 1, cy, '#ecfeff');
+        ctx.fillStyle = '#0891b2';
+        px(ctx, cx + radius, cy + 1, '#0891b2');
+      }
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 8, 2, '#ffffff');
+      px(ctx, 13, 8, '#a5f3fc');
+      return canvas;
+    }
+    if (tile === TileType.GlowingMushroomGrass) {
+      // Damp cavern mud crowned by luminous blue mycelium.
+      const rng = mulberry32(757);
+      ctx.fillStyle = '#3f2f2a';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#342622', '#4a3832', '#2d211d', '#523e36'], 82);
+      ctx.fillStyle = '#2a1f1b';
+      ctx.fillRect(2, 8, 4, 2);
+      ctx.fillRect(10, 12, 3, 2);
+      for (let x = 0; x < SPRITE_SIZE; x += 1) {
+        const depth = 3 + Math.floor(rng() * 3);
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(x, 0, 1, depth);
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(x, 0, 1, Math.max(1, depth - 1));
+        if (rng() > 0.5) {
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(x, 0, 1, 1);
+        }
+        if (rng() > 0.72) {
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillRect(x, 0, 1, 1);
+        }
+        if (rng() > 0.55) {
+          ctx.fillStyle = '#1e40af';
+          ctx.fillRect(x, depth, 1, 1);
+        }
+      }
+      ctx.fillStyle = '#172554';
+      ctx.fillRect(0, 5, SPRITE_SIZE, 1);
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(2, 6, 1, 2);
+      ctx.fillRect(7, 6, 1, 3);
+      ctx.fillRect(12, 6, 1, 2);
+      ctx.fillStyle = '#60a5fa';
+      px(ctx, 4, 2, '#60a5fa');
+      px(ctx, 9, 2, '#93c5fd');
+      px(ctx, 14, 3, '#60a5fa');
+      // Faint bioluminescent glow lifting off the cap.
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+      ctx.fillRect(0, 0, SPRITE_SIZE, 3);
+      ctx.fillStyle = '#bae6fd';
+      px(ctx, 5, 1, '#bae6fd');
+      px(ctx, 11, 1, '#e0f2fe');
+      return canvas;
+    }
+    if (tile === TileType.GlowingMushroom) {
+      // Transparent tile carrying a cluster of glowing blue mushrooms.
+      const glow = ctx.createRadialGradient(8, 9, 1, 8, 9, 8);
+      glow.addColorStop(0, 'rgba(56, 189, 248, 0.34)');
+      glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 1, SPRITE_SIZE, SPRITE_SIZE - 1);
+
+      // Stems.
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(6, 8, 3, 6);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(8, 8, 1, 6);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(6, 8, 1, 5);
+      ctx.fillStyle = '#93c5fd';
+      ctx.fillRect(11, 11, 2, 3);
+      ctx.fillRect(3, 12, 2, 2);
+
+      // Big azure cap with bright spots.
+      ctx.fillStyle = '#1e40af';
+      ctx.fillRect(3, 5, 10, 4);
+      ctx.fillRect(4, 3, 8, 3);
+      ctx.fillRect(5, 2, 6, 2);
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(4, 5, 8, 3);
+      ctx.fillRect(5, 3, 6, 2);
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(5, 4, 6, 2);
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(5, 4, 4, 1);
+      ctx.fillStyle = '#93c5fd';
+      ctx.fillRect(6, 3, 2, 1);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(4, 5, 1, 1);
+      ctx.fillRect(10, 6, 1, 1);
+      ctx.fillStyle = '#e0f2fe';
+      px(ctx, 6, 4, '#e0f2fe');
+      px(ctx, 9, 5, '#e0f2fe');
+      // Small mushroom caps.
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(10, 10, 4, 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(11, 10, 2, 1);
+      ctx.fillStyle = '#1e40af';
+      ctx.fillRect(2, 11, 3, 2);
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(3, 11, 1, 1);
+      // Drifting spores.
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.8)';
+      px(ctx, 13, 2, 'rgba(186, 230, 253, 0.8)');
+      px(ctx, 2, 6, 'rgba(147, 197, 253, 0.7)');
+      px(ctx, 12, 7, 'rgba(224, 242, 254, 0.8)');
+      return canvas;
+    }
+    if (tile === TileType.Cobweb) {
+      // Silky strands spanning the tile with a few dew beads.
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.68)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0.5, 0.5);
+      ctx.lineTo(15.5, 15.5);
+      ctx.moveTo(15.5, 0.5);
+      ctx.lineTo(0.5, 15.5);
+      ctx.moveTo(0.5, 0.5);
+      ctx.lineTo(8, 12);
+      ctx.moveTo(15.5, 0.5);
+      ctx.lineTo(8, 12);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(0, 5.5);
+      ctx.lineTo(5.5, 0);
+      ctx.moveTo(0, 11.5);
+      ctx.lineTo(11.5, 0);
+      ctx.moveTo(16, 4.5);
+      ctx.lineTo(4.5, 16);
+      ctx.moveTo(16, 10.5);
+      ctx.lineTo(10.5, 16);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(241, 245, 249, 0.4)';
+      ctx.beginPath();
+      ctx.moveTo(3.5, 3.5);
+      ctx.lineTo(12.5, 12.5);
+      ctx.moveTo(12.5, 3.5);
+      ctx.lineTo(3.5, 12.5);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.9)';
+      px(ctx, 3, 4, 'rgba(224, 242, 254, 0.9)');
+      px(ctx, 12, 5, 'rgba(224, 242, 254, 0.9)');
+      px(ctx, 7, 12, 'rgba(226, 232, 240, 0.85)');
+      px(ctx, 13, 11, 'rgba(241, 245, 249, 0.7)');
+      return canvas;
+    }
+    if (tile === TileType.CavePot) {
+      // Hand-thrown clay pot resting on the cave floor.
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.3)';
+      ctx.fillRect(2, 15, 12, 1);
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(4, 6, 8, 2);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(4, 5, 8, 1);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(3, 8, 10, 7);
+      ctx.fillRect(4, 7, 8, 1);
+      ctx.fillStyle = '#a16207';
+      ctx.fillRect(5, 8, 6, 1);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(6, 9, 4, 5);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(4, 9, 1, 5);
+      ctx.fillStyle = '#7c2d12';
+      ctx.fillRect(11, 9, 1, 5);
+      ctx.fillRect(3, 14, 10, 1);
+      ctx.fillStyle = '#5c2e0b';
+      ctx.fillRect(7, 11, 1, 2);
+      ctx.fillRect(8, 12, 2, 1);
+      ctx.fillStyle = '#fbbf24';
+      px(ctx, 6, 5, '#fbbf24');
+      px(ctx, 9, 6, '#fbbf24');
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(2, 5, 1, 3);
+      ctx.fillRect(13, 5, 1, 3);
+      ctx.fillStyle = '#ca8a04';
+      px(ctx, 2, 8, '#ca8a04');
+      px(ctx, 13, 8, '#ca8a04');
+      return canvas;
+    }
     // MushroomTile
     ctx.fillStyle = '#e8d3a9';
     ctx.fillRect(6, 9, 4, 6);
@@ -6943,6 +7201,724 @@ export class SpriteAtlas {
     ctx.stroke();
     ctx.fillStyle = '#38bdf8';
     ctx.fillRect(9, 20, 3, 3);
+    return canvas;
+  }
+
+  /**
+   * 32x32 v1.8.0 HD icons for gold gear, cave gems, glowing mushrooms, the
+   * Spelunker potion, cobwebs and the miner's helmet / silk cloak.
+   */
+  private paintV180ItemIcon(itemId: ItemId): HTMLCanvasElement | null {
+    if (
+      itemId !== 'gold_ore' &&
+      itemId !== 'gem_crystal' &&
+      itemId !== 'glowing_mushroom' &&
+      itemId !== 'cobweb' &&
+      itemId !== 'spelunker_potion' &&
+      itemId !== 'gold_pickaxe' &&
+      itemId !== 'gold_sword' &&
+      itemId !== 'gold_armor' &&
+      itemId !== 'gem_staff' &&
+      itemId !== 'mining_helmet' &&
+      itemId !== 'silk_cloak'
+    ) {
+      return null;
+    }
+    const { canvas, ctx } = createCanvas(32);
+
+    if (itemId === 'gold_ore') {
+      // Rough dark boulder studded with fat gold nuggets.
+      const rock = ctx.createLinearGradient(4, 5, 28, 29);
+      rock.addColorStop(0, '#64748b');
+      rock.addColorStop(0.5, '#475569');
+      rock.addColorStop(1, '#1e293b');
+      ctx.fillStyle = rock;
+      ctx.beginPath();
+      ctx.moveTo(5, 24);
+      ctx.lineTo(3, 15);
+      ctx.lineTo(9, 6);
+      ctx.lineTo(21, 4);
+      ctx.lineTo(28, 12);
+      ctx.lineTo(27, 23);
+      ctx.lineTo(19, 29);
+      ctx.lineTo(8, 29);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const nuggets: Array<[number, number, number]> = [
+        [10, 12, 3.2],
+        [19, 9, 2.6],
+        [14, 20, 3.6],
+        [23, 19, 2.2],
+      ];
+      for (const [nx, ny, radius] of nuggets) {
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.arc(nx, ny, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(nx - 0.3, ny - 0.4, radius * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(nx - 0.7, ny - 0.8, radius * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(nx - 1.4, ny - 1.4, 1.1, 1.1);
+      }
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(6, 17);
+      ctx.lineTo(9, 14);
+      ctx.moveTo(17, 25);
+      ctx.lineTo(21, 23);
+      ctx.stroke();
+      drawIconSparkle(ctx, 25, 6, 3.2, '#fef9c3');
+      drawIconSparkle(ctx, 6, 21, 2.1, '#fde68a');
+      return canvas;
+    }
+
+    if (itemId === 'gem_crystal') {
+      // Cyan crystal cluster with a cool inner glow.
+      const halo = ctx.createRadialGradient(16, 16, 2, 16, 16, 16);
+      halo.addColorStop(0, 'rgba(165, 243, 252, 0.55)');
+      halo.addColorStop(0.5, 'rgba(34, 211, 238, 0.24)');
+      halo.addColorStop(1, 'rgba(8, 145, 178, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      const shard = ctx.createLinearGradient(10, 3, 24, 29);
+      shard.addColorStop(0, '#ecfeff');
+      shard.addColorStop(0.35, '#67e8f9');
+      shard.addColorStop(0.72, '#0891b2');
+      shard.addColorStop(1, '#164e63');
+      ctx.fillStyle = shard;
+      ctx.beginPath();
+      ctx.moveTo(16, 2);
+      ctx.lineTo(21, 10);
+      ctx.lineTo(19, 16);
+      ctx.lineTo(24, 23);
+      ctx.lineTo(16, 30);
+      ctx.lineTo(11, 22);
+      ctx.lineTo(10, 14);
+      ctx.lineTo(12, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(236, 254, 255, 0.75)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(236, 254, 255, 0.7)';
+      ctx.beginPath();
+      ctx.moveTo(16, 2);
+      ctx.lineTo(21, 10);
+      ctx.lineTo(16, 17);
+      ctx.lineTo(12, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(8, 51, 68, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(21, 10);
+      ctx.lineTo(24, 23);
+      ctx.lineTo(16, 30);
+      ctx.lineTo(16, 17);
+      ctx.closePath();
+      ctx.fill();
+
+      // Small saturating side shards.
+      ctx.fillStyle = '#22d3ee';
+      ctx.beginPath();
+      ctx.moveTo(7, 16);
+      ctx.lineTo(11, 12);
+      ctx.lineTo(12, 22);
+      ctx.lineTo(8, 25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#a5f3fc';
+      ctx.beginPath();
+      ctx.moveTo(24, 8);
+      ctx.lineTo(28, 13);
+      ctx.lineTo(25, 19);
+      ctx.lineTo(22, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(236, 254, 255, 0.8)';
+      ctx.beginPath();
+      ctx.moveTo(16, 5);
+      ctx.lineTo(16, 15);
+      ctx.stroke();
+      drawIconSparkle(ctx, 25, 5, 3, '#ecfeff');
+      drawIconSparkle(ctx, 6, 12, 1.8, '#a5f3fc');
+      return canvas;
+    }
+
+    if (itemId === 'glowing_mushroom') {
+      // Bioluminescent blue mushroom with a soft cyan halo.
+      const halo = ctx.createRadialGradient(16, 13, 2, 16, 13, 16);
+      halo.addColorStop(0, 'rgba(56, 189, 248, 0.5)');
+      halo.addColorStop(0.55, 'rgba(37, 99, 235, 0.2)');
+      halo.addColorStop(1, 'rgba(30, 58, 138, 0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, 32, 32);
+
+      // Pale stem with a shaded right side.
+      ctx.fillStyle = '#dbeafe';
+      ctx.beginPath();
+      ctx.moveTo(12, 18);
+      ctx.lineTo(19, 18);
+      ctx.lineTo(20, 27);
+      ctx.quadraticCurveTo(16, 29, 12, 27);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#93c5fd';
+      ctx.fillRect(17, 19, 2, 8);
+      ctx.fillStyle = '#bfdbfe';
+      ctx.fillRect(13, 19, 2, 7);
+
+      // Cap and bright spots.
+      const cap = ctx.createLinearGradient(6, 5, 26, 19);
+      cap.addColorStop(0, '#1e3a8a');
+      cap.addColorStop(0.55, '#2563eb');
+      cap.addColorStop(1, '#38bdf8');
+      ctx.fillStyle = cap;
+      ctx.beginPath();
+      ctx.ellipse(16, 12, 11, 8, 0, Math.PI, 0, false);
+      ctx.lineTo(27, 16);
+      ctx.quadraticCurveTo(16, 21, 5, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(191, 219, 254, 0.7)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.ellipse(12, 9, 2.4, 1.6, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(20, 11, 1.8, 1.2, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.ellipse(15, 7, 1.4, 0.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(8, 47, 73, 0.45)';
+      ctx.fillRect(8, 15, 16, 1);
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.5)';
+      ctx.beginPath();
+      ctx.moveTo(11, 15);
+      ctx.lineTo(11, 19);
+      ctx.moveTo(16, 16);
+      ctx.lineTo(16, 19);
+      ctx.moveTo(21, 15);
+      ctx.lineTo(21, 19);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
+      ctx.fillRect(6, 4, 1.4, 1.4);
+      ctx.fillRect(26, 8, 1.2, 1.2);
+      ctx.fillRect(24, 22, 1.2, 1.2);
+      drawIconSparkle(ctx, 25, 4, 2.4, '#e0f2fe');
+      return canvas;
+    }
+
+    if (itemId === 'cobweb') {
+      // Gossamer web with dew beads strung between the strands.
+      const haze = ctx.createRadialGradient(16, 16, 2, 16, 16, 16);
+      haze.addColorStop(0, 'rgba(226, 232, 240, 0.18)');
+      haze.addColorStop(1, 'rgba(148, 163, 184, 0)');
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, 0, 32, 32);
+
+      ctx.strokeStyle = 'rgba(241, 245, 249, 0.78)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (i / 8) * Math.PI * 2 + 0.15;
+        ctx.beginPath();
+        ctx.moveTo(16, 16);
+        ctx.lineTo(
+          16 + Math.cos(angle) * 13.5,
+          16 + Math.sin(angle) * 13.5,
+        );
+        ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(203, 213, 225, 0.62)';
+      for (let ring = 1; ring <= 3; ring += 1) {
+        const radius = ring * 4.2;
+        ctx.beginPath();
+        for (let step = 0; step <= 16; step += 1) {
+          const angle = (step / 16) * Math.PI * 2;
+          const sag = 1 + Math.sin(angle * 4) * 0.12;
+          const sx = 16 + Math.cos(angle) * radius * sag;
+          const sy = 16 + Math.sin(angle) * radius * sag;
+          if (step === 0) {
+            ctx.moveTo(sx, sy);
+          } else {
+            ctx.lineTo(sx, sy);
+          }
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(7, 9, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(24, 21, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.9)';
+      ctx.beginPath();
+      ctx.arc(25, 8, 1, 0, Math.PI * 2);
+      ctx.fill();
+      drawIconSparkle(ctx, 16, 2, 2.4, '#f8fafc');
+      return canvas;
+    }
+
+    if (itemId === 'spelunker_potion') {
+      // Round glass flask filled with glowing golden Spelunker brew.
+      const aura = ctx.createRadialGradient(16, 20, 1, 16, 20, 15);
+      aura.addColorStop(0, 'rgba(253, 224, 71, 0.4)');
+      aura.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(0, 0, 32, 32);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(13, 4, 6, 3);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(13, 3, 6, 2);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(14, 7, 4, 5);
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.75)';
+      ctx.fillRect(14, 7, 2, 5);
+
+      const glass = ctx.createLinearGradient(6, 11, 26, 29);
+      glass.addColorStop(0, 'rgba(224, 242, 254, 0.85)');
+      glass.addColorStop(1, 'rgba(125, 211, 252, 0.35)');
+      ctx.fillStyle = glass;
+      ctx.beginPath();
+      ctx.arc(16, 20, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(241, 245, 249, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(16, 20, 8.3, 0, Math.PI * 2);
+      ctx.clip();
+      const liquid = ctx.createLinearGradient(15, 13, 15, 28);
+      liquid.addColorStop(0, '#fef08a');
+      liquid.addColorStop(0.5, '#facc15');
+      liquid.addColorStop(1, '#ca8a04');
+      ctx.fillStyle = liquid;
+      ctx.fillRect(7, 15, 18, 14);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+      ctx.fillRect(7, 14, 18, 1.2);
+      ctx.fillStyle = 'rgba(255, 251, 235, 0.55)';
+      ctx.beginPath();
+      ctx.arc(12, 23, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(19, 19, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.beginPath();
+      ctx.ellipse(11, 16, 1.8, 3.4, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ca8a04';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(16, 20, 9.5, 0.15, Math.PI * 0.75);
+      ctx.stroke();
+
+      drawIconSparkle(ctx, 25, 9, 3, '#fef9c3');
+      drawIconSparkle(ctx, 6, 22, 1.8, '#fde047');
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(24, 24, 1.4, 1.4);
+      return canvas;
+    }
+
+    if (itemId === 'gold_pickaxe') {
+      // Warm wooden haft.
+      ctx.strokeStyle = '#7c4a21';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(9, 28);
+      ctx.lineTo(21, 10);
+      ctx.stroke();
+      ctx.strokeStyle = '#a16207';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(10, 27);
+      ctx.lineTo(21, 10);
+      ctx.stroke();
+
+      // Curved golden pick head.
+      ctx.strokeStyle = '#a16207';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(4, 13);
+      ctx.quadraticCurveTo(16, 2, 28, 13);
+      ctx.stroke();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(4, 13);
+      ctx.quadraticCurveTo(16, 3, 28, 13);
+      ctx.stroke();
+      ctx.strokeStyle = '#fef9c3';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(5, 11);
+      ctx.quadraticCurveTo(16, 2, 27, 11);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(2, 10);
+      ctx.lineTo(6, 10);
+      ctx.lineTo(4, 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(30, 10);
+      ctx.lineTo(26, 10);
+      ctx.lineTo(28, 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(3, 9, 1.2, 1.2);
+      ctx.fillRect(27, 9, 1.2, 1.2);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(17, 5, 2, 2);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(12, 21, 4, 2);
+      drawIconSparkle(ctx, 23, 4, 2.4, '#fef9c3');
+      return canvas;
+    }
+
+    if (itemId === 'gold_sword') {
+      // Broad golden blade with a bright cutting edge.
+      const blade = ctx.createLinearGradient(9, 25, 27, 5);
+      blade.addColorStop(0, '#a16207');
+      blade.addColorStop(0.4, '#facc15');
+      blade.addColorStop(0.75, '#fde047');
+      blade.addColorStop(1, '#fefce8');
+      ctx.fillStyle = blade;
+      ctx.beginPath();
+      ctx.moveTo(8, 24);
+      ctx.lineTo(23, 5);
+      ctx.lineTo(28, 3);
+      ctx.lineTo(26, 8);
+      ctx.lineTo(11, 27);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120, 53, 15, 0.85)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.strokeStyle = '#fff7d6';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(11, 22);
+      ctx.lineTo(24, 6);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#a16207';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(4, 18);
+      ctx.lineTo(16, 29);
+      ctx.stroke();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(5, 19);
+      ctx.lineTo(15, 28);
+      ctx.stroke();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(5, 18);
+      ctx.lineTo(14, 27);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#7c4a21';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(6, 22);
+      ctx.lineTo(2, 27);
+      ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(3, 27, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(10, 23, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(9.4, 22.4, 0.9, 0.9);
+      drawIconSparkle(ctx, 26, 8, 2.6, '#fef9c3');
+      return canvas;
+    }
+
+    if (itemId === 'gold_armor') {
+      // Polished golden breastplate with a raised collar.
+      const armor = ctx.createLinearGradient(4, 5, 28, 29);
+      armor.addColorStop(0, '#fef9c3');
+      armor.addColorStop(0.3, '#facc15');
+      armor.addColorStop(0.7, '#d97706');
+      armor.addColorStop(1, '#78350f');
+      ctx.fillStyle = armor;
+      ctx.beginPath();
+      ctx.moveTo(10, 5);
+      ctx.lineTo(4, 9);
+      ctx.lineTo(5, 17);
+      ctx.lineTo(8, 16);
+      ctx.lineTo(7, 27);
+      ctx.lineTo(16, 29);
+      ctx.lineTo(25, 27);
+      ctx.lineTo(24, 16);
+      ctx.lineTo(27, 17);
+      ctx.lineTo(28, 9);
+      ctx.lineTo(22, 5);
+      ctx.lineTo(16, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120, 53, 15, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(12, 5);
+      ctx.lineTo(16, 8);
+      ctx.lineTo(20, 5);
+      ctx.lineTo(19, 9);
+      ctx.lineTo(16, 11);
+      ctx.lineTo(13, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(9, 14);
+      ctx.quadraticCurveTo(16, 19, 23, 14);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(8, 25);
+      ctx.quadraticCurveTo(16, 27, 24, 25);
+      ctx.stroke();
+      ctx.fillStyle = '#fff7d6';
+      ctx.fillRect(7, 10, 2, 5);
+      ctx.fillRect(11, 7, 2, 2);
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.7)';
+      ctx.fillRect(14, 16, 4, 10);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(16, 17, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(15.2, 16.2, 1, 1);
+      drawIconSparkle(ctx, 25, 6, 2.4, '#fef9c3');
+      return canvas;
+    }
+
+    if (itemId === 'gem_staff') {
+      // Wooden staff crowned by a faceted floating gem.
+      const glow = ctx.createRadialGradient(21, 10, 1, 21, 10, 14);
+      glow.addColorStop(0, 'rgba(103, 232, 249, 0.5)');
+      glow.addColorStop(1, 'rgba(14, 116, 144, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 32, 32);
+
+      ctx.strokeStyle = '#6b4423';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(8, 29);
+      ctx.lineTo(18, 13);
+      ctx.stroke();
+      ctx.strokeStyle = '#a16207';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(9, 28);
+      ctx.lineTo(18, 13);
+      ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(14, 17, 4, 2);
+      ctx.fillRect(11, 23, 4, 2);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(14, 17, 2, 1);
+      ctx.fillStyle = '#7c4a21';
+      ctx.fillRect(7, 28, 4, 2);
+
+      // Gold prongs around the crystal.
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(17, 14);
+      ctx.lineTo(15, 9);
+      ctx.moveTo(19, 13);
+      ctx.lineTo(22, 5);
+      ctx.moveTo(21, 14);
+      ctx.lineTo(27, 9);
+      ctx.stroke();
+
+      const gem = ctx.createLinearGradient(16, 2, 27, 17);
+      gem.addColorStop(0, '#ecfeff');
+      gem.addColorStop(0.4, '#67e8f9');
+      gem.addColorStop(0.75, '#0891b2');
+      gem.addColorStop(1, '#164e63');
+      ctx.fillStyle = gem;
+      ctx.beginPath();
+      ctx.moveTo(21, 2);
+      ctx.lineTo(27, 8);
+      ctx.lineTo(24, 15);
+      ctx.lineTo(18, 12);
+      ctx.lineTo(17, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(236, 254, 255, 0.9)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(236, 254, 255, 0.75)';
+      ctx.beginPath();
+      ctx.moveTo(21, 2);
+      ctx.lineTo(27, 8);
+      ctx.lineTo(21, 9);
+      ctx.closePath();
+      ctx.fill();
+      drawIconSparkle(ctx, 28, 4, 2.6, '#ecfeff');
+      return canvas;
+    }
+
+    if (itemId === 'mining_helmet') {
+      // Brass helmet with a bright forward headlamp and a light cone.
+      const beam = ctx.createLinearGradient(24, 18, 32, 18);
+      beam.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+      beam.addColorStop(1, 'rgba(254, 240, 138, 0)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(24, 15);
+      ctx.lineTo(32, 8);
+      ctx.lineTo(32, 28);
+      ctx.lineTo(24, 21);
+      ctx.closePath();
+      ctx.fill();
+
+      const brass = ctx.createLinearGradient(4, 6, 26, 28);
+      brass.addColorStop(0, '#fef3c7');
+      brass.addColorStop(0.3, '#fbbf24');
+      brass.addColorStop(0.7, '#b45309');
+      brass.addColorStop(1, '#78350f');
+      ctx.fillStyle = brass;
+      ctx.beginPath();
+      ctx.moveTo(5, 19);
+      ctx.quadraticCurveTo(5, 5, 16, 5);
+      ctx.quadraticCurveTo(27, 5, 27, 19);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120, 53, 15, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(3, 19, 26, 4);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(4, 19, 24, 2);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(5, 18, 22, 1);
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(3, 22, 26, 1);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(8, 8, 4, 2);
+      ctx.fillRect(10, 6, 6, 1);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(14, 9, 8, 2);
+
+      // Lamp housing and glowing lens.
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath();
+      ctx.arc(24, 18, 4, 0, Math.PI * 2);
+      ctx.fill();
+      const lamp = ctx.createRadialGradient(24, 18, 0.5, 24, 18, 3.4);
+      lamp.addColorStop(0, '#fffbeb');
+      lamp.addColorStop(0.5, '#fef08a');
+      lamp.addColorStop(1, '#eab308');
+      ctx.fillStyle = lamp;
+      ctx.beginPath();
+      ctx.arc(24, 18, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(23, 16.6, 1.2, 1.2);
+      drawIconSparkle(ctx, 28, 12, 2.2, '#fef9c3');
+      return canvas;
+    }
+
+    // Silk cloak: flowing silvery weave with a gem clasp.
+    const cloak = ctx.createLinearGradient(5, 4, 27, 29);
+    cloak.addColorStop(0, '#f8fafc');
+    cloak.addColorStop(0.35, '#e2e8f0');
+    cloak.addColorStop(0.7, '#cbd5e1');
+    cloak.addColorStop(1, '#94a3b8');
+    ctx.fillStyle = cloak;
+    ctx.beginPath();
+    ctx.moveTo(16, 3);
+    ctx.lineTo(25, 8);
+    ctx.lineTo(28, 27);
+    ctx.lineTo(19, 24);
+    ctx.lineTo(16, 29);
+    ctx.lineTo(13, 24);
+    ctx.lineTo(4, 27);
+    ctx.lineTo(7, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(100, 116, 139, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.75)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(16, 8);
+    ctx.lineTo(13, 22);
+    ctx.lineTo(9, 25);
+    ctx.moveTo(16, 8);
+    ctx.lineTo(19, 22);
+    ctx.lineTo(23, 25);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.moveTo(10, 10);
+    ctx.quadraticCurveTo(8, 18, 6, 24);
+    ctx.moveTo(22, 10);
+    ctx.quadraticCurveTo(24, 18, 26, 24);
+    ctx.stroke();
+
+    // Woven collar and gem clasp.
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.moveTo(10, 6);
+    ctx.lineTo(16, 11);
+    ctx.lineTo(22, 6);
+    ctx.lineTo(20, 4);
+    ctx.lineTo(16, 7);
+    ctx.lineTo(12, 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(16, 10, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(15.3, 9.3, 0.9, 0.9);
+    drawIconSparkle(ctx, 25, 7, 2.2, '#ffffff');
     return canvas;
   }
 }

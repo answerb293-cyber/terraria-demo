@@ -5,8 +5,10 @@ import {
   PLAYER_BASE_MAX_MANA,
   TILE_DEFS,
   TILE_SIZE,
+  UNDERWORLD_START_Y,
 } from '../constants';
 import { moveWithCollision } from '../physics/Collision';
+import { TileType } from '../types';
 import type {
   EnemyEntity,
   EnemyKind,
@@ -15,7 +17,7 @@ import type {
   PlayerState,
   ProjectileEntity,
 } from '../types';
-import { getTile } from '../world/WorldGen';
+import { getTile, setTile } from '../world/WorldGen';
 import { damageBoss } from './BossSystem';
 import {
   damageKingSlime,
@@ -40,6 +42,14 @@ import {
 } from '../render/ZenithVfx';
 import { getBiomeAtTile } from '../render/parallax';
 import { isInSkyLayer } from './SkyIslandSystem';
+import {
+  breakCavePot,
+  dropCavernEnemyLoot,
+  fireGemStaff,
+  isCavernEnemyKind,
+  trySpawnCavernEnemy,
+  updateCavernEnemyAI,
+} from './UndergroundSystem';
 
 export const MAX_WING_FLIGHT_TIME = 1.8;
 
@@ -126,6 +136,11 @@ interface EnemyStats {
   height: number;
 }
 
+/** ProjectileEntity has no pierce field; gem bolts carry one at runtime. */
+interface PiercingProjectile extends ProjectileEntity {
+  pierce?: number;
+}
+
 export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   slime: { hp: 28, damage: 8, width: 16, height: 12 },
   zombie: { hp: 48, damage: 14, width: 14, height: 26 },
@@ -143,6 +158,10 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   vortex_hornet: { hp: 115, damage: 30, width: 22, height: 18 },
   nebula_floater: { hp: 120, damage: 32, width: 22, height: 22 },
   stardust_cell: { hp: 110, damage: 28, width: 20, height: 20 },
+  // v1.8.0 Cavern enemies (AI and loot live in UndergroundSystem).
+  cave_bat: { hp: 28, damage: 11, width: 16, height: 12 },
+  skeleton: { hp: 62, damage: 16, width: 14, height: 28 },
+  undead_miner: { hp: 78, damage: 19, width: 14, height: 28 },
 };
 
 const COIN_REWARDS: Record<EnemyKind, number> = {
@@ -162,6 +181,10 @@ const COIN_REWARDS: Record<EnemyKind, number> = {
   vortex_hornet: 38,
   nebula_floater: 42,
   stardust_cell: 36,
+  // Cavern enemies award their coins through dropCavernEnemyLoot instead.
+  cave_bat: 0,
+  skeleton: 0,
+  undead_miner: 0,
 };
 
 /** Celestial guard fragments, with a healing potion as the consolation drop. */
@@ -597,6 +620,76 @@ function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
   return false;
 }
 
+/** Finds the nearest cave floor around the player's depth in one column. */
+function findCaveFloorNear(world: GameState['world'], tx: number, centerTy: number): number {
+  for (let offset = 0; offset <= 12; offset += 1) {
+    const candidates = offset === 0 ? [centerTy] : [centerTy + offset, centerTy - offset];
+    for (const ty of candidates) {
+      if (ty < 2 || ty >= world.height - 2) {
+        continue;
+      }
+      if (!TILE_DEFS[getTile(world, tx, ty)].solid) {
+        continue;
+      }
+      const aboveOne = TILE_DEFS[getTile(world, tx, ty - 1)].solid;
+      const aboveTwo = TILE_DEFS[getTile(world, tx, ty - 2)].solid;
+      if (!aboveOne && !aboveTwo) {
+        return ty;
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * Spawns a cavern enemy on a nearby cave floor. Only used while the player is
+ * properly underground, so surface spawn tables stay untouched.
+ */
+function trySpawnCavernEnemyNearPlayer(state: GameState): boolean {
+  const world = state.world;
+  const player = state.player;
+  const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
+  const playerTy = Math.floor((player.y + player.height / 2) / TILE_SIZE);
+  const surfaceTy = world.surfaceHeights[playerTx] ?? 60;
+  const isDeepCavern = playerTy > surfaceTy + 40;
+
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const distance = 7 + Math.floor(Math.random() * 13);
+    const tx = playerTx + side * distance;
+    if (tx < 1 || tx >= world.width - 1) {
+      continue;
+    }
+
+    const groundTy = findCaveFloorNear(world, tx, playerTy);
+    let spawnY: number;
+    if (groundTy >= 0) {
+      spawnY = groundTy * TILE_SIZE - 28;
+    } else {
+      // No nearby floor: use an open pocket around the player's depth.
+      const fallbackTy = Math.max(2, Math.min(world.height - 3, playerTy - 1));
+      if (
+        TILE_DEFS[getTile(world, tx, fallbackTy)].solid ||
+        TILE_DEFS[getTile(world, tx, fallbackTy + 1)].solid
+      ) {
+        continue;
+      }
+      spawnY = fallbackTy * TILE_SIZE;
+    }
+
+    const spawnX = tx * TILE_SIZE + (TILE_SIZE - 16) / 2;
+    const enemy = trySpawnCavernEnemy(state, spawnX, spawnY, isDeepCavern);
+    if (!enemy) {
+      continue;
+    }
+    state.enemies.push(enemy);
+    state.nextEntityId += 1;
+    return true;
+  }
+
+  return false;
+}
+
 /** Spawns an aerial enemy (eater / hornet / harpy) above the player, ignoring terrain. */
 function trySpawnFlyingEnemy(
   state: GameState,
@@ -827,11 +920,16 @@ function killEnemy(
     state.enemies.splice(index, 1);
   }
   const center = enemyCenter(enemy);
-  const reward = COIN_REWARDS[enemy.kind];
-  state.player.coins = (state.player.coins ?? 0) + reward;
-  callbacks?.onFloatingText?.(center.x, center.y - 18, `+${reward}金`, '#facc15');
+  if (isCavernEnemyKind(enemy.kind)) {
+    // Cavern loot owns its coin rewards and rare accessory drops.
+    dropCavernEnemyLoot(state, enemy, callbacks);
+  } else {
+    const reward = COIN_REWARDS[enemy.kind];
+    state.player.coins = (state.player.coins ?? 0) + reward;
+    callbacks?.onFloatingText?.(center.x, center.y - 18, `+${reward}金`, '#facc15');
+    dropEnemyLoot(state, enemy, callbacks);
+  }
   callbacks?.onSpawnParticle?.(center.x, center.y, '#f97316', 12);
-  dropEnemyLoot(state, enemy, callbacks);
   if (state.hardmodeUnlocked && Math.random() < 0.25) {
     spawnLoot(state, center.x, center.y - 4, 'soul_of_flight', 1, callbacks);
   }
@@ -960,25 +1058,27 @@ export function updateEnemies(
   const isDay = state.time.dayTime < 0.6;
   const maxEnemies = isDay ? MAX_ENEMIES_DAY : MAX_ENEMIES_NIGHT;
   const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
-  const biome = getBiomeAtTile(
-    world,
-    playerTx,
-    Math.floor((player.y + player.height / 2) / TILE_SIZE),
-  );
+  const playerTy = Math.floor((player.y + player.height / 2) / TILE_SIZE);
+  const surfaceTy = world.surfaceHeights[playerTx] ?? 60;
+  const underground =
+    playerTy > surfaceTy + 10 && playerTy < UNDERWORLD_START_Y;
+  const biome = getBiomeAtTile(world, playerTx, playerTy);
   let spawnTimer = spawnTimers.get(state) ?? randomRange(5.5, 8.5);
   spawnTimer -= dt;
   if (!player.dead && state.enemies.length < maxEnemies && spawnTimer <= 0) {
     const spawned = isPlayerHighInSky(state)
       ? trySpawnFlyingEnemy(state, 'harpy')
-      : biome === 'corruption'
-        ? trySpawnEater(state)
-        : biome === 'jungle'
-          ? trySpawnFlyingEnemy(state, 'hornet')
-          : biome === 'snow'
-            ? trySpawnEnemy(state, 'ice_slime')
-            : biome === 'desert'
-              ? trySpawnEnemy(state, 'antlion')
-              : trySpawnEnemy(state, isDay ? 'slime' : 'zombie');
+      : underground
+        ? trySpawnCavernEnemyNearPlayer(state)
+        : biome === 'corruption'
+          ? trySpawnEater(state)
+          : biome === 'jungle'
+            ? trySpawnFlyingEnemy(state, 'hornet')
+            : biome === 'snow'
+              ? trySpawnEnemy(state, 'ice_slime')
+              : biome === 'desert'
+                ? trySpawnEnemy(state, 'antlion')
+                : trySpawnEnemy(state, isDay ? 'slime' : 'zombie');
     if (spawned) {
       spawnTimer = randomRange(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_MAX);
     } else {
@@ -995,7 +1095,10 @@ export function updateEnemies(
     const dirX = center.x < enemyPos.x ? -1 : 1;
     enemy.facing = neutralSlime ? (enemy.vx < 0 ? -1 : 1) : dirX;
 
-    if (enemy.kind === 'eye_minion') {
+    if (isCavernEnemyKind(enemy.kind)) {
+      // Bats swoop, skeletons patrol-jump and undead miners leap relentlessly.
+      updateCavernEnemyAI(state, enemy, dt);
+    } else if (enemy.kind === 'eye_minion') {
       // Reserved for the boss fight: fly straight through terrain.
       const dx = center.x - enemyPos.x;
       const dy = center.y - enemyPos.y;
@@ -1775,6 +1878,30 @@ export function performMeleeAttack(
   const maxY = center.y + verticalHalf;
   const damage = Math.max(1, item.damage ?? 1);
 
+  // Cavern props: swings smash cave pots and shred cobwebs within reach.
+  const minPropTx = Math.max(0, Math.floor(minX / TILE_SIZE));
+  const maxPropTx = Math.min(state.world.width - 1, Math.floor(maxX / TILE_SIZE));
+  const minPropTy = Math.max(0, Math.floor(minY / TILE_SIZE));
+  const maxPropTy = Math.min(state.world.height - 1, Math.floor(maxY / TILE_SIZE));
+  for (let ty = minPropTy; ty <= maxPropTy; ty += 1) {
+    for (let tx = minPropTx; tx <= maxPropTx; tx += 1) {
+      const tile = getTile(state.world, tx, ty);
+      if (tile === TileType.CavePot) {
+        breakCavePot(state, tx, ty, callbacks);
+      } else if (tile === TileType.Cobweb) {
+        setTile(state.world, tx, ty, TileType.Air);
+        spawnLoot(
+          state,
+          tx * TILE_SIZE + TILE_SIZE / 2,
+          ty * TILE_SIZE + TILE_SIZE / 2,
+          'cobweb',
+          1,
+          callbacks,
+        );
+      }
+    }
+  }
+
   // Melee swings can strike the celestial monoliths directly (44x96 hitbox).
   const lunarPillars = state.lunarEvent?.pillars;
   if (lunarPillars) {
@@ -2196,6 +2323,11 @@ export function castMagicWeapon(
     return true;
   }
 
+  if (item.id === 'gem_staff') {
+    // Gem Staff owns its mana deduction, cooldown and piercing crystal bolt.
+    return fireGemStaff(state, targetWorldX, targetWorldY, callbacks);
+  }
+
   const isSparkWand = item.id === 'spark_wand';
   const speed = isSparkWand ? 380 : 340;
 
@@ -2270,7 +2402,8 @@ export function updateProjectiles(
       projectile.kind === 'vortex_bullet' ||
       projectile.kind === 'vortex_rocket' ||
       projectile.kind === 'nebula_orb' ||
-      projectile.kind === 'celestial_bolt';
+      projectile.kind === 'celestial_bolt' ||
+      projectile.kind === 'gem_bolt';
     const isPiercing = projectile.kind === 'zenith_blade';
     // Solar flares burn straight through solid terrain and enemy ranks.
     const piercesTerrain = projectile.kind === 'solar_flare';
@@ -2309,6 +2442,7 @@ export function updateProjectiles(
     const steps = Math.max(1, Math.min(10, Math.ceil(distance / 8)));
     const stepDt = dt / steps;
     let destroyed = false;
+    let stoppedByTerrain = false;
 
     for (let step = 0; step < steps && !destroyed; step += 1) {
       projectile.x += projectile.vx * stepDt;
@@ -2359,6 +2493,7 @@ export function updateProjectiles(
           wallParticleColor,
           isMagicProjectile ? 10 : 5,
         );
+        stoppedByTerrain = true;
         destroyed = true;
         break;
       }
@@ -2725,6 +2860,18 @@ export function updateProjectiles(
           destroyed = true;
           break;
         }
+      }
+    }
+
+    // Gem bolts spend one pierce charge instead of vanishing on a target hit.
+    if (destroyed && projectile.kind === 'gem_bolt' && !stoppedByTerrain) {
+      const piercing = projectile as PiercingProjectile;
+      const remaining = piercing.pierce ?? 0;
+      if (remaining > 1) {
+        piercing.pierce = remaining - 1;
+        destroyed = false;
+      } else {
+        piercing.pierce = 0;
       }
     }
 

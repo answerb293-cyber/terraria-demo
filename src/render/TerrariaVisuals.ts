@@ -46,6 +46,9 @@ const FRAMABLE_TILES: ReadonlySet<TileType> = new Set<TileType>([
   TileType.MudBlock,
   TileType.CloudBlock,
   TileType.SunplateBlock,
+  TileType.GoldOre,
+  TileType.GemOre,
+  TileType.GlowingMushroomGrass,
 ]);
 
 /* -------------------------------------------------------------------------- */

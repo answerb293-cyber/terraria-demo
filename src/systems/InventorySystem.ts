@@ -257,7 +257,15 @@ export function getPlayerDefense(player: PlayerState): number {
   const armorDef = player.equippedArmor ? (ITEMS[player.equippedArmor].defense ?? 0) : 0;
   const blessingDef = (player.dryadBlessingTimer ?? 0) > 0 ? 8 : 0;
   const ironskinDef = (player.buffs?.ironskinTimer ?? 0) > 0 ? 8 : 0;
-  return armorDef + blessingDef + ironskinDef;
+  let accessoryDef = 0;
+  for (const accessory of player.accessories ?? []) {
+    if (accessory === 'mining_helmet') {
+      accessoryDef += 2;
+    } else if (accessory === 'silk_cloak') {
+      accessoryDef += 3;
+    }
+  }
+  return armorDef + blessingDef + ironskinDef + accessoryDef;
 }
 
 /**

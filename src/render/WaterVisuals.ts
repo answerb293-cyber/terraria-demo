@@ -236,6 +236,13 @@ function playerLightStrength(player: PlayerState): number {
   if (hasEquippedAccessory(player, 'solar_wings')) {
     strength = Math.max(strength, 0.8);
   }
+  if (
+    hasEquippedAccessory(player, 'mining_helmet') ||
+    itemId === 'gem_staff' ||
+    itemId === 'gold_sword'
+  ) {
+    strength = Math.max(strength, 0.9);
+  }
   return strength;
 }
 

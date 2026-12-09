@@ -44,6 +44,13 @@ export const enum TileType {
   CloudBlock = 35,
   SunplateBlock = 36,
   Campfire = 37,
+  // v1.8.0 Underground Caverns & Glowing Mushroom Biome
+  GoldOre = 38,
+  GemOre = 39,
+  GlowingMushroomGrass = 40,
+  GlowingMushroom = 41,
+  Cobweb = 42,
+  CavePot = 43,
 }
 
 export const enum WallType {
@@ -194,7 +201,19 @@ export type ItemId =
   | 'solar_eruption'
   | 'vortex_beater'
   | 'nebula_arcanum'
-  | 'phantasm';
+  | 'phantasm'
+  // v1.8.0 Underground Caverns, Gems & Glowing Mushroom
+  | 'gold_ore'
+  | 'gem_crystal'
+  | 'glowing_mushroom'
+  | 'cobweb'
+  | 'spelunker_potion'
+  | 'gold_pickaxe'
+  | 'gold_sword'
+  | 'gold_armor'
+  | 'gem_staff'
+  | 'mining_helmet'
+  | 'silk_cloak';
 
 export type ItemCategory =
   | 'block'
@@ -289,6 +308,20 @@ export interface SkyIslandData {
   loot: ItemId[];
 }
 
+export interface MushroomBiomeZone {
+  minTx: number;
+  maxTx: number;
+  minTy: number;
+  maxTy: number;
+}
+
+export interface CaveCabinBounds {
+  minTx: number;
+  maxTx: number;
+  minTy: number;
+  maxTy: number;
+}
+
 export interface PlayerBuffs {
   ironskinTimer: number;
   swiftnessTimer: number;
@@ -317,6 +350,8 @@ export interface WorldData {
   jungleStartX?: number;
   jungleEndX?: number;
   skyIslands?: SkyIslandData[];
+  mushroomZones?: MushroomBiomeZone[];
+  caveCabins?: CaveCabinBounds[];
 }
 
 export interface MiningTarget {
@@ -366,6 +401,7 @@ export interface PlayerState {
   mountedSlime?: boolean;
   mountedUfo?: boolean;
   buffs?: PlayerBuffs;
+  spelunkerTimer?: number;
 }
 
 export interface DropEntity {
@@ -397,7 +433,11 @@ export type EnemyKind =
   | 'solar_corite'
   | 'vortex_hornet'
   | 'nebula_floater'
-  | 'stardust_cell';
+  | 'stardust_cell'
+  // v1.8.0 Cavern Enemies
+  | 'cave_bat'
+  | 'skeleton'
+  | 'undead_miner';
 
 export interface EnemyEntity {
   id: number;
@@ -895,7 +935,8 @@ export type ProjectileKind =
   | 'vortex_bullet'
   | 'vortex_rocket'
   | 'nebula_orb'
-  | 'celestial_bolt';
+  | 'celestial_bolt'
+  | 'gem_bolt';
 
 export interface ProjectileEntity {
   id: number;

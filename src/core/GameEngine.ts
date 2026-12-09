@@ -38,6 +38,7 @@ import {
   isStorageChestEmpty,
   openChestAt,
   quickStackToNearbyChests,
+  removeItem,
   removeStorageChest,
   restoreTrashSlot,
   sortPlayerInventory,
@@ -170,6 +171,12 @@ import {
   toggleExpertMode,
   updatePlayerBuffs,
 } from '../systems/BuffAndExpertSystem';
+import {
+  breakCavePot,
+  consumeSpelunkerPotion,
+  isPlayerInCobweb,
+  updateSpelunkerBuff,
+} from '../systems/UndergroundSystem';
 import { openSkyShrine } from '../systems/SkyIslandSystem';
 import { diagnoseHousingAt } from '../systems/HousingSystem';
 import {
@@ -1403,6 +1410,7 @@ export class GameEngine {
 
   private updatePlayer(dt: number): void {
     const player = this.state.player;
+    updateSpelunkerBuff(player, dt);
     if (player.dead) {
       player.mountedSlime = false;
       player.mountedUfo = false;
@@ -1519,6 +1527,7 @@ export class GameEngine {
       player.width,
       player.height,
     );
+    const inCobweb = isPlayerInCobweb(this.state.world, player);
 
     // Splash droplets when the player breaks the water line either way.
     if (submersion.inWater !== this.playerWasInWater) {
@@ -1600,6 +1609,10 @@ export class GameEngine {
       // Water drag: roughly 78% of dry-land speed.
       player.vx *= 0.86;
     }
+    if (inCobweb) {
+      // Cobwebs cling to the player, heavily dampening horizontal momentum.
+      player.vx *= 0.48;
+    }
 
     const jumpPressed =
       this.input.wasPressed('Space') ||
@@ -1664,6 +1677,11 @@ export class GameEngine {
     if (submersion.inWater) {
       // Buoyancy: sink gracefully instead of dropping like a rock, and let
       // held jump input swim smoothly up out of lakes.
+      gravityScale *= 0.42;
+      fallSpeedCap *= 0.42;
+    }
+    if (inCobweb) {
+      // Terraria-style cobweb stickiness: slow, sticky descent.
       gravityScale *= 0.42;
       fallSpeedCap *= 0.42;
     }
@@ -2111,6 +2129,15 @@ export class GameEngine {
 
   private useConsumable(slotIndex: number): void {
     const player = this.state.player;
+    const slot = player.inventory[slotIndex];
+    if (slot?.itemId === 'spelunker_potion') {
+      if (removeItem(player, 'spelunker_potion', 1)) {
+        consumeSpelunkerPotion(this.state, this.combatCallbacks);
+        this.sound.playPickup();
+        this.setStatus('洞穴探险药水生效 45 秒', 2);
+      }
+      return;
+    }
     const healed = consumeHealingItem(player, slotIndex);
     if (healed > 0) {
       this.sound.playPickup();
@@ -2602,6 +2629,13 @@ export class GameEngine {
         this.setStatus('木箱内还有物品，请先取出再拆走！', 2.4);
         return;
       }
+    }
+    if (tile === TileType.CavePot) {
+      // Cave pots own their smashing loot table and set the tile to air.
+      breakCavePot(state, tx, ty, this.combatCallbacks);
+      this.renderer.markTileDirty(tx, ty);
+      this.lightDirty = true;
+      return;
     }
     setTile(world, tx, ty, TileType.Air);
     this.renderer.markTileDirty(tx, ty);

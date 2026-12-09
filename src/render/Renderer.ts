@@ -27,6 +27,12 @@ import {
   ChunkManager,
   type ChunkEntry,
 } from '../world/ChunkManager';
+import { getDepthLayerLabel } from '../world/UndergroundGen';
+import {
+  drawCavernEnemy,
+  drawSpelunkerHighlights,
+  drawStratifiedCavernBackdrop,
+} from './UndergroundVisuals';
 import { getPlayerDefense, hasAccessory } from '../systems/InventorySystem';
 import { MAX_WING_FLIGHT_TIME } from '../systems/CombatSystem';
 import {
@@ -305,6 +311,12 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [241, 245, 249, 255], // CloudBlock
   [37, 99, 235, 255], // SunplateBlock
   [249, 115, 22, 255], // Campfire
+  [250, 204, 21, 255], // GoldOre
+  [56, 189, 248, 255], // GemOre
+  [37, 99, 235, 255], // GlowingMushroomGrass
+  [96, 165, 250, 255], // GlowingMushroom
+  [203, 213, 225, 255], // Cobweb
+  [180, 83, 9, 255], // CavePot
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -500,6 +512,16 @@ export class GameRenderer {
       this.ctx,
       state,
       worldPass.emitters,
+      now,
+    );
+
+    drawSpelunkerHighlights(
+      this.ctx,
+      state,
+      worldPass.startTx,
+      worldPass.endTx,
+      worldPass.startTy,
+      worldPass.endTy,
       now,
     );
 
@@ -1630,7 +1652,7 @@ export class GameRenderer {
           ctx.fillRect(screenX, screenY + 15, TILE_SIZE, 1);
         }
 
-        // Underground rock backdrop. The translucent underworld bedrock is
+        // Stratified cavern backdrop. The translucent underworld bedrock is
         // painted per-frame in the overlay pass because it reacts to the
         // player being inside the underworld.
         if (
@@ -1639,21 +1661,7 @@ export class GameRenderer {
           ty < underworldStartY &&
           (tile === TileType.Air || !TILE_DEFS[tile].opaque)
         ) {
-          const variation = (tx * 7 + ty * 13) % 3;
-          ctx.fillStyle =
-            variation === 0 ? '#211918' : variation === 1 ? '#281e1c' : '#2e2320';
-          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
-          const fleckX = screenX + ((tx * 5 + ty * 3) % 12) + 2;
-          const fleckY = screenY + ((tx * 11 + ty * 7) % 11) + 2;
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.028)';
-          ctx.fillRect(fleckX, fleckY, 2, 1);
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
-          ctx.fillRect(
-            screenX + ((tx * 3 + ty * 9) % 13) + 1,
-            screenY + ((tx * 13 + ty * 5) % 13) + 1,
-            1,
-            2,
-          );
+          drawStratifiedCavernBackdrop(ctx, world, tx, ty, screenX, screenY);
         }
 
         // Only static, non-animated foreground sprites are cached here.
@@ -1799,7 +1807,10 @@ export class GameRenderer {
           tile === TileType.DemoniteOre ||
           tile === TileType.Hellstone ||
           tile === TileType.MythrilOre ||
-          tile === TileType.AdamantiteOre
+          tile === TileType.AdamantiteOre ||
+          tile === TileType.GemOre ||
+          tile === TileType.GlowingMushroomGrass ||
+          tile === TileType.GlowingMushroom
         ) {
           emitters.push({ tx, ty, tile });
         }
@@ -1964,6 +1975,10 @@ export class GameRenderer {
         enemy.y + enemy.height < camera.y - 48 ||
         enemy.y > camera.y + camera.height + 48
       ) {
+        continue;
+      }
+      if (drawCavernEnemy(this.ctx, enemy, now)) {
+        this.drawEnemyHealth(enemy);
         continue;
       }
       if (drawInvasionEnemy(this.ctx, enemy, now)) {
@@ -6592,6 +6607,11 @@ export class GameRenderer {
     const playerTileY = Math.floor(
       (state.player.y + state.player.height / 2) / TILE_SIZE,
     );
+    const depthLabel = getDepthLayerLabel(
+      state.world,
+      playerTile,
+      playerTileY,
+    );
     const inUnderworld =
       playerTileY >=
       (state.world.underworldStartY ?? UNDERWORLD_START_Y) - 4;
@@ -6623,21 +6643,49 @@ export class GameRenderer {
         ? ` · ${getWeatherLabel(effectiveWeather)}`
         : ''
     }`;
+    const depthSuffix =
+      depthLabel === '地下矿洞' || depthLabel === '深层洞穴'
+        ? ` · ${depthLabel}`
+        : '';
+    const hudBiomeText =
+      depthLabel === '发光蘑菇群落'
+        ? depthLabel
+        : `${biomeText}${depthSuffix}`;
+    const hudBiomeAccent =
+      depthLabel === '发光蘑菇群落' ? '#60a5fa' : biomeAccent;
     ctx.textAlign = 'right';
-    ctx.fillStyle = biomeAccent;
-    if (inUnderworld) {
+    ctx.fillStyle = hudBiomeAccent;
+    if (inUnderworld && depthLabel !== '发光蘑菇群落') {
       ctx.save();
       ctx.font = 'bold 14px "Segoe UI", "Microsoft YaHei", sans-serif';
       ctx.shadowColor = '#ef4444';
       ctx.shadowBlur = 9;
-      ctx.fillText(biomeText, panelX + panelW - 10, panelY + 18);
+      ctx.fillText(hudBiomeText, panelX + panelW - 10, panelY + 18);
       ctx.restore();
     } else {
-      ctx.fillText(biomeText, panelX + panelW - 10, panelY + 17);
+      ctx.fillText(hudBiomeText, panelX + panelW - 10, panelY + 17);
     }
     ctx.textAlign = 'left';
 
     const player = state.player;
+    const spelunkerTimer = player.spelunkerTimer ?? 0;
+    if (spelunkerTimer > 0) {
+      const pillLabel = `探险感知 ${Math.ceil(spelunkerTimer)}s`;
+      ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+      const pillWidth = Math.ceil(ctx.measureText(pillLabel).width) + 18;
+      const pillHeight = 18;
+      const pillX = panelX;
+      const pillY = panelY + panelH + 6;
+      ctx.fillStyle = 'rgba(24, 18, 5, 0.82)';
+      roundedRect(ctx, pillX, pillY, pillWidth, pillHeight, 9);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#facc15';
+      ctx.textAlign = 'left';
+      ctx.fillText(pillLabel, pillX + 9, pillY + 13);
+    }
     const defense = getPlayerDefense(player);
     const armorName = player.equippedArmor ? ITEMS[player.equippedArmor].name : '无';
     const hpRatio = clamp01(player.hp / Math.max(1, player.maxHp));

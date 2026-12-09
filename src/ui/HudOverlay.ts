@@ -1673,6 +1673,17 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   vortex_beater: '星旋枪',
   nebula_arcanum: '星云球',
   phantasm: '幻象弓',
+  gold_ore: '金矿',
+  gem_crystal: '宝石',
+  glowing_mushroom: '荧光',
+  cobweb: '蛛网',
+  spelunker_potion: '探药',
+  gold_pickaxe: '金镐',
+  gold_sword: '金剑',
+  gold_armor: '金甲',
+  gem_staff: '宝杖',
+  mining_helmet: '矿盔',
+  silk_cloak: '披风',
 };
 
 function itemLabel(itemId: ItemId): string {

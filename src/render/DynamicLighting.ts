@@ -9,6 +9,7 @@ import type {
   ProjectileKind,
   PylonBiome,
 } from '../types';
+import { hasAccessory } from '../systems/InventorySystem';
 import { computeParallaxWeights } from './parallax';
 
 export interface LightEmitterTile {
@@ -75,7 +76,10 @@ type GlowSpriteKey =
   | 'vortex'
   | 'nebula'
   | 'celestial'
-  | 'cultist';
+  | 'cultist'
+  | 'glowing_mushroom'
+  | 'gem_crystal'
+  | 'headlamp';
 
 const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
   torch_outer: [
@@ -273,6 +277,24 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
     { offset: 0.32, color: 'rgba(56, 189, 248, 0.46)' },
     { offset: 0.68, color: 'rgba(250, 204, 21, 0.18)' },
     { offset: 1, color: 'rgba(30, 64, 175, 0)' },
+  ],
+  glowing_mushroom: [
+    { offset: 0, color: 'rgba(186, 230, 253, 0.72)' },
+    { offset: 0.34, color: 'rgba(56, 189, 248, 0.38)' },
+    { offset: 0.7, color: 'rgba(37, 99, 235, 0.14)' },
+    { offset: 1, color: 'rgba(37, 99, 235, 0)' },
+  ],
+  gem_crystal: [
+    { offset: 0, color: 'rgba(224, 242, 254, 0.68)' },
+    { offset: 0.34, color: 'rgba(96, 165, 250, 0.34)' },
+    { offset: 0.7, color: 'rgba(192, 132, 252, 0.12)' },
+    { offset: 1, color: 'rgba(192, 132, 252, 0)' },
+  ],
+  headlamp: [
+    { offset: 0, color: 'rgba(254, 249, 195, 0.85)' },
+    { offset: 0.34, color: 'rgba(250, 204, 21, 0.42)' },
+    { offset: 0.7, color: 'rgba(217, 119, 6, 0.12)' },
+    { offset: 1, color: 'rgba(217, 119, 6, 0)' },
   ],
 };
 
@@ -490,6 +512,22 @@ function getHeldItemLightSpec(
         sprite: 'starfury',
         bloomRadius: swinging ? 92 : 70,
         bloomAlpha: swinging ? 0.82 : 0.56,
+      };
+    case 'gem_staff':
+      return {
+        radius: 7.2,
+        strength: 0.9,
+        sprite: 'gem_crystal',
+        bloomRadius: swinging ? 68 : 56,
+        bloomAlpha: swinging ? 0.72 : 0.52,
+      };
+    case 'gold_sword':
+      return {
+        radius: 4.5,
+        strength: 0.62,
+        sprite: 'headlamp',
+        bloomRadius: swinging ? 48 : 38,
+        bloomAlpha: swinging ? 0.62 : 0.44,
       };
     case 'campfire': {
       const flicker = 0.94 + 0.06 * Math.sin(tSec * 11.3);
@@ -882,6 +920,13 @@ const PROJ_SPEC_CELESTIAL_BOLT: DynamicLightBloomSpec = {
   bloomRadius: 52,
   bloomAlpha: 0.72,
 };
+const PROJ_SPEC_GEM_BOLT: DynamicLightBloomSpec = {
+  radius: 5.8,
+  strength: 0.88,
+  sprite: 'gem_crystal',
+  bloomRadius: 52,
+  bloomAlpha: 0.76,
+};
 
 /** Lunar pillar glow tint keyed by celestial pillar kind. */
 const PILLAR_GLOW_KEYS: Record<PillarKind, GlowSpriteKey> = {
@@ -965,6 +1010,8 @@ function getProjectileLightSpec(
       return PROJ_SPEC_NEBULA_ORB;
     case 'celestial_bolt':
       return PROJ_SPEC_CELESTIAL_BOLT;
+    case 'gem_bolt':
+      return PROJ_SPEC_GEM_BOLT;
     default:
       return null;
   }
@@ -1073,6 +1120,21 @@ function collectDynamicLights(
       );
     }
 
+    // Mining helmet headlamp: a bright continuous beam emitter at the head.
+    if (hasAccessory(player, 'mining_helmet')) {
+      count = pushDynamicLight(
+        count,
+        ptx + player.facing * 0.25,
+        pty - 0.55,
+        8.6,
+        0.96,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+
     // Bright cyan-teal UFO hover glow beneath the mounted player.
     if (player.mountedUfo === true) {
       const ufoPulse = 0.92 + 0.08 * Math.sin(tSec * 8.2);
@@ -1104,6 +1166,26 @@ function collectDynamicLights(
       proj.y / TILE_SIZE,
       spec.radius,
       spec.strength,
+      startTx,
+      endTx,
+      startTy,
+      endTy,
+    );
+  }
+
+  // Undead miners carry warm headlamps that light the cavern around them.
+  const enemies = state.enemies;
+  for (let i = 0; i < enemies.length && count < MAX_DYNAMIC_LIGHTS; i += 1) {
+    const enemy = enemies[i];
+    if (enemy.kind !== 'undead_miner') {
+      continue;
+    }
+    count = pushDynamicLight(
+      count,
+      (enemy.x + enemy.width * 0.5) / TILE_SIZE,
+      (enemy.y + 6) / TILE_SIZE,
+      5.5,
+      0.72,
       startTx,
       endTx,
       startTy,
@@ -1529,6 +1611,30 @@ export function renderColoredLightBlooms(
         drawGlowStamp(ctx, 'muramasa', cx, cy, 18 + pulse * 3, 0.22 + pulse * 0.10);
         break;
       }
+      case TileType.GemOre: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.7 + tx * 1.7 + ty * 2.1);
+        drawGlowStamp(ctx, 'gem_crystal', cx, cy, 28 + pulse * 7, 0.46 + pulse * 0.22);
+        ctx.globalAlpha = clamp01(0.36 + pulse * 0.34);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(cx - 1, cy - 2, 2, 2);
+        break;
+      }
+      case TileType.GlowingMushroomGrass:
+      case TileType.GlowingMushroom: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.3 + tx * 1.4 + ty * 1.8);
+        drawGlowStamp(
+          ctx,
+          'glowing_mushroom',
+          cx,
+          cy,
+          30 + pulse * 8,
+          0.42 + pulse * 0.20,
+        );
+        ctx.globalAlpha = clamp01(0.28 + pulse * 0.3);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(cx - 1, cy - 1, 2, 2);
+        break;
+      }
       default:
         break;
     }
@@ -1560,6 +1666,28 @@ export function renderColoredLightBlooms(
       } else if (heldId === 'excalibur' && swinging) {
         drawGlowStamp(ctx, 'torch_core', hx, hy, 26, 0.62);
       }
+    }
+
+    // Mining helmet: a warm miner beam radiates from the player's head.
+    if (hasAccessory(player, 'mining_helmet')) {
+      const headX = px + player.facing * 2;
+      const headY = player.y + Math.max(4, player.height * 0.14);
+      const lampFlicker =
+        0.92 +
+        0.05 * Math.sin(tSec * 9.4) +
+        0.03 * Math.sin(tSec * 21.7);
+      drawGlowStamp(
+        ctx,
+        'headlamp',
+        headX,
+        headY,
+        76 * lampFlicker,
+        0.66 * lampFlicker,
+      );
+      drawGlowStamp(ctx, 'torch_core', headX, headY, 18 * lampFlicker, 0.44);
+      ctx.globalAlpha = clamp01(0.62 * lampFlicker);
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(headX - 1, headY - 1, 2, 2);
     }
 
     // Bright cyan-teal UFO hover glow pooling beneath the mounted player.
@@ -1607,6 +1735,26 @@ export function renderColoredLightBlooms(
         drawGlowStamp(ctx, 'angel_wings', wx, wy, 28 + wingPulse * 4, 0.14 + wingPulse * 0.06);
       }
     }
+  }
+
+  // 2b. Undead miner headlamps cast warm halos through the cavern dark.
+  const cavernEnemies = state.enemies;
+  for (let i = 0; i < cavernEnemies.length; i += 1) {
+    const enemy = cavernEnemies[i];
+    if (enemy.kind !== 'undead_miner') {
+      continue;
+    }
+    const ex = enemy.x + enemy.width * 0.5;
+    const ey = enemy.y + 6;
+    if (hasCamBounds && (ex < minX || ex > maxX || ey < minY || ey > maxY)) {
+      continue;
+    }
+    const lampPulse =
+      0.9 +
+      0.06 * Math.sin(tSec * 10.3 + enemy.id * 1.7) +
+      0.04 * Math.sin(tSec * 23.1 + enemy.id * 0.6);
+    drawGlowStamp(ctx, 'headlamp', ex, ey, 62 * lampPulse, 0.54 * lampPulse);
+    drawGlowStamp(ctx, 'torch_core', ex, ey, 16 * lampPulse, 0.38);
   }
 
   // 3. Glowing projectiles colored blooms
