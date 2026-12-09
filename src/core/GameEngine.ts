@@ -125,6 +125,7 @@ import {
   spawnAllTownNpcsForKit,
   updateDryadBlessing,
 } from '../systems/TownNpcExtras';
+import { spawnRosterNpcsForKit } from '../systems/TownNpcRoster';
 import { getMaxWingFlightTime } from '../render/ZenithVfx';
 import {
   fireGrappleHook,
@@ -446,6 +447,7 @@ export class GameEngine {
     addItem(player, 'bomb', 15);
     addItem(player, 'voodoo_doll', 2);
     spawnAllTownNpcsForKit(this.state);
+    spawnRosterNpcsForKit(this.state);
     saveToStorage(this.state);
     this.sound.playVictory();
     this.spawnParticles(
@@ -456,8 +458,8 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放 v0.8 终局礼包（天顶剑/种子弯刀/蜂枪/全Boss召唤物/日耀之翼），且商人、护士、爆破专家、树妖已集结营地！',
-      4.8,
+      '已发放 v0.9 终局礼包，且全部 15 位城镇 NPC 已集结营地（加地牢老人共 16 位）！按 B 查看居民与 Boss 图鉴！',
+      5.2,
     );
   }
 

@@ -22,6 +22,7 @@ import {
   isNearWorkbench,
 } from '../systems/InventorySystem';
 import { renderBossChecklistHtml } from './BossChecklist';
+import { renderNpcDirectoryHtml } from './NpcDirectory';
 import {
   getShopOffersForNpc,
   getShopTitleForNpc,
@@ -1636,7 +1637,7 @@ export class HudOverlay {
     checklistHead.className = 'tr-checklist-head';
     const checklistTitle = document.createElement('div');
     checklistTitle.className = 'tr-checklist-title';
-    checklistTitle.innerHTML = '冒险进度图鉴 · 11 大 BOSS<small>BOSS CHECKLIST (B)</small>';
+    checklistTitle.innerHTML = '冒险进度图鉴 · 11 大 BOSS & 16 城镇居民<small>CHECKLIST & DIRECTORY (B)</small>';
     const checklistClose = document.createElement('button');
     checklistClose.type = 'button';
     checklistClose.className = 'tr-close';
@@ -1795,6 +1796,10 @@ export class HudOverlay {
           state.plantera?.defeated ? 1 : 0,
           state.plantera?.defeatedCount ?? 0,
           state.plantera?.active ? 1 : 0,
+          (state.npcs ?? [])
+            .map((n) => n.kind)
+            .sort()
+            .join(','),
         ].join('|')
       : 'closed';
     if (checklistSignature !== this.lastChecklistSignature) {
@@ -1802,7 +1807,7 @@ export class HudOverlay {
       this.checklist.hidden = !checklistOpen;
       this.checklistButton.classList.toggle('is-active', checklistOpen);
       if (checklistOpen) {
-        this.checklistBody.innerHTML = renderBossChecklistHtml(state);
+        this.checklistBody.innerHTML = `${renderBossChecklistHtml(state)}<div style="height:12px"></div>${renderNpcDirectoryHtml(state)}`;
       }
     }
 

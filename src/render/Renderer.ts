@@ -62,6 +62,10 @@ import {
   drawDryadBlessingAura,
   drawExtraNpc,
 } from '../systems/TownNpcExtras';
+import {
+  drawRosterNpcSprite,
+  getNpcNameplateStyle,
+} from './TownNpcSprites';
 import { drawSolarWings } from './ZenithVfx';
 import { SpriteAtlas } from './SpriteAtlas';
 
@@ -1623,7 +1627,10 @@ export class GameRenderer {
           npc.vy,
           npc.aiTimer,
         );
-      } else if (!drawExtraNpc(ctx, npc, x, y, width, height, now)) {
+      } else if (
+        !drawExtraNpc(ctx, npc, x, y, width, height, now) &&
+        !drawRosterNpcSprite(ctx, npc, x, y, width, height, now)
+      ) {
         this.drawNpcFallback(npc, x, y, width, height, now);
       }
       ctx.restore();
@@ -1775,38 +1782,7 @@ export class GameRenderer {
 
   private drawNpcNameplate(npc: NpcEntity): void {
     const ctx = this.ctx;
-    let label = '向导';
-    let borderColor = 'rgba(74, 222, 128, 0.55)';
-    let textColor = '#86efac';
-    switch (npc.kind) {
-      case 'merchant':
-        label = '商人 · 商店';
-        borderColor = 'rgba(251, 191, 36, 0.55)';
-        textColor = '#fde68a';
-        break;
-      case 'old_man':
-        label = '老人 · 地牢守卫';
-        borderColor = 'rgba(125, 211, 252, 0.55)';
-        textColor = '#bae6fd';
-        break;
-      case 'nurse':
-        label = '护士 · 治愈';
-        borderColor = 'rgba(244, 114, 182, 0.65)';
-        textColor = '#fbcfe8';
-        break;
-      case 'demolitionist':
-        label = '爆破专家 · 军火';
-        borderColor = 'rgba(251, 146, 60, 0.65)';
-        textColor = '#fed7aa';
-        break;
-      case 'dryad':
-        label = '树妖 · 祝福';
-        borderColor = 'rgba(52, 211, 153, 0.65)';
-        textColor = '#a7f3d0';
-        break;
-      default:
-        break;
-    }
+    const { label, borderColor, textColor } = getNpcNameplateStyle(npc.kind);
     ctx.save();
     ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
     const textWidth = ctx.measureText(label).width;

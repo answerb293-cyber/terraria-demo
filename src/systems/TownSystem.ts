@@ -28,6 +28,11 @@ import {
   interactWithExtraNpc,
   updateExtraNpcArrivals,
 } from './TownNpcExtras';
+import {
+  interactWithRosterNpc,
+  updateRosterNpcArrivals,
+  updateRosterNpcCombat,
+} from './TownNpcRoster';
 
 const NPC_WIDTH = 12;
 const NPC_HEIGHT = 28;
@@ -456,9 +461,11 @@ export function updateNpcs(
   }
 
   updateExtraNpcArrivals(state, callbacks);
+  updateRosterNpcArrivals(state, callbacks);
 
   for (const npc of npcs) {
     updateNpcMovement(state, npc, dt);
+    updateRosterNpcCombat(state, npc, dt);
 
     if (npc.kind !== 'guide') {
       continue;
@@ -528,6 +535,10 @@ export function interactWithNpc(
     }
 
     if (interactWithExtraNpc(state, npc, callbacks)) {
+      return { kind: npc.kind, npc };
+    }
+
+    if (interactWithRosterNpc(state, npc, callbacks)) {
       return { kind: npc.kind, npc };
     }
 

@@ -308,15 +308,27 @@ function parseStorageChests(value: unknown): StorageChestData[] | null {
   return chests;
 }
 
+const VALID_NPC_KINDS: ReadonlySet<string> = new Set<NpcKind>([
+  'guide',
+  'merchant',
+  'old_man',
+  'nurse',
+  'demolitionist',
+  'dryad',
+  'arms_dealer',
+  'goblin_tinkerer',
+  'wizard',
+  'mechanic',
+  'angler',
+  'witch_doctor',
+  'steampunker',
+  'dye_trader',
+  'clothier',
+  'tavernkeep',
+]);
+
 function isNpcKind(value: unknown): value is NpcKind {
-  return (
-    value === 'guide' ||
-    value === 'merchant' ||
-    value === 'old_man' ||
-    value === 'nurse' ||
-    value === 'demolitionist' ||
-    value === 'dryad'
-  );
+  return typeof value === 'string' && VALID_NPC_KINDS.has(value);
 }
 
 function parseNpcs(value: unknown): NpcEntity[] | null {

@@ -322,7 +322,32 @@ export type NpcKind =
   | 'old_man'
   | 'nurse'
   | 'demolitionist'
-  | 'dryad';
+  | 'dryad'
+  | 'arms_dealer'
+  | 'goblin_tinkerer'
+  | 'wizard'
+  | 'mechanic'
+  | 'angler'
+  | 'witch_doctor'
+  | 'steampunker'
+  | 'dye_trader'
+  | 'clothier'
+  | 'tavernkeep';
+
+export type ShopNpcKind =
+  | 'merchant'
+  | 'demolitionist'
+  | 'dryad'
+  | 'arms_dealer'
+  | 'goblin_tinkerer'
+  | 'wizard'
+  | 'mechanic'
+  | 'angler'
+  | 'witch_doctor'
+  | 'steampunker'
+  | 'dye_trader'
+  | 'clothier'
+  | 'tavernkeep';
 
 export interface NpcEntity {
   id: number;
@@ -846,7 +871,7 @@ export interface GameState {
   inventoryOpen: boolean;
   checklistOpen?: boolean;
   shopOpen?: boolean;
-  activeShopNpc?: 'merchant' | 'demolitionist' | 'dryad';
+  activeShopNpc?: ShopNpcKind;
   openStorageChest?: { tx: number; ty: number } | null;
   activeDialogue?: { npcName: string; text: string } | null;
   victoryShown: boolean;

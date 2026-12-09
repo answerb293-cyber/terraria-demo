@@ -11,11 +11,19 @@ import type {
   NpcEntity,
   NpcKind,
   PlayerState,
+  ShopNpcKind,
   ShopOffer,
 } from '../types';
 import type { CombatCallbacks } from './CombatSystem';
 import { addItem, countItem } from './InventorySystem';
 import { findValidHouseNear } from './TownSystem';
+import {
+  findRosterOfferById,
+  getRosterShopOffers,
+  getRosterShopTitle,
+} from './TownNpcRoster';
+
+export type { ShopNpcKind };
 
 export const NURSE_HEAL_COST = 25;
 export const DRYAD_BLESSING_DURATION = 60;
@@ -24,8 +32,6 @@ export const DRYAD_BLESSING_DEFENSE_BONUS = 8;
 const NPC_WIDTH = 12;
 const NPC_HEIGHT = 28;
 const DRYAD_REGEN_PER_SECOND = 1.5;
-
-export type ShopNpcKind = 'merchant' | 'demolitionist' | 'dryad';
 
 interface BossDefeatSlice {
   defeated?: boolean;
@@ -59,6 +65,10 @@ export function anyBossDefeated(state: GameState): boolean {
 export function getShopOffersForNpc(
   npcKind: ShopNpcKind | undefined,
 ): ShopOffer[] {
+  const rosterOffers = getRosterShopOffers(npcKind);
+  if (rosterOffers) {
+    return rosterOffers;
+  }
   if (npcKind === 'demolitionist') {
     return DEMOLITIONIST_SHOP_OFFERS;
   }
@@ -71,6 +81,10 @@ export function getShopOffersForNpc(
 export function getShopTitleForNpc(
   npcKind: ShopNpcKind | undefined,
 ): { title: string; subtitle: string } {
+  const rosterTitle = getRosterShopTitle(npcKind);
+  if (rosterTitle) {
+    return rosterTitle;
+  }
   if (npcKind === 'demolitionist') {
     return {
       title: '爆破军火店 · DEMOLITIONIST',
@@ -110,7 +124,8 @@ export function buyAnyNpcShopOffer(
   const offer =
     SHOP_OFFERS.find((entry) => entry.id === offerId) ??
     DEMOLITIONIST_SHOP_OFFERS.find((entry) => entry.id === offerId) ??
-    DRYAD_SHOP_OFFERS.find((entry) => entry.id === offerId);
+    DRYAD_SHOP_OFFERS.find((entry) => entry.id === offerId) ??
+    findRosterOfferById(offerId);
 
   if (!offer) {
     return { ok: false, message: '商品不存在' };
