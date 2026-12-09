@@ -72,6 +72,8 @@ const NUMERIC_KEYS: readonly NumericGraphicsKey[] = [
   'surfaceNoiseStrength',
   'roughnessVariation',
   'rimLightStrength',
+  'characterColorBands',
+  'characterAmbientTintStrength',
 ];
 
 const BOOLEAN_KEYS: readonly BooleanGraphicsKey[] = [
@@ -81,6 +83,8 @@ const BOOLEAN_KEYS: readonly BooleanGraphicsKey[] = [
   'fogEnabled',
   'materialDetailEnabled',
   'rimLightEnabled',
+  'pixelCharacterShaderEnabled',
+  'characterOutlineEnabled',
 ];
 
 const NUMERIC_KEY_SET: ReadonlySet<string> = new Set<string>(NUMERIC_KEYS);
@@ -270,6 +274,41 @@ const SECTIONS: readonly SectionSpec[] = [
       },
     ],
   },
+  {
+    id: 'character-pixel-shader',
+    title: '16-bit 角色像素着色',
+    icon: '👾',
+    accent: '#a78bfa',
+    open: true,
+    controls: [
+      {
+        kind: 'toggle',
+        key: 'pixelCharacterShaderEnabled',
+        label: '启用 16-bit 角色像素着色',
+      },
+      {
+        kind: 'range',
+        key: 'characterColorBands',
+        label: '色阶量化档位 (阶)',
+        min: 2,
+        max: 8,
+        step: 1,
+      },
+      {
+        kind: 'toggle',
+        key: 'characterOutlineEnabled',
+        label: '1px 冷暗色外描边',
+      },
+      {
+        kind: 'range',
+        key: 'characterAmbientTintStrength',
+        label: '角色柔和环境染色',
+        min: 0,
+        max: 1.5,
+        step: 0.01,
+      },
+    ],
+  },
 ];
 
 function escapeHtml(raw: string): string {
@@ -281,7 +320,15 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function formatValue(value: number): string {
+/** Numeric keys whose badge readout is an integer rather than a 2-decimal value. */
+const INTEGER_FORMAT_KEYS: ReadonlySet<NumericGraphicsKey> = new Set<NumericGraphicsKey>([
+  'characterColorBands',
+]);
+
+function formatValue(key: NumericGraphicsKey, value: number): string {
+  if (INTEGER_FORMAT_KEYS.has(key)) {
+    return String(Math.round(value));
+  }
   return value.toFixed(2);
 }
 
@@ -350,7 +397,7 @@ function renderControlHtml(
   return `<label class="tr-gfx-row">
         <span class="tr-gfx-row-top">
           <span class="tr-gfx-label">${label}</span>
-          <output class="tr-gfx-value" data-gfx-value="${key}" data-gfx-key="${key}">${formatValue(value)}</output>
+          <output class="tr-gfx-value" data-gfx-value="${key}" data-gfx-key="${key}">${formatValue(control.key, value)}</output>
         </span>
         <input
           class="tr-gfx-range"
@@ -950,7 +997,7 @@ export class GraphicsPanel {
       }
       const readout = this.readoutByKey.get(key);
       if (readout !== undefined) {
-        readout.textContent = formatValue(value);
+        readout.textContent = formatValue(key, value);
       }
     }
 

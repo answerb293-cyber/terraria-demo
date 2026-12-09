@@ -36,6 +36,11 @@ export interface GraphicsSettings {
   roughnessVariation: number; // 0..1.5 (default 0.95)
   rimLightEnabled: boolean; // default true
   rimLightStrength: number; // 0..1.5 (default 0.88)
+  // 7. 16-bit Terraria Character Pixel Shader (v2.5.0)
+  pixelCharacterShaderEnabled: boolean; // default true
+  characterColorBands: number; // 2..8 integer bands (default 4)
+  characterOutlineEnabled: boolean; // default true (1px cool-dark outline)
+  characterAmbientTintStrength: number; // 0..1.5 (default 0.78)
 }
 
 export type GraphicsPresetId =
@@ -82,6 +87,10 @@ export const DEFAULT_GRAPHICS_SETTINGS: Readonly<GraphicsSettings> = Object.free
   roughnessVariation: 0.95,
   rimLightEnabled: true,
   rimLightStrength: 0.88,
+  pixelCharacterShaderEnabled: true,
+  characterColorBands: 4,
+  characterOutlineEnabled: true,
+  characterAmbientTintStrength: 0.78,
 });
 
 const STORAGE_KEY = 'terraria_demo_graphics_v1';
@@ -133,6 +142,20 @@ export function clampGraphicsSettings(input: Partial<GraphicsSettings>): Graphic
     roughnessVariation: num(input.roughnessVariation, 0, 1.5, base.roughnessVariation),
     rimLightEnabled: bool(input.rimLightEnabled, base.rimLightEnabled),
     rimLightStrength: num(input.rimLightStrength, 0, 1.5, base.rimLightStrength),
+    pixelCharacterShaderEnabled: bool(
+      input.pixelCharacterShaderEnabled,
+      base.pixelCharacterShaderEnabled,
+    ),
+    characterColorBands: Math.round(
+      num(input.characterColorBands, 2, 8, base.characterColorBands),
+    ),
+    characterOutlineEnabled: bool(input.characterOutlineEnabled, base.characterOutlineEnabled),
+    characterAmbientTintStrength: num(
+      input.characterAmbientTintStrength,
+      0,
+      1.5,
+      base.characterAmbientTintStrength,
+    ),
   };
 }
 
@@ -166,6 +189,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetId, GraphicsPreset> = Object
     roughnessVariation: 1.15,
     rimLightEnabled: true,
     rimLightStrength: 1.05,
+    pixelCharacterShaderEnabled: true,
+    characterColorBands: 4,
+    characterOutlineEnabled: true,
+    characterAmbientTintStrength: 0.92,
   }),
   soft_retro: createPreset('柔和复古', {
     sunWarmth: 0.48,
@@ -185,6 +212,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetId, GraphicsPreset> = Object
     roughnessVariation: 0.65,
     rimLightEnabled: true,
     rimLightStrength: 0.58,
+    pixelCharacterShaderEnabled: true,
+    characterColorBands: 5,
+    characterOutlineEnabled: true,
+    characterAmbientTintStrength: 0.58,
   }),
   vivid_bloom: createPreset('绚丽泛光', {
     sunWarmth: 0.82,
@@ -205,6 +236,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetId, GraphicsPreset> = Object
     roughnessVariation: 1.12,
     rimLightEnabled: true,
     rimLightStrength: 1.15,
+    pixelCharacterShaderEnabled: true,
+    characterColorBands: 4,
+    characterOutlineEnabled: true,
+    characterAmbientTintStrength: 0.88,
   }),
 });
 

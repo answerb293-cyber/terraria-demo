@@ -76,6 +76,10 @@ import {
   type LightEmitterTile,
 } from './DynamicLighting';
 import {
+  drawPixelArticulatedHumanoid,
+  drawPixelShadedProceduralCharacter,
+} from './CharacterPixelShader';
+import {
   drawEnhancedParticles,
   drawEnhancedProjectile,
   drawHeldWeaponAura,
@@ -555,11 +559,11 @@ export class GameRenderer {
     drawSkyIslandsShrines(this.ctx, state, now);
     drawLunarPillars(this.ctx, state, now);
     this.drawEnemies(state, now);
-    this.drawNpcs(state, now);
+    this.drawNpcs(state, now, worldPass.emitters);
     this.drawBombs(state, now);
     this.drawProjectiles(state);
     drawGrappleHook(this.ctx, state);
-    this.drawPlayer(state);
+    this.drawPlayer(state, worldPass.emitters);
     drawMinions(this.ctx, state, now);
     this.drawFishingBobber(state, now);
     this.drawBoss(state);
@@ -2449,7 +2453,11 @@ export class GameRenderer {
     }
   }
 
-  private drawNpcs(state: GameState, now: number): void {
+  private drawNpcs(
+    state: GameState,
+    now: number,
+    emitters?: readonly LightEmitterTile[],
+  ): void {
     const npcs = state.npcs;
     if (!npcs) {
       return;
@@ -2512,7 +2520,8 @@ export class GameRenderer {
           Math.round(drawHeight * (spriteWidth / spriteHeight)),
         );
         const moving = npc.onGround && Math.abs(npc.vx) > 4;
-        this.drawArticulatedHumanoid(
+        const drewPixel = drawPixelArticulatedHumanoid(
+          ctx,
           npcSprite,
           spriteWidth,
           spriteHeight,
@@ -2525,12 +2534,51 @@ export class GameRenderer {
           npc.onGround,
           npc.vy,
           npc.aiTimer,
+          state,
+          emitters,
+          gfx,
         );
-      } else if (
-        !drawExtraNpc(ctx, npc, x, y, width, height, now) &&
-        !drawRosterNpcSprite(ctx, npc, x, y, width, height, now)
-      ) {
-        this.drawNpcFallback(npc, x, y, width, height, now);
+        if (!drewPixel) {
+          this.drawArticulatedHumanoid(
+            npcSprite,
+            spriteWidth,
+            spriteHeight,
+            x + width / 2,
+            y + height,
+            drawWidth,
+            drawHeight,
+            npc.facing,
+            moving,
+            npc.onGround,
+            npc.vy,
+            npc.aiTimer,
+          );
+        }
+      } else {
+        let drewProcedural = false;
+        const shaded = drawPixelShadedProceduralCharacter(
+          ctx,
+          (offCtx, localX, localY) => {
+            drewProcedural =
+              drawExtraNpc(offCtx, npc, localX, localY, width, height, now) ||
+              drawRosterNpcSprite(offCtx, npc, localX, localY, width, height, now);
+          },
+          x,
+          y,
+          width,
+          height,
+          state,
+          emitters,
+          gfx,
+        );
+        if (!shaded) {
+          drewProcedural =
+            drawExtraNpc(ctx, npc, x, y, width, height, now) ||
+            drawRosterNpcSprite(ctx, npc, x, y, width, height, now);
+        }
+        if (!drewProcedural) {
+          this.drawNpcFallback(npc, x, y, width, height, now);
+        }
       }
       ctx.restore();
 
@@ -3819,7 +3867,10 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  private drawPlayer(state: GameState): void {
+  private drawPlayer(
+    state: GameState,
+    emitters?: readonly LightEmitterTile[],
+  ): void {
     const p = state.player;
     if (p.dead) {
       return;
@@ -3835,6 +3886,7 @@ export class GameRenderer {
     const sprite = this.atlas.getEntitySprite('player');
     const moving = p.onGround && Math.abs(p.vx) > 12;
     ctx.save();
+    ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = blink ? 0.42 : 1;
 
     drawEntityGroundingAO(
@@ -3982,7 +4034,9 @@ export class GameRenderer {
         1,
         Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
       );
-      this.drawArticulatedHumanoid(
+      ctx.imageSmoothingEnabled = false;
+      const drewPixel = drawPixelArticulatedHumanoid(
+        ctx,
         sprite,
         sprite.naturalWidth,
         sprite.naturalHeight,
@@ -3995,7 +4049,26 @@ export class GameRenderer {
         p.onGround,
         p.vy,
         p.animTimer,
+        state,
+        emitters,
+        gfx,
       );
+      if (!drewPixel) {
+        this.drawArticulatedHumanoid(
+          sprite,
+          sprite.naturalWidth,
+          sprite.naturalHeight,
+          x + p.width / 2,
+          y + p.height,
+          drawWidth,
+          drawHeight,
+          p.facing,
+          moving,
+          p.onGround,
+          p.vy,
+          p.animTimer,
+        );
+      }
     } else {
       const stride = moving ? Math.sin(p.animTimer * 13) * 2 : 0;
       const airborne = !p.onGround;
