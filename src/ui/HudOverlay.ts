@@ -108,33 +108,34 @@ const HUD_CSS = `
   display: flex;
   gap: 2px;
   padding: 2px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 7px;
-  background: rgba(6, 10, 20, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border: 2px solid #0a0f22;
+  border-radius: 3px;
+  background: rgba(21, 31, 64, 0.90);
+  box-shadow: 0 3px 0 rgba(5, 8, 18, 0.72), inset 1px 1px 0 rgba(147, 197, 253, 0.30), inset -1px -1px 0 rgba(8, 12, 28, 0.85);
 }
 .tr-toolbar button {
   padding: 4px 7px;
-  border-radius: 5px;
+  border-radius: 2px;
   border: 1px solid transparent;
   background: transparent;
-  color: #dbe6f3;
+  color: #e2ecff;
   font-size: 11px;
+  font-weight: 700;
   letter-spacing: 0.02em;
+  text-shadow: 1px 1px 0 rgba(5, 8, 18, 0.85);
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 .tr-toolbar button:hover {
-  background: rgba(24, 36, 54, 0.9);
-  border-color: rgba(251, 191, 36, 0.55);
-  color: #fde68a;
+  background: rgba(38, 56, 108, 0.95);
+  border-color: #e5b94c;
+  color: #fef08a;
 }
 .tr-toolbar button.is-active {
-  border-color: rgba(251, 191, 36, 0.7);
-  color: #fde68a;
-  background: rgba(48, 38, 14, 0.72);
+  background: rgba(74, 54, 18, 0.92);
+  border-color: #f4c553;
+  color: #fef08a;
+  box-shadow: inset 1px 1px 0 rgba(254, 240, 138, 0.35);
 }
 .tr-menu-popover {
   position: absolute;
@@ -145,12 +146,10 @@ const HUD_CSS = `
   gap: 4px;
   min-width: 186px;
   padding: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 8px;
-  background: rgba(8, 13, 24, 0.94);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  border: 2px solid #0a0f22;
+  border-radius: 3px;
+  background: rgba(18, 27, 56, 0.96);
+  box-shadow: 0 6px 0 rgba(5, 8, 18, 0.68), inset 1px 1px 0 rgba(147, 197, 253, 0.28), inset -1px -1px 0 rgba(8, 12, 28, 0.88);
   animation: trMenuIn 110ms ease-out;
 }
 @keyframes trMenuIn {
@@ -166,18 +165,19 @@ const HUD_CSS = `
 .tr-toolbar .tr-muted { color: #94a3b8; }
 .tr-now-playing {
   position: absolute;
-  top: 118px;
+  top: 90px;
   left: 12px;
   z-index: 35;
   padding: 3px 8px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  border-radius: 999px;
-  background: rgba(7, 11, 20, 0.58);
-  color: #c7d2fe;
+  border: 2px solid #0a0f22;
+  border-radius: 3px;
+  background: rgba(20, 30, 62, 0.86);
+  color: #dbeafe;
   font-size: 10px;
   letter-spacing: 0.04em;
   pointer-events: none;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 2px 0 rgba(5, 8, 18, 0.65), inset 1px 1px 0 rgba(147, 197, 253, 0.22);
   transition: color 160ms ease, border-color 160ms ease;
 }
 .tr-now-playing.is-muted {

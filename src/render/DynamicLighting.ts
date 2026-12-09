@@ -11,8 +11,13 @@ import type {
   WorldData,
 } from '../types';
 import { hasAccessory } from '../systems/InventorySystem';
+import { computeRainOvercastFactor } from '../systems/WeatherSystem';
 import { getGraphicsSettings, type GraphicsSettings } from './GraphicsSettings';
-import { computeParallaxWeights, type ParallaxWeights } from './parallax';
+import {
+  computeParallaxWeights,
+  getBiomeAtTile,
+  type ParallaxWeights,
+} from './parallax';
 
 export interface LightEmitterTile {
   tx: number;
@@ -206,27 +211,27 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
     { offset: 1, color: 'rgba(20, 83, 45, 0)' },
   ],
   pylon_forest: [
-    { offset: 0, color: 'rgba(220, 252, 231, 0.78)' },
-    { offset: 0.4, color: 'rgba(34, 197, 94, 0.38)' },
-    { offset: 0.76, color: 'rgba(21, 128, 61, 0.12)' },
+    { offset: 0, color: 'rgba(220, 252, 231, 0.50)' },
+    { offset: 0.35, color: 'rgba(34, 197, 94, 0.22)' },
+    { offset: 0.68, color: 'rgba(21, 128, 61, 0.06)' },
     { offset: 1, color: 'rgba(21, 128, 61, 0)' },
   ],
   pylon_snow: [
-    { offset: 0, color: 'rgba(224, 242, 254, 0.80)' },
-    { offset: 0.4, color: 'rgba(56, 189, 248, 0.38)' },
-    { offset: 0.76, color: 'rgba(2, 132, 199, 0.12)' },
+    { offset: 0, color: 'rgba(224, 242, 254, 0.50)' },
+    { offset: 0.35, color: 'rgba(56, 189, 248, 0.22)' },
+    { offset: 0.68, color: 'rgba(2, 132, 199, 0.06)' },
     { offset: 1, color: 'rgba(2, 132, 199, 0)' },
   ],
   pylon_desert: [
-    { offset: 0, color: 'rgba(254, 243, 199, 0.82)' },
-    { offset: 0.4, color: 'rgba(245, 158, 11, 0.40)' },
-    { offset: 0.76, color: 'rgba(180, 83, 9, 0.12)' },
+    { offset: 0, color: 'rgba(254, 243, 199, 0.50)' },
+    { offset: 0.35, color: 'rgba(245, 158, 11, 0.22)' },
+    { offset: 0.68, color: 'rgba(180, 83, 9, 0.06)' },
     { offset: 1, color: 'rgba(180, 83, 9, 0)' },
   ],
   pylon_jungle: [
-    { offset: 0, color: 'rgba(236, 252, 203, 0.80)' },
-    { offset: 0.4, color: 'rgba(132, 204, 22, 0.38)' },
-    { offset: 0.76, color: 'rgba(77, 124, 15, 0.12)' },
+    { offset: 0, color: 'rgba(236, 252, 203, 0.50)' },
+    { offset: 0.35, color: 'rgba(132, 204, 22, 0.22)' },
+    { offset: 0.68, color: 'rgba(77, 124, 15, 0.06)' },
     { offset: 1, color: 'rgba(77, 124, 15, 0)' },
   ],
   treasure: [
@@ -2521,13 +2526,14 @@ function paintColoredLightBlooms(
         continue;
       }
       const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.1 + pylon.tx * 0.7 + pylon.ty * 0.9);
+      const pylonDayFactor = state.time.ambientLight > 0.65 ? 0.72 : 1.0;
       drawGlowStamp(
         ctx,
         getPylonGlowKey(pylon.biome),
         px,
         py,
-        125 + pulse * 14,
-        0.52 + pulse * 0.18,
+        80 + pulse * 9,
+        (0.30 + pulse * 0.10) * pylonDayFactor,
       );
     }
   }
@@ -2644,8 +2650,28 @@ export function renderAtmosphericPostLighting(
 
   ctx.save();
 
+  // Rain / blizzard overcast suppression: golden slanted god-rays must never
+  // slash across a heavy storm, so gate their alpha on clear-sky exposure at
+  // the player's current biome.
+  const playerTx = Math.floor(
+    (state.player.x + state.player.width / 2) / TILE_SIZE,
+  );
+  const playerTy = Math.floor(
+    (state.player.y + state.player.height / 2) / TILE_SIZE,
+  );
+  const clampedTx = Math.max(
+    0,
+    Math.min(state.world.width - 1, playerTx),
+  );
+  const surfaceY =
+    state.world.surfaceHeights[clampedTx] ?? state.world.height;
+  const underground = playerTy > surfaceY + 8;
+  const biome = getBiomeAtTile(state.world, clampedTx, playerTy);
+  const overcast = computeRainOvercastFactor(state.weather, biome, underground);
+  const sunbeamClear = clamp01(1 - overcast * 1.45);
+
   // 1. Daytime / Dusk slanted volumetric sunbeams (God Rays)
-  if (rayStrength > 0.03) {
+  if (rayStrength > 0.03 && sunbeamClear > 0.02) {
     const dayPhase = clamp01(state.time.dayTime / 0.6);
     const slantDx = (0.48 - dayPhase) * width * 0.44 + width * 0.08;
     const dusk = weights.duskFactor;
@@ -2670,7 +2696,10 @@ export function renderAtmosphericPostLighting(
 
       const breath = 0.72 + 0.28 * Math.sin(tSec * (0.42 + i * 0.11) + i * 2.4);
       const peakAlpha =
-        (0.034 + (i % 2) * 0.01 + dusk * 0.018) * rayStrength * breath;
+        (0.034 + (i % 2) * 0.01 + dusk * 0.018) *
+        rayStrength *
+        breath *
+        sunbeamClear;
 
       const grad = ctx.createLinearGradient(topX, -16, botX, rayHeight);
       grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(peakAlpha * 0.45).toFixed(4)})`);

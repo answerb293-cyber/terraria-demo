@@ -64,6 +64,7 @@ import {
   type ParallaxWeights,
 } from './parallax';
 import {
+  computeRainOvercastFactor,
   drawWeatherOverlay,
   getEffectiveWeather,
   getWeatherLabel,
@@ -207,6 +208,27 @@ function hash01(value: number): number {
 }
 
 const TAU = Math.PI * 2;
+
+/** 7x6 crimson pixel heart: 0 transparent, 1 dark outline, 2 crimson fill. */
+const PIXEL_HEART_ROWS = [
+  '0110110',
+  '1221221',
+  '1222221',
+  '0122210',
+  '0012100',
+  '0001000',
+] as const;
+
+/** 7x7 sapphire pixel star: 0 transparent, 1 sapphire fill, 2 icy core. */
+const PIXEL_STAR_ROWS = [
+  '0001000',
+  '0011100',
+  '0111110',
+  '1122211',
+  '0111110',
+  '0011100',
+  '0110110',
+] as const;
 
 /** Normalised far-mountain ridge height (0..~1) for a seamless period. */
 function mountainProfile(phase: number, corruption: number): number {
@@ -805,6 +827,22 @@ export class GameRenderer {
     const corruption = weights.corruptionWeight;
     const dungeon = weights.dungeonWeight;
 
+    const weatherTx = Math.floor(
+      (state.player.x + state.player.width / 2) / TILE_SIZE,
+    );
+    const weatherTy = Math.floor(
+      (state.player.y + state.player.height / 2) / TILE_SIZE,
+    );
+    const weatherBiome = getBiomeAtTile(state.world, weatherTx, weatherTy);
+    const weatherSurfaceY =
+      state.world.surfaceHeights[weatherTx] ?? state.world.height;
+    const weatherUnderground = weatherTy > weatherSurfaceY + 8;
+    const overcast = computeRainOvercastFactor(
+      state.weather,
+      weatherBiome,
+      weatherUnderground,
+    );
+
     // Multi-stop atmospheric scattering gradient
     let zenith = mixColor('#050816', '#2b86d6', ambient);
     let midSky = mixColor('#0d1633', '#6ec3f4', ambient);
@@ -844,10 +882,26 @@ export class GameRenderer {
     midSky = mixColor(midSky, '#c06c84', dusk * 0.42);
     horizonCol = mixColor(horizonCol, duskHorizon, dusk * 0.72);
 
+    // Rain and blizzards pull the whole daytime dome toward moody storm slate
+    // so the sky can never stay a bright sunny baby-blue above heavy weather.
+    if (overcast > 0.01) {
+      const stormBlend = clamp01(overcast * (0.35 + ambient * 0.65));
+      const stormDark = night * 0.78;
+      const stormZenith = mixColor('#3a4d66', '#0a1120', stormDark);
+      const stormMid = mixColor('#566c86', '#101b2e', stormDark);
+      const stormHorizon = mixColor('#7a8fa6', '#1a2940', stormDark);
+      zenith = mixColor(zenith, stormZenith, stormBlend);
+      midSky = mixColor(midSky, stormMid, stormBlend);
+      horizonCol = mixColor(horizonCol, stormHorizon, stormBlend);
+    }
+
     const gradient = ctx.createLinearGradient(0, 0, 0, height);
     gradient.addColorStop(0, zenith);
     gradient.addColorStop(0.42, midSky);
-    gradient.addColorStop(0.76, mixColor(horizonCol, '#ffd29d', dusk * 0.35));
+    gradient.addColorStop(
+      0.76,
+      mixColor(horizonCol, '#ffd29d', dusk * 0.35 * (1 - overcast * 0.85)),
+    );
     gradient.addColorStop(1, horizonCol);
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
@@ -914,10 +968,11 @@ export class GameRenderer {
     }
 
     const dayPhase = state.time.dayTime / 0.6;
-    if (dayPhase <= 1) {
+    const sunClear = clamp01(1 - overcast * 1.45);
+    if (dayPhase <= 1 && sunClear > 0.02) {
       const x = width * (0.1 + dayPhase * 0.8);
       const y = height * 0.62 - Math.sin(dayPhase * Math.PI) * height * 0.5;
-      this.drawSun(x, y, 17, 1 - night * 0.2, dusk, now);
+      this.drawSun(x, y, 17, (1 - night * 0.2) * sunClear, dusk, now);
     }
     const nightPhase = (state.time.dayTime - 0.6) / 0.4;
     if (nightPhase >= 0 && nightPhase <= 1) {
@@ -1128,6 +1183,19 @@ export class GameRenderer {
 
     const weights = computeParallaxWeights(state);
     const camX = state.camera.x;
+    const weatherTx = Math.floor(
+      (state.player.x + state.player.width / 2) / TILE_SIZE,
+    );
+    const weatherTy = Math.floor(
+      (state.player.y + state.player.height / 2) / TILE_SIZE,
+    );
+    const weatherSurfaceY =
+      state.world.surfaceHeights[weatherTx] ?? state.world.height;
+    const overcast = computeRainOvercastFactor(
+      state.weather,
+      getBiomeAtTile(state.world, weatherTx, weatherTy),
+      weatherTy > weatherSurfaceY + 8,
+    );
     const mainCtx = this.ctx;
     try {
       this.ctx = this.parallaxCtx;
@@ -1147,7 +1215,7 @@ export class GameRenderer {
           height * 0.34,
           height * 0.78,
         );
-        this.drawParallaxClouds(weights, width, height, now, camX);
+        this.drawParallaxClouds(weights, width, height, now, camX, overcast);
         this.drawFarMountains(weights, width, height, horizon, camX, now);
         this.drawMidgroundForest(weights, width, height, horizon, camX);
         this.drawNearMist(weights, width, height, horizon, camX, now);
@@ -1204,6 +1272,7 @@ export class GameRenderer {
     height: number,
     now: number,
     camX: number,
+    overcast = 0,
   ): void {
     const ctx = this.ctx;
     const period = width + 360;
@@ -1212,13 +1281,18 @@ export class GameRenderer {
     let hiColor = mixColor('#ffffff', '#ffd39b', weights.duskFactor * 0.92);
     hiColor = mixColor(hiColor, '#415278', weights.nightFactor * 0.82);
     hiColor = mixColor(hiColor, '#7a5c94', weights.corruptionWeight * 0.72);
+    hiColor = mixColor(hiColor, '#7a8ca4', overcast * 0.85);
 
     let shadowColor = mixColor('#b8daf2', '#d47c6a', weights.duskFactor * 0.85);
     shadowColor = mixColor(shadowColor, '#19223a', weights.nightFactor * 0.88);
     shadowColor = mixColor(shadowColor, '#3f2c52', weights.corruptionWeight * 0.8);
+    shadowColor = mixColor(shadowColor, '#37465c', overcast * 0.88);
 
-    const baseAlpha =
-      weights.surfaceVisibility * (0.64 - weights.nightFactor * 0.18);
+    const baseAlpha = Math.min(
+      0.92,
+      weights.surfaceVisibility * (0.64 - weights.nightFactor * 0.18) +
+        overcast * 0.22,
+    );
     if (baseAlpha <= 0.01) {
       return;
     }
@@ -6583,12 +6657,7 @@ export class GameRenderer {
 
     const ctx = this.ctx;
     ctx.save();
-    ctx.fillStyle = 'rgba(6, 10, 18, 0.82)';
-    roundedRect(ctx, frameX, frameY, frameW, frameH, 5);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(192, 132, 252, 0.42)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    this.drawTerrariaPanel(ctx, frameX, frameY, frameW, frameH, false);
 
     const stats = this.chunkManager.getStats();
     ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
@@ -6925,6 +6994,118 @@ export class GameRenderer {
     ctx.textAlign = 'left';
   }
 
+  /**
+   * Crisp Terraria-style royal-indigo beveled pixel panel. Every edge is an
+   * integer-aligned fillRect so the frame stays razor sharp at any UI scale;
+   * no blur, no soft SaaS pill curves.
+   */
+  private drawTerrariaPanel(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    selected = false,
+  ): void {
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    const rw = Math.round(w);
+    const rh = Math.round(h);
+    if (rw < 4 || rh < 4) {
+      return;
+    }
+
+    // Hard pixel drop shadow and 2px near-black outer border.
+    ctx.fillStyle = 'rgba(5, 8, 18, 0.65)';
+    ctx.fillRect(rx + 2, ry + 2, rw, rh);
+    ctx.fillStyle = '#0a0f22';
+    ctx.fillRect(rx, ry, rw, rh);
+
+    // Royal-indigo body (warm gilded body for the selected hotbar slot).
+    ctx.fillStyle = selected
+      ? 'rgba(72, 54, 18, 0.92)'
+      : 'rgba(21, 31, 64, 0.90)';
+    ctx.fillRect(rx + 2, ry + 2, rw - 4, rh - 4);
+
+    // 1px top/left highlight and bottom/right inner shadow bevels.
+    ctx.fillStyle = selected
+      ? 'rgba(254, 240, 138, 0.52)'
+      : 'rgba(147, 197, 253, 0.30)';
+    ctx.fillRect(rx + 2, ry + 2, rw - 4, 1);
+    ctx.fillRect(rx + 2, ry + 2, 1, rh - 4);
+    ctx.fillStyle = 'rgba(8, 12, 28, 0.82)';
+    ctx.fillRect(rx + 2, ry + rh - 3, rw - 4, 1);
+    ctx.fillRect(rx + rw - 3, ry + 2, 1, rh - 4);
+
+    if (selected) {
+      // Crisp gilded outer rim, drawn as integer strips to avoid AA haze.
+      ctx.fillStyle = '#f4c553';
+      ctx.fillRect(rx + 1, ry + 1, rw - 2, 1);
+      ctx.fillRect(rx + 1, ry + rh - 2, rw - 2, 1);
+      ctx.fillRect(rx + 1, ry + 1, 1, rh - 2);
+      ctx.fillRect(rx + rw - 2, ry + 1, 1, rh - 2);
+    }
+
+    if (rw >= 120) {
+      // Four subtle 2x2 gilded corner pins on larger frames.
+      ctx.fillStyle = selected
+        ? '#fef08a'
+        : 'rgba(212, 168, 79, 0.45)';
+      ctx.fillRect(rx + 3, ry + 3, 2, 2);
+      ctx.fillRect(rx + rw - 5, ry + 3, 2, 2);
+      ctx.fillRect(rx + 3, ry + rh - 5, 2, 2);
+      ctx.fillRect(rx + rw - 5, ry + rh - 5, 2, 2);
+    }
+  }
+
+  /** Tiny 7x6 crimson pixel heart with a single pale highlight pixel. */
+  private drawPixelHeartIcon(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+  ): void {
+    const px = Math.round(x);
+    const py = Math.round(y);
+    for (let row = 0; row < PIXEL_HEART_ROWS.length; row += 1) {
+      const pattern = PIXEL_HEART_ROWS[row];
+      for (let col = 0; col < pattern.length; col += 1) {
+        const pixel = pattern[col];
+        if (pixel === '0') {
+          continue;
+        }
+        if (pixel === '1') {
+          ctx.fillStyle = '#7f1d1d';
+        } else if (row === 1 && col === 1) {
+          ctx.fillStyle = '#fca5a5';
+        } else {
+          ctx.fillStyle = '#ef4444';
+        }
+        ctx.fillRect(px + col, py + row, 1, 1);
+      }
+    }
+  }
+
+  /** Tiny 7x7 sapphire pixel mana star with a bright icy core. */
+  private drawPixelStarIcon(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+  ): void {
+    const px = Math.round(x);
+    const py = Math.round(y);
+    for (let row = 0; row < PIXEL_STAR_ROWS.length; row += 1) {
+      const pattern = PIXEL_STAR_ROWS[row];
+      for (let col = 0; col < pattern.length; col += 1) {
+        const pixel = pattern[col];
+        if (pixel === '0') {
+          continue;
+        }
+        ctx.fillStyle = pixel === '2' ? '#e0f2fe' : '#38bdf8';
+        ctx.fillRect(px + col, py + row, 1, 1);
+      }
+    }
+  }
+
   private drawHud(state: GameState, width: number, height: number): void {
     const ctx = this.ctx;
     const compact = width < 720;
@@ -6940,12 +7121,7 @@ export class GameRenderer {
     const panelY = 12;
     const panelW = compact ? 252 : 296;
     const panelH = 70;
-    ctx.fillStyle = 'rgba(7, 11, 20, 0.74)';
-    roundedRect(ctx, panelX, panelY, panelW, panelH, 6);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.13)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    this.drawTerrariaPanel(ctx, panelX, panelY, panelW, panelH, false);
 
     const totalMinutes = Math.floor(state.time.dayTime * 24 * 60) % (24 * 60);
     const hours = Math.floor(totalMinutes / 60)
@@ -7050,22 +7226,35 @@ export class GameRenderer {
     const defense = getPlayerDefense(player);
     const armorName = player.equippedArmor ? ITEMS[player.equippedArmor].name : '无';
     const hpRatio = clamp01(player.hp / Math.max(1, player.maxHp));
+    const statusBarX = panelX + 20;
+    const statusBarW = panelW - 30;
+    const hpBarY = panelY + 23;
+    const hpBarH = 13;
+    this.drawPixelHeartIcon(ctx, panelX + 11, panelY + 27);
+    ctx.fillStyle = '#0a0f22';
+    ctx.fillRect(statusBarX, hpBarY, statusBarW, hpBarH);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    roundedRect(ctx, panelX + 10, panelY + 23, panelW - 20, 13, 3);
-    ctx.fill();
-    const hpGradient = ctx.createLinearGradient(panelX + 10, 0, panelX + panelW - 10, 0);
+    ctx.fillRect(statusBarX + 1, hpBarY + 1, statusBarW - 2, hpBarH - 2);
+    const hpGradient = ctx.createLinearGradient(
+      statusBarX,
+      0,
+      statusBarX + statusBarW,
+      0,
+    );
     hpGradient.addColorStop(0, '#dc2626');
     hpGradient.addColorStop(0.65, '#ef4444');
     hpGradient.addColorStop(1, '#fb7185');
     ctx.fillStyle = hpGradient;
     if (hpRatio > 0) {
-      roundedRect(ctx, panelX + 11, panelY + 24, (panelW - 22) * hpRatio, 11, 2);
-      ctx.fill();
+      const hpFillW = Math.max(1, Math.floor((statusBarW - 2) * hpRatio));
+      ctx.fillRect(statusBarX + 1, hpBarY + 1, hpFillW, hpBarH - 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.fillRect(statusBarX + 1, hpBarY + 2, Math.max(0, hpFillW - 1), 1);
     }
     ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
     ctx.textAlign = 'left';
-    ctx.fillText('生命值', panelX + 17, panelY + 33);
+    ctx.fillText('生命值', statusBarX + 7, panelY + 33);
     ctx.textAlign = 'right';
     ctx.fillText(
       `${Math.ceil(player.hp)} / ${player.maxHp}`,
@@ -7076,28 +7265,35 @@ export class GameRenderer {
     const mana = player.mana ?? 100;
     const maxMana = player.maxMana ?? 100;
     const manaRatio = clamp01(mana / Math.max(1, maxMana));
+    const manaBarY = panelY + 38;
+    const manaBarH = 11;
+    this.drawPixelStarIcon(ctx, panelX + 11, panelY + 40);
+    ctx.fillStyle = '#0a0f22';
+    ctx.fillRect(statusBarX, manaBarY, statusBarW, manaBarH);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-    roundedRect(ctx, panelX + 10, panelY + 38, panelW - 20, 11, 3);
-    ctx.fill();
-    const manaGradient = ctx.createLinearGradient(panelX + 10, 0, panelX + panelW - 10, 0);
+    ctx.fillRect(statusBarX + 1, manaBarY + 1, statusBarW - 2, manaBarH - 2);
+    const manaGradient = ctx.createLinearGradient(
+      statusBarX,
+      0,
+      statusBarX + statusBarW,
+      0,
+    );
     manaGradient.addColorStop(0, '#1e3a8a');
     manaGradient.addColorStop(0.55, '#2563eb');
     manaGradient.addColorStop(1, '#38bdf8');
     ctx.fillStyle = manaGradient;
     if (manaRatio > 0) {
-      roundedRect(ctx, panelX + 11, panelY + 39, (panelW - 22) * manaRatio, 9, 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = 'rgba(224, 242, 254, 0.35)';
-    if (manaRatio > 0) {
-      ctx.fillRect(panelX + 13, panelY + 40, Math.max(0, (panelW - 26) * manaRatio), 1);
+      const manaFillW = Math.max(1, Math.floor((statusBarW - 2) * manaRatio));
+      ctx.fillRect(statusBarX + 1, manaBarY + 1, manaFillW, manaBarH - 2);
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.35)';
+      ctx.fillRect(statusBarX + 1, manaBarY + 2, Math.max(0, manaFillW - 1), 1);
     }
     ctx.font = 'bold 8px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.fillStyle = 'rgba(240, 249, 255, 0.96)';
     ctx.textAlign = 'left';
     ctx.fillText(
       `魔力 ${Math.ceil(mana)} / ${maxMana}`,
-      panelX + 17,
+      statusBarX + 7,
       panelY + 46,
     );
 
@@ -7115,30 +7311,27 @@ export class GameRenderer {
     ctx.fillText(`防御 ${defense}`, panelX + panelW - 10, panelY + 63);
     ctx.textAlign = 'left';
 
-    // Hotbar backdrop.
-    ctx.fillStyle = 'rgba(5, 9, 16, 0.74)';
-    roundedRect(ctx, hotbarX - 6, hotbarY - 6, hotbarWidth + 12, slotSize + 12, 8);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.stroke();
+    // Hotbar tray & slots share the crisp royal-indigo pixel-bevel language.
+    this.drawTerrariaPanel(
+      ctx,
+      hotbarX - 6,
+      hotbarY - 6,
+      hotbarWidth + 12,
+      slotSize + 12,
+      false,
+    );
 
     for (let index = 0; index < HOTBAR_SIZE; index += 1) {
       const x = hotbarX + index * (slotSize + gap);
       const selected = state.player.selectedSlot === index;
-      ctx.fillStyle = selected ? 'rgba(251, 191, 36, 0.2)' : 'rgba(30, 41, 59, 0.86)';
-      roundedRect(ctx, x, hotbarY, slotSize, slotSize, 4);
-      ctx.fill();
-      ctx.strokeStyle = selected ? '#fbbf24' : 'rgba(148, 163, 184, 0.32)';
-      ctx.lineWidth = selected ? 2 : 1;
-      ctx.stroke();
+      this.drawTerrariaPanel(ctx, x, hotbarY, slotSize, slotSize, selected);
 
       const slot = state.player.inventory[index];
       if (!slot) {
-        ctx.fillStyle = 'rgba(148, 163, 184, 0.2)';
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
         ctx.font = '9px "Segoe UI", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('空', x + slotSize / 2, hotbarY + slotSize / 2 + 3);
         ctx.textAlign = 'left';
+        ctx.fillText(String(index + 1), x + 4, hotbarY + 11);
         continue;
       }
       const icon = this.atlas.getItemIcon(slot.itemId);
@@ -7156,9 +7349,9 @@ export class GameRenderer {
         ctx.fillText(String(slot.count), x + slotSize - 3, hotbarY + slotSize - 3);
         ctx.textAlign = 'left';
       }
-      ctx.fillStyle = selected ? '#fbbf24' : 'rgba(148, 163, 184, 0.5)';
+      ctx.fillStyle = selected ? '#fef08a' : 'rgba(148, 163, 184, 0.5)';
       ctx.font = '9px "Segoe UI", sans-serif';
-      ctx.fillText(String(index + 1), x + 3, hotbarY + 10);
+      ctx.fillText(String(index + 1), x + 4, hotbarY + 11);
     }
 
     const selectedSlot = state.player.inventory[state.player.selectedSlot];

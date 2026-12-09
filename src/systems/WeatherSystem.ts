@@ -1,5 +1,5 @@
 import { TILE_SIZE } from '../constants';
-import type { BiomeId, GameState, WeatherKind, WeatherState } from '../types';
+import type { BiomeId, GameState, WeatherKind, WeatherState, WorldData } from '../types';
 
 const WEATHER_LABELS: Record<WeatherKind, string> = {
   clear: '晴朗',
@@ -73,6 +73,74 @@ export function getEffectiveWeather(
     default:
       return 'clear';
   }
+}
+
+/**
+ * How heavily the current weather should overcast the exposed surface.
+ * Underground / enclosed / sandstorm conditions do not tint the sky wash.
+ */
+export function computeRainOvercastFactor(
+  weather: GameState['weather'],
+  biome: BiomeId,
+  underground: boolean,
+): number {
+  const effective = getEffectiveWeather(weather, biome, underground);
+  if (!weather || effective === 'clear' || effective === 'sandstorm') return 0;
+  return Math.max(0, Math.min(1, weather.intensity));
+}
+
+/** Screen-independent surface clip line (world pixel Y) for a single tile column. */
+export function computeRainSurfaceClipY(world: WorldData, worldX: number): number {
+  const tx = Math.max(0, Math.min(world.width - 1, Math.floor(worldX / TILE_SIZE)));
+  return (world.surfaceHeights[tx] ?? Math.floor(world.height * 0.4)) * TILE_SIZE;
+}
+
+/** Average exposed surface line across the visible columns, in screen space. */
+function averageSurfaceScreenY(
+  world: WorldData,
+  camX: number,
+  camY: number,
+  viewWidth: number,
+  viewHeight: number,
+): number {
+  const firstTx = Math.max(0, Math.floor(camX / TILE_SIZE));
+  const lastTx = Math.max(
+    firstTx,
+    Math.min(world.width - 1, Math.floor((camX + viewWidth) / TILE_SIZE)),
+  );
+  const sampleStep = Math.max(1, Math.floor((lastTx - firstTx + 1) / 24));
+  let totalTy = 0;
+  let samples = 0;
+
+  for (let tx = firstTx; tx <= lastTx; tx += sampleStep) {
+    totalTy += world.surfaceHeights[tx] ?? Math.floor(world.height * 0.4);
+    samples += 1;
+  }
+
+  const avgTy = samples > 0 ? totalTy / samples : Math.floor(world.height * 0.4);
+  return Math.max(-viewHeight, Math.min(viewHeight * 2, avgTy * TILE_SIZE - camY));
+}
+
+/** Two crisp 1px diagonal droplets popping off the impact point. */
+function drawRainSplashTick(
+  ctx: CanvasRenderingContext2D,
+  endX: number,
+  endY: number,
+  intensity: number,
+): void {
+  const tickX = Math.round(endX);
+  const tickY = Math.round(endY) - 1;
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = `rgba(224, 246, 255, ${0.72 * intensity})`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(tickX - 2, tickY - 1);
+  ctx.lineTo(tickX - 3, tickY - 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(tickX + 2, tickY - 1);
+  ctx.lineTo(tickX + 3, tickY - 2);
+  ctx.stroke();
 }
 
 export function cycleWeather(state: GameState): WeatherKind {
@@ -161,6 +229,8 @@ export function drawWeatherOverlay(
 ): void {
   const world = state.world;
   const player = state.player;
+  const camX = state.camera.x;
+  const camY = state.camera.y;
   const playerTx = Math.floor((player.x + player.width * 0.5) / TILE_SIZE);
   const clampedTx = Math.max(0, Math.min(world.width - 1, playerTx));
   const surfaceY = world.surfaceHeights[clampedTx] ?? Math.floor(world.height * 0.4);
@@ -176,20 +246,24 @@ export function drawWeatherOverlay(
   const t = now * 0.001;
   const cx = viewWidth * 0.5;
   const cy = viewHeight * 0.5;
+  const avgSurfaceScreenY = averageSurfaceScreenY(world, camX, camY, viewWidth, viewHeight);
 
   ctx.save();
 
   if (effective === 'rain') {
-    // Cool slate-blue atmospheric wash.
-    const wash = ctx.createLinearGradient(0, 0, 0, viewHeight);
+    // Cool slate-blue atmospheric wash, clipped to the visible sky/surface band so
+    // deep dirt and rock are never muddied by a full-screen rain tint.
+    const washBottom = Math.max(1, Math.min(viewHeight, avgSurfaceScreenY + 24));
+    const wash = ctx.createLinearGradient(0, 0, 0, washBottom);
     wash.addColorStop(0, 'rgba(22, 42, 72, 0.62)');
     wash.addColorStop(0.55, 'rgba(38, 64, 96, 0.34)');
     wash.addColorStop(1, 'rgba(14, 26, 46, 0.56)');
     ctx.globalAlpha = 0.62 * intensity;
     ctx.fillStyle = wash;
-    ctx.fillRect(0, 0, viewWidth, viewHeight);
+    ctx.fillRect(0, 0, viewWidth, washBottom);
 
-    // ~95 slanted high-speed translucent cyan-white rain streaks.
+    // ~95 slanted high-speed translucent cyan-white rain streaks. Every streak is
+    // clipped at its own tile-column surface line and splashes into a crisp tick.
     const spanX = viewWidth + 180;
     const spanY = viewHeight + 120;
     ctx.lineCap = 'round';
@@ -201,24 +275,48 @@ export function drawWeatherOverlay(
       const x = wrap(hash01(i * 12.9898 + 4.1) * spanX + drift, spanX) - 90;
       const length = 14 + hash01(i * 4.7 + 1.9) * 24;
       const slant = wind * 30;
+      const fullEndX = x + slant;
+      const fullEndY = y + length;
+      const surfaceScreenY = computeRainSurfaceClipY(world, camX + fullEndX) - camY;
+
+      // The streak starts below ground: skip the streak itself, but leave its
+      // surface impact tick so the rain still visibly meets the terrain.
+      if (y >= surfaceScreenY) {
+        drawRainSplashTick(ctx, fullEndX, surfaceScreenY, intensity);
+        continue;
+      }
+
+      const hitsSurface = fullEndY > surfaceScreenY;
+      const ratio = hitsSurface
+        ? Math.max(0, (surfaceScreenY - y) / Math.max(1, fullEndY - y))
+        : 1;
+      const endX = x + slant * ratio;
+      const endY = hitsSurface ? surfaceScreenY : fullEndY;
 
       ctx.globalAlpha = (0.2 + hash01(i * 9.1 + 0.7) * 0.42) * intensity;
       ctx.lineWidth = 1 + hash01(i * 5.3 + 6.1) * 1.3;
       ctx.strokeStyle = i % 2 === 0 ? 'rgba(214, 242, 255, 0.95)' : 'rgba(154, 208, 244, 0.9)';
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + slant, y + length);
+      ctx.lineTo(endX, endY);
       ctx.stroke();
+
+      if (hitsSurface) drawRainSplashTick(ctx, endX, endY, intensity);
     }
 
-    // Bottom mist haze where rain meets the ground.
-    const mist = ctx.createLinearGradient(0, viewHeight * 0.62, 0, viewHeight);
-    mist.addColorStop(0, 'rgba(166, 198, 224, 0)');
-    mist.addColorStop(0.6, 'rgba(176, 208, 232, 0.22)');
-    mist.addColorStop(1, 'rgba(184, 214, 236, 0.55)');
-    ctx.globalAlpha = 0.6 * intensity;
-    ctx.fillStyle = mist;
-    ctx.fillRect(0, viewHeight * 0.62, viewWidth, viewHeight * 0.38);
+    // Surface-anchored mist band, softly hugging the horizon instead of washing
+    // over underground caves.
+    const mistTop = Math.max(0, Math.min(viewHeight, avgSurfaceScreenY - 56));
+    const mistBottom = Math.max(mistTop, Math.min(viewHeight, avgSurfaceScreenY + 14));
+    if (mistBottom - mistTop > 0.5) {
+      const mist = ctx.createLinearGradient(0, mistTop, 0, mistBottom);
+      mist.addColorStop(0, 'rgba(166, 198, 224, 0)');
+      mist.addColorStop(0.6, 'rgba(176, 208, 232, 0.22)');
+      mist.addColorStop(1, 'rgba(184, 214, 236, 0.55)');
+      ctx.globalAlpha = 0.38 * intensity;
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, mistTop, viewWidth, mistBottom - mistTop);
+    }
 
     // Bright white-blue sky pulse during lightning.
     if (weather.lightningFlash > 0.01) {
@@ -262,6 +360,8 @@ export function drawWeatherOverlay(
     ctx.fillRect(0, 0, viewWidth, viewHeight);
 
     // ~110 swirling layered snowflakes: varying sizes, speeds and opacities.
+    // Each column is clipped at its own surface line; flakes that would enter
+    // solid rock become a low surface drift puff instead.
     const spanX = viewWidth + 160;
     const spanY = viewHeight + 100;
     for (let i = 0; i < 110; i += 1) {
@@ -275,6 +375,17 @@ export function drawWeatherOverlay(
           spanX,
         ) - 80;
       const y = wrap(hash01(i * 53.7 + 2.1) * spanY + t * speed, spanY) - 50;
+      const surfaceScreenY = computeRainSurfaceClipY(world, camX + x) - camY;
+
+      if (y > surfaceScreenY) {
+        // Low spindrift hugging the snow surface, never inside the rock below.
+        ctx.globalAlpha = (0.16 + layer * 0.34) * intensity;
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(244, 252, 255, 0.9)' : 'rgba(202, 232, 252, 0.82)';
+        ctx.beginPath();
+        ctx.arc(x, Math.max(0, surfaceScreenY - 1), size * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
 
       ctx.globalAlpha = (0.24 + layer * 0.62) * intensity;
       ctx.fillStyle = i % 3 === 0 ? 'rgba(244, 252, 255, 0.96)' : 'rgba(190, 226, 250, 0.9)';
@@ -293,6 +404,19 @@ export function drawWeatherOverlay(
         Math.sin(t * 1.6 + i) * 8;
       const x = wrap(hash01(i * 29.3 + 1.8) * spanX + wind * (240 + layer * 260) * t, spanX) - 80;
       const length = 42 + layer * 88;
+      const surfaceScreenY = computeRainSurfaceClipY(world, camX + x) - camY;
+
+      if (y > surfaceScreenY) {
+        // Ground-hugging squall drift tick on the visible snow surface.
+        ctx.globalAlpha = (0.12 + layer * 0.22) * intensity;
+        ctx.lineWidth = 0.8 + layer * 1.2;
+        ctx.strokeStyle = 'rgba(226, 248, 255, 0.86)';
+        ctx.beginPath();
+        ctx.moveTo(x, Math.max(0, surfaceScreenY - 2));
+        ctx.lineTo(x + (wind >= 0 ? 12 : -12), Math.max(0, surfaceScreenY - 2));
+        ctx.stroke();
+        continue;
+      }
 
       ctx.globalAlpha = (0.1 + layer * 0.26) * intensity;
       ctx.lineWidth = 0.8 + layer * 1.4;
@@ -312,7 +436,8 @@ export function drawWeatherOverlay(
     ctx.fillStyle = veil;
     ctx.fillRect(0, 0, viewWidth, viewHeight);
 
-    // ~105 fast horizontal/diagonal golden sand streaks.
+    // ~105 fast horizontal/diagonal golden sand streaks, kept at or above the
+    // local surface line so sand never blows through solid underground rock.
     const spanX = viewWidth + 200;
     const spanY = viewHeight + 80;
     const dir = wind >= 0 ? 1 : -1;
@@ -326,17 +451,39 @@ export function drawWeatherOverlay(
       const x = wrap(hash01(i * 31.7 + 9.1) * spanX + t * speed * dir, spanX) - 100;
       const length = 28 + layer * 82;
       const slant = 0.1 + layer * 0.24;
+      const surfaceScreenY = computeRainSurfaceClipY(world, camX + x) - camY;
+      const sandCeilingY = surfaceScreenY + 8;
+      const fullEndX = x + length * dir;
+      const fullEndY = y + length * slant * dir;
 
       ctx.globalAlpha = (0.13 + layer * 0.4) * intensity;
       ctx.lineWidth = 0.9 + layer * 1.9;
       ctx.strokeStyle = i % 2 === 0 ? 'rgba(248, 210, 126, 0.92)' : 'rgba(214, 166, 78, 0.86)';
+
+      if (y >= sandCeilingY) {
+        // Surface dust lick instead of a streak inside the terrain.
+        const driftY = Math.max(0, sandCeilingY - 2);
+        ctx.beginPath();
+        ctx.moveTo(x, driftY);
+        ctx.lineTo(x + 14 * dir, driftY);
+        ctx.stroke();
+        continue;
+      }
+
+      const hitsCeiling = fullEndY > sandCeilingY;
+      const ratio = hitsCeiling
+        ? Math.max(0, (sandCeilingY - y) / Math.max(1, fullEndY - y))
+        : 1;
       ctx.beginPath();
       ctx.moveTo(x, y);
-      ctx.lineTo(x + length * dir, y + length * slant * dir);
+      ctx.lineTo(
+        hitsCeiling ? x + (fullEndX - x) * ratio : fullEndX,
+        hitsCeiling ? sandCeilingY : fullEndY,
+      );
       ctx.stroke();
     }
 
-    // Swirling ochre dust motes riding over the veil.
+    // Swirling ochre dust motes riding over the veil, clipped to the surface.
     const moteSpanX = viewWidth + 120;
     const moteSpanY = viewHeight + 60;
     for (let i = 0; i < 58; i += 1) {
@@ -348,11 +495,13 @@ export function drawWeatherOverlay(
       const y =
         wrap(hash01(i * 61.3 + 7.1) * moteSpanY + t * (40 + layer * 90), moteSpanY) - 30;
       const radius = 0.7 + layer * 2.1;
+      const surfaceScreenY = computeRainSurfaceClipY(world, camX + x) - camY;
+      const moteCeilingY = surfaceScreenY + 8;
 
       ctx.globalAlpha = (0.18 + layer * 0.42) * intensity;
       ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 226, 158, 0.9)' : 'rgba(198, 144, 62, 0.82)';
       ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.arc(x, y > moteCeilingY ? Math.max(0, moteCeilingY - 2) : y, radius, 0, Math.PI * 2);
       ctx.fill();
     }
   }
