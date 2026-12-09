@@ -38,7 +38,15 @@ import {
   exposeGraphicsDebugHandle,
   getGraphicsSettings,
   subscribeGraphicsSettings,
+  type GraphicsSettings,
 } from './GraphicsSettings';
+import {
+  applyTileProceduralNoiseAndRoughness,
+  applyWallProceduralNoiseAndRoughness,
+  drawCoreObjectRimLight,
+  drawEntityRimLight,
+  drawRoughnessSpecularPass,
+} from './SurfaceShader';
 import {
   drawEntityGroundingAO,
   renderHeightFogLayer,
@@ -593,6 +601,7 @@ export class GameRenderer {
 
     // Crisp metallic ore/gem glints and water-surface shimmer read on top of
     // the dynamic darkness but stay beneath the spelunker overlay.
+    const shaderGfx = getGraphicsSettings();
     drawMaterialSpecularGlints(
       this.ctx,
       state,
@@ -601,8 +610,34 @@ export class GameRenderer {
       worldPass.startTy,
       worldPass.endTy,
       now,
-      getGraphicsSettings(),
+      shaderGfx,
     );
+
+    // Roughness-modulated directional sheen and soft silhouette rims stay
+    // crisp and luminous even in caves and at night.
+    drawRoughnessSpecularPass(
+      this.ctx,
+      state,
+      worldPass.startTx,
+      worldPass.endTx,
+      worldPass.startTy,
+      worldPass.endTy,
+      worldPass.emitters,
+      now,
+      shaderGfx,
+    );
+    drawCoreObjectRimLight(
+      this.ctx,
+      state,
+      worldPass.startTx,
+      worldPass.endTx,
+      worldPass.startTy,
+      worldPass.endTy,
+      worldPass.emitters,
+      now,
+      shaderGfx,
+    );
+    this.drawCharacterRimLights(state, worldPass.emitters, shaderGfx);
 
     drawSpelunkerHighlights(
       this.ctx,
@@ -656,6 +691,102 @@ export class GameRenderer {
     this.drawHud(state, viewWidth, viewHeight);
     this.drawBossBar(state, viewWidth);
     this.drawMinimap(state, viewWidth, now);
+  }
+
+  /**
+   * Soft light-reactive silhouette rims for the player, town NPCs and enemies.
+   * Bosses paint through their dedicated systems and are not stored in
+   * `state.enemies`, so every entity here uses the regular mob scale.
+   */
+  private drawCharacterRimLights(
+    state: GameState,
+    emitters: readonly LightEmitterTile[],
+    settings: Readonly<GraphicsSettings>,
+  ): void {
+    const camera = state.camera;
+    const cullMinX = camera.x - 48;
+    const cullMaxX = camera.x + camera.width + 48;
+    const cullMinY = camera.y - 48;
+    const cullMaxY = camera.y + camera.height + 48;
+
+    const player = state.player;
+    if (!player.dead) {
+      const mountLift = player.mountedUfo
+        ? 14
+        : player.mountedSlime
+          ? 12
+          : 0;
+      drawEntityRimLight(
+        this.ctx,
+        player.x + player.width * 0.5,
+        player.y + player.height * 0.48 - mountLift,
+        player.width * 0.55,
+        player.height * 0.52,
+        player.facing,
+        state,
+        emitters,
+        settings,
+        undefined,
+        1.0,
+      );
+    }
+
+    const npcs = state.npcs;
+    if (npcs) {
+      for (let i = 0; i < npcs.length; i += 1) {
+        const npc = npcs[i];
+        if (
+          npc.x + npc.width < cullMinX ||
+          npc.x > cullMaxX ||
+          npc.y + npc.height < cullMinY ||
+          npc.y > cullMaxY
+        ) {
+          continue;
+        }
+        drawEntityRimLight(
+          this.ctx,
+          npc.x + npc.width * 0.5,
+          npc.y + npc.height * 0.48,
+          npc.width * 0.52,
+          npc.height * 0.5,
+          npc.facing,
+          state,
+          emitters,
+          settings,
+          undefined,
+          0.88,
+        );
+      }
+    }
+
+    const enemies = state.enemies;
+    for (let i = 0; i < enemies.length; i += 1) {
+      const enemy = enemies[i];
+      if (enemy.hp <= 0) {
+        continue;
+      }
+      if (
+        enemy.x + enemy.width < cullMinX ||
+        enemy.x > cullMaxX ||
+        enemy.y + enemy.height < cullMinY ||
+        enemy.y > cullMaxY
+      ) {
+        continue;
+      }
+      drawEntityRimLight(
+        this.ctx,
+        enemy.x + enemy.width * 0.5,
+        enemy.y + enemy.height * 0.48,
+        enemy.width * 0.52,
+        enemy.height * 0.5,
+        enemy.facing,
+        state,
+        emitters,
+        settings,
+        undefined,
+        0.72,
+      );
+    }
   }
 
   private pixelRatio(): number {
@@ -1792,6 +1923,14 @@ export class GameRenderer {
           ctx.fillRect(screenX + 9, screenY + 9, 1, 1);
           ctx.fillStyle = 'rgba(255, 176, 92, 0.05)';
           ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+          applyWallProceduralNoiseAndRoughness(
+            ctx,
+            'wood',
+            tx,
+            ty,
+            screenX,
+            screenY,
+          );
           if (tile === TileType.Air || !TILE_DEFS[tile].opaque) {
             drawCavernContactAO(ctx, world, tx, ty, screenX, screenY);
           }
@@ -1820,6 +1959,14 @@ export class GameRenderer {
           ctx.fillRect(screenX, screenY + 7, TILE_SIZE, 1);
           ctx.fillRect(screenX, screenY + 11, TILE_SIZE, 1);
           ctx.fillRect(screenX, screenY + 15, TILE_SIZE, 1);
+          applyWallProceduralNoiseAndRoughness(
+            ctx,
+            'dungeon',
+            tx,
+            ty,
+            screenX,
+            screenY,
+          );
           if (tile === TileType.Air || !TILE_DEFS[tile].opaque) {
             drawCavernContactAO(ctx, world, tx, ty, screenX, screenY);
           }
@@ -1835,6 +1982,14 @@ export class GameRenderer {
           (tile === TileType.Air || !TILE_DEFS[tile].opaque)
         ) {
           drawStratifiedCavernBackdrop(ctx, world, tx, ty, screenX, screenY);
+          applyWallProceduralNoiseAndRoughness(
+            ctx,
+            'cavern',
+            tx,
+            ty,
+            screenX,
+            screenY,
+          );
         }
 
         // Only static, non-animated foreground sprites are cached here.
@@ -1856,6 +2011,15 @@ export class GameRenderer {
           }
           drawTerrariaTileFraming(ctx, world, tx, ty, screenX, screenY);
           drawTileMaterialDetail(ctx, world, tile, tx, ty, screenX, screenY);
+          applyTileProceduralNoiseAndRoughness(
+            ctx,
+            world,
+            tile,
+            tx,
+            ty,
+            screenX,
+            screenY,
+          );
         }
       }
     }

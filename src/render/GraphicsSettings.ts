@@ -31,6 +31,11 @@ export interface GraphicsSettings {
   specularGlintStrength: number; // 0..1.5 (default 0.85)
   foliageSwayStrength: number; // 0..1.5 (default 1.0)
   ambientLifeDensity: number; // 0..1.5 (default 1.0)
+  // 6. Procedural Surface Noise, Roughness & Character Rim Light (v2.3.0)
+  surfaceNoiseStrength: number; // 0..1.5 (default 0.90)
+  roughnessVariation: number; // 0..1.5 (default 0.95)
+  rimLightEnabled: boolean; // default true
+  rimLightStrength: number; // 0..1.5 (default 0.88)
 }
 
 export type GraphicsPresetId =
@@ -73,6 +78,10 @@ export const DEFAULT_GRAPHICS_SETTINGS: Readonly<GraphicsSettings> = Object.free
   specularGlintStrength: 0.85,
   foliageSwayStrength: 1.0,
   ambientLifeDensity: 1.0,
+  surfaceNoiseStrength: 0.9,
+  roughnessVariation: 0.95,
+  rimLightEnabled: true,
+  rimLightStrength: 0.88,
 });
 
 const STORAGE_KEY = 'terraria_demo_graphics_v1';
@@ -120,6 +129,10 @@ export function clampGraphicsSettings(input: Partial<GraphicsSettings>): Graphic
     ),
     foliageSwayStrength: num(input.foliageSwayStrength, 0, 1.5, base.foliageSwayStrength),
     ambientLifeDensity: num(input.ambientLifeDensity, 0, 1.5, base.ambientLifeDensity),
+    surfaceNoiseStrength: num(input.surfaceNoiseStrength, 0, 1.5, base.surfaceNoiseStrength),
+    roughnessVariation: num(input.roughnessVariation, 0, 1.5, base.roughnessVariation),
+    rimLightEnabled: bool(input.rimLightEnabled, base.rimLightEnabled),
+    rimLightStrength: num(input.rimLightStrength, 0, 1.5, base.rimLightStrength),
   };
 }
 
@@ -149,6 +162,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetId, GraphicsPreset> = Object
     specularGlintStrength: 1.05,
     foliageSwayStrength: 1.15,
     ambientLifeDensity: 1.1,
+    surfaceNoiseStrength: 1.08,
+    roughnessVariation: 1.15,
+    rimLightEnabled: true,
+    rimLightStrength: 1.05,
   }),
   soft_retro: createPreset('柔和复古', {
     sunWarmth: 0.48,
@@ -164,6 +181,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetId, GraphicsPreset> = Object
     specularGlintStrength: 0.5,
     foliageSwayStrength: 0.7,
     ambientLifeDensity: 0.65,
+    surfaceNoiseStrength: 0.62,
+    roughnessVariation: 0.65,
+    rimLightEnabled: true,
+    rimLightStrength: 0.58,
   }),
   vivid_bloom: createPreset('绚丽泛光', {
     sunWarmth: 0.82,
@@ -180,6 +201,10 @@ export const GRAPHICS_PRESETS: Record<GraphicsPresetId, GraphicsPreset> = Object
     specularGlintStrength: 1.3,
     foliageSwayStrength: 1.1,
     ambientLifeDensity: 1.25,
+    surfaceNoiseStrength: 0.96,
+    roughnessVariation: 1.12,
+    rimLightEnabled: true,
+    rimLightStrength: 1.15,
   }),
 });
 
@@ -234,7 +259,9 @@ function commit(next: GraphicsSettings): Readonly<GraphicsSettings> {
   const aoChanged =
     next.aoEnabled !== currentSettings.aoEnabled ||
     next.aoStrength !== currentSettings.aoStrength ||
-    next.materialDetailEnabled !== currentSettings.materialDetailEnabled;
+    next.materialDetailEnabled !== currentSettings.materialDetailEnabled ||
+    next.surfaceNoiseStrength !== currentSettings.surfaceNoiseStrength ||
+    next.roughnessVariation !== currentSettings.roughnessVariation;
 
   const snapshot: Readonly<GraphicsSettings> = Object.freeze({ ...next });
   currentSettings = snapshot;

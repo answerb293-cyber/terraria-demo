@@ -69,6 +69,9 @@ const NUMERIC_KEYS: readonly NumericGraphicsKey[] = [
   'specularGlintStrength',
   'foliageSwayStrength',
   'ambientLifeDensity',
+  'surfaceNoiseStrength',
+  'roughnessVariation',
+  'rimLightStrength',
 ];
 
 const BOOLEAN_KEYS: readonly BooleanGraphicsKey[] = [
@@ -77,6 +80,7 @@ const BOOLEAN_KEYS: readonly BooleanGraphicsKey[] = [
   'acesEnabled',
   'fogEnabled',
   'materialDetailEnabled',
+  'rimLightEnabled',
 ];
 
 const NUMERIC_KEY_SET: ReadonlySet<string> = new Set<string>(NUMERIC_KEYS);
@@ -226,6 +230,40 @@ const SECTIONS: readonly SectionSpec[] = [
         kind: 'range',
         key: 'ambientLifeDensity',
         label: '生态活物与微尘密度',
+        min: 0,
+        max: 1.5,
+        step: 0.01,
+      },
+    ],
+  },
+  {
+    id: 'surface-shader',
+    title: '材质噪点与边缘光 (Shader)',
+    icon: '🎨',
+    accent: '#38bdf8',
+    open: true,
+    controls: [
+      {
+        kind: 'range',
+        key: 'surfaceNoiseStrength',
+        label: '程序化噪点破重复',
+        min: 0,
+        max: 1.5,
+        step: 0.01,
+      },
+      {
+        kind: 'range',
+        key: 'roughnessVariation',
+        label: '粗糙度随机反光层次',
+        min: 0,
+        max: 1.5,
+        step: 0.01,
+      },
+      { kind: 'toggle', key: 'rimLightEnabled', label: '启用角色/物体边缘光' },
+      {
+        kind: 'range',
+        key: 'rimLightStrength',
+        label: '柔和边缘光强度',
         min: 0,
         max: 1.5,
         step: 0.01,
