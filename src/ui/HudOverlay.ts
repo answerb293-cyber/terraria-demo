@@ -88,12 +88,12 @@ const HUD_CSS = `
   top: 10px;
   right: 12px;
   display: flex;
-  gap: 6px;
+  gap: 4px;
   z-index: 60;
   pointer-events: auto;
 }
 .tr-toolbar button {
-  padding: 5px 9px;
+  padding: 4px 7px;
   border-radius: 5px;
   border: 1px solid rgba(148, 163, 184, 0.28);
   background: rgba(7, 11, 20, 0.68);
@@ -160,8 +160,8 @@ const HUD_CSS = `
   z-index: 35;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-width: 250px;
+  gap: 4px;
+  max-width: 240px;
   pointer-events: none;
 }
 .tr-rain-capsule {
@@ -221,7 +221,7 @@ const HUD_CSS = `
 }
 .tr-mount-badge {
   align-self: flex-start;
-  padding: 4px 9px;
+  padding: 3px 8px;
   border: 1px solid rgba(56, 189, 248, 0.42);
   border-radius: 999px;
   background: rgba(8, 47, 73, 0.9);

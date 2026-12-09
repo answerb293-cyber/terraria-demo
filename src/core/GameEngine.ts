@@ -18,6 +18,7 @@ import {
   TILE_SIZE,
 } from '../constants';
 import { moveWithCollision, tileIntersectsRect } from '../physics/Collision';
+import { isEntityInActiveSimulation } from '../world/ChunkManager';
 import { GameRenderer } from '../render/Renderer';
 import { SpriteAtlas } from '../render/SpriteAtlas';
 import {
@@ -2653,6 +2654,14 @@ export class GameEngine {
       drop.pickupDelay = Math.max(0, drop.pickupDelay - dt);
       if (drop.life <= 0) {
         state.drops.splice(index, 1);
+        continue;
+      }
+
+      // Distant drops keep aging but skip collision physics and magnet math.
+      // With a 1680x260 world this keeps far-away loot at near-zero CPU cost.
+      if (
+        !isEntityInActiveSimulation(drop.x, drop.y, state.camera, 640)
+      ) {
         continue;
       }
 

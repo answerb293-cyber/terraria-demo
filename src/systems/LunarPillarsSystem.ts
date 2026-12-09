@@ -432,8 +432,9 @@ export function drawLunarSkyEffect(
   if (!nearest) {
     return;
   }
+  const t = now * 0.001;
   const meta = PILLAR_META[nearest.kind];
-  const pulse = 0.5 + 0.5 * Math.sin(now * 1.6);
+  const pulse = 0.5 + 0.5 * Math.sin(t * 1.6);
 
   ctx.save();
 
@@ -448,8 +449,8 @@ export function drawLunarSkyEffect(
   ctx.globalAlpha = 1;
 
   // Giant celestial planet disc in the upper sky.
-  const planetX = viewWidth * 0.72 + Math.sin(now * 0.32) * 14;
-  const planetY = viewHeight * 0.17 + Math.cos(now * 0.27) * 6;
+  const planetX = viewWidth * 0.72 + Math.sin(t * 0.32) * 14;
+  const planetY = viewHeight * 0.17 + Math.cos(t * 0.27) * 6;
   const radius = Math.max(34, Math.min(viewWidth, viewHeight) * 0.12);
 
   const halo = ctx.createRadialGradient(
@@ -498,7 +499,7 @@ export function drawLunarSkyEffect(
       planetY - radius * 0.45 + i * radius * 0.32,
       radius * 0.92,
       radius * (0.08 + i * 0.02),
-      Math.sin(now * 0.4 + i) * 0.12,
+      Math.sin(t * 0.4 + i) * 0.12,
       0,
       Math.PI * 2,
     );
@@ -518,11 +519,11 @@ export function drawLunarSkyEffect(
   // Twinkling celestial motes around the disc.
   ctx.fillStyle = meta.accent;
   for (let i = 0; i < 18; i += 1) {
-    const angle = (i / 18) * Math.PI * 2 + now * 0.22;
+    const angle = (i / 18) * Math.PI * 2 + t * 0.22;
     const orbit = radius * (1.4 + (i % 4) * 0.22);
     const mx = planetX + Math.cos(angle) * orbit;
     const my = planetY + Math.sin(angle) * orbit * 0.55;
-    ctx.globalAlpha = 0.35 + 0.45 * Math.abs(Math.sin(now * 2 + i));
+    ctx.globalAlpha = 0.35 + 0.45 * Math.abs(Math.sin(t * 2 + i));
     ctx.fillRect(mx, my, 1.6, 1.6);
   }
   ctx.globalAlpha = 1;
@@ -540,6 +541,7 @@ export function drawLunarPillars(
     return;
   }
 
+  const t = now * 0.001;
   const camera = state.camera;
   event.pillars.forEach((pillar, index) => {
     if (!pillar.alive) {
@@ -558,11 +560,12 @@ export function drawLunarPillars(
     }
 
     const meta = PILLAR_META[pillar.kind];
-    const bob = Math.sin(now * 1.7 + index * 1.31) * 3.5;
+    const bob = Math.sin(t * 1.7 + index * 1.31) * 3.5;
     const pulse = 0.5 + 0.5 * Math.sin(pillar.pulseTimer * 3 + index);
 
     ctx.save();
-    ctx.translate(screenX + PILLAR_CORE_OFFSET_X, screenY + bob);
+    // World-space draw: Renderer is already inside the camera transform.
+    ctx.translate(pillar.x + PILLAR_CORE_OFFSET_X, pillar.y + bob);
 
     // Ground / aura glow beneath the monolith.
     const aura = ctx.createRadialGradient(0, 62, 6, 0, 62, 78);
@@ -595,6 +598,10 @@ export function drawLunarPillars(
     ctx.lineTo(20, 96);
     ctx.closePath();
     ctx.fill();
+    // Crisp dark silhouette first, then a brighter colored edge highlight.
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.92)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
     ctx.strokeStyle = meta.color;
     ctx.lineWidth = 1.2;
     ctx.stroke();
@@ -641,46 +648,75 @@ export function drawLunarPillars(
 
     // Floating orbiting rune shards.
     for (let shard = 0; shard < 3; shard += 1) {
-      const angle = now * (0.9 + shard * 0.18) + index + (shard * Math.PI * 2) / 3;
+      const angle = t * (0.9 + shard * 0.18) + index + (shard * Math.PI * 2) / 3;
       const orbitX = Math.cos(angle) * 36;
       const orbitY = coreY + Math.sin(angle) * 20;
       ctx.save();
       ctx.translate(orbitX, orbitY);
       ctx.rotate(angle * 1.6);
       ctx.fillStyle = meta.accent;
-      ctx.globalAlpha = 0.7 + 0.3 * Math.sin(now * 3 + shard);
+      ctx.globalAlpha = 0.7 + 0.3 * Math.sin(t * 3 + shard);
       ctx.fillRect(-2.5, -2.5, 5, 5);
       ctx.restore();
     }
     ctx.globalAlpha = 1;
 
-    // Pulsing translucent forcefield dome while the shield holds.
+    // Celestial Shield Dome while the shield still holds.
     if (!pillar.shieldBroken) {
-      ctx.globalAlpha = 0.16 + pulse * 0.08;
+      ctx.save();
+
+      // Translucent glowing dome fill.
+      ctx.globalAlpha = 0.14 + pulse * 0.08;
       ctx.fillStyle = meta.color;
       ctx.beginPath();
-      ctx.ellipse(0, 48, 44 + pulse * 3, 62 + pulse * 4, 0, 0, Math.PI * 2);
+      ctx.arc(0, 48, 56, 0, Math.PI * 2);
       ctx.fill();
-      ctx.globalAlpha = 0.65;
+
+      // Slowly rotating hex seal inside the dome.
+      ctx.globalAlpha = 0.28 + pulse * 0.14;
       ctx.strokeStyle = meta.accent;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.ellipse(0, 48, 44 + pulse * 3, 62 + pulse * 4, 0, 0, Math.PI * 2);
+      for (let vertex = 0; vertex < 6; vertex += 1) {
+        const angle = t * 0.35 + (vertex * Math.PI) / 3;
+        const hx = Math.cos(angle) * 48;
+        const hy = 48 + Math.sin(angle) * 48;
+        if (vertex === 0) {
+          ctx.moveTo(hx, hy);
+        } else {
+          ctx.lineTo(hx, hy);
+        }
+      }
+      ctx.closePath();
       ctx.stroke();
-      ctx.globalAlpha = 1;
+
+      // Animated dashed ring border hugging the dome edge.
+      ctx.globalAlpha = 0.7 + pulse * 0.15;
+      ctx.strokeStyle = meta.accent;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([7, 5]);
+      ctx.lineDashOffset = -t * 22;
+      ctx.beginPath();
+      ctx.arc(0, 48, 56, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // Progress bar above the monolith.
-    const barWidth = 62;
-    const barHeight = 6;
+    // Dark-backed overhead progress bar.
+    const barWidth = 66;
+    const barHeight = 7;
     const barX = -barWidth / 2;
-    const barY = -26;
+    const barY = -28;
     const ratio = pillar.shieldBroken
       ? pillar.hp / Math.max(1, pillar.maxHp)
       : pillar.shieldKills / Math.max(1, pillar.shieldTarget);
 
-    ctx.fillStyle = 'rgba(2,6,23,0.78)';
-    ctx.fillRect(barX - 1, barY - 1, barWidth + 2, barHeight + 2);
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+    ctx.fillRect(barX - 7, barY - 14, barWidth + 14, barHeight + 21);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.32)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(barX - 7, barY - 14, barWidth + 14, barHeight + 21);
+
     ctx.fillStyle = 'rgba(148,163,184,0.25)';
     ctx.fillRect(barX, barY, barWidth, barHeight);
     ctx.fillStyle = pillar.shieldBroken ? meta.color : meta.accent;
@@ -698,7 +734,7 @@ export function drawLunarPillars(
         ? `核心 ${Math.ceil(pillar.hp)}/${pillar.maxHp}`
         : `护盾 ${pillar.shieldKills}/${pillar.shieldTarget}`,
       0,
-      barY - 2,
+      barY - 3,
     );
 
     ctx.restore();
@@ -714,6 +750,7 @@ export function drawCelestialEnemy(
     return false;
   }
 
+  const t = now * 0.001;
   const meta = PILLAR_META[
     enemy.kind === 'solar_corite'
       ? 'solar'
@@ -730,7 +767,7 @@ export function drawCelestialEnemy(
 
   switch (enemy.kind) {
     case 'solar_corite': {
-      const flicker = 0.5 + 0.5 * Math.sin(now * 7 + enemy.id);
+      const flicker = 0.5 + 0.5 * Math.sin(t * 7 + enemy.id);
       const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
       glow.addColorStop(0, '#fef3c7');
       glow.addColorStop(0.4, '#f97316');
@@ -744,7 +781,7 @@ export function drawCelestialEnemy(
       ctx.fillStyle = '#b45309';
       for (let i = -2; i <= 2; i += 1) {
         ctx.beginPath();
-        ctx.arc(i * 4.2, Math.sin(now * 6 + i) * 1.8, 4.6 - Math.abs(i) * 0.6, 0, Math.PI * 2);
+        ctx.arc(i * 4.2, Math.sin(t * 6 + i) * 1.8, 4.6 - Math.abs(i) * 0.6, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.fillStyle = '#fbbf24';
@@ -761,7 +798,7 @@ export function drawCelestialEnemy(
       ctx.fillStyle = '#fde047';
       for (let i = 0; i < 3; i += 1) {
         const fx = -8 - i * 4;
-        const fy = Math.sin(now * 8 + i) * 3;
+        const fy = Math.sin(t * 8 + i) * 3;
         ctx.beginPath();
         ctx.moveTo(fx, fy - 3);
         ctx.lineTo(fx - 6, fy);
@@ -774,7 +811,7 @@ export function drawCelestialEnemy(
     }
 
     case 'vortex_hornet': {
-      const wing = Math.sin(now * 22 + enemy.id) * 0.6;
+      const wing = Math.sin(t * 22 + enemy.id) * 0.6;
       // Wings.
       ctx.globalAlpha = 0.55;
       ctx.fillStyle = meta.accent;
@@ -817,7 +854,7 @@ export function drawCelestialEnemy(
     }
 
     case 'nebula_floater': {
-      const wobble = Math.sin(now * 2.4 + enemy.id) * 1.6;
+      const wobble = Math.sin(t * 2.4 + enemy.id) * 1.6;
       const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 18);
       glow.addColorStop(0, '#f5d0fe');
       glow.addColorStop(0.5, '#e879f9');
@@ -851,9 +888,9 @@ export function drawCelestialEnemy(
         ctx.beginPath();
         ctx.moveTo(tx, 5 + wobble);
         ctx.quadraticCurveTo(
-          tx + Math.sin(now * 4 + i) * 3,
+          tx + Math.sin(t * 4 + i) * 3,
           11,
-          tx + Math.sin(now * 5 + i) * 5,
+          tx + Math.sin(t * 5 + i) * 5,
           16,
         );
         ctx.stroke();
@@ -862,7 +899,7 @@ export function drawCelestialEnemy(
     }
 
     case 'stardust_cell': {
-      const spin = now * 2.2 + enemy.id;
+      const spin = t * 2.2 + enemy.id;
       const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 17);
       glow.addColorStop(0, '#f0f9ff');
       glow.addColorStop(0.35, '#bae6fd');

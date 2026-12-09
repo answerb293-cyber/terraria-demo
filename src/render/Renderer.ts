@@ -87,7 +87,7 @@ import {
   drawUfoMount,
 } from '../systems/InvasionSystem';
 import { drawMinions } from '../systems/MinionSystem';
-import { drawPylons } from '../systems/PylonSystem';
+import { PYLON_META, drawPylons } from '../systems/PylonSystem';
 import {
   drawHarpyEnemy,
   drawSkyIslandsShrines,
@@ -201,6 +201,118 @@ function roundedRect(
   ctx.closePath();
 }
 
+export interface NameplateBox {
+  id: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * Pure vertical lane packer for NPC nameplates. Boxes are sorted by their
+ * horizontal anchor (then id) so clustered NPCs push later plates upward
+ * instead of stacking unreadable text on top of each other.
+ */
+export function layoutNpcNameplates(
+  boxes: NameplateBox[],
+  laneStep = 16,
+): NameplateBox[] {
+  const placed: NameplateBox[] = boxes
+    .map((box) => ({ ...box }))
+    .sort((a, b) => (a.x === b.x ? a.id - b.id : a.x - b.x));
+
+  const overlaps = (a: NameplateBox, b: NameplateBox): boolean =>
+    a.x < b.x + b.width + 4 &&
+    a.x + a.width + 4 > b.x &&
+    Math.abs(a.y - b.y) < laneStep - 1;
+
+  for (let index = 0; index < placed.length; index += 1) {
+    const box = placed[index];
+    let lanesUp = 0;
+    while (
+      lanesUp < 4 &&
+      placed.slice(0, index).some((other) => overlaps(box, other))
+    ) {
+      box.y -= laneStep;
+      lanesUp += 1;
+    }
+  }
+  return placed;
+}
+
+/**
+ * Packed minimap RGBA lookup. Returns the same tuple instance per tile type so
+ * the ImageData blit performs zero per-pixel string parsing or allocations.
+ * Index order mirrors the TileType enum in src/types.ts.
+ */
+const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
+  null, // Air
+  [79, 156, 59, 255], // Grass
+  [139, 90, 43, 255], // Dirt
+  [107, 114, 128, 255], // Stone
+  [168, 113, 62, 255], // Wood
+  [107, 71, 40, 255], // TreeTrunk
+  [47, 107, 44, 255], // TreeLeaves
+  [217, 138, 79, 255], // CopperOre
+  [203, 213, 225, 255], // IronOre
+  [168, 113, 62, 255], // Workbench
+  [255, 209, 102, 255], // Torch
+  [168, 113, 62, 255], // Platform
+  [217, 74, 58, 255], // MushroomTile
+  [91, 42, 122, 255], // CorruptGrass
+  [61, 35, 80, 255], // Ebonstone
+  [192, 132, 252, 255], // DemoniteOre
+  [244, 114, 182, 255], // LifeCrystal
+  [138, 106, 47, 255], // ChestTile
+  [140, 85, 40, 255], // DoorClosed
+  [140, 85, 40, 255], // DoorOpen
+  [75, 66, 70, 255], // Ash
+  [249, 115, 22, 255], // Hellstone
+  [55, 48, 163, 255], // ObsidianBrick
+  [251, 146, 60, 255], // LavaTile
+  [180, 115, 56, 255], // StorageChest
+  [59, 77, 107, 255], // DungeonBrick
+  [56, 189, 248, 255], // WaterTile
+  [45, 212, 191, 255], // MythrilOre
+  [251, 113, 133, 255], // AdamantiteOre
+  [226, 232, 240, 255], // SnowBlock
+  [125, 211, 252, 255], // IceBlock
+  [252, 211, 77, 255], // SandBlock
+  [217, 119, 6, 255], // SandstoneBlock
+  [34, 197, 94, 255], // JungleGrass
+  [87, 65, 60, 255], // MudBlock
+  [241, 245, 249, 255], // CloudBlock
+  [37, 99, 235, 255], // SunplateBlock
+  [249, 115, 22, 255], // Campfire
+];
+
+const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
+  251, 191, 36, 255,
+];
+const MINIMAP_CHEST_OPENED: [number, number, number, number] = [
+  91, 58, 29, 255,
+];
+
+export function getMinimapTileRgba(
+  tile: TileType,
+  closedChest = false,
+  openedChest = false,
+): [number, number, number, number] | null {
+  if (tile === TileType.ChestTile) {
+    if (closedChest) {
+      return MINIMAP_CHEST_CLOSED;
+    }
+    if (openedChest) {
+      return MINIMAP_CHEST_OPENED;
+    }
+  }
+  const entry = MINIMAP_PALETTE[tile];
+  if (!entry) {
+    return null;
+  }
+  return entry;
+}
 export class GameRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -214,6 +326,7 @@ export class GameRenderer {
   private minimapUpdatedAt = Number.NEGATIVE_INFINITY;
   private minimapCenterTx = 0;
   private minimapCenterTy = 0;
+  private minimapImageData: ImageData | null = null;
 
   constructor(canvas: HTMLCanvasElement, atlas: SpriteAtlas) {
     this.canvas = canvas;
@@ -1608,19 +1721,15 @@ export class GameRenderer {
         }
 
         if (tile === TileType.WaterTile) {
-          // Crystal-clear, slightly translucent water. The surface is open sky
-          // above, so paint a soft animated highlight ripple along its rim.
-          const water = ctx.createLinearGradient(
-            screenX,
-            screenY,
-            screenX,
-            screenY + TILE_SIZE,
-          );
-          water.addColorStop(0, 'rgba(56, 189, 248, 0.56)');
-          water.addColorStop(0.55, 'rgba(14, 165, 233, 0.5)');
-          water.addColorStop(1, 'rgba(3, 105, 161, 0.62)');
-          ctx.fillStyle = water;
+          // Crystal-clear, slightly translucent water painted with three flat
+          // bands. No per-tile gradient allocations while the animated surface
+          // ripple below stays crisp.
+          ctx.fillStyle = 'rgba(14, 165, 233, 0.52)';
           ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+          ctx.fillRect(screenX, screenY, TILE_SIZE, 4);
+          ctx.fillStyle = 'rgba(3, 105, 161, 0.24)';
+          ctx.fillRect(screenX, screenY + TILE_SIZE - 4, TILE_SIZE, 4);
 
           const above =
             ty > 0
@@ -1647,6 +1756,7 @@ export class GameRenderer {
 
         if (
           tile === TileType.Torch ||
+          tile === TileType.Campfire ||
           tile === TileType.LavaTile ||
           tile === TileType.LifeCrystal ||
           tile === TileType.DemoniteOre ||
@@ -1791,6 +1901,16 @@ export class GameRenderer {
       return;
     }
     const camera = state.camera;
+    const ctx = this.ctx;
+    const playerCenterX = state.player.x + state.player.width / 2;
+    const playerCenterY = state.player.y + state.player.height / 2;
+    const nameplateFont = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    const plates: Array<{
+      npc: NpcEntity;
+      box: NameplateBox;
+      alpha: number;
+    }> = [];
+    ctx.font = nameplateFont;
     for (const npc of npcs) {
       if (
         npc.x + npc.width < camera.x - 64 ||
@@ -1800,7 +1920,6 @@ export class GameRenderer {
       ) {
         continue;
       }
-      const ctx = this.ctx;
       const x = Math.round(npc.x);
       const y = Math.round(npc.y);
       const width = Math.max(10, Math.round(npc.width));
@@ -1853,7 +1972,42 @@ export class GameRenderer {
         this.drawNpcFallback(npc, x, y, width, height, now);
       }
       ctx.restore();
-      this.drawNpcNameplate(npc);
+
+      // Nameplates are collected and drawn in a second pass so sprites never
+      // cover text and clustered town NPCs can be de-overlapped vertically.
+      const { label } = getNpcNameplateStyle(npc.kind);
+      ctx.font = nameplateFont;
+      const plateWidth = Math.ceil(ctx.measureText(label).width) + 10;
+      const plateHeight = 14;
+      const plateX = Math.round(npc.x + npc.width / 2 - plateWidth / 2);
+      const plateY = Math.round(npc.y - 21);
+      const npcCenterX = npc.x + npc.width / 2;
+      const npcCenterY = npc.y + npc.height / 2;
+      const distance = Math.hypot(
+        npcCenterX - playerCenterX,
+        npcCenterY - playerCenterY,
+      );
+      plates.push({
+        npc,
+        box: { id: npc.id, x: plateX, y: plateY, width: plateWidth, height: plateHeight },
+        alpha: distance > 240 ? 0.62 : 1,
+      });
+    }
+    if (plates.length === 0) {
+      return;
+    }
+    const laidOut = layoutNpcNameplates(
+      plates.map((plate) => plate.box),
+      16,
+    );
+    const plateById = new Map(
+      plates.map((plate) => [plate.npc.id, plate] as const),
+    );
+    for (const box of laidOut) {
+      const plate = plateById.get(box.id);
+      if (plate) {
+        this.drawNpcNameplate(plate.npc, box.x, box.y, plate.alpha);
+      }
     }
   }
 
@@ -1999,16 +2153,23 @@ export class GameRenderer {
     ctx.fillRect(x + (dir === 1 ? width - 3 : 3), baseY + 18, 1, 1);
   }
 
-  private drawNpcNameplate(npc: NpcEntity): void {
+  private drawNpcNameplate(
+    npc: NpcEntity,
+    plateXOverride?: number,
+    plateYOverride?: number,
+    alpha = 1,
+  ): void {
     const ctx = this.ctx;
     const { label, borderColor, textColor } = getNpcNameplateStyle(npc.kind);
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
     const textWidth = ctx.measureText(label).width;
     const plateWidth = Math.ceil(textWidth) + 10;
     const plateHeight = 14;
-    const plateX = Math.round(npc.x + npc.width / 2 - plateWidth / 2);
-    const plateY = Math.round(npc.y - 21);
+    const plateX =
+      plateXOverride ?? Math.round(npc.x + npc.width / 2 - plateWidth / 2);
+    const plateY = plateYOverride ?? Math.round(npc.y - 21);
     ctx.fillStyle = 'rgba(5, 9, 16, 0.8)';
     roundedRect(ctx, plateX, plateY, plateWidth, plateHeight, 3);
     ctx.fill();
@@ -5955,6 +6116,56 @@ export class GameRenderer {
       ctx.fillRect(Math.round(playerPx) - 2, Math.round(playerPy) - 2, 5, 5);
     }
 
+    // Biome pylon crystals: tiny 3x3 biome-colored dots with a bright facet.
+    for (const pylon of state.pylons ?? []) {
+      const pylonPx = mapX + ((pylon.tx - startTx) * mapW) / gridW;
+      const pylonPy = mapY + ((pylon.ty - startTy) * mapH) / gridH;
+      if (
+        pylonPx < mapX ||
+        pylonPx >= mapX + mapW ||
+        pylonPy < mapY ||
+        pylonPy >= mapY + mapH
+      ) {
+        continue;
+      }
+      const pylonX = Math.round(pylonPx);
+      const pylonY = Math.round(pylonPy);
+      const meta = PYLON_META[pylon.biome];
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.55)';
+      ctx.fillRect(pylonX - 2, pylonY - 2, 5, 5);
+      ctx.fillStyle = meta.color;
+      ctx.fillRect(pylonX - 1, pylonY - 1, 3, 3);
+      ctx.fillStyle = meta.accent;
+      ctx.fillRect(pylonX - 1, pylonY - 1, 1, 1);
+    }
+
+    // Unopened sky-island shrines: crisp 3x3 golden star dots.
+    for (const island of state.world.skyIslands ?? []) {
+      if (island.shrineOpened) {
+        continue;
+      }
+      const shrinePx =
+        mapX + ((island.shrineTx - startTx) * mapW) / gridW;
+      const shrinePy =
+        mapY + ((island.shrineTy - startTy) * mapH) / gridH;
+      if (
+        shrinePx < mapX ||
+        shrinePx >= mapX + mapW ||
+        shrinePy < mapY ||
+        shrinePy >= mapY + mapH
+      ) {
+        continue;
+      }
+      const shrineX = Math.round(shrinePx);
+      const shrineY = Math.round(shrinePy);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.3)';
+      ctx.fillRect(shrineX - 2, shrineY - 2, 5, 5);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(shrineX - 1, shrineY - 1, 3, 3);
+      ctx.fillStyle = '#fff7cc';
+      ctx.fillRect(shrineX, shrineY, 1, 1);
+    }
+
     const lunarEvent = state.lunarEvent;
     if (lunarEvent?.active) {
       for (const pillar of lunarEvent.pillars) {
@@ -6059,7 +6270,6 @@ export class GameRenderer {
   }
 
   private updateMinimap(state: GameState): void {
-    const ctx = this.minimapCtx;
     const world = state.world;
     const mapW = this.minimapCanvas.width;
     const mapH = this.minimapCanvas.height;
@@ -6086,134 +6296,87 @@ export class GameRenderer {
       }
     }
 
-    ctx.clearRect(0, 0, mapW, mapH);
-    ctx.fillStyle = 'rgba(8, 12, 21, 0.92)';
-    ctx.fillRect(0, 0, mapW, mapH);
+    // Reuse one ImageData buffer and write packed RGBA values directly. This
+    // replaces up to ~20,000 per-pixel fillRect state changes with a single
+    // GPU-friendly putImageData upload.
+    if (
+      !this.minimapImageData ||
+      this.minimapImageData.width !== mapW ||
+      this.minimapImageData.height !== mapH
+    ) {
+      this.minimapImageData = this.minimapCtx.createImageData(mapW, mapH);
+    }
+    const imageData = this.minimapImageData;
+    const data = imageData.data;
+    for (let offset = 0; offset < data.length; offset += 4) {
+      data[offset] = 8;
+      data[offset + 1] = 12;
+      data[offset + 2] = 21;
+      data[offset + 3] = 235;
+    }
+
     const highlights: Array<[number, number, string, number]> = [];
     for (let ty = startTy; ty < startTy + gridH; ty += 1) {
       if (ty < 0 || ty >= world.height) {
         continue;
       }
       const py = Math.floor(((ty - startTy) * mapH) / gridH);
+      if (py < 0 || py >= mapH) {
+        continue;
+      }
       for (let tx = startTx; tx < startTx + gridW; tx += 1) {
         if (tx < 0 || tx >= world.width) {
           continue;
         }
         const px = Math.floor(((tx - startTx) * mapW) / gridW);
+        if (px < 0 || px >= mapW) {
+          continue;
+        }
         const index = ty * world.width + tx;
         const tile = world.tiles[index] as TileType;
-        let color: string | null = null;
-        switch (tile) {
-          case TileType.Grass:
-            color = '#4f9c3b';
-            break;
-          case TileType.CorruptGrass:
-            color = '#5b2a7a';
-            break;
-          case TileType.Ebonstone:
-            color = '#3d2350';
-            break;
-          case TileType.Dirt:
-            color = '#8b5a2b';
-            break;
-          case TileType.Stone:
-            color = '#6b7280';
-            break;
-          case TileType.Wood:
-          case TileType.Workbench:
-          case TileType.Platform:
-            color = '#a8713e';
-            break;
-          case TileType.TreeTrunk:
-            color = '#6b4728';
-            break;
-          case TileType.TreeLeaves:
-            color = '#2f6b2c';
-            break;
-          case TileType.CopperOre:
-            color = '#d98a4f';
-            break;
-          case TileType.IronOre:
-            color = '#cbd5e1';
-            break;
-          case TileType.Torch:
-            color = '#ffd166';
-            break;
-          case TileType.MushroomTile:
-            color = '#d94a3a';
-            break;
-          case TileType.DemoniteOre:
-            color = '#c084fc';
-            break;
-          case TileType.LifeCrystal:
-            color = '#f472b6';
-            break;
-          case TileType.ChestTile:
-            color = closedChests.has(index)
-              ? '#fbbf24'
-              : openedChests.has(index)
-                ? '#5b3a1d'
-                : '#8a6a2f';
-            break;
-          case TileType.Ash:
-            color = '#4b4246';
-            break;
-          case TileType.Hellstone:
-            color = '#f97316';
-            break;
-          case TileType.ObsidianBrick:
-            color = '#3730a3';
-            break;
-          case TileType.LavaTile:
-            color = '#fb923c';
-            break;
-          case TileType.WaterTile:
-            color = '#38bdf8';
-            break;
-          case TileType.MythrilOre:
-            color = '#2dd4bf';
-            break;
-          case TileType.AdamantiteOre:
-            color = '#fb7185';
-            break;
-          case TileType.SnowBlock:
-            color = '#e2e8f0';
-            break;
-          case TileType.IceBlock:
-            color = '#7dd3fc';
-            break;
-          case TileType.SandBlock:
-            color = '#fcd34d';
-            break;
-          case TileType.SandstoneBlock:
-            color = '#d97706';
-            break;
-          case TileType.JungleGrass:
-            color = '#22c55e';
-            break;
-          case TileType.MudBlock:
-            color = '#57413c';
-            break;
-          default:
-            break;
+        if (tile === TileType.Air) {
+          continue;
         }
-        if (color !== null) {
-          ctx.fillStyle = color;
-          ctx.fillRect(px, py, 1, 1);
+        const closed = closedChests.has(index);
+        const opened = openedChests.has(index);
+        const color = getMinimapTileRgba(tile, closed, opened);
+        if (color) {
+          const offset = (py * mapW + px) * 4;
+          data[offset] = color[0];
+          data[offset + 1] = color[1];
+          data[offset + 2] = color[2];
+          data[offset + 3] = color[3];
         }
         if (tile === TileType.LifeCrystal) {
           highlights.push([px, py, '#f9a8d4', 2]);
         } else if (tile === TileType.DemoniteOre) {
           highlights.push([px, py, '#e9d5ff', 2]);
-        } else if (tile === TileType.ChestTile && closedChests.has(index)) {
+        } else if (tile === TileType.ChestTile && closed) {
           highlights.push([px, py, '#fbbf24', 2]);
         }
       }
     }
     for (const [px, py, color, size] of highlights) {
-      ctx.fillStyle = color;
-      ctx.fillRect(px, py, size, size);
+      const [r, g, b] = hexToRgb(color);
+      for (let dy = 0; dy < size; dy += 1) {
+        const writeY = py + dy;
+        if (writeY >= mapH) {
+          continue;
+        }
+        for (let dx = 0; dx < size; dx += 1) {
+          const writeX = px + dx;
+          if (writeX >= mapW) {
+            continue;
+          }
+          const offset = (writeY * mapW + writeX) * 4;
+          data[offset] = r;
+          data[offset + 1] = g;
+          data[offset + 2] = b;
+          data[offset + 3] = 255;
+        }
+      }
     }
+    this.minimapCtx.putImageData(imageData, 0, 0);
   }
 
   private drawParticles(state: GameState): void {
