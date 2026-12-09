@@ -50,6 +50,14 @@ import {
   trySpawnCavernEnemy,
   updateCavernEnemyAI,
 } from './UndergroundSystem';
+import {
+  BIOME_MOB_STATS,
+  dropBiomeMobLoot,
+  isBiomeMobKind,
+  pickBiomeMobForLocation,
+  type BiomeMobKind,
+  updateBiomeMobAI,
+} from './BiomeMobsSystem';
 
 export const MAX_WING_FLIGHT_TIME = 1.8;
 
@@ -141,6 +149,17 @@ interface PiercingProjectile extends ProjectileEntity {
   pierce?: number;
 }
 
+/** Projects a v1.9.0 biome mob definition onto the combat stat shape. */
+function biomeEnemyStats(kind: BiomeMobKind): EnemyStats {
+  const def = BIOME_MOB_STATS[kind];
+  return {
+    hp: def.hp,
+    damage: def.damage,
+    width: def.width,
+    height: def.height,
+  };
+}
+
 export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   slime: { hp: 28, damage: 8, width: 16, height: 12 },
   zombie: { hp: 48, damage: 14, width: 14, height: 26 },
@@ -162,9 +181,20 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   cave_bat: { hp: 28, damage: 11, width: 16, height: 12 },
   skeleton: { hp: 62, damage: 16, width: 14, height: 28 },
   undead_miner: { hp: 78, damage: 19, width: 14, height: 28 },
+  // v1.9.0 biome-native mobs (AI and loot live in BiomeMobsSystem).
+  ice_bat: biomeEnemyStats('ice_bat'),
+  snow_flinx: biomeEnemyStats('snow_flinx'),
+  vulture: biomeEnemyStats('vulture'),
+  jungle_slime: biomeEnemyStats('jungle_slime'),
+  man_eater: biomeEnemyStats('man_eater'),
+  devourer: biomeEnemyStats('devourer'),
+  spore_zombie: biomeEnemyStats('spore_zombie'),
+  hellbat: biomeEnemyStats('hellbat'),
+  fire_imp: biomeEnemyStats('fire_imp'),
+  angry_bones: biomeEnemyStats('angry_bones'),
 };
 
-const COIN_REWARDS: Record<EnemyKind, number> = {
+export const ENEMY_COINS: Record<EnemyKind, number> = {
   slime: 8,
   zombie: 14,
   eater: 22,
@@ -185,6 +215,17 @@ const COIN_REWARDS: Record<EnemyKind, number> = {
   cave_bat: 0,
   skeleton: 0,
   undead_miner: 0,
+  // Biome mobs award their randomised coin range through dropBiomeMobLoot.
+  ice_bat: 0,
+  snow_flinx: 0,
+  vulture: 0,
+  jungle_slime: 0,
+  man_eater: 0,
+  devourer: 0,
+  spore_zombie: 0,
+  hellbat: 0,
+  fire_imp: 0,
+  angry_bones: 0,
 };
 
 /** Celestial guard fragments, with a healing potion as the consolation drop. */
@@ -541,6 +582,32 @@ function isPlayerHighInSky(state: GameState): boolean {
   return surfaceTy - playerTy >= 14;
 }
 
+type FlyingEnemyKind =
+  | 'eater'
+  | 'hornet'
+  | 'harpy'
+  | 'ice_bat'
+  | 'vulture'
+  | 'man_eater'
+  | 'hellbat'
+  | 'fire_imp';
+
+function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
+  switch (kind) {
+    case 'eater':
+    case 'hornet':
+    case 'harpy':
+    case 'ice_bat':
+    case 'vulture':
+    case 'man_eater':
+    case 'hellbat':
+    case 'fire_imp':
+      return true;
+    default:
+      return false;
+  }
+}
+
 function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
   const world = state.world;
   const player = state.player;
@@ -553,8 +620,17 @@ function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
     return trySpawnFlyingEnemy(state, 'harpy');
   }
 
+  // Biome flyers (bats, vultures, man-eaters, imps) spawn in open air above
+  // the player exactly like eaters/hornets.
+  if (isFlyingEnemyKind(kind)) {
+    return trySpawnFlyingEnemy(state, kind);
+  }
+
   const stats = ENEMY_STATS[kind];
   const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
+  const playerTy = Math.floor((player.y + player.height / 2) / TILE_SIZE);
+  const surfaceTy = world.surfaceHeights[playerTx] ?? 60;
+  const undergroundSpawn = playerTy > surfaceTy + 10;
   const halfViewTiles = Math.ceil((state.camera.width / 2) / TILE_SIZE);
   const minSpawnTiles = Math.max(SPAWN_MIN_TILES, halfViewTiles + 5);
 
@@ -570,7 +646,13 @@ function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
       continue;
     }
 
-    const groundTy = findGroundTile(world, tx);
+    // Underground ground mobs need a cave floor at the player's depth, not the
+    // distant surface. Fall back to the classic surface floor when the column
+    // has no nearby cave shelf.
+    const caveFloorTy = undergroundSpawn
+      ? findCaveFloorNear(world, tx, playerTy)
+      : -1;
+    const groundTy = caveFloorTy >= 0 ? caveFloorTy : findGroundTile(world, tx);
     if (groundTy < 2) {
       continue;
     }
@@ -584,11 +666,15 @@ function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
     // The body must be entirely in open air while the tile below is solid.
     const minTy = Math.floor(y / TILE_SIZE);
     const maxTy = Math.floor((y + stats.height - 1) / TILE_SIZE);
+    const minBodyTx = Math.floor(x / TILE_SIZE);
+    const maxBodyTx = Math.floor((x + stats.width - 1) / TILE_SIZE);
     let blocked = false;
-    for (let ty = minTy; ty <= maxTy; ty += 1) {
-      if (TILE_DEFS[getTile(world, tx, ty)].solid) {
-        blocked = true;
-        break;
+    for (let bodyTx = minBodyTx; bodyTx <= maxBodyTx && !blocked; bodyTx += 1) {
+      for (let ty = minTy; ty <= maxTy; ty += 1) {
+        if (TILE_DEFS[getTile(world, bodyTx, ty)].solid) {
+          blocked = true;
+          break;
+        }
       }
     }
     if (blocked) {
@@ -690,11 +776,8 @@ function trySpawnCavernEnemyNearPlayer(state: GameState): boolean {
   return false;
 }
 
-/** Spawns an aerial enemy (eater / hornet / harpy) above the player, ignoring terrain. */
-function trySpawnFlyingEnemy(
-  state: GameState,
-  kind: 'eater' | 'hornet' | 'harpy',
-): boolean {
+/** Spawns an aerial enemy above the player, ignoring terrain. */
+function trySpawnFlyingEnemy(state: GameState, kind: FlyingEnemyKind): boolean {
   const world = state.world;
   const player = state.player;
   const stats = ENEMY_STATS[kind];
@@ -736,11 +819,14 @@ function trySpawnFlyingEnemy(
       damage: stats.damage,
       facing: playerTx < tx ? -1 : 1,
       onGround: false,
-      // Hornets and harpies need a deterministic first volley timer.
+      // Ranged mobs get a deterministic first volley timer; flyers use their
+      // aiTimer as a sinusoidal wing/attack phase.
       aiTimer:
         kind === 'hornet' || kind === 'harpy'
           ? 0
-          : randomRange(0, Math.PI * 2),
+          : kind === 'fire_imp'
+            ? 1.3
+            : randomRange(0, Math.PI * 2),
       invulnTimer: 0,
     });
     state.nextEntityId += 1;
@@ -748,11 +834,6 @@ function trySpawnFlyingEnemy(
   }
 
   return false;
-}
-
-/** Spawns a corrupt eater in the air above the player, ignoring terrain. */
-function trySpawnEater(state: GameState): boolean {
-  return trySpawnFlyingEnemy(state, 'eater');
 }
 
 function spawnLoot(
@@ -920,11 +1001,14 @@ function killEnemy(
     state.enemies.splice(index, 1);
   }
   const center = enemyCenter(enemy);
-  if (isCavernEnemyKind(enemy.kind)) {
+  if (isBiomeMobKind(enemy.kind)) {
+    // Biome loot owns both its coin range and themed block/ore drops.
+    dropBiomeMobLoot(state, enemy, callbacks);
+  } else if (isCavernEnemyKind(enemy.kind)) {
     // Cavern loot owns its coin rewards and rare accessory drops.
     dropCavernEnemyLoot(state, enemy, callbacks);
   } else {
-    const reward = COIN_REWARDS[enemy.kind];
+    const reward = ENEMY_COINS[enemy.kind];
     state.player.coins = (state.player.coins ?? 0) + reward;
     callbacks?.onFloatingText?.(center.x, center.y - 18, `+${reward}金`, '#facc15');
     dropEnemyLoot(state, enemy, callbacks);
@@ -1066,19 +1150,23 @@ export function updateEnemies(
   let spawnTimer = spawnTimers.get(state) ?? randomRange(5.5, 8.5);
   spawnTimer -= dt;
   if (!player.dead && state.enemies.length < maxEnemies && spawnTimer <= 0) {
+    // Biome-native spawn table wins first: mushroom zones, underworld, dungeon,
+    // snow, desert, jungle and corruption all get their own roster on both
+    // surface and underground layers.
+    const biomeMob = pickBiomeMobForLocation(
+      state,
+      playerTx,
+      playerTy,
+      biome,
+      underground,
+    );
     const spawned = isPlayerHighInSky(state)
       ? trySpawnFlyingEnemy(state, 'harpy')
-      : underground
-        ? trySpawnCavernEnemyNearPlayer(state)
-        : biome === 'corruption'
-          ? trySpawnEater(state)
-          : biome === 'jungle'
-            ? trySpawnFlyingEnemy(state, 'hornet')
-            : biome === 'snow'
-              ? trySpawnEnemy(state, 'ice_slime')
-              : biome === 'desert'
-                ? trySpawnEnemy(state, 'antlion')
-                : trySpawnEnemy(state, isDay ? 'slime' : 'zombie');
+      : biomeMob !== null
+        ? trySpawnEnemy(state, biomeMob)
+        : underground
+          ? trySpawnCavernEnemyNearPlayer(state)
+          : trySpawnEnemy(state, isDay ? 'slime' : 'zombie');
     if (spawned) {
       spawnTimer = randomRange(SPAWN_INTERVAL_MIN, SPAWN_INTERVAL_MAX);
     } else {
@@ -1095,7 +1183,10 @@ export function updateEnemies(
     const dirX = center.x < enemyPos.x ? -1 : 1;
     enemy.facing = neutralSlime ? (enemy.vx < 0 ? -1 : 1) : dirX;
 
-    if (isCavernEnemyKind(enemy.kind)) {
+    if (isBiomeMobKind(enemy.kind)) {
+      // v1.9.0: each biome mob owns its distinct Terraria-style behaviour.
+      updateBiomeMobAI(state, enemy, dt, callbacks);
+    } else if (isCavernEnemyKind(enemy.kind)) {
       // Bats swoop, skeletons patrol-jump and undead miners leap relentlessly.
       updateCavernEnemyAI(state, enemy, dt);
     } else if (enemy.kind === 'eye_minion') {

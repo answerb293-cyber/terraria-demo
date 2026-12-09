@@ -1083,6 +1083,11 @@ function collectDynamicLights(
       }
     }
 
+    // Gentle baseline cave-sight so an empty hand or plain pickaxe still lets the
+    // player navigate dark caverns comfortably without any added screen glare.
+    playerRadius = Math.max(playerRadius, 5.0);
+    playerStrength = Math.max(playerStrength, 0.48);
+
     // Glowing high-tier armor aura
     if (player.equippedArmor === 'hallowed_armor') {
       playerRadius = Math.max(playerRadius, 5.4);
@@ -1126,7 +1131,7 @@ function collectDynamicLights(
         count,
         ptx + player.facing * 0.25,
         pty - 0.55,
-        8.6,
+        9.2,
         0.96,
         startTx,
         endTx,
@@ -1173,19 +1178,36 @@ function collectDynamicLights(
     );
   }
 
-  // Undead miners carry warm headlamps that light the cavern around them.
+  // Glowing cavern / biome mobs carry soft biome-tinted auras through the dark.
   const enemies = state.enemies;
   for (let i = 0; i < enemies.length && count < MAX_DYNAMIC_LIGHTS; i += 1) {
     const enemy = enemies[i];
-    if (enemy.kind !== 'undead_miner') {
+    const ex = (enemy.x + enemy.width * 0.5) / TILE_SIZE;
+    const ey = (enemy.y + enemy.height * 0.5) / TILE_SIZE;
+    let enemyRadius = 0;
+    let enemyStrength = 0;
+    if (enemy.kind === 'undead_miner') {
+      enemyRadius = 5.5;
+      enemyStrength = 0.72;
+    } else if (enemy.kind === 'hellbat') {
+      enemyRadius = 3.8;
+      enemyStrength = 0.52;
+    } else if (enemy.kind === 'fire_imp') {
+      enemyRadius = 4.8;
+      enemyStrength = 0.68;
+    } else if (enemy.kind === 'spore_zombie') {
+      enemyRadius = 4.2;
+      enemyStrength = 0.58;
+    }
+    if (enemyRadius <= 0) {
       continue;
     }
     count = pushDynamicLight(
       count,
-      (enemy.x + enemy.width * 0.5) / TILE_SIZE,
-      (enemy.y + 6) / TILE_SIZE,
-      5.5,
-      0.72,
+      ex,
+      ey,
+      enemyRadius,
+      enemyStrength,
       startTx,
       endTx,
       startTy,
@@ -1353,12 +1375,12 @@ export function renderSmoothDynamicLightmap(
   const underworldStartY = world.underworldStartY ?? UNDERWORLD_START_Y;
   const tSec = now * 0.001;
 
-  // Environmental shadow tint: Day (8,13,24), Dusk (18,12,24), Night (5,9,22),
+  // Environmental shadow tint: Day (7,11,20), Dusk (18,12,24), Night (5,8,19),
   // Corruption (16,8,28), Underworld (24,7,10).
   const weights = computeParallaxWeights(state);
-  let baseR = lerp(8, 5, weights.nightFactor);
-  let baseG = lerp(13, 9, weights.nightFactor);
-  let baseB = lerp(24, 22, weights.nightFactor);
+  let baseR = lerp(7, 5, weights.nightFactor);
+  let baseG = lerp(11, 8, weights.nightFactor);
+  let baseB = lerp(20, 19, weights.nightFactor);
 
   const duskMix = weights.duskFactor * 0.85;
   baseR = lerp(baseR, 18, duskMix);
@@ -1375,7 +1397,7 @@ export function renderSmoothDynamicLightmap(
   const bloodMoonMix =
     state.invasion?.active === true && state.invasion?.kind === 'blood_moon' ? 0.55 : 0;
   const dynCount = collectDynamicLights(state, startTx, endTx, startTy, endTy, tSec);
-  const maxDarkAlpha = 0.91 * 255;
+  const maxDarkAlpha = 0.84 * 255;
 
   let ptr = 0;
   for (let ty = startTy; ty <= endTy; ty += 1) {
@@ -1520,14 +1542,14 @@ export function renderColoredLightBlooms(
           0.04 * Math.sin(tSec * 17.3 + phase * 1.9);
         const coreFlicker = 0.9 + 0.1 * Math.sin(tSec * 12.4 + phase * 0.7);
         // Outer soft warm gold-orange halo
-        drawGlowStamp(ctx, 'torch_outer', cx, cy - 2, 56 * flicker, 0.78 * flicker);
-        // Inner bright core
-        drawGlowStamp(ctx, 'torch_core', cx, cy - 3, 21 * coreFlicker, 0.85);
+        drawGlowStamp(ctx, 'torch_outer', cx, cy - 2, 44 * flicker, 0.30 * flicker);
+        // Inner warm core, kept below the white-blowout threshold
+        drawGlowStamp(ctx, 'torch_core', cx, cy - 3, 13 * coreFlicker, 0.28);
         // Subtle dancing micro-flame highlight at torch tip
         const flameSwayX = Math.sin(tSec * 14.5 + phase) * 0.9;
         const flameBobY = Math.cos(tSec * 19.2 + phase) * 0.7;
-        ctx.globalAlpha = clamp01(0.75 * coreFlicker);
-        ctx.fillStyle = '#fffbeb';
+        ctx.globalAlpha = clamp01(0.50 * coreFlicker);
+        ctx.fillStyle = '#fef3c7';
         ctx.fillRect(cx - 1 + flameSwayX, cy - 6 + flameBobY, 2, 2);
         ctx.globalAlpha = clamp01(0.45 * flicker);
         ctx.fillStyle = '#fde047';
@@ -1540,8 +1562,8 @@ export function renderColoredLightBlooms(
           0.88 +
           0.08 * Math.sin(tSec * 8.7 + phase) +
           0.04 * Math.sin(tSec * 19.1 + phase * 1.8);
-        drawGlowStamp(ctx, 'campfire', cx, cy - 2, 50 * flicker, 0.76 * flicker);
-        drawGlowStamp(ctx, 'torch_core', cx, cy - 4, 19 * flicker, 0.74);
+        drawGlowStamp(ctx, 'campfire', cx, cy - 2, 42 * flicker, 0.30 * flicker);
+        drawGlowStamp(ctx, 'torch_core', cx, cy - 4, 12 * flicker, 0.24);
         ctx.globalAlpha = clamp01(0.6 * flicker);
         ctx.fillStyle = '#fef9c3';
         ctx.fillRect(cx - 1, cy - 6 + Math.sin(tSec * 16 + phase) * 0.8, 2, 2);
@@ -1554,7 +1576,7 @@ export function renderColoredLightBlooms(
           ty <= 0 || (tiles[(ty - 1) * worldWidth + tx] as TileType) !== TileType.LavaTile;
         const radius = (isSurface ? 38 : 30) + pulse * 10;
         // Keep submerged lava softer so large pools don't over-saturate to pure white
-        const alpha = isSurface ? 0.62 + pulse * 0.22 : 0.28 + pulse * 0.12;
+        const alpha = isSurface ? 0.30 + pulse * 0.10 : 0.14 + pulse * 0.06;
         drawGlowStamp(ctx, 'lava', cx, cy, radius, alpha);
         if (isSurface) {
           const shimmerX = Math.sin(tSec * 4.4 + tx * 1.4) * 1.5;
@@ -1569,7 +1591,7 @@ export function renderColoredLightBlooms(
       }
       case TileType.LifeCrystal: {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.4 + tx * 1.3 + ty * 0.9);
-        drawGlowStamp(ctx, 'life_crystal', cx, cy, 34 + pulse * 9, 0.58 + pulse * 0.24);
+        drawGlowStamp(ctx, 'life_crystal', cx, cy, 26 + pulse * 5, 0.30 + pulse * 0.10);
         ctx.globalAlpha = clamp01(0.45 + pulse * 0.35);
         ctx.fillStyle = '#fdf2f8';
         ctx.fillRect(cx - 1, cy - 3, 2, 2);
@@ -1577,22 +1599,22 @@ export function renderColoredLightBlooms(
       }
       case TileType.DemoniteOre: {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.8 + tx * 2.1 + ty * 1.7);
-        drawGlowStamp(ctx, 'demonite', cx, cy, 24 + pulse * 5, 0.40 + pulse * 0.18);
+        drawGlowStamp(ctx, 'demonite', cx, cy, 24 + pulse * 5, 0.22 + pulse * 0.10);
         break;
       }
       case TileType.Hellstone: {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 4.1 + tx * 1.6 + ty * 2.3);
-        drawGlowStamp(ctx, 'hellstone', cx, cy, 27 + pulse * 6, 0.48 + pulse * 0.22);
+        drawGlowStamp(ctx, 'hellstone', cx, cy, 27 + pulse * 6, 0.26 + pulse * 0.12);
         break;
       }
       case TileType.MythrilOre: {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.1 + tx * 1.8 + ty * 1.1);
-        drawGlowStamp(ctx, 'mythril', cx, cy, 25 + pulse * 5, 0.44 + pulse * 0.18);
+        drawGlowStamp(ctx, 'mythril', cx, cy, 25 + pulse * 5, 0.24 + pulse * 0.10);
         break;
       }
       case TileType.AdamantiteOre: {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.5 + tx * 2.4 + ty * 0.8);
-        drawGlowStamp(ctx, 'adamantite', cx, cy, 26 + pulse * 5, 0.46 + pulse * 0.20);
+        drawGlowStamp(ctx, 'adamantite', cx, cy, 26 + pulse * 5, 0.25 + pulse * 0.11);
         break;
       }
       case TileType.IceBlock: {
@@ -1613,7 +1635,7 @@ export function renderColoredLightBlooms(
       }
       case TileType.GemOre: {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.7 + tx * 1.7 + ty * 2.1);
-        drawGlowStamp(ctx, 'gem_crystal', cx, cy, 28 + pulse * 7, 0.46 + pulse * 0.22);
+        drawGlowStamp(ctx, 'gem_crystal', cx, cy, 22 + pulse * 4, 0.26 + pulse * 0.10);
         ctx.globalAlpha = clamp01(0.36 + pulse * 0.34);
         ctx.fillStyle = '#e0f2fe';
         ctx.fillRect(cx - 1, cy - 2, 2, 2);
@@ -1627,8 +1649,8 @@ export function renderColoredLightBlooms(
           'glowing_mushroom',
           cx,
           cy,
-          30 + pulse * 8,
-          0.42 + pulse * 0.20,
+          24 + pulse * 5,
+          0.26 + pulse * 0.10,
         );
         ctx.globalAlpha = clamp01(0.28 + pulse * 0.3);
         ctx.fillStyle = '#bae6fd';
@@ -1640,7 +1662,7 @@ export function renderColoredLightBlooms(
     }
   }
 
-  // 2. Player dynamic colored halos (held weapon/torch, high-tier armor, Angel Wings)
+  // 2. Player dynamic colored halos (held weapon/torch, helmet visor, mount, wings)
   const player = state.player;
   if (!player.dead) {
     const px = player.x + player.width * 0.5;
@@ -1650,27 +1672,35 @@ export function renderColoredLightBlooms(
     const heldSpec = getHeldItemLightSpec(heldId, swinging, tSec);
 
     if (heldSpec) {
-      let hx = px + player.facing * 6;
+      // Offset the additive bloom to the blade tip so it never washes over the
+      // player's face or torso.
+      let hx = px + player.facing * 14;
       let hy = py - 2;
-      if (swinging && heldId !== 'torch') {
-        hx = px + Math.cos(player.swingAngle) * 18;
-        hy = py + Math.sin(player.swingAngle) * 18;
+      if (swinging) {
+        hx = px + Math.cos(player.swingAngle) * 22;
+        hy = py + Math.sin(player.swingAngle) * 22;
       }
-      drawGlowStamp(ctx, heldSpec.sprite, hx, hy, heldSpec.bloomRadius, heldSpec.bloomAlpha);
+      drawGlowStamp(
+        ctx,
+        heldSpec.sprite,
+        hx,
+        hy,
+        heldSpec.bloomRadius * 0.56,
+        Math.min(0.26, heldSpec.bloomAlpha * 0.26),
+      );
       if (heldId === 'torch') {
         const corePulse = 0.9 + 0.1 * Math.sin(tSec * 14.2);
-        drawGlowStamp(ctx, 'torch_core', hx, hy - 3, 20 * corePulse, 0.78);
-        ctx.globalAlpha = 0.8;
-        ctx.fillStyle = '#fffbeb';
+        drawGlowStamp(ctx, 'torch_core', hx, hy - 3, 13 * corePulse, 0.28);
+        ctx.globalAlpha = 0.6;
+        ctx.fillStyle = '#fef3c7';
         ctx.fillRect(hx - 1, hy - 5 + Math.sin(tSec * 18) * 0.6, 2, 2);
-      } else if (heldId === 'excalibur' && swinging) {
-        drawGlowStamp(ctx, 'torch_core', hx, hy, 26, 0.62);
       }
     }
 
-    // Mining helmet: a warm miner beam radiates from the player's head.
+    // Mining helmet: a crisp visor glint only; the lightmap already provides the
+    // real 9.2-tile illumination around the player.
     if (hasAccessory(player, 'mining_helmet')) {
-      const headX = px + player.facing * 2;
+      const headX = px + player.facing * 5;
       const headY = player.y + Math.max(4, player.height * 0.14);
       const lampFlicker =
         0.92 +
@@ -1681,37 +1711,34 @@ export function renderColoredLightBlooms(
         'headlamp',
         headX,
         headY,
-        76 * lampFlicker,
-        0.66 * lampFlicker,
+        22 * lampFlicker,
+        0.18 * lampFlicker,
       );
-      drawGlowStamp(ctx, 'torch_core', headX, headY, 18 * lampFlicker, 0.44);
-      ctx.globalAlpha = clamp01(0.62 * lampFlicker);
+      ctx.globalAlpha = clamp01(0.55 * lampFlicker);
       ctx.fillStyle = '#fef9c3';
       ctx.fillRect(headX - 1, headY - 1, 2, 2);
     }
 
-    // Bright cyan-teal UFO hover glow pooling beneath the mounted player.
+    // Subtle cyan-teal underside thruster glow for the UFO mount.
     if (player.mountedUfo === true) {
       const ufoPulse = 0.5 + 0.5 * Math.sin(tSec * 8.2);
-      drawGlowStamp(ctx, 'phantasmal', px, py + 17, 54 + ufoPulse * 12, 0.62 + ufoPulse * 0.16);
-      ctx.globalAlpha = 0.5 + ufoPulse * 0.2;
+      drawGlowStamp(
+        ctx,
+        'phantasmal',
+        px,
+        py + 17,
+        30 + ufoPulse * 5,
+        0.20 + ufoPulse * 0.06,
+      );
+      ctx.globalAlpha = 0.35 + ufoPulse * 0.12;
       ctx.fillStyle = '#ecfeff';
       ctx.fillRect(px - 3, py + 16, 6, 1.4);
       ctx.fillStyle = '#22d3ee';
       ctx.fillRect(px - 5, py + 18, 10, 1);
     }
 
-    // Equipped high-tier armor ambient glow
-    const armorPulse = 0.5 + 0.5 * Math.sin(tSec * 3.8);
-    if (player.equippedArmor === 'hallowed_armor') {
-      drawGlowStamp(ctx, 'excalibur', px, py, 46 + armorPulse * 7, 0.34 + armorPulse * 0.1);
-    } else if (player.equippedArmor === 'molten_armor') {
-      drawGlowStamp(ctx, 'hellstone', px, py, 44 + armorPulse * 6, 0.30 + armorPulse * 0.08);
-    } else if (player.equippedArmor === 'adamantite_armor') {
-      drawGlowStamp(ctx, 'adamantite', px, py, 36 + armorPulse * 5, 0.24 + armorPulse * 0.07);
-    } else if (player.equippedArmor === 'demonite_armor') {
-      drawGlowStamp(ctx, 'demonite', px, py, 34 + armorPulse * 5, 0.22 + armorPulse * 0.06);
-    }
+    // High-tier armors no longer stamp additive glow over the player sprite;
+    // they still softly illuminate surrounding terrain via collectDynamicLights.
 
     // Solar Wings / Angel Wings deployed & flight radiance
     if (hasSolarWingsEquipped(player)) {
@@ -1720,9 +1747,9 @@ export function renderColoredLightBlooms(
       const wx = px - player.facing * 4;
       const wy = py - 2;
       if (flying) {
-        drawGlowStamp(ctx, 'solar_wings', wx, wy, 68 + wingPulse * 14, 0.68 + wingPulse * 0.16);
+        drawGlowStamp(ctx, 'solar_wings', wx, wy, 38 + wingPulse * 6, 0.22 + wingPulse * 0.06);
       } else {
-        drawGlowStamp(ctx, 'solar_wings', wx, wy, 36 + wingPulse * 6, 0.24 + wingPulse * 0.08);
+        drawGlowStamp(ctx, 'solar_wings', wx, wy, 24, 0.10);
       }
     } else if (hasAngelWingsEquipped(player)) {
       const flying = isWingsFlying(player);
@@ -1730,31 +1757,36 @@ export function renderColoredLightBlooms(
       const wx = px - player.facing * 4;
       const wy = py - 2;
       if (flying) {
-        drawGlowStamp(ctx, 'angel_wings', wx, wy, 54 + wingPulse * 10, 0.52 + wingPulse * 0.14);
+        drawGlowStamp(ctx, 'angel_wings', wx, wy, 34 + wingPulse * 5, 0.18 + wingPulse * 0.05);
       } else {
-        drawGlowStamp(ctx, 'angel_wings', wx, wy, 28 + wingPulse * 4, 0.14 + wingPulse * 0.06);
+        drawGlowStamp(ctx, 'angel_wings', wx, wy, 20, 0.08);
       }
     }
   }
 
-  // 2b. Undead miner headlamps cast warm halos through the cavern dark.
+  // 2b. Glowing cavern / biome mobs cast restrained colored halos through the dark.
   const cavernEnemies = state.enemies;
   for (let i = 0; i < cavernEnemies.length; i += 1) {
     const enemy = cavernEnemies[i];
-    if (enemy.kind !== 'undead_miner') {
-      continue;
-    }
     const ex = enemy.x + enemy.width * 0.5;
-    const ey = enemy.y + 6;
+    const ey = enemy.y + enemy.height * 0.5;
     if (hasCamBounds && (ex < minX || ex > maxX || ey < minY || ey > maxY)) {
       continue;
     }
-    const lampPulse =
-      0.9 +
-      0.06 * Math.sin(tSec * 10.3 + enemy.id * 1.7) +
-      0.04 * Math.sin(tSec * 23.1 + enemy.id * 0.6);
-    drawGlowStamp(ctx, 'headlamp', ex, ey, 62 * lampPulse, 0.54 * lampPulse);
-    drawGlowStamp(ctx, 'torch_core', ex, ey, 16 * lampPulse, 0.38);
+    if (enemy.kind === 'undead_miner') {
+      const headY = enemy.y + 6;
+      const lampPulse =
+        0.9 +
+        0.06 * Math.sin(tSec * 10.3 + enemy.id * 1.7) +
+        0.04 * Math.sin(tSec * 23.1 + enemy.id * 0.6);
+      drawGlowStamp(ctx, 'headlamp', ex, headY, 26 * lampPulse, 0.22 * lampPulse);
+    } else if (enemy.kind === 'hellbat') {
+      drawGlowStamp(ctx, 'lava', ex, ey, 18, 0.20);
+    } else if (enemy.kind === 'fire_imp') {
+      drawGlowStamp(ctx, 'hellstone', ex, ey, 24, 0.24);
+    } else if (enemy.kind === 'spore_zombie') {
+      drawGlowStamp(ctx, 'glowing_mushroom', ex, ey, 22, 0.24);
+    }
   }
 
   // 3. Glowing projectiles colored blooms

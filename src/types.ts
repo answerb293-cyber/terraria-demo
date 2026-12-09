@@ -437,7 +437,18 @@ export type EnemyKind =
   // v1.8.0 Cavern Enemies
   | 'cave_bat'
   | 'skeleton'
-  | 'undead_miner';
+  | 'undead_miner'
+  // v1.9.0 Biome-Native Mobs (Snow, Desert, Jungle, Corruption, Mushroom, Underworld, Dungeon)
+  | 'ice_bat'
+  | 'snow_flinx'
+  | 'vulture'
+  | 'jungle_slime'
+  | 'man_eater'
+  | 'devourer'
+  | 'spore_zombie'
+  | 'hellbat'
+  | 'fire_imp'
+  | 'angry_bones';
 
 export interface EnemyEntity {
   id: number;

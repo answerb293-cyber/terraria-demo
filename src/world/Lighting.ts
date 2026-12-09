@@ -1,11 +1,11 @@
 import { TILE_DEFS } from '../constants';
 import { TileType, type WorldData } from '../types';
 
-const LOCAL_MARGIN = 14;
-const AIR_ATTENUATION = 0.08;
-const WATER_ATTENUATION = 0.14;
-const OPAQUE_ATTENUATION = 0.24;
-const MIN_LIGHT = 0.04;
+const LOCAL_MARGIN = 18;
+const AIR_ATTENUATION = 0.06;
+const WATER_ATTENUATION = 0.13;
+const OPAQUE_ATTENUATION = 0.19;
+const MIN_LIGHT = 0.05;
 const EPSILON = 1e-4;
 
 const DAY_LIGHT = 1;

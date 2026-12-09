@@ -33,6 +33,7 @@ import {
   drawSpelunkerHighlights,
   drawStratifiedCavernBackdrop,
 } from './UndergroundVisuals';
+import { drawBiomeMob } from './BiomeMobsVisuals';
 import { getPlayerDefense, hasAccessory } from '../systems/InventorySystem';
 import { MAX_WING_FLIGHT_TIME } from '../systems/CombatSystem';
 import {
@@ -1981,6 +1982,10 @@ export class GameRenderer {
         this.drawEnemyHealth(enemy);
         continue;
       }
+      if (drawBiomeMob(this.ctx, enemy, now)) {
+        this.drawEnemyHealth(enemy);
+        continue;
+      }
       if (drawInvasionEnemy(this.ctx, enemy, now)) {
         this.drawEnemyHealth(enemy);
         continue;
@@ -3440,17 +3445,17 @@ export class GameRenderer {
         2,
         auraCX,
         auraCY,
-        26 + pulse * 5,
+        20 + pulse * 2,
       );
-      aura.addColorStop(0, 'rgba(254, 249, 195, 0.34)');
-      aura.addColorStop(0.55, 'rgba(250, 204, 21, 0.18)');
+      aura.addColorStop(0, 'rgba(254, 249, 195, 0.10)');
+      aura.addColorStop(0.55, 'rgba(250, 204, 21, 0.06)');
       aura.addColorStop(1, 'rgba(217, 119, 6, 0)');
       ctx.fillStyle = aura;
-      ctx.fillRect(auraCX - 34, auraCY - 34, 68, 68);
+      ctx.fillRect(auraCX - 26, auraCY - 26, 52, 52);
       if (p.holyDodgeReady) {
         ctx.save();
-        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.55 + 0.25 * pulse).toFixed(3)})`;
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = `rgba(254, 240, 138, ${(0.34 + 0.14 * pulse).toFixed(3)})`;
+        ctx.lineWidth = 1.2;
         ctx.setLineDash([5, 4]);
         ctx.lineDashOffset = -nowH * 0.025;
         ctx.beginPath();
@@ -3470,13 +3475,13 @@ export class GameRenderer {
         2,
         auraCX,
         auraCY,
-        24 + pulse * 4,
+        20 + pulse * 2,
       );
-      aura.addColorStop(0, 'rgba(251, 113, 133, 0.3)');
-      aura.addColorStop(0.55, 'rgba(225, 29, 72, 0.16)');
+      aura.addColorStop(0, 'rgba(251, 113, 133, 0.12)');
+      aura.addColorStop(0.55, 'rgba(225, 29, 72, 0.06)');
       aura.addColorStop(1, 'rgba(136, 19, 55, 0)');
       ctx.fillStyle = aura;
-      ctx.fillRect(auraCX - 30, auraCY - 30, 60, 60);
+      ctx.fillRect(auraCX - 26, auraCY - 26, 52, 52);
     }
 
     if (p.equippedArmor === 'demonite_armor') {
@@ -3489,13 +3494,13 @@ export class GameRenderer {
         2,
         auraCX,
         auraCY,
-        24 + pulse * 4,
+        20 + pulse * 2,
       );
-      aura.addColorStop(0, 'rgba(192, 132, 252, 0.28)');
-      aura.addColorStop(0.55, 'rgba(139, 92, 246, 0.16)');
+      aura.addColorStop(0, 'rgba(192, 132, 252, 0.09)');
+      aura.addColorStop(0.55, 'rgba(139, 92, 246, 0.05)');
       aura.addColorStop(1, 'rgba(76, 29, 149, 0)');
       ctx.fillStyle = aura;
-      ctx.fillRect(auraCX - 30, auraCY - 30, 60, 60);
+      ctx.fillRect(auraCX - 26, auraCY - 26, 52, 52);
     }
 
     if (p.equippedArmor === 'molten_armor') {
@@ -3508,30 +3513,30 @@ export class GameRenderer {
         2,
         auraCX,
         auraCY,
-        26 + pulse * 6,
+        20 + pulse * 2,
       );
-      fire.addColorStop(0, 'rgba(254, 240, 138, 0.32)');
-      fire.addColorStop(0.42, 'rgba(249, 115, 22, 0.26)');
-      fire.addColorStop(0.75, 'rgba(220, 38, 38, 0.14)');
+      fire.addColorStop(0, 'rgba(254, 240, 138, 0.12)');
+      fire.addColorStop(0.42, 'rgba(249, 115, 22, 0.07)');
+      fire.addColorStop(0.75, 'rgba(220, 38, 38, 0.05)');
       fire.addColorStop(1, 'rgba(127, 29, 29, 0)');
       ctx.fillStyle = fire;
-      ctx.fillRect(auraCX - 34, auraCY - 34, 68, 68);
+      ctx.fillRect(auraCX - 26, auraCY - 26, 52, 52);
 
       // Searing fire ring orbiting the body.
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = `rgba(251, 146, 60, ${(0.5 + pulse * 0.3).toFixed(3)})`;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = `rgba(251, 146, 60, ${(0.24 + pulse * 0.14).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.ellipse(auraCX, auraCY + 5, 15 + pulse * 2, 5.5 + pulse, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.42 + pulse * 0.3).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(253, 224, 71, ${(0.2 + pulse * 0.12).toFixed(3)})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.ellipse(auraCX, auraCY + 4, 11 + pulse * 2, 3.5 + pulse * 0.6, 0, 0, Math.PI * 2);
       ctx.stroke();
       // Small flame tongues rising around the ring.
-      ctx.fillStyle = 'rgba(249, 115, 22, 0.72)';
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.5)';
       for (let i = 0; i < 4; i += 1) {
         const angle = performance.now() * 0.002 + (i * Math.PI) / 2;
         const fx = auraCX + Math.cos(angle) * (14 + pulse * 2);
