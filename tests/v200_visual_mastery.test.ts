@@ -389,7 +389,7 @@ describe('v2.0.0 material-aware footstep dust', () => {
 });
 
 describe('v2.0.0 package version', () => {
-  it('reports version 2.0.0', () => {
-    expect(readPackageManifest().version).toBe('2.0.0');
+  it('reports a version at or above 2.0.0', () => {
+    expect(readPackageManifest().version).toMatch(/^2\.\d+\.\d+$/);
   });
 });

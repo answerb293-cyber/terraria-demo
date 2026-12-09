@@ -34,6 +34,16 @@ import {
   drawSpelunkerHighlights,
   drawStratifiedCavernBackdrop,
 } from './UndergroundVisuals';
+import {
+  exposeGraphicsDebugHandle,
+  getGraphicsSettings,
+  subscribeGraphicsSettings,
+} from './GraphicsSettings';
+import {
+  drawEntityGroundingAO,
+  renderHeightFogLayer,
+  renderScreenBloomAndAcesPost,
+} from './PostProcess';
 import { drawAmbientWorldParticles } from './AmbientEffects';
 import { drawBiomeMob } from './BiomeMobsVisuals';
 import { getPlayerDefense, hasAccessory } from '../systems/InventorySystem';
@@ -360,6 +370,10 @@ export class GameRenderer {
   private readonly minimapCanvas: HTMLCanvasElement;
   private readonly minimapCtx: CanvasRenderingContext2D;
   private readonly chunkManager = new ChunkManager<HTMLCanvasElement>();
+  private readonly bloomCanvas: HTMLCanvasElement;
+  private readonly bloomCtx: CanvasRenderingContext2D;
+  private readonly unsubscribeGraphics: () => void;
+  private lastHorizonY = 260;
   private minimapUpdatedAt = Number.NEGATIVE_INFINITY;
   private minimapCenterTx = 0;
   private minimapCenterTy = 0;
@@ -397,6 +411,31 @@ export class GameRenderer {
     }
     this.parallaxCtx = parallaxCtx;
     this.parallaxCtx.imageSmoothingEnabled = false;
+    this.bloomCanvas = document.createElement('canvas');
+    this.bloomCanvas.width = 1;
+    this.bloomCanvas.height = 1;
+    const bloomCtx = this.bloomCanvas.getContext('2d');
+    if (!bloomCtx) {
+      throw new Error('Bloom Canvas 2D context is unavailable');
+    }
+    this.bloomCtx = bloomCtx;
+
+    exposeGraphicsDebugHandle();
+    this.unsubscribeGraphics = subscribeGraphicsSettings(
+      (_settings, aoChanged) => {
+        if (aoChanged) {
+          // No dedicated clear() on ChunkManager: dirty every loaded chunk
+          // across the whole world so AO-baked tiles re-bake from scratch.
+          this.chunkManager.markRegionDirty(
+            0,
+            0,
+            this.chunkManager.worldWidth - 1,
+            this.chunkManager.worldHeight - 1,
+          );
+        }
+      },
+    );
+
     let seed = 1337;
     const random = (): number => {
       seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -410,6 +449,10 @@ export class GameRenderer {
         phase: random() * Math.PI * 2,
       });
     }
+  }
+
+  destroy(): void {
+    this.unsubscribeGraphics();
   }
 
   markTileDirty(tx: number, ty: number): void {
@@ -563,6 +606,18 @@ export class GameRenderer {
       activeBiome,
       viewWidth,
       viewHeight,
+      now,
+    );
+
+    renderScreenBloomAndAcesPost(
+      this.ctx,
+      this.canvas,
+      this.bloomCanvas,
+      this.bloomCtx,
+      state,
+      viewWidth,
+      viewHeight,
+      getGraphicsSettings(),
       now,
     );
 
@@ -933,6 +988,7 @@ export class GameRenderer {
         this.drawFarMountains(weights, width, height, horizon, camX, now);
         this.drawMidgroundForest(weights, width, height, horizon, camX);
         this.drawNearMist(weights, width, height, horizon, camX, now);
+        this.lastHorizonY = horizon;
       }
       if (weights.underworldWeight > 0.02) {
         this.drawUnderworldParallax(weights, width, height, now, camX);
@@ -955,6 +1011,16 @@ export class GameRenderer {
       ph * pixelScale,
     );
     mainCtx.restore();
+
+    renderHeightFogLayer(
+      mainCtx,
+      state,
+      width,
+      height,
+      this.lastHorizonY,
+      getGraphicsSettings(),
+      now,
+    );
   }
 
   /** Layered volumetric clouds with sunlit crests and shaded undersides. */
@@ -2032,6 +2098,7 @@ export class GameRenderer {
 
   private drawEnemies(state: GameState, now: number): void {
     const camera = state.camera;
+    const gfx = getGraphicsSettings();
     for (const enemy of state.enemies) {
       if (
         enemy.x + enemy.width < camera.x - 48 ||
@@ -2040,6 +2107,18 @@ export class GameRenderer {
         enemy.y > camera.y + camera.height + 48
       ) {
         continue;
+      }
+      if (enemy.onGround) {
+        drawEntityGroundingAO(
+          this.ctx,
+          enemy.x + enemy.width / 2,
+          enemy.y + enemy.height,
+          Math.max(6, enemy.width * 0.45),
+          true,
+          0,
+          gfx.aoEnabled,
+          gfx.aoStrength,
+        );
       }
       if (drawCavernEnemy(this.ctx, enemy, now)) {
         this.drawEnemyHealth(enemy);
@@ -2095,6 +2174,7 @@ export class GameRenderer {
     }
     const camera = state.camera;
     const ctx = this.ctx;
+    const gfx = getGraphicsSettings();
     const playerCenterX = state.player.x + state.player.width / 2;
     const playerCenterY = state.player.y + state.player.height / 2;
     const nameplateFont = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
@@ -2128,10 +2208,16 @@ export class GameRenderer {
       const npcSprite: CanvasImageSource | null = sprite ?? proceduralSprite;
 
       ctx.save();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-      ctx.beginPath();
-      ctx.ellipse(x + width / 2, y + height + 1, width * 0.48, 2.5, 0, 0, Math.PI * 2);
-      ctx.fill();
+      drawEntityGroundingAO(
+        ctx,
+        npc.x + npc.width / 2,
+        npc.y + npc.height,
+        7,
+        npc.onGround,
+        npc.onGround ? 0 : 16,
+        gfx.aoEnabled,
+        gfx.aoStrength,
+      );
 
       if (npcSprite) {
         const spriteWidth = sprite ? sprite.naturalWidth : proceduralSprite?.width ?? 0;
@@ -3457,6 +3543,7 @@ export class GameRenderer {
       return;
     }
     const ctx = this.ctx;
+    const gfx = getGraphicsSettings();
     const mounted = p.mountedSlime === true;
     const mountedUfo = p.mountedUfo === true;
     const footY = Math.round(p.y + p.height);
@@ -3468,18 +3555,16 @@ export class GameRenderer {
     ctx.save();
     ctx.globalAlpha = blink ? 0.42 : 1;
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.beginPath();
-    ctx.ellipse(
+    drawEntityGroundingAO(
+      ctx,
       x + p.width / 2,
-      footY + 1,
-      mounted ? 11 : 7,
-      mounted ? 3.2 : 2.5,
-      0,
-      0,
-      Math.PI * 2,
+      footY,
+      mountedUfo ? 12 : mounted ? 11 : 7,
+      p.onGround,
+      p.onGround ? 0 : 18,
+      gfx.aoEnabled,
+      gfx.aoStrength,
     );
-    ctx.fill();
 
     if (mountedUfo) {
       drawUfoMount(ctx, x + p.width / 2, footY, p, performance.now());

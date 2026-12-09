@@ -45,6 +45,7 @@ import {
   type CraftFilterTab,
 } from './ItemTooltip';
 import { renderHelpGuideHtml } from './HelpGuide';
+import { GraphicsPanel } from './GraphicsPanel';
 
 export interface HudActions {
   onToggleInventory: () => void;
@@ -1708,6 +1709,8 @@ export class HudOverlay {
   private readonly menuPopover: HTMLDivElement;
   private readonly muteButton: HTMLButtonElement;
   private readonly bgmButton: HTMLButtonElement;
+  private readonly graphicsButton: HTMLButtonElement;
+  private readonly graphicsPanel: GraphicsPanel;
   private readonly helpButton: HTMLButtonElement;
   private readonly nowPlaying: HTMLDivElement;
   private readonly inventoryButton: HTMLButtonElement;
@@ -1824,6 +1827,13 @@ export class HudOverlay {
     this.bgmButton = this.createToolbarButton('音乐 开', 'bgm');
     this.bgmButton.title = '切换背景音乐';
     this.bgmButton.addEventListener('click', this.actions.onToggleBgm);
+    this.graphicsButton = this.createToolbarButton('画面光影', 'graphics-panel');
+    this.graphicsButton.title = '实时调校主光、AO、Bloom、ACES 与高度雾（Esc 关闭）';
+    this.graphicsButton.addEventListener('click', () => {
+      this.closeMenu();
+      this.graphicsPanel.toggle();
+      this.syncGraphicsButton();
+    });
     // Kept as a detached control so Slash still opens the help overlay without
     // putting a `?` button in the clean top-right sky cluster.
     this.helpButton = this.createToolbarButton('?', 'help');
@@ -1845,6 +1855,7 @@ export class HudOverlay {
       newWorldButton,
       this.muteButton,
       this.bgmButton,
+      this.graphicsButton,
     );
 
     const quickGroup = document.createElement('div');
@@ -1858,7 +1869,9 @@ export class HudOverlay {
     );
     this.toolbar.append(quickGroup, this.menuPopover);
     document.addEventListener('click', this.handleDocumentClick);
-    document.addEventListener('keydown', this.handleDocumentKeyDown);
+    // Capture phase is required: the floating graphics drawer stops keydown
+    // propagation while a slider is focused, which would otherwise swallow Esc.
+    document.addEventListener('keydown', this.handleDocumentKeyDown, true);
 
     this.nowPlaying = document.createElement('div');
     this.nowPlaying.className = 'tr-now-playing';
@@ -2168,6 +2181,8 @@ export class HudOverlay {
       this.victory,
       this.tooltipEl,
     );
+    this.graphicsPanel = new GraphicsPanel(this.root);
+    this.syncGraphicsButton();
     app.appendChild(this.root);
   }
 
@@ -2426,6 +2441,7 @@ export class HudOverlay {
       }
     }
     this.helpButton.classList.toggle('is-active', this.isHelpOpen());
+    this.syncGraphicsButton();
 
     const checklistOpen = state.checklistOpen === true;
     const checklistSignature = checklistOpen
@@ -2786,7 +2802,7 @@ export class HudOverlay {
 
   destroy(): void {
     document.removeEventListener('click', this.handleDocumentClick);
-    document.removeEventListener('keydown', this.handleDocumentKeyDown);
+    document.removeEventListener('keydown', this.handleDocumentKeyDown, true);
     this.inventory.removeEventListener('click', this.handleInventoryClick);
     this.inventory.removeEventListener('contextmenu', this.handleInventoryContextMenu);
     this.checklist.removeEventListener('click', this.handleChecklistClick);
@@ -2798,6 +2814,7 @@ export class HudOverlay {
     this.root.removeEventListener('mousemove', this.handleTooltipMove);
     this.root.removeEventListener('mouseover', this.handleTooltipOver);
     this.root.removeEventListener('mouseout', this.handleTooltipOut);
+    this.graphicsPanel.destroy();
     this.root.remove();
     this.style.remove();
   }
@@ -2809,6 +2826,22 @@ export class HudOverlay {
 
   closeMenu(): void {
     this.setMenuOpen(false);
+  }
+
+  closeGraphicsPanel(): void {
+    this.graphicsPanel.close();
+    this.syncGraphicsButton();
+  }
+
+  isGraphicsPanelOpen(): boolean {
+    return this.graphicsPanel.isOpen();
+  }
+
+  private syncGraphicsButton(): void {
+    this.graphicsButton.classList.toggle(
+      'is-active',
+      this.graphicsPanel.isOpen(),
+    );
   }
 
   private setMenuOpen(open: boolean): void {
@@ -2828,10 +2861,29 @@ export class HudOverlay {
   };
 
   private readonly handleDocumentKeyDown = (event: KeyboardEvent): void => {
-    if ((event.key === 'Escape' || event.key === 'Esc') && !this.menuPopover.hidden) {
+    if (event.key !== 'Escape' && event.key !== 'Esc') {
+      return;
+    }
+    if (!this.menuPopover.hidden) {
       this.closeMenu();
     }
+    if (this.graphicsPanel.isOpen() && this.isHudModalClosed()) {
+      this.closeGraphicsPanel();
+    }
   };
+
+  private isHudModalClosed(): boolean {
+    return (
+      this.inventory.hidden &&
+      this.checklist.hidden &&
+      this.pylonOverlayEl.hidden &&
+      this.shop.hidden &&
+      this.chest.hidden &&
+      this.dialogue.hidden &&
+      this.helpOverlayEl.hidden &&
+      this.victory.hidden
+    );
+  }
 
   private setGuideTab(tab: 'tips' | 'controls'): void {
     this.activeGuideTab = tab;

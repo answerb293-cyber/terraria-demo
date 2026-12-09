@@ -796,7 +796,31 @@ export class GameEngine {
 
   private handleFrameInput(): void {
     const player = this.state.player;
+    const victoryModalOpen =
+      this.state.victoryShown ||
+      this.state.wormVictoryShown ||
+      this.state.wallVictoryShown ||
+      this.state.kingSlimeVictoryShown ||
+      this.state.skeletronVictoryShown ||
+      this.state.twinsVictoryShown ||
+      this.state.destroyerVictoryShown ||
+      this.state.primeVictoryShown ||
+      this.state.moonLordVictoryShown ||
+      this.state.queenBeeVictoryShown ||
+      this.state.planteraVictoryShown;
     if (this.input.wasPressed('Escape')) {
+      const otherModalOpen =
+        this.hud.isHelpOpen() ||
+        this.state.inventoryOpen ||
+        this.state.checklistOpen === true ||
+        this.state.shopOpen === true ||
+        (this.state.openStorageChest ?? null) !== null ||
+        (this.state.activeDialogue ?? null) !== null ||
+        this.state.pylonOpen === true ||
+        victoryModalOpen;
+      if (!otherModalOpen && this.hud.isGraphicsPanelOpen()) {
+        this.hud.closeGraphicsPanel();
+      }
       if (this.hud.isHelpOpen()) {
         this.hud.closeHelp();
       }
@@ -839,18 +863,6 @@ export class GameEngine {
     if (this.input.wasPressed('KeyV')) {
       this.handleCycleWeather();
     }
-    const victoryModalOpen =
-      this.state.victoryShown ||
-      this.state.wormVictoryShown ||
-      this.state.wallVictoryShown ||
-      this.state.kingSlimeVictoryShown ||
-      this.state.skeletronVictoryShown ||
-      this.state.twinsVictoryShown ||
-      this.state.destroyerVictoryShown ||
-      this.state.primeVictoryShown ||
-      this.state.moonLordVictoryShown ||
-      this.state.queenBeeVictoryShown ||
-      this.state.planteraVictoryShown;
     if (this.input.wasPressed('KeyP') && !player.dead && !victoryModalOpen) {
       this.togglePylons();
     }

@@ -1,6 +1,7 @@
 import { TILE_DEFS, TILE_SIZE } from '../constants';
 import { TileType } from '../types';
 import type { EnemyEntity, GameState, WorldData } from '../types';
+import { getGraphicsSettings } from './GraphicsSettings';
 import { getBiomeAtTile } from './parallax';
 
 /** Ore / treasure tiles revealed by the Spelunker buff. */
@@ -125,6 +126,15 @@ export function computeContactAOMask(
 }
 
 /**
+ * Clamped contact-shadow fill color: `alpha` is already scaled by the live
+ * `aoStrength` setting, and opacity never exceeds 0.86 so AO stays subtle.
+ */
+function aoRgba(alpha: number): string {
+  const clamped = Math.min(0.86, Math.max(0, alpha));
+  return `rgba(3, 6, 14, ${clamped.toFixed(3)})`;
+}
+
+/**
  * Projects crisp multi-step 2.5D contact shadows from adjacent solid
  * foreground blocks onto the background wall at `(tx, ty)`. Baked once into
  * the static chunk, so it costs nothing per frame.
@@ -140,6 +150,10 @@ export function drawCavernContactAO(
   if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) {
     return;
   }
+  const gfx = getGraphicsSettings();
+  if (!gfx.aoEnabled || gfx.aoStrength <= 0.01) {
+    return;
+  }
   const foreground = world.tiles[ty * world.width + tx] as TileType;
   if (TILE_DEFS[foreground].opaque) {
     return;
@@ -152,41 +166,41 @@ export function drawCavernContactAO(
 
   // Foreground ceiling overhang: a stepped five-pixel drop shadow.
   if (mask.top) {
-    fill(ctx, 'rgba(3, 6, 14, 0.50)', x, y, size, 2);
-    fill(ctx, 'rgba(3, 6, 14, 0.28)', x, y + 2, size, 2);
-    fill(ctx, 'rgba(3, 6, 14, 0.12)', x, y + 4, size, 1);
+    fill(ctx, aoRgba(0.50 * gfx.aoStrength), x, y, size, 2);
+    fill(ctx, aoRgba(0.28 * gfx.aoStrength), x, y + 2, size, 2);
+    fill(ctx, aoRgba(0.12 * gfx.aoStrength), x, y + 4, size, 1);
   }
 
   // Side walls cast a three-step shadow toward the open cavern.
   if (mask.left) {
-    fill(ctx, 'rgba(3, 6, 14, 0.36)', x, y, 1, size);
-    fill(ctx, 'rgba(3, 6, 14, 0.18)', x + 1, y, 1, size);
-    fill(ctx, 'rgba(3, 6, 14, 0.08)', x + 2, y, 1, size);
+    fill(ctx, aoRgba(0.36 * gfx.aoStrength), x, y, 1, size);
+    fill(ctx, aoRgba(0.18 * gfx.aoStrength), x + 1, y, 1, size);
+    fill(ctx, aoRgba(0.08 * gfx.aoStrength), x + 2, y, 1, size);
   }
   if (mask.right) {
-    fill(ctx, 'rgba(3, 6, 14, 0.36)', x + size - 1, y, 1, size);
-    fill(ctx, 'rgba(3, 6, 14, 0.18)', x + size - 2, y, 1, size);
-    fill(ctx, 'rgba(3, 6, 14, 0.08)', x + size - 3, y, 1, size);
+    fill(ctx, aoRgba(0.36 * gfx.aoStrength), x + size - 1, y, 1, size);
+    fill(ctx, aoRgba(0.18 * gfx.aoStrength), x + size - 2, y, 1, size);
+    fill(ctx, aoRgba(0.08 * gfx.aoStrength), x + size - 3, y, 1, size);
   }
 
   // Floor contact: a short grounding shadow rising from the bottom edge.
   if (mask.bottom) {
-    fill(ctx, 'rgba(3, 6, 14, 0.24)', x, y + size - 1, size, 1);
-    fill(ctx, 'rgba(3, 6, 14, 0.10)', x, y + size - 2, size, 1);
+    fill(ctx, aoRgba(0.24 * gfx.aoStrength), x, y + size - 1, size, 1);
+    fill(ctx, aoRgba(0.10 * gfx.aoStrength), x, y + size - 2, size, 1);
   }
 
   // Diagonal-only contacts become soft 3x3 inner-corner AO pockets.
   if (!mask.top && !mask.left && mask.topLeft) {
-    fill(ctx, 'rgba(3, 6, 14, 0.24)', x, y, 3, 3);
+    fill(ctx, aoRgba(0.24 * gfx.aoStrength), x, y, 3, 3);
   }
   if (!mask.top && !mask.right && mask.topRight) {
-    fill(ctx, 'rgba(3, 6, 14, 0.24)', x + size - 3, y, 3, 3);
+    fill(ctx, aoRgba(0.24 * gfx.aoStrength), x + size - 3, y, 3, 3);
   }
   if (!mask.bottom && !mask.left && mask.bottomLeft) {
-    fill(ctx, 'rgba(3, 6, 14, 0.24)', x, y + size - 3, 3, 3);
+    fill(ctx, aoRgba(0.24 * gfx.aoStrength), x, y + size - 3, 3, 3);
   }
   if (!mask.bottom && !mask.right && mask.bottomRight) {
-    fill(ctx, 'rgba(3, 6, 14, 0.24)', x + size - 3, y + size - 3, 3, 3);
+    fill(ctx, aoRgba(0.24 * gfx.aoStrength), x + size - 3, y + size - 3, 3, 3);
   }
 }
 

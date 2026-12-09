@@ -10,6 +10,7 @@ import type {
   PylonBiome,
 } from '../types';
 import { hasAccessory } from '../systems/InventorySystem';
+import { getGraphicsSettings, type GraphicsSettings } from './GraphicsSettings';
 import { computeParallaxWeights, type ParallaxWeights } from './parallax';
 
 export interface LightEmitterTile {
@@ -302,6 +303,22 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
 
 const glowSpriteCache: Partial<Record<GlowSpriteKey, HTMLCanvasElement | null>> = {};
 
+/**
+ * Live bloom multiplier applied inside `drawGlowStamp`. Kept module-local so the
+ * additive stamping loop stays allocation free while `renderColoredLightBlooms`
+ * temporarily overrides it.
+ */
+let activeBloomScale = 1;
+
+/** Narkowicz ACES maps linear white 1.0 to 0.8038; normalize it back to white. */
+const ACES_FILMIC_WHITE_INV = 1 / 0.803797;
+
+/** Zero-GC Narkowicz ACES filmic curve for one linear RGB channel. */
+function acesFilmicChannel(value: number): number {
+  const v = value > 0 ? value : 0;
+  return (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14);
+}
+
 function clamp01(value: number): number {
   return value <= 0 ? 0 : value >= 1 ? 1 : value;
 }
@@ -334,6 +351,7 @@ export function computeAmbientShadowRgb(
   hellMix: number,
   bloodMoonMix: number,
   inMushroom: boolean,
+  settings?: Readonly<GraphicsSettings>,
 ): RgbLightSample {
   // Standard day/night cavern: cool deep Terraria slate-indigo.
   let r = lerp(0.11, 0.09, weights.nightFactor);
@@ -371,7 +389,32 @@ export function computeAmbientShadowRgb(
   g = lerp(g, 0.08, blood);
   b = lerp(b, 0.11, blood);
 
-  return { r: clamp01(r), g: clamp01(g), b: clamp01(b) };
+  // Legacy 4-argument calls keep the frozen v2.0.0 baseline exactly.
+  if (settings === undefined) {
+    return { r: clamp01(r), g: clamp01(g), b: clamp01(b) };
+  }
+
+  // Live-tunable lift: the 0.15 baseline floor is a neutral 1.0x multiplier.
+  const lift = settings.ambientShadowFloor / 0.15;
+  r *= lift;
+  g *= lift;
+  b *= lift;
+
+  // Push ordinary shadows cooler by lowering red and lifting blue. Warm
+  // underworld / blood-moon shadows keep their crimson identity untouched.
+  const warmDominance = Math.max(hell, blood);
+  const coolWeight = 1 - warmDominance;
+  if (coolWeight > 0) {
+    const coolShift = (settings.shadowCoolness - 0.5) * 0.26 * coolWeight;
+    r -= coolShift * 0.35;
+    b += coolShift * 0.55;
+  }
+
+  return {
+    r: Math.min(0.42, Math.max(0.05, r)),
+    g: Math.min(0.42, Math.max(0.05, g)),
+    b: Math.min(0.42, Math.max(0.05, b)),
+  };
 }
 
 function getGlowSprite(key: GlowSpriteKey): HTMLCanvasElement | null {
@@ -416,7 +459,7 @@ function drawGlowStamp(
   }
   const sprite = getGlowSprite(key);
   if (sprite) {
-    ctx.globalAlpha = clamp01(alpha);
+    ctx.globalAlpha = clamp01(alpha * activeBloomScale);
     ctx.drawImage(sprite, cx - radius, cy - radius, radius * 2, radius * 2);
     return;
   }
@@ -426,7 +469,7 @@ function drawGlowStamp(
   for (let i = 0; i < stops.length; i += 1) {
     grad.addColorStop(stops[i].offset, stops[i].color);
   }
-  ctx.globalAlpha = clamp01(alpha);
+  ctx.globalAlpha = clamp01(alpha * activeBloomScale);
   ctx.fillStyle = grad;
   ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
 }
@@ -1840,12 +1883,23 @@ export function renderSmoothDynamicLightmap(
     }
   }
 
-  // Daylight / dusk / moon sun tint (linear RGB).
+  // Daylight / dusk / moon sun tint (linear RGB). The warm golden key light is
+  // live-tunable while the cool moonlit shadows keep their cobalt identity.
+  const gfx = getGraphicsSettings();
+  const keyLightIntensity = gfx.keyLightIntensity;
+  const acesEnabled = gfx.acesEnabled;
+  const acesExposure = gfx.acesExposure;
+  const acesContrast = gfx.acesContrast;
+  const acesSaturation = gfx.acesSaturation;
+
   const nightMix = clamp01(weights.nightFactor);
   const duskSunMix = clamp01(weights.duskFactor);
-  let sunR = lerp(1.0, 0.68, nightMix);
-  let sunG = lerp(0.99, 0.78, nightMix);
-  let sunB = lerp(0.97, 0.98, nightMix);
+  const dayR = 1.0;
+  const dayG = lerp(0.99, 0.96, gfx.sunWarmth);
+  const dayB = lerp(0.99, 0.86, gfx.sunWarmth);
+  let sunR = lerp(dayR, 0.68, nightMix);
+  let sunG = lerp(dayG, 0.78, nightMix);
+  let sunB = lerp(dayB, 0.98, nightMix);
   sunR = lerp(sunR, 1.0, duskSunMix);
   sunG = lerp(sunG, 0.84, duskSunMix);
   sunB = lerp(sunB, 0.68, duskSunMix);
@@ -1860,7 +1914,13 @@ export function renderSmoothDynamicLightmap(
     // Smoothly warm shadow tint into scorched crimson when approaching underworld rows.
     const rowHellFactor = smoothstep((ty - (underworldStartY - 12)) / 12);
     const hellMix = rowHellFactor > baseHellMix ? rowHellFactor * 0.92 : baseHellMix;
-    const shadow = computeAmbientShadowRgb(weights, hellMix, bloodMoonMix, inMushroom);
+    const shadow = computeAmbientShadowRgb(
+      weights,
+      hellMix,
+      bloodMoonMix,
+      inMushroom,
+      gfx,
+    );
     const shadowR = shadow.r;
     const shadowG = shadow.g;
     const shadowB = shadow.b;
@@ -1920,7 +1980,8 @@ export function renderSmoothDynamicLightmap(
           const distSq = dx * dx + rowLightDySq[k];
           if (distSq < dynLightRadiusSq[li]) {
             const t = 1 - Math.sqrt(distSq) * dynLightInvRadius[li];
-            const contrib = dynLightStrength[li] * t * t * (3 - 2 * t);
+            const contrib =
+              dynLightStrength[li] * t * t * (3 - 2 * t) * keyLightIntensity;
             if (contrib > 0.0015) {
               r = Math.min(1, r + contrib * dynLightR[li] * (1 - r * 0.65));
               g = Math.min(1, g + contrib * dynLightG[li] * (1 - g * 0.65));
@@ -1928,6 +1989,28 @@ export function renderSmoothDynamicLightmap(
             }
           }
         }
+      }
+
+      // Inlined, allocation-free Narkowicz ACES filmic grade. Dividing by the
+      // curve's response to linear white keeps sunlit 1.0 vivid instead of
+      // dimming bright daylight terrain by ~20% under 'multiply' compositing.
+      if (acesEnabled) {
+        let mr =
+          acesFilmicChannel(r * acesExposure) * ACES_FILMIC_WHITE_INV;
+        let mg =
+          acesFilmicChannel(g * acesExposure) * ACES_FILMIC_WHITE_INV;
+        let mb =
+          acesFilmicChannel(b * acesExposure) * ACES_FILMIC_WHITE_INV;
+
+        mr = (mr - 0.5) * acesContrast + 0.5;
+        mg = (mg - 0.5) * acesContrast + 0.5;
+        mb = (mb - 0.5) * acesContrast + 0.5;
+
+        // Rec.709 luminance-preserving saturation.
+        const luma = clamp01(0.2126 * mr + 0.7152 * mg + 0.0722 * mb);
+        r = clamp01(luma + (mr - luma) * acesSaturation);
+        g = clamp01(luma + (mg - luma) * acesSaturation);
+        b = clamp01(luma + (mb - luma) * acesSaturation);
       }
 
       data[ptr] = Math.round(r * 255);
@@ -1960,6 +2043,25 @@ export function renderSmoothDynamicLightmap(
  * player gear/wings, and glowing projectiles in a single 'lighter' pass.
  */
 export function renderColoredLightBlooms(
+  ctx: CanvasRenderingContext2D,
+  state: GameState,
+  emitters: LightEmitterTile[],
+  now: number,
+): void {
+  const gfx = getGraphicsSettings();
+  if (!gfx.bloomEnabled || gfx.bloomIntensity <= 0.01) {
+    return;
+  }
+  const bloomScale = Math.min(2, Math.max(0, gfx.bloomIntensity / 0.78));
+  activeBloomScale = bloomScale;
+  try {
+    paintColoredLightBlooms(ctx, state, emitters, now);
+  } finally {
+    activeBloomScale = 1;
+  }
+}
+
+function paintColoredLightBlooms(
   ctx: CanvasRenderingContext2D,
   state: GameState,
   emitters: LightEmitterTile[],
