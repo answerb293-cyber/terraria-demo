@@ -12,6 +12,12 @@ import {
 } from '../src/render/GraphicsSettings';
 import type { LightEmitterTile } from '../src/render/DynamicLighting';
 import {
+  computeAmbientShadowRgb,
+  computeSolidBurialOcclusion,
+  type RgbLightSample,
+} from '../src/render/DynamicLighting';
+import type { ParallaxWeights } from '../src/render/parallax';
+import {
   computeRimLightProfile,
   fbmNoise2D,
   getBaseTileRoughness,
@@ -21,6 +27,7 @@ import {
   type RimLightProfile,
 } from '../src/render/SurfaceShader';
 import { TileType } from '../src/types';
+import type { WorldData } from '../src/types';
 
 afterEach(() => {
   resetGraphicsSettings();
@@ -88,6 +95,49 @@ function standardDeviation(values: readonly number[]): number {
       0,
     ) / values.length;
   return Math.sqrt(variance);
+}
+
+const BURIAL_TEST_SURFACE_ROW = 2;
+
+/** Builds an all-stone underground world with an air sky above the surface. */
+function makeStoneWorld(
+  width = 12,
+  height = 12,
+  surfaceRow = BURIAL_TEST_SURFACE_ROW,
+): WorldData {
+  const world: WorldData = {
+    width,
+    height,
+    seed: 2300,
+    tiles: new Uint8Array(width * height),
+    walls: new Uint8Array(width * height),
+    light: new Float32Array(width * height),
+    surfaceHeights: new Int16Array(width).fill(surfaceRow),
+  };
+  for (let ty = surfaceRow; ty < height; ty += 1) {
+    for (let tx = 0; tx < width; tx += 1) {
+      world.tiles[ty * width + tx] = TileType.Stone;
+    }
+  }
+  return world;
+}
+
+function setTile(world: WorldData, tx: number, ty: number, tile: TileType): void {
+  world.tiles[ty * world.width + tx] = tile;
+}
+
+function makeCavernWeights(): ParallaxWeights {
+  return {
+    surfaceVisibility: 0,
+    corruptionWeight: 0,
+    dungeonWeight: 0,
+    underworldWeight: 0,
+    snowWeight: 0,
+    desertWeight: 0,
+    jungleWeight: 0,
+    duskFactor: 0,
+    nightFactor: 0,
+  };
 }
 
 function sampleRoughnessGrid(variation: number): readonly number[] {
@@ -512,6 +562,57 @@ describe('v2.3.0 light-reactive character rim light', () => {
     expect(emitterProfile.color).toBe('#123456');
     expect(ambientProfile.intensity).toBeGreaterThan(0);
     expect(emitterProfile.intensity).toBeGreaterThan(0);
+  });
+});
+
+describe('v2.3.0 Art Director Fix #1 — smooth subsurface occlusion', () => {
+  it('descends burial occlusion from exposed cave edge to deep solid interior', () => {
+    const world = makeStoneWorld();
+    // Expose the tile above (10, 5) to open air.
+    setTile(world, 10, 4, TileType.Air);
+    // Bury (6, 5) one tile behind a diagonal cave pocket.
+    setTile(world, 7, 6, TileType.Air);
+
+    const exposed: number = computeSolidBurialOcclusion(world, 10, 5);
+    const shallowBuried: number = computeSolidBurialOcclusion(world, 6, 5);
+    const deepBuried: number = computeSolidBurialOcclusion(world, 3, 5);
+
+    expect(exposed).toBe(1.0);
+    expect(shallowBuried).toBeCloseTo(0.62, 5);
+    expect(deepBuried).toBeCloseTo(0.26, 5);
+    expect(exposed).toBeGreaterThan(shallowBuried);
+    expect(shallowBuried).toBeGreaterThan(deepBuried);
+    expect(deepBuried).toBeLessThan(0.35);
+  });
+
+  it('keeps the default ambient shadow a restrained slate-blue, never neon', () => {
+    const shadow: RgbLightSample = computeAmbientShadowRgb(
+      makeCavernWeights(),
+      0,
+      0,
+      false,
+      DEFAULT_GRAPHICS_SETTINGS,
+    );
+    const ratio: number = shadow.b / shadow.r;
+
+    expect(Number.isFinite(ratio)).toBe(true);
+    expect(ratio).toBeGreaterThanOrEqual(1.15);
+    expect(ratio).toBeLessThanOrEqual(2.1);
+    expect(ratio).toBeLessThan(2.4);
+  });
+
+  it('returns full exposure for surface and non-opaque underground tiles', () => {
+    const world = makeStoneWorld();
+    setTile(world, 5, 7, TileType.Air);
+
+    // Surface row stone is never occluded.
+    expect(computeSolidBurialOcclusion(world, 4, BURIAL_TEST_SURFACE_ROW)).toBe(
+      1.0,
+    );
+    // Underground air is fully readable.
+    expect(computeSolidBurialOcclusion(world, 5, 7)).toBe(1.0);
+    // Out-of-bounds coordinates are fully exposed.
+    expect(computeSolidBurialOcclusion(world, -1, 5)).toBe(1.0);
   });
 });
 

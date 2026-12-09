@@ -330,6 +330,17 @@ export function applyTileProceduralNoiseAndRoughness(
   const y = Math.round(screenY);
   const baseRough = getBaseTileRoughness(tile);
 
+  // Art Director Fix #1: completely enclosed interior tiles keep their macro
+  // mottling but mute the bright micro-specular catch-lights so buried stone
+  // never reads as noisy white/blue TV static. Every exposed edge keeps full
+  // crisp micro-facet sheen.
+  const enclosedInterior =
+    tileIsSolidAt(world, tx, ty - 1) &&
+    tileIsSolidAt(world, tx, ty + 1) &&
+    tileIsSolidAt(world, tx - 1, ty) &&
+    tileIsSolidAt(world, tx + 1, ty);
+  const microSpecularScale = enclosedInterior ? 0.3 : 1;
+
   // Macro fBm albedo variation: organic patches spanning roughly 3–5 tiles.
   if (noiseStrength > 0.01) {
     const macro = fbmNoise2D(tx * 0.28, ty * 0.28, 3, 101);
@@ -375,7 +386,8 @@ export function applyTileProceduralNoiseAndRoughness(
         const glossy = baseRough < 0.66;
         const cap = glossy ? 0.18 : 0.09;
         const smoothness = clamp01(1 - rough);
-        const alpha = Math.min(cap, 0.05 + smoothness * 0.24);
+        const alpha =
+          Math.min(cap, 0.05 + smoothness * 0.24) * microSpecularScale;
         const width = grain > 0.5 ? 3 : 2;
         paintRect(
           ctx,

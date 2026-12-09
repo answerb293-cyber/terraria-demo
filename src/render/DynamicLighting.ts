@@ -1,4 +1,4 @@
-import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
+import { TILE_DEFS, TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
 import { TileType, WallType } from '../types';
 import type {
   GameState,
@@ -8,6 +8,7 @@ import type {
   PlayerState,
   ProjectileKind,
   PylonBiome,
+  WorldData,
 } from '../types';
 import { hasAccessory } from '../systems/InventorySystem';
 import { getGraphicsSettings, type GraphicsSettings } from './GraphicsSettings';
@@ -394,20 +395,35 @@ export function computeAmbientShadowRgb(
     return { r: clamp01(r), g: clamp01(g), b: clamp01(b) };
   }
 
+  // Warm underworld / blood-moon shadows keep their crimson identity untouched.
+  const warmDominance = Math.max(hell, blood);
+  const coolWeight = 1 - warmDominance;
+
+  // Art Director Fix #1: tame the neon royal-blue base into an authentic
+  // Terraria desaturated cool slate *before* the live-tunable lift. Balancing
+  // red up toward the blue channel and pulling blue down keeps caverns moody
+  // without the electric-blue denim static that ACES used to amplify.
+  if (coolWeight > 0) {
+    const slateWeight =
+      0.52 * coolWeight * (1 - corruptMix) * (inMushroom ? 0 : 1);
+    const blueTameWeight =
+      0.55 * coolWeight * (1 - corruptMix) * (inMushroom ? 0 : 1);
+    r = lerp(r, Math.max(r, b * 0.64), slateWeight);
+    b = lerp(b, b * 0.86, blueTameWeight);
+  }
+
   // Live-tunable lift: the 0.15 baseline floor is a neutral 1.0x multiplier.
   const lift = settings.ambientShadowFloor / 0.15;
   r *= lift;
   g *= lift;
   b *= lift;
 
-  // Push ordinary shadows cooler by lowering red and lifting blue. Warm
-  // underworld / blood-moon shadows keep their crimson identity untouched.
-  const warmDominance = Math.max(hell, blood);
-  const coolWeight = 1 - warmDominance;
+  // Push ordinary shadows cooler by lowering red and lifting blue. The shift is
+  // gentler than the legacy ramp so default coolness stays slate, not electric.
   if (coolWeight > 0) {
-    const coolShift = (settings.shadowCoolness - 0.5) * 0.26 * coolWeight;
-    r -= coolShift * 0.35;
-    b += coolShift * 0.55;
+    const coolShift = (settings.shadowCoolness - 0.5) * 0.16 * coolWeight;
+    r -= coolShift * 0.26;
+    b += coolShift * 0.34;
   }
 
   return {
@@ -415,6 +431,72 @@ export function computeAmbientShadowRgb(
     g: Math.min(0.42, Math.max(0.05, g)),
     b: Math.min(0.42, Math.max(0.05, b)),
   };
+}
+
+/**
+ * Art Director Fix #1: burial occlusion factor for an opaque underground tile.
+ *
+ * Deeply buried solid rock interior receives a calm fog-of-war shadow floor,
+ * while anything exposed to a cave/air pocket keeps full cavern readability.
+ * Returns 1.0 (no occlusion) for out-of-bounds / surface / non-opaque tiles.
+ * Allocation-free and pure, so the lightmap loop can call it per tile.
+ */
+export function computeSolidBurialOcclusion(
+  world: WorldData,
+  tx: number,
+  ty: number,
+): number {
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) {
+    return 1.0;
+  }
+
+  const surface = world.surfaceHeights[tx] ?? world.height;
+  if (ty <= surface) {
+    return 1.0;
+  }
+
+  const tiles = world.tiles;
+  const tile = tiles[ty * world.width + tx] as TileType;
+  if (!TILE_DEFS[tile].opaque) {
+    return 1.0;
+  }
+
+  // Full exposed cavern readability when any cardinal side opens to air/water.
+  if (
+    !isOpaqueTileAt(world, tx, ty - 1) ||
+    !isOpaqueTileAt(world, tx, ty + 1) ||
+    !isOpaqueTileAt(world, tx - 1, ty) ||
+    !isOpaqueTileAt(world, tx + 1, ty)
+  ) {
+    return 1.0;
+  }
+
+  // One tile behind a surface or cave wall: a smooth, velvety earth-to-rock
+  // transition that removes the harsh black trench above stone.
+  if (
+    !isOpaqueTileAt(world, tx - 1, ty - 1) ||
+    !isOpaqueTileAt(world, tx + 1, ty - 1) ||
+    !isOpaqueTileAt(world, tx - 1, ty + 1) ||
+    !isOpaqueTileAt(world, tx + 1, ty + 1) ||
+    !isOpaqueTileAt(world, tx, ty - 2) ||
+    !isOpaqueTileAt(world, tx, ty + 2) ||
+    !isOpaqueTileAt(world, tx - 2, ty) ||
+    !isOpaqueTileAt(world, tx + 2, ty)
+  ) {
+    return 0.62;
+  }
+
+  // Deeply buried solid opaque interior: calm deep Terraria fog-of-war.
+  return 0.26;
+}
+
+/** True when the tile coordinate is in bounds and an opaque foreground tile. */
+function isOpaqueTileAt(world: WorldData, tx: number, ty: number): boolean {
+  if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) {
+    return false;
+  }
+  const tile = world.tiles[ty * world.width + tx] as TileType;
+  return TILE_DEFS[tile].opaque;
 }
 
 function getGlowSprite(key: GlowSpriteKey): HTMLCanvasElement | null {
@@ -1953,6 +2035,28 @@ export function renderSmoothDynamicLightmap(
       const underground = ty > surface;
       const hasWall = walls !== undefined && walls[index] !== WallType.None;
 
+      // Art Director Fix #1: buried opaque rock recedes into calm fog-of-war
+      // instead of sharing the bright exposed-cavern shadow floor.
+      let effShadowR = shadowR;
+      let effShadowG = shadowG;
+      let effShadowB = shadowB;
+      if (underground && TILE_DEFS[tile].opaque) {
+        const burial = computeSolidBurialOcclusion(world, tx, ty);
+        if (burial < 1) {
+          effShadowR = shadowR * burial;
+          effShadowG = shadowG * burial;
+          effShadowB = shadowB * burial;
+          if (burial < 0.4) {
+            // Deep interior: pull 45% toward neutral luminance so stone reads
+            // as cohesive dark charcoal-slate instead of glowing blue static.
+            const avg = (effShadowR + effShadowG + effShadowB) / 3;
+            effShadowR += (avg - effShadowR) * 0.45;
+            effShadowG += (avg - effShadowG) * 0.45;
+            effShadowB += (avg - effShadowB) * 0.45;
+          }
+        }
+      }
+
       if (
         !underground &&
         (tile === TileType.Air || tile === TileType.TreeLeaves) &&
@@ -1968,9 +2072,9 @@ export function renderSmoothDynamicLightmap(
       const lightVal = Number.isFinite(rawLight) ? clamp01(rawLight) : 0;
 
       // Blend the colored shadow floor into the tinted sunlight.
-      let r = shadowR + (sunR - shadowR) * lightVal;
-      let g = shadowG + (sunG - shadowG) * lightVal;
-      let b = shadowB + (sunB - shadowB) * lightVal;
+      let r = effShadowR + (sunR - effShadowR) * lightVal;
+      let g = effShadowG + (sunG - effShadowG) * lightVal;
+      let b = effShadowB + (sunB - effShadowB) * lightVal;
 
       if (activeRowLights > 0) {
         const txCenter = tx + 0.5;
@@ -2002,15 +2106,23 @@ export function renderSmoothDynamicLightmap(
         let mb =
           acesFilmicChannel(b * acesExposure) * ACES_FILMIC_WHITE_INV;
 
-        mr = (mr - 0.5) * acesContrast + 0.5;
-        mg = (mg - 0.5) * acesContrast + 0.5;
-        mb = (mb - 0.5) * acesContrast + 0.5;
+        // Shadow-safe grading: deep shadow pixels skip the contrast crush and
+        // over-saturation entirely, while midtones and sunlit daylight keep the
+        // full ACES punch.
+        const rawLuma = 0.2126 * mr + 0.7152 * mg + 0.0722 * mb;
+        const gradeWeight = smoothstep((rawLuma - 0.06) / 0.28);
+        const effContrast = 1 + (acesContrast - 1) * gradeWeight;
+        const effSaturation = 1 + (acesSaturation - 1) * gradeWeight;
+
+        mr = (mr - 0.5) * effContrast + 0.5;
+        mg = (mg - 0.5) * effContrast + 0.5;
+        mb = (mb - 0.5) * effContrast + 0.5;
 
         // Rec.709 luminance-preserving saturation.
         const luma = clamp01(0.2126 * mr + 0.7152 * mg + 0.0722 * mb);
-        r = clamp01(luma + (mr - luma) * acesSaturation);
-        g = clamp01(luma + (mg - luma) * acesSaturation);
-        b = clamp01(luma + (mb - luma) * acesSaturation);
+        r = clamp01(luma + (mr - luma) * effSaturation);
+        g = clamp01(luma + (mg - luma) * effSaturation);
+        b = clamp01(luma + (mb - luma) * effSaturation);
       }
 
       data[ptr] = Math.round(r * 255);
