@@ -177,6 +177,20 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       price: 150,
       description: '恐惧之魂 ×3：终局神器核心精魄',
     },
+    {
+      id: 'wizard_optic_staff',
+      itemId: 'optic_staff',
+      count: 1,
+      price: 220,
+      description: '魔眼法杖：召唤双子小魔眼持续发射激光',
+    },
+    {
+      id: 'wizard_stardust_dragon_staff',
+      itemId: 'stardust_dragon_staff',
+      count: 1,
+      price: 420,
+      description: '星尘之龙法杖：召唤终局星尘之龙随从',
+    },
   ],
   mechanic: [
     {
@@ -281,6 +295,20 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       price: 280,
       description: '孢子囊饰品：持续生成追踪爆裂毒孢子',
     },
+    {
+      id: 'wd_pygmy_necklace',
+      itemId: 'pygmy_necklace',
+      count: 1,
+      price: 150,
+      description: '矮人项链：最大随从上限 +1，召唤流核心饰品',
+    },
+    {
+      id: 'wd_jungle_pylon',
+      itemId: 'jungle_pylon',
+      count: 1,
+      price: 120,
+      description: '丛林晶塔：放置后可加入晶塔网络快速传送',
+    },
   ],
   steampunker: [
     {
@@ -325,6 +353,20 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       price: 180,
       description: '火星探测器信标：召唤「火星暴乱」外星舰队入侵',
     },
+    {
+      id: 'steam_forest_pylon',
+      itemId: 'forest_pylon',
+      count: 1,
+      price: 100,
+      description: '森林晶塔：放置后可加入晶塔网络快速传送',
+    },
+    {
+      id: 'steam_snow_pylon',
+      itemId: 'snow_pylon',
+      count: 1,
+      price: 120,
+      description: '雪原晶塔：放置后可加入晶塔网络快速传送',
+    },
   ],
   dye_trader: [
     {
@@ -361,6 +403,20 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       count: 30,
       price: 60,
       description: '深紫黑曜石砖 ×30：地狱风精致建材',
+    },
+    {
+      id: 'dye_desert_pylon',
+      itemId: 'desert_pylon',
+      count: 1,
+      price: 120,
+      description: '沙漠晶塔：放置后可加入晶塔网络快速传送',
+    },
+    {
+      id: 'dye_slime_staff',
+      itemId: 'slime_staff',
+      count: 1,
+      price: 85,
+      description: '史莱姆法杖：召唤史莱姆宝宝随从自动扑咬敌人',
     },
   ],
   clothier: [

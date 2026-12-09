@@ -4,12 +4,14 @@ import {
   ITEMS,
   RECIPES,
   STORAGE_CHEST_SIZE,
+  TILE_SIZE,
 } from '../constants';
 import type {
   GameState,
   InventorySlot,
   ItemId,
   PlayerState,
+  PylonBiome,
   RecipeDef,
   StorageChestData,
   WeatherKind,
@@ -30,6 +32,8 @@ import {
   getShopOffersForNpc,
   getShopTitleForNpc,
 } from '../systems/TownNpcExtras';
+import { getMinionCap } from '../systems/MinionSystem';
+import { renderPylonNetworkHtml } from '../systems/PylonSystem';
 
 export interface HudActions {
   onToggleInventory: () => void;
@@ -55,6 +59,9 @@ export interface HudActions {
   onDepositToChest: (invSlotIndex: number) => void;
   onWithdrawFromChest: (chestSlotIndex: number) => void;
   onCloseStorageChest: () => void;
+  onTogglePylons?: () => void;
+  onClosePylons?: () => void;
+  onTeleportPylon?: (biome: PylonBiome) => void;
 }
 
 const HUD_CSS = `
@@ -1357,6 +1364,14 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   shadowflame_knife: '影焰刀',
   influx_waver: '波涌刃',
   cosmic_car_key: '飞碟钥',
+  slime_staff: '史莱杖',
+  optic_staff: '魔眼杖',
+  stardust_dragon_staff: '星尘龙',
+  pygmy_necklace: '矮人链',
+  forest_pylon: '森林塔',
+  snow_pylon: '雪原塔',
+  desert_pylon: '沙漠塔',
+  jungle_pylon: '丛林塔',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1381,11 +1396,14 @@ export class HudOverlay {
   private readonly nowPlaying: HTMLDivElement;
   private readonly inventoryButton: HTMLButtonElement;
   private readonly checklistButton: HTMLButtonElement;
+  private readonly pylonButton: HTMLButtonElement;
   private readonly weatherButton: HTMLButtonElement;
   private readonly inventory: HTMLDivElement;
   private readonly inventoryContent: HTMLDivElement;
   private readonly checklist: HTMLDivElement;
   private readonly checklistBody: HTMLDivElement;
+  private readonly pylonOverlayEl: HTMLDivElement;
+  private readonly pylonBodyEl: HTMLDivElement;
   private readonly statusStack: HTMLDivElement;
   private readonly toast: HTMLDivElement;
   private readonly death: HTMLDivElement;
@@ -1408,6 +1426,7 @@ export class HudOverlay {
   private lastDialogueSignature = '';
   private lastInventorySignature = '';
   private lastChecklistSignature = '';
+  private lastPylonSignature = '';
   private lastStatusSignature = '';
   private lastMuted: boolean | null = null;
   private lastBgmMuted: boolean | null = null;
@@ -1441,6 +1460,9 @@ export class HudOverlay {
     this.checklistButton = this.createToolbarButton('图鉴(B)', 'checklist');
     this.checklistButton.title = '查看 9 大 Boss 冒险进度图鉴与召唤指南 (B)';
     this.checklistButton.addEventListener('click', () => this.actions.onToggleChecklist?.());
+    this.pylonButton = this.createToolbarButton('晶塔(P)', 'pylons');
+    this.pylonButton.title = '打开四大生物群落晶塔传送网络 (P)';
+    this.pylonButton.addEventListener('click', () => this.actions.onTogglePylons?.());
     this.weatherButton = this.createToolbarButton('天气:晴朗', 'weather');
     this.weatherButton.title = '切换动态天气：晴朗 / 暴雨 / 暴风雪 / 沙尘暴 (V)';
     this.weatherButton.addEventListener('click', () => this.actions.onCycleWeather?.());
@@ -1459,6 +1481,7 @@ export class HudOverlay {
     toolbar.append(
       kitButton,
       this.checklistButton,
+      this.pylonButton,
       this.weatherButton,
       this.inventoryButton,
       saveButton,
@@ -1676,12 +1699,37 @@ export class HudOverlay {
     checklistShell.append(checklistHead, this.checklistBody);
     this.checklist.appendChild(checklistShell);
 
+    this.pylonOverlayEl = document.createElement('div');
+    this.pylonOverlayEl.className = 'tr-inventory';
+    this.pylonOverlayEl.hidden = true;
+    this.pylonOverlayEl.addEventListener('click', this.handlePylonClick);
+    this.pylonOverlayEl.addEventListener('contextmenu', (event) => event.preventDefault());
+    const pylonPanel = document.createElement('div');
+    pylonPanel.className = 'tr-panel';
+    const pylonHead = document.createElement('div');
+    pylonHead.className = 'tr-panel-head';
+    const pylonTitle = document.createElement('div');
+    pylonTitle.className = 'tr-panel-title';
+    pylonTitle.innerHTML = '生物群落晶塔传送网络 <small>按 P 或 Esc 关闭</small>';
+    const pylonClose = document.createElement('button');
+    pylonClose.type = 'button';
+    pylonClose.className = 'tr-close';
+    pylonClose.textContent = '×';
+    pylonClose.title = '关闭晶塔网络 (P / Esc)';
+    pylonClose.addEventListener('click', () => this.actions.onClosePylons?.());
+    pylonHead.append(pylonTitle, pylonClose);
+    this.pylonBodyEl = document.createElement('div');
+    this.pylonBodyEl.className = 'tr-checklist-body';
+    pylonPanel.append(pylonHead, this.pylonBodyEl);
+    this.pylonOverlayEl.appendChild(pylonPanel);
+
     this.root.append(
       toolbar,
       this.nowPlaying,
       this.statusStack,
       this.inventory,
       this.checklist,
+      this.pylonOverlayEl,
       this.shop,
       this.chest,
       this.dialogue,
@@ -1736,6 +1784,8 @@ export class HudOverlay {
     const mountedUfo = state.player.mountedUfo === true;
     const invasion = state.invasion;
     const blessingSecs = Math.ceil(Math.max(0, state.player.dryadBlessingTimer ?? 0));
+    const minionCount = state.minions?.length ?? 0;
+    const minionCap = getMinionCap(state.player);
     const statusSignature = [
       rainActive ? 'rain' : 'dry',
       rain?.kills ?? 0,
@@ -1748,6 +1798,8 @@ export class HudOverlay {
       invasion?.targetKills ?? 0,
       mountedUfo ? 'ufo' : 'ground',
       blessingSecs,
+      minionCount,
+      minionCap,
     ].join('|');
     if (statusSignature !== this.lastStatusSignature) {
       this.lastStatusSignature = statusSignature;
@@ -1814,6 +1866,11 @@ export class HudOverlay {
       if (mountedUfo) {
         capsules.push(
           '<div class="tr-mount-badge" style="border-color:rgba(56,189,248,0.65);background:rgba(8,51,68,0.92);color:#a5f3fc">🛸 宇宙飞碟 UFO (U 降落)</div>',
+        );
+      }
+      if (minionCount > 0) {
+        capsules.push(
+          `<div class="tr-mount-badge" style="border-color:rgba(250,204,21,0.62);background:rgba(14,28,54,0.92);color:#fef08a">✨ 随从 ${minionCount} / ${minionCap} (X 解散)</div>`,
         );
       }
       if (blessingSecs > 0) {
@@ -1892,6 +1949,47 @@ export class HudOverlay {
       this.checklistButton.classList.toggle('is-active', checklistOpen);
       if (checklistOpen) {
         this.checklistBody.innerHTML = `${renderBossChecklistHtml(state)}<div style="height:12px"></div>${renderNpcDirectoryHtml(state)}`;
+      }
+    }
+
+    const pylonOpen = state.pylonOpen === true;
+    const pylonTileX = Math.floor(
+      (state.player.x + state.player.width / 2) / TILE_SIZE,
+    );
+    const pylonTileY = Math.floor(
+      (state.player.y + state.player.height / 2) / TILE_SIZE,
+    );
+    const pylonBossActive =
+      state.boss.active ||
+      Boolean(state.wormBoss?.active) ||
+      Boolean(state.wallBoss?.active) ||
+      Boolean(state.kingSlime?.active) ||
+      Boolean(state.skeletron?.active) ||
+      Boolean(state.twinsBoss?.active) ||
+      Boolean(state.destroyerBoss?.active) ||
+      Boolean(state.skeletronPrime?.active) ||
+      Boolean(state.queenBee?.active) ||
+      Boolean(state.plantera?.active) ||
+      Boolean(state.moonLord?.active);
+    const pylonNetwork = (state.pylons ?? [])
+      .map((pylon) => `${pylon.biome}:${pylon.tx}:${pylon.ty}`)
+      .join(',');
+    const pylonSignature = pylonOpen
+      ? [
+          'open',
+          pylonTileX,
+          pylonTileY,
+          pylonBossActive ? 1 : 0,
+          state.invasion?.active ? 1 : 0,
+          pylonNetwork,
+        ].join('|')
+      : 'closed';
+    if (pylonSignature !== this.lastPylonSignature) {
+      this.lastPylonSignature = pylonSignature;
+      this.pylonOverlayEl.hidden = !pylonOpen;
+      this.pylonButton.classList.toggle('is-active', pylonOpen);
+      if (pylonOpen) {
+        this.pylonBodyEl.innerHTML = renderPylonNetworkHtml(state);
       }
     }
 
@@ -2148,6 +2246,7 @@ export class HudOverlay {
   destroy(): void {
     this.inventory.removeEventListener('click', this.handleInventoryClick);
     this.checklist.removeEventListener('click', this.handleChecklistClick);
+    this.pylonOverlayEl.removeEventListener('click', this.handlePylonClick);
     this.shop.removeEventListener('click', this.handleShopClick);
     this.chest.removeEventListener('click', this.handleChestClick);
     this.root.remove();
@@ -2157,6 +2256,24 @@ export class HudOverlay {
   private readonly handleChecklistClick = (event: MouseEvent): void => {
     if (event.target === this.checklist) {
       this.actions.onCloseChecklist?.();
+    }
+  };
+
+  private readonly handlePylonClick = (event: MouseEvent): void => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    if (target === this.pylonOverlayEl) {
+      this.actions.onClosePylons?.();
+      return;
+    }
+    const teleportButton = target.closest<HTMLElement>('[data-pylon-tp]');
+    if (teleportButton) {
+      const biome = teleportButton.dataset.pylonTp;
+      if (biome) {
+        this.actions.onTeleportPylon?.(biome as PylonBiome);
+      }
     }
   };
 

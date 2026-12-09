@@ -144,6 +144,16 @@ import {
   updateGrappleHook,
 } from '../systems/GrappleSystem';
 import {
+  dismissAllMinions,
+  summonMinion,
+  updateMinions,
+} from '../systems/MinionSystem';
+import {
+  createInitialPylons,
+  placeOrRelocatePylon,
+  teleportToPylon,
+} from '../systems/PylonSystem';
+import {
   clearStorage,
   loadFromStorage,
   saveToStorage,
@@ -161,7 +171,7 @@ import {
   updateNpcs,
 } from '../systems/TownSystem';
 import { TileType } from '../types';
-import type { GameState, ItemId } from '../types';
+import type { GameState, ItemId, PylonBiome } from '../types';
 import { HudOverlay } from '../ui/HudOverlay';
 import { computeAmbientLight, updateLighting } from '../world/Lighting';
 import { generateWorld, getTile, inBounds, setTile } from '../world/WorldGen';
@@ -317,6 +327,18 @@ export class GameEngine {
     if (this.state.openStorageChest === undefined) {
       this.state.openStorageChest = null;
     }
+    if (!this.state.pylons || this.state.pylons.length === 0) {
+      this.state.pylons = createInitialPylons(
+        this.state.world,
+        this.state.player.spawnX,
+      );
+    }
+    if (!this.state.minions) {
+      this.state.minions = [];
+    }
+    if (this.state.pylonOpen === undefined) {
+      this.state.pylonOpen = false;
+    }
 
     this.hud = new HudOverlay({
       onToggleInventory: () => this.toggleInventory(),
@@ -362,6 +384,11 @@ export class GameEngine {
       onCloseStorageChest: () => {
         this.state.openStorageChest = null;
       },
+      onTogglePylons: () => this.togglePylons(),
+      onClosePylons: () => {
+        this.state.pylonOpen = false;
+      },
+      onTeleportPylon: (biome) => this.handleTeleportPylon(biome),
     });
     this.hud.sync(this.state, this.sound.muted, this.sound.bgmMuted, this.sound.currentTrack);
 
@@ -412,7 +439,7 @@ export class GameEngine {
   private grantV2Kit(): void {
     const player = this.state.player;
     player.equippedArmor = 'hallowed_armor';
-    player.accessories = ['solar_wings', 'hermes_boots', 'regen_band'];
+    player.accessories = ['solar_wings', 'pygmy_necklace', 'hermes_boots'];
     player.maxHp = 200;
     player.hp = 200;
     player.maxMana = 100;
@@ -422,12 +449,12 @@ export class GameEngine {
     // Put flagship endgame showcase gear directly on hotbar slots 0..8 for instant play
     const hotbarKit: Array<[number, ItemId, number]> = [
       [0, 'zenith', 1],
-      [1, 'vampire_knives', 1],
-      [2, 'influx_waver', 1],
-      [3, 'shadowflame_knife', 1],
-      [4, 'blood_tear', 2],
-      [5, 'goblin_standard', 2],
-      [6, 'martian_beacon', 2],
+      [1, 'stardust_dragon_staff', 1],
+      [2, 'optic_staff', 1],
+      [3, 'slime_staff', 1],
+      [4, 'vampire_knives', 1],
+      [5, 'influx_waver', 1],
+      [6, 'blood_tear', 2],
       [7, 'cosmic_car_key', 1],
       [8, 'healing_potion', 10],
     ];
@@ -438,6 +465,9 @@ export class GameEngine {
       }
       player.inventory[slotIdx] = { itemId, count };
     }
+    addItem(player, 'goblin_standard', 2);
+    addItem(player, 'martian_beacon', 2);
+    addItem(player, 'shadowflame_knife', 1);
     addItem(player, 'celestial_sigil', 2);
     addItem(player, 'plantera_bulb', 2);
     addItem(player, 'abeemination', 2);
@@ -453,9 +483,6 @@ export class GameEngine {
     addItem(player, 'mythril_pickaxe', 1);
     addItem(player, 'magic_mirror', 1);
     addItem(player, 'terra_blade', 1);
-    addItem(player, 'ice_blade', 1);
-    addItem(player, 'mandible_blade', 1);
-    addItem(player, 'blade_of_grass', 1);
     spawnAllTownNpcsForKit(this.state);
     spawnRosterNpcsForKit(this.state);
     saveToStorage(this.state);
@@ -468,7 +495,7 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放 v1.1.0 史诗入侵终局礼包：快捷栏含吸血鬼刀/波涌之刃/影焰刀/三大入侵召唤物/UFO钥匙（按 U 驾驶飞碟，按 B 看图鉴）！',
+      '已发放 v1.2.0 召唤师与晶塔终局礼包：快捷栏含星尘之龙/魔眼/史莱姆法杖（上限 3），按 P 打开四大群落晶塔传送，按 U 驾驶 UFO！',
       5.2,
     );
   }
@@ -678,6 +705,9 @@ export class GameEngine {
       shopOpen: false,
       openStorageChest: null,
       activeDialogue: null,
+      minions: [],
+      pylons: createInitialPylons(world, spawnX),
+      pylonOpen: false,
       victoryShown: false,
       wormVictoryShown: false,
       wallVictoryShown: false,
@@ -706,6 +736,7 @@ export class GameEngine {
       this.state.shopOpen = false;
       this.state.openStorageChest = null;
       this.state.activeDialogue = null;
+      this.state.pylonOpen = false;
       player.miningTarget = null;
     }
     if (this.input.wasPressed('KeyB')) {
@@ -739,12 +770,7 @@ export class GameEngine {
     if (this.input.wasPressed('KeyV')) {
       this.handleCycleWeather();
     }
-    const uiOpen =
-      this.state.inventoryOpen ||
-      this.state.checklistOpen === true ||
-      this.state.shopOpen === true ||
-      (this.state.openStorageChest ?? null) !== null ||
-      (this.state.activeDialogue ?? null) !== null ||
+    const victoryModalOpen =
       this.state.victoryShown ||
       this.state.wormVictoryShown ||
       this.state.wallVictoryShown ||
@@ -756,6 +782,23 @@ export class GameEngine {
       this.state.moonLordVictoryShown ||
       this.state.queenBeeVictoryShown ||
       this.state.planteraVictoryShown;
+    if (this.input.wasPressed('KeyP') && !player.dead && !victoryModalOpen) {
+      this.togglePylons();
+    }
+    const uiOpen =
+      this.state.inventoryOpen ||
+      this.state.checklistOpen === true ||
+      this.state.shopOpen === true ||
+      (this.state.openStorageChest ?? null) !== null ||
+      (this.state.activeDialogue ?? null) !== null ||
+      this.state.pylonOpen === true ||
+      victoryModalOpen;
+    if (this.input.wasPressed('KeyX') && !uiOpen && !player.dead) {
+      const dismissed = dismissAllMinions(this.state, this.combatCallbacks);
+      if (dismissed > 0) {
+        this.sound.playBreak();
+      }
+    }
     if (this.input.wasPressed('KeyR') && !uiOpen && !player.dead) {
       this.toggleSlimeMount();
     }
@@ -799,6 +842,7 @@ export class GameEngine {
     this.state.inventoryOpen = !this.state.inventoryOpen;
     if (this.state.inventoryOpen) {
       this.state.checklistOpen = false;
+      this.state.pylonOpen = false;
     }
     this.state.openStorageChest = null;
     this.state.player.miningTarget = null;
@@ -810,8 +854,35 @@ export class GameEngine {
       this.state.inventoryOpen = false;
       this.state.shopOpen = false;
       this.state.openStorageChest = null;
+      this.state.pylonOpen = false;
     }
     this.state.player.miningTarget = null;
+  }
+
+  private togglePylons(): void {
+    this.state.pylonOpen = !(this.state.pylonOpen === true);
+    if (this.state.pylonOpen) {
+      this.state.inventoryOpen = false;
+      this.state.checklistOpen = false;
+      this.state.shopOpen = false;
+      this.state.openStorageChest = null;
+      this.state.player.miningTarget = null;
+    }
+  }
+
+  private handleTeleportPylon(biome: PylonBiome): void {
+    const result = teleportToPylon(
+      this.state,
+      biome,
+      this.combatCallbacks,
+    );
+    if (result.ok) {
+      this.sound.playPickup();
+      this.recenterCamera();
+      this.lightDirty = true;
+      this.refreshLighting(true);
+      saveToStorage(this.state);
+    }
   }
 
   private cancelFishingOnHotbarChange(): void {
@@ -1110,6 +1181,7 @@ export class GameEngine {
     const wasDead = this.state.player.dead;
     updateEnemies(this.state, dt, this.combatCallbacks);
     updateProjectiles(this.state, dt, this.combatCallbacks);
+    updateMinions(this.state, dt, this.combatCallbacks);
     updateLavaHazard(this.state, dt, this.combatCallbacks);
     updateDoors(this.state);
     updateNpcs(this.state, dt, this.combatCallbacks);
@@ -1438,6 +1510,7 @@ export class GameEngine {
       state.checklistOpen === true ||
       state.shopOpen === true ||
       (state.openStorageChest ?? null) !== null ||
+      state.pylonOpen === true ||
       state.victoryShown ||
       state.wormVictoryShown ||
       state.wallVictoryShown ||
@@ -1611,6 +1684,71 @@ export class GameEngine {
               this.mouseWorldY,
               this.fishingCallbacks,
             );
+          } else if (selected?.itemId === 'slime_staff') {
+            if (summonMinion(state, 'baby_slime', this.combatCallbacks)) {
+              this.sound.playPickup();
+              player.swingTimer = item?.swingDuration ?? 0.38;
+              player.swingDuration = item?.swingDuration ?? 0.38;
+              player.useCooldown = 0.4;
+            }
+          } else if (selected?.itemId === 'optic_staff') {
+            if (summonMinion(state, 'mini_twins', this.combatCallbacks)) {
+              this.sound.playPickup();
+              player.swingTimer = item?.swingDuration ?? 0.38;
+              player.swingDuration = item?.swingDuration ?? 0.38;
+              player.useCooldown = 0.4;
+            }
+          } else if (selected?.itemId === 'stardust_dragon_staff') {
+            if (summonMinion(state, 'stardust_dragon', this.combatCallbacks)) {
+              this.sound.playPickup();
+              player.swingTimer = item?.swingDuration ?? 0.38;
+              player.swingDuration = item?.swingDuration ?? 0.38;
+              player.useCooldown = 0.4;
+            }
+          } else if (selected?.itemId === 'forest_pylon') {
+            placeOrRelocatePylon(
+              state,
+              'forest',
+              this.mouseWorldX,
+              this.mouseWorldY,
+              this.combatCallbacks,
+            );
+            this.sound.playPlace();
+            this.lightDirty = true;
+            player.useCooldown = 0.4;
+          } else if (selected?.itemId === 'snow_pylon') {
+            placeOrRelocatePylon(
+              state,
+              'snow',
+              this.mouseWorldX,
+              this.mouseWorldY,
+              this.combatCallbacks,
+            );
+            this.sound.playPlace();
+            this.lightDirty = true;
+            player.useCooldown = 0.4;
+          } else if (selected?.itemId === 'desert_pylon') {
+            placeOrRelocatePylon(
+              state,
+              'desert',
+              this.mouseWorldX,
+              this.mouseWorldY,
+              this.combatCallbacks,
+            );
+            this.sound.playPlace();
+            this.lightDirty = true;
+            player.useCooldown = 0.4;
+          } else if (selected?.itemId === 'jungle_pylon') {
+            placeOrRelocatePylon(
+              state,
+              'jungle',
+              this.mouseWorldX,
+              this.mouseWorldY,
+              this.combatCallbacks,
+            );
+            this.sound.playPlace();
+            this.lightDirty = true;
+            player.useCooldown = 0.4;
           }
         }
         return;

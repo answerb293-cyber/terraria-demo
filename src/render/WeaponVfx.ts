@@ -2619,6 +2619,86 @@ function drawEnergyLaserProjectile(
   ctx.restore();
 }
 
+/**
+ * Crisp crimson-white mini laser bolt fired by summoned mini-twins.
+ */
+function drawMinionLaserProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const speed = Math.hypot(projectile.vx, projectile.vy);
+  const length = Math.min(26, Math.max(12, speed * 0.04));
+  const pulse = 0.9 + 0.12 * Math.sin(now * 0.032 + projectile.id * 1.7);
+  const tipX = 7;
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Soft red outer bloom.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    13 * pulse,
+    'rgba(254, 226, 226, 0.6)',
+    'rgba(239, 68, 68, 0.32)',
+    'rgba(127, 29, 29, 0)',
+    0.4,
+  );
+
+  ctx.lineCap = 'round';
+  // Outer red beam sheath.
+  const outer = ctx.createLinearGradient(-length, 0, tipX, 0);
+  outer.addColorStop(0, 'rgba(239, 68, 68, 0)');
+  outer.addColorStop(0.42, 'rgba(239, 68, 68, 0.7)');
+  outer.addColorStop(1, 'rgba(252, 165, 165, 0.92)');
+  ctx.strokeStyle = outer;
+  ctx.lineWidth = 5.4 * pulse;
+  ctx.beginPath();
+  ctx.moveTo(-length, 0);
+  ctx.lineTo(tipX, 0);
+  ctx.stroke();
+
+  // Bright rose body.
+  const mid = ctx.createLinearGradient(-length, 0, tipX, 0);
+  mid.addColorStop(0, 'rgba(248, 113, 113, 0.15)');
+  mid.addColorStop(0.55, 'rgba(239, 68, 68, 0.95)');
+  mid.addColorStop(1, '#ffe4e6');
+  ctx.strokeStyle = mid;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-length * 0.92, 0);
+  ctx.lineTo(tipX, 0);
+  ctx.stroke();
+
+  // White-hot core.
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.moveTo(-length * 0.74, 0);
+  ctx.lineTo(tipX - 0.5, 0);
+  ctx.stroke();
+
+  // Leading tip flare and cross glint for a crisp pixel-readable head.
+  drawRadialGlow(
+    ctx,
+    tipX,
+    0,
+    5.5 * pulse,
+    'rgba(255, 255, 255, 0.96)',
+    'rgba(254, 202, 202, 0.66)',
+    'rgba(239, 68, 68, 0)',
+    0.42,
+  );
+  drawCrossStar(ctx, tipX, 0, 3.6 * pulse, 0.8, 0, '#ffffff');
+  ctx.lineCap = 'butt';
+  ctx.restore();
+}
+
 function drawCursedFlameProjectile(
   ctx: CanvasRenderingContext2D,
   projectile: ProjectileEntity,
@@ -3713,6 +3793,9 @@ export function drawEnhancedProjectile(
       return;
     case 'influx_beam':
       drawInfluxBeamProjectile(ctx, projectile, now);
+      return;
+    case 'minion_laser':
+      drawMinionLaserProjectile(ctx, projectile, now);
       return;
     case 'arrow':
     default:

@@ -4,8 +4,12 @@ import type {
   GameState,
   InventorySlot,
   ItemId,
+  MinionEntity,
+  MinionKind,
   NpcEntity,
   NpcKind,
+  PylonBiome,
+  PylonNode,
   StorageChestData,
   WeatherKind,
   WeatherState,
@@ -233,6 +237,17 @@ export function serializeGameState(state: GameState): string {
           nextChangeTimer: state.weather.nextChangeTimer,
           lightningFlash: state.weather.lightningFlash,
         }
+      : undefined,
+    pylons: state.pylons
+      ? state.pylons.map((pylon) => ({
+          biome: pylon.biome,
+          tx: pylon.tx,
+          ty: pylon.ty,
+          name: pylon.name,
+        }))
+      : undefined,
+    minionKinds: state.minions
+      ? state.minions.map((minion) => minion.kind)
       : undefined,
   });
 }
@@ -590,6 +605,124 @@ function parseWeather(value: unknown): WeatherState | null {
     timer,
     nextChangeTimer,
     lightningFlash,
+  };
+}
+
+const VALID_PYLON_BIOMES: ReadonlySet<string> = new Set<PylonBiome>([
+  'forest',
+  'snow',
+  'desert',
+  'jungle',
+]);
+
+function isPylonBiome(value: unknown): value is PylonBiome {
+  return typeof value === 'string' && VALID_PYLON_BIOMES.has(value);
+}
+
+/** Returns `null` only when the saved pylon array is malformed. */
+function parsePylons(value: unknown): PylonNode[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const pylons: PylonNode[] = [];
+  const entries: unknown[] = value;
+  for (const entry of entries) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    const biome = entry.biome;
+    const tx = readNumber(entry, 'tx');
+    const ty = readNumber(entry, 'ty');
+    const name = entry.name;
+    if (
+      !isPylonBiome(biome) ||
+      tx === null ||
+      ty === null ||
+      !Number.isInteger(tx) ||
+      !Number.isInteger(ty) ||
+      tx < 0 ||
+      ty < 0 ||
+      typeof name !== 'string'
+    ) {
+      return null;
+    }
+    pylons.push({ biome, tx, ty, name });
+  }
+  return pylons;
+}
+
+const VALID_MINION_KINDS: ReadonlySet<string> = new Set<MinionKind>([
+  'baby_slime',
+  'mini_twins',
+  'stardust_dragon',
+]);
+
+function isMinionKind(value: unknown): value is MinionKind {
+  return typeof value === 'string' && VALID_MINION_KINDS.has(value);
+}
+
+/** Returns `null` only when the saved minion kind array is malformed. */
+function parseMinionKinds(value: unknown): MinionKind[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const kinds: MinionKind[] = [];
+  const entries: unknown[] = value;
+  for (const entry of entries) {
+    if (!isMinionKind(entry)) {
+      return null;
+    }
+    kinds.push(entry);
+  }
+  return kinds;
+}
+
+interface RestoredMinionStats {
+  width: number;
+  height: number;
+  damage: number;
+}
+
+const RESTORED_MINION_STATS: Record<MinionKind, RestoredMinionStats> = {
+  baby_slime: { width: 14, height: 12, damage: 12 },
+  mini_twins: { width: 16, height: 16, damage: 28 },
+  stardust_dragon: { width: 22, height: 18, damage: 48 },
+};
+
+function createRestoredMinion(
+  kind: MinionKind,
+  index: number,
+  playerX: number,
+  playerY: number,
+  id: number,
+): MinionEntity {
+  const stats = RESTORED_MINION_STATS[kind];
+  const column = index % 3;
+  const row = Math.floor(index / 3);
+  const x = playerX + (column - 1) * 18;
+  const y = playerY - 26 - row * 16;
+  const trail =
+    kind === 'stardust_dragon'
+      ? Array.from({ length: 10 }, (_, point) => ({
+          x: x - 4 - point * 3,
+          y: y + Math.sin(point * 0.7) * 3,
+        }))
+      : undefined;
+  return {
+    id,
+    kind,
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    width: stats.width,
+    height: stats.height,
+    damage: stats.damage,
+    facing: 1,
+    onGround: false,
+    attackCooldown: 0,
+    animTimer: 0,
+    trail,
   };
 }
 
@@ -1101,6 +1234,25 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     weather = createInitialWeather();
   }
 
+  // v1.2.0 pylon/minion arrays are optional so older saves still load.
+  let pylons: PylonNode[] | undefined;
+  if (parsed.pylons !== undefined) {
+    const parsedPylons = parsePylons(parsed.pylons);
+    if (!parsedPylons) {
+      return false;
+    }
+    pylons = parsedPylons;
+  }
+
+  let minionKinds: MinionKind[] | undefined;
+  if (parsed.minionKinds !== undefined) {
+    const parsedMinionKinds = parseMinionKinds(parsed.minionKinds);
+    if (!parsedMinionKinds) {
+      return false;
+    }
+    minionKinds = parsedMinionKinds;
+  }
+
   // All validation passed; commit the restored world and player atomically.
   const world = state.world;
   world.seed = seed;
@@ -1165,6 +1317,22 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   player.useCooldown = 0;
   player.miningTarget = null;
   player.onGround = false;
+
+  state.pylons = pylons ?? [];
+  if (minionKinds !== undefined) {
+    const restoredMinions: MinionEntity[] = [];
+    let nextMinionId = state.nextEntityId;
+    for (let index = 0; index < minionKinds.length; index += 1) {
+      restoredMinions.push(
+        createRestoredMinion(minionKinds[index], index, x, y, nextMinionId),
+      );
+      nextMinionId += 1;
+    }
+    state.minions = restoredMinions;
+    state.nextEntityId = nextMinionId;
+  } else {
+    state.minions = [];
+  }
 
   state.time.dayTime = dayTime;
   state.time.dayCount = dayCount;

@@ -459,6 +459,11 @@ export class SpriteAtlas {
     if (cached) {
       return cached;
     }
+    const v120Icon = this.paintV120ItemIcon(itemId);
+    if (v120Icon) {
+      this.itemIcons.set(itemId, v120Icon);
+      return v120Icon;
+    }
     const hdWeapon = this.paintHighTierWeaponIcon(itemId);
     if (hdWeapon) {
       this.itemIcons.set(itemId, hdWeapon);
@@ -500,6 +505,508 @@ export class SpriteAtlas {
     const icon = this.paintItemIcon(itemId);
     this.itemIcons.set(itemId, icon);
     return icon;
+  }
+
+  /**
+   * 32x32 v1.2.0 HD icons for the summoner staves, the pygmy necklace and the
+   * four floating-crystal biome pylons.
+   */
+  private paintV120ItemIcon(itemId: ItemId): HTMLCanvasElement | null {
+    if (
+      itemId !== 'slime_staff' &&
+      itemId !== 'optic_staff' &&
+      itemId !== 'stardust_dragon_staff' &&
+      itemId !== 'pygmy_necklace' &&
+      itemId !== 'forest_pylon' &&
+      itemId !== 'snow_pylon' &&
+      itemId !== 'desert_pylon' &&
+      itemId !== 'jungle_pylon'
+    ) {
+      return null;
+    }
+    const { canvas, ctx } = createCanvas(32);
+
+    if (itemId === 'slime_staff') {
+      // Warm lacquered wooden shaft running bottom-left to upper-right.
+      for (let i = 0; i < 17; i += 1) {
+        const x = 7 + i;
+        const y = 28 - i;
+        ctx.fillStyle = '#3f2a16';
+        ctx.fillRect(x, y, 3, 3);
+        ctx.fillStyle = i % 3 === 0 ? '#c27c34' : '#8a5a2b';
+        ctx.fillRect(x + 1, y + 1, 2, 2);
+        if (i % 4 === 0) {
+          ctx.fillStyle = '#e8c08a';
+          ctx.fillRect(x + 1, y + 1, 1, 1);
+        }
+      }
+      // Slim cyan wrap beneath the orb.
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(19, 13, 5, 3);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(20, 13, 2, 1);
+      // Soft orb halo.
+      const halo = ctx.createRadialGradient(22, 8, 1, 22, 8, 12);
+      halo.addColorStop(0, 'rgba(236, 254, 255, 0.68)');
+      halo.addColorStop(0.5, 'rgba(56, 189, 248, 0.34)');
+      halo.addColorStop(1, 'rgba(2, 132, 199, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(22, 8, 12, 0, Math.PI * 2);
+      ctx.fill();
+      // Glossy slime orb.
+      const orb = ctx.createRadialGradient(19.5, 5.5, 1, 22, 8, 7.5);
+      orb.addColorStop(0, '#ecfeff');
+      orb.addColorStop(0.3, '#7dd3fc');
+      orb.addColorStop(0.72, '#38bdf8');
+      orb.addColorStop(1, '#0369a1');
+      ctx.fillStyle = orb;
+      ctx.beginPath();
+      ctx.arc(22, 8, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#075985';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // Cute eyes and a tiny slime smile.
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.ellipse(19.6, 8.2, 1.25, 1.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(24.2, 8.2, 1.25, 1.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(19, 7, 1, 1);
+      ctx.fillRect(23, 7, 1, 1);
+      ctx.fillStyle = '#0e7490';
+      ctx.fillRect(21, 10, 2, 1);
+      // Glossy highlight and sparkle.
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(19.4, 5.2, 2.2, 1.2, -0.55, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(28, 2, 2, 1);
+      ctx.fillRect(28, 1, 1, 3);
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.9)';
+      ctx.fillRect(26, 4, 1, 1);
+      return canvas;
+    }
+
+    if (itemId === 'optic_staff') {
+      // Dark-silver mechanical shaft with bolted bands.
+      for (let i = 0; i < 17; i += 1) {
+        const x = 6 + i;
+        const y = 28 - i;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(x, y, 4, 4);
+        ctx.fillStyle = i % 4 === 0 ? '#64748b' : '#334155';
+        ctx.fillRect(x + 1, y + 1, 2, 2);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(x + 1, y + 1, 1, 1);
+        if (i % 5 === 2) {
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillRect(x, y + 1, 4, 1);
+        }
+      }
+      // Twin mechanical armature and eye sockets.
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(16, 6, 14, 5);
+      ctx.fillRect(15, 9, 3, 3);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(17, 7, 12, 2);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(17, 7, 10, 1);
+      // Retinazer (crimson) glow.
+      const redHalo = ctx.createRadialGradient(20, 7, 1, 20, 7, 9);
+      redHalo.addColorStop(0, 'rgba(255, 228, 230, 0.75)');
+      redHalo.addColorStop(0.55, 'rgba(239, 68, 68, 0.35)');
+      redHalo.addColorStop(1, 'rgba(127, 29, 29, 0)');
+      ctx.fillStyle = redHalo;
+      ctx.beginPath();
+      ctx.arc(20, 7, 9, 0, Math.PI * 2);
+      ctx.fill();
+      const red = ctx.createRadialGradient(18.8, 5.3, 0.5, 20, 7, 5);
+      red.addColorStop(0, '#fff1f2');
+      red.addColorStop(0.42, '#ef4444');
+      red.addColorStop(1, '#7f1d1d');
+      ctx.fillStyle = red;
+      ctx.beginPath();
+      ctx.arc(20, 7, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(19, 5, 2, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(18.5, 4.6, 2, 1);
+      // Spazmatism (green) glow.
+      const greenHalo = ctx.createRadialGradient(27, 12, 1, 27, 12, 8);
+      greenHalo.addColorStop(0, 'rgba(240, 253, 244, 0.7)');
+      greenHalo.addColorStop(0.55, 'rgba(74, 222, 128, 0.32)');
+      greenHalo.addColorStop(1, 'rgba(20, 83, 45, 0)');
+      ctx.fillStyle = greenHalo;
+      ctx.beginPath();
+      ctx.arc(27, 12, 8, 0, Math.PI * 2);
+      ctx.fill();
+      const green = ctx.createRadialGradient(25.8, 10.4, 0.5, 27, 12, 4.4);
+      green.addColorStop(0, '#f0fdf4');
+      green.addColorStop(0.42, '#4ade80');
+      green.addColorStop(1, '#14532d');
+      ctx.fillStyle = green;
+      ctx.beginPath();
+      ctx.arc(27, 12, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#052e16';
+      ctx.fillRect(26, 10, 2, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(25.6, 9.6, 2, 1);
+      // Silver connector and a small energy electrode.
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(22, 10, 5, 2);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(12, 16, 2, 2);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(12, 16, 1, 1);
+      return canvas;
+    }
+
+    if (itemId === 'stardust_dragon_staff') {
+      // Celestial cyan shaft with golden rings.
+      for (let i = 0; i < 17; i += 1) {
+        const x = 6 + i;
+        const y = 28 - i;
+        ctx.fillStyle = '#083344';
+        ctx.fillRect(x, y, 4, 4);
+        ctx.fillStyle = i % 4 === 0 ? '#fbbf24' : '#0891b2';
+        ctx.fillRect(x + 1, y + 1, 2, 2);
+        ctx.fillStyle = '#67e8f9';
+        ctx.fillRect(x + 1, y + 1, 1, 1);
+      }
+      // Starlight halo behind the crest.
+      const halo = ctx.createRadialGradient(21, 7, 2, 21, 7, 14);
+      halo.addColorStop(0, 'rgba(236, 254, 255, 0.4)');
+      halo.addColorStop(0.5, 'rgba(56, 189, 248, 0.2)');
+      halo.addColorStop(0.8, 'rgba(253, 224, 71, 0.12)');
+      halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(21, 7, 14, 0, Math.PI * 2);
+      ctx.fill();
+      // Golden halo ring.
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.9)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(21, 7, 10.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.7)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(21, 7, 12, 0.3, Math.PI * 1.55);
+      ctx.stroke();
+      // Coiled golden dragon crest.
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(13, 12);
+      ctx.quadraticCurveTo(17, 2, 25, 5);
+      ctx.stroke();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(13, 12);
+      ctx.quadraticCurveTo(17, 3, 25, 5);
+      ctx.stroke();
+      // Dragon head facing right with swept horns.
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.moveTo(20, 2);
+      ctx.lineTo(28, 3);
+      ctx.lineTo(29, 7);
+      ctx.lineTo(25, 10);
+      ctx.lineTo(20, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.moveTo(20, 3);
+      ctx.lineTo(27, 4);
+      ctx.lineTo(27.6, 7);
+      ctx.lineTo(24.5, 9);
+      ctx.lineTo(20.4, 7.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.moveTo(21, 4);
+      ctx.lineTo(25, 4.6);
+      ctx.lineTo(23, 6.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(22, 2.5);
+      ctx.lineTo(19, -0.5);
+      ctx.moveTo(25, 2.8);
+      ctx.lineTo(24, -1);
+      ctx.stroke();
+      // Cyan dragon eye and fang.
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(24, 5, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(24, 5, 1, 1);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(26, 8, 2, 1);
+      // Starlight sparks around the crest.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(8, 3, 2, 1);
+      ctx.fillRect(8, 2, 1, 3);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(30, 12, 1, 3);
+      ctx.fillRect(29, 13, 3, 1);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(14, 18, 1, 1);
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.9)';
+      ctx.fillRect(11, 20, 1, 1);
+      return canvas;
+    }
+
+    if (itemId === 'pygmy_necklace') {
+      // Jade pendant aura.
+      const glow = ctx.createRadialGradient(16, 24, 1, 16, 24, 12);
+      glow.addColorStop(0, 'rgba(220, 252, 231, 0.6)');
+      glow.addColorStop(0.5, 'rgba(34, 197, 94, 0.28)');
+      glow.addColorStop(1, 'rgba(20, 83, 45, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(16, 24, 12, 0, Math.PI * 2);
+      ctx.fill();
+      // Braided tribal cord.
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(16, 8, 12, Math.PI * 0.12, Math.PI * 0.88);
+      ctx.stroke();
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(16, 8, 12, Math.PI * 0.12, Math.PI * 0.88);
+      ctx.stroke();
+      // Alternating golden and emerald beads along the cord.
+      for (let i = 0; i <= 12; i += 1) {
+        const angle = Math.PI * (0.12 + (0.76 * i) / 12);
+        const bx = 16 + Math.cos(angle) * 12;
+        const by = 8 + Math.sin(angle) * 12;
+        const isEmerald = i % 2 === 1;
+        ctx.fillStyle = isEmerald ? '#166534' : '#92400e';
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = isEmerald ? '#4ade80' : '#facc15';
+        ctx.beginPath();
+        ctx.arc(bx - 0.4, by - 0.4, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fefce8';
+        ctx.fillRect(bx - 1, by - 1, 1, 1);
+      }
+      // Golden hanger and tribal side fangs.
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(15, 19, 2, 3);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(15, 19, 1, 2);
+      ctx.fillStyle = '#d97706';
+      ctx.beginPath();
+      ctx.moveTo(10, 22);
+      ctx.lineTo(13, 23);
+      ctx.lineTo(12, 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(22, 22);
+      ctx.lineTo(19, 23);
+      ctx.lineTo(20, 26);
+      ctx.closePath();
+      ctx.fill();
+      // Faceted glowing jade pendant.
+      ctx.fillStyle = '#14532d';
+      ctx.beginPath();
+      ctx.moveTo(16, 19);
+      ctx.lineTo(21, 24);
+      ctx.lineTo(16, 30);
+      ctx.lineTo(11, 24);
+      ctx.closePath();
+      ctx.fill();
+      const jade = ctx.createLinearGradient(11, 19, 21, 30);
+      jade.addColorStop(0, '#bbf7d0');
+      jade.addColorStop(0.4, '#4ade80');
+      jade.addColorStop(1, '#15803d');
+      ctx.fillStyle = jade;
+      ctx.beginPath();
+      ctx.moveTo(16, 20);
+      ctx.lineTo(20, 24);
+      ctx.lineTo(16, 29);
+      ctx.lineTo(12, 24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(16, 20);
+      ctx.lineTo(20, 24);
+      ctx.lineTo(16, 29);
+      ctx.lineTo(12, 24);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(16, 21);
+      ctx.lineTo(18, 24);
+      ctx.lineTo(16, 24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ecfccb';
+      ctx.fillRect(16, 25, 1, 2);
+      return canvas;
+    }
+
+    // The four biome pylons share an ornate pedestal but keep their own
+    // floating faceted crystal colour and glow.
+    const pylonStyles: Record<
+      'forest_pylon' | 'snow_pylon' | 'desert_pylon' | 'jungle_pylon',
+      { color: string; light: string; bright: string; glow: string }
+    > = {
+      forest_pylon: {
+        color: '#22c55e',
+        light: '#86efac',
+        bright: '#dcfce7',
+        glow: 'rgba(34, 197, 94, 0.34)',
+      },
+      snow_pylon: {
+        color: '#38bdf8',
+        light: '#7dd3fc',
+        bright: '#e0f2fe',
+        glow: 'rgba(56, 189, 248, 0.34)',
+      },
+      desert_pylon: {
+        color: '#f59e0b',
+        light: '#fbbf24',
+        bright: '#fef3c7',
+        glow: 'rgba(245, 158, 11, 0.34)',
+      },
+      jungle_pylon: {
+        color: '#84cc16',
+        light: '#bef264',
+        bright: '#ecfccb',
+        glow: 'rgba(132, 204, 22, 0.34)',
+      },
+    };
+    const style = pylonStyles[itemId];
+    // Crystal halo.
+    const crystalGlow = ctx.createRadialGradient(16, 7, 1, 16, 7, 14);
+    crystalGlow.addColorStop(0, style.bright);
+    crystalGlow.addColorStop(0.35, style.glow);
+    crystalGlow.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = crystalGlow;
+    ctx.beginPath();
+    ctx.arc(16, 7, 14, 0, Math.PI * 2);
+    ctx.fill();
+    // Carved stone pedestal: wide foot, stepped plinth and runed column.
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(16, 29.5, 12, 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(3, 26, 26, 4);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(4, 26, 24, 3);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(5, 26, 22, 1);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(6, 23, 20, 3);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(7, 23, 18, 2);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(8, 23, 16, 1);
+    const column = ctx.createLinearGradient(11, 13, 21, 24);
+    column.addColorStop(0, '#94a3b8');
+    column.addColorStop(0.45, '#64748b');
+    column.addColorStop(1, '#334155');
+    ctx.fillStyle = column;
+    ctx.fillRect(12, 13, 8, 10);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(12, 13, 2, 10);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(19, 13, 1, 10);
+    // Golden rune carved into the column.
+    ctx.fillStyle = style.light;
+    ctx.fillRect(15, 16, 2, 5);
+    ctx.fillRect(13, 17, 2, 1);
+    ctx.fillRect(17, 19, 2, 1);
+    ctx.fillStyle = style.bright;
+    ctx.fillRect(15, 16, 1, 1);
+    // Ornate capital the crystal floats above.
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(9, 11, 14, 3);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(10, 11, 12, 2);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(11, 11, 10, 1);
+    ctx.fillStyle = style.color;
+    ctx.fillRect(14, 11, 4, 1);
+    // Floating faceted crystal.
+    ctx.fillStyle = style.color;
+    ctx.beginPath();
+    ctx.moveTo(16, 0);
+    ctx.lineTo(23, 7);
+    ctx.lineTo(16, 15);
+    ctx.lineTo(9, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = style.bright;
+    ctx.beginPath();
+    ctx.moveTo(16, 1);
+    ctx.lineTo(15, 7);
+    ctx.lineTo(10, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = style.light;
+    ctx.beginPath();
+    ctx.moveTo(16, 1);
+    ctx.lineTo(22, 7);
+    ctx.lineTo(16, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+    ctx.beginPath();
+    ctx.moveTo(16, 8);
+    ctx.lineTo(22, 7);
+    ctx.lineTo(16, 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.8)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(16, 0);
+    ctx.lineTo(23, 7);
+    ctx.lineTo(16, 15);
+    ctx.lineTo(9, 7);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.strokeStyle = style.bright;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(16, 1);
+    ctx.lineTo(16, 14);
+    ctx.stroke();
+    // Crisp sparkles orbiting the crystal.
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(7, 3, 2, 1);
+    ctx.fillRect(7, 2, 1, 3);
+    ctx.fillStyle = style.bright;
+    ctx.fillRect(25, 9, 1, 2);
+    ctx.fillRect(24, 10, 3, 1);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.fillRect(12, 4, 1, 1);
+    return canvas;
   }
 
   /**

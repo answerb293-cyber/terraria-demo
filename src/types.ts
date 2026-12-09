@@ -161,7 +161,16 @@ export type ItemId =
   | 'vampire_knives'
   | 'shadowflame_knife'
   | 'influx_waver'
-  | 'cosmic_car_key';
+  | 'cosmic_car_key'
+  // v1.2.0 Summoner Minions & Biome Pylons
+  | 'slime_staff'
+  | 'optic_staff'
+  | 'stardust_dragon_staff'
+  | 'pygmy_necklace'
+  | 'forest_pylon'
+  | 'snow_pylon'
+  | 'desert_pylon'
+  | 'jungle_pylon';
 
 export type ItemCategory =
   | 'block'
@@ -826,7 +835,8 @@ export type ProjectileKind =
   | 'martian_laser'
   | 'vampire_knife'
   | 'shadowflame_dagger'
-  | 'influx_beam';
+  | 'influx_beam'
+  | 'minion_laser';
 
 export interface ProjectileEntity {
   id: number;
@@ -923,6 +933,34 @@ export interface InvasionState {
   clearedCounts: Record<InvasionKind, number>;
 }
 
+export type MinionKind = 'baby_slime' | 'mini_twins' | 'stardust_dragon';
+
+export interface MinionEntity {
+  id: number;
+  kind: MinionKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  width: number;
+  height: number;
+  damage: number;
+  facing: 1 | -1;
+  onGround: boolean;
+  attackCooldown: number;
+  animTimer: number;
+  trail?: Array<{ x: number; y: number }>;
+}
+
+export type PylonBiome = 'forest' | 'snow' | 'desert' | 'jungle';
+
+export interface PylonNode {
+  biome: PylonBiome;
+  tx: number;
+  ty: number;
+  name: string;
+}
+
 export interface GameState {
   world: WorldData;
   player: PlayerState;
@@ -974,4 +1012,7 @@ export interface GameState {
   fishingBobber?: FishingBobberState | null;
   weather?: WeatherState;
   invasion?: InvasionState;
+  minions?: MinionEntity[];
+  pylons?: PylonNode[];
+  pylonOpen?: boolean;
 }

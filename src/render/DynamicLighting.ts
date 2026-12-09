@@ -1,6 +1,13 @@
 import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
 import { TileType, WallType } from '../types';
-import type { GameState, ItemId, PlayerState, ProjectileKind } from '../types';
+import type {
+  GameState,
+  ItemId,
+  MinionKind,
+  PlayerState,
+  ProjectileKind,
+  PylonBiome,
+} from '../types';
 import { computeParallaxWeights } from './parallax';
 
 export interface LightEmitterTile {
@@ -53,6 +60,12 @@ type GlowSpriteKey =
   | 'solar_wings'
   | 'zenith'
   | 'phantasmal'
+  | 'stardust'
+  | 'twins_minion'
+  | 'pylon_forest'
+  | 'pylon_snow'
+  | 'pylon_desert'
+  | 'pylon_jungle'
   | 'treasure';
 
 const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
@@ -163,6 +176,42 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
     { offset: 0.72, color: 'rgba(13, 148, 136, 0.16)' },
     { offset: 1, color: 'rgba(15, 118, 110, 0)' },
   ],
+  stardust: [
+    { offset: 0, color: 'rgba(254, 252, 232, 0.90)' },
+    { offset: 0.3, color: 'rgba(56, 189, 248, 0.58)' },
+    { offset: 0.66, color: 'rgba(253, 224, 71, 0.22)' },
+    { offset: 1, color: 'rgba(14, 116, 144, 0)' },
+  ],
+  twins_minion: [
+    { offset: 0, color: 'rgba(255, 228, 230, 0.86)' },
+    { offset: 0.34, color: 'rgba(239, 68, 68, 0.48)' },
+    { offset: 0.68, color: 'rgba(74, 222, 128, 0.18)' },
+    { offset: 1, color: 'rgba(20, 83, 45, 0)' },
+  ],
+  pylon_forest: [
+    { offset: 0, color: 'rgba(220, 252, 231, 0.78)' },
+    { offset: 0.4, color: 'rgba(34, 197, 94, 0.38)' },
+    { offset: 0.76, color: 'rgba(21, 128, 61, 0.12)' },
+    { offset: 1, color: 'rgba(21, 128, 61, 0)' },
+  ],
+  pylon_snow: [
+    { offset: 0, color: 'rgba(224, 242, 254, 0.80)' },
+    { offset: 0.4, color: 'rgba(56, 189, 248, 0.38)' },
+    { offset: 0.76, color: 'rgba(2, 132, 199, 0.12)' },
+    { offset: 1, color: 'rgba(2, 132, 199, 0)' },
+  ],
+  pylon_desert: [
+    { offset: 0, color: 'rgba(254, 243, 199, 0.82)' },
+    { offset: 0.4, color: 'rgba(245, 158, 11, 0.40)' },
+    { offset: 0.76, color: 'rgba(180, 83, 9, 0.12)' },
+    { offset: 1, color: 'rgba(180, 83, 9, 0)' },
+  ],
+  pylon_jungle: [
+    { offset: 0, color: 'rgba(236, 252, 203, 0.80)' },
+    { offset: 0.4, color: 'rgba(132, 204, 22, 0.38)' },
+    { offset: 0.76, color: 'rgba(77, 124, 15, 0.12)' },
+    { offset: 1, color: 'rgba(77, 124, 15, 0)' },
+  ],
   treasure: [
     { offset: 0, color: 'rgba(254, 240, 138, 0.52)' },
     { offset: 0.45, color: 'rgba(245, 158, 11, 0.22)' },
@@ -245,6 +294,47 @@ function drawGlowStamp(
 function getHeldItemId(player: PlayerState): ItemId | null {
   const slot = player.inventory[player.selectedSlot];
   return slot ? slot.itemId : null;
+}
+
+function getPylonGlowKey(biome: PylonBiome): GlowSpriteKey {
+  switch (biome) {
+    case 'snow':
+      return 'pylon_snow';
+    case 'desert':
+      return 'pylon_desert';
+    case 'jungle':
+      return 'pylon_jungle';
+    case 'forest':
+    default:
+      return 'pylon_forest';
+  }
+}
+
+function getPylonItemBiome(itemId: ItemId | null): PylonBiome | null {
+  switch (itemId) {
+    case 'forest_pylon':
+      return 'forest';
+    case 'snow_pylon':
+      return 'snow';
+    case 'desert_pylon':
+      return 'desert';
+    case 'jungle_pylon':
+      return 'jungle';
+    default:
+      return null;
+  }
+}
+
+function getMinionGlowKey(kind: MinionKind): GlowSpriteKey {
+  switch (kind) {
+    case 'stardust_dragon':
+      return 'stardust';
+    case 'mini_twins':
+      return 'twins_minion';
+    case 'baby_slime':
+    default:
+      return 'muramasa';
+  }
 }
 
 function hasSolarWingsEquipped(player: PlayerState): boolean {
@@ -424,6 +514,43 @@ function getHeldItemLightSpec(
         bloomRadius: swinging ? 74 : 56,
         bloomAlpha: swinging ? 0.78 : 0.54,
       };
+    case 'stardust_dragon_staff':
+      return {
+        radius: swinging ? 9.4 : 8.0,
+        strength: swinging ? 0.98 : 0.90,
+        sprite: 'stardust',
+        bloomRadius: swinging ? 100 : 82,
+        bloomAlpha: swinging ? 0.86 : 0.62,
+      };
+    case 'optic_staff':
+      return {
+        radius: swinging ? 7.4 : 6.2,
+        strength: swinging ? 0.94 : 0.82,
+        sprite: 'laser_red',
+        bloomRadius: swinging ? 78 : 60,
+        bloomAlpha: swinging ? 0.74 : 0.52,
+      };
+    case 'slime_staff':
+      return {
+        radius: swinging ? 6.4 : 5.4,
+        strength: swinging ? 0.86 : 0.74,
+        sprite: 'muramasa',
+        bloomRadius: swinging ? 65 : 50,
+        bloomAlpha: swinging ? 0.62 : 0.44,
+      };
+    case 'forest_pylon':
+    case 'snow_pylon':
+    case 'desert_pylon':
+    case 'jungle_pylon': {
+      const biome = getPylonItemBiome(itemId);
+      return {
+        radius: swinging ? 7.2 : 6.0,
+        strength: swinging ? 0.92 : 0.80,
+        sprite: biome ? getPylonGlowKey(biome) : 'pylon_forest',
+        bloomRadius: swinging ? 104 : 86,
+        bloomAlpha: swinging ? 0.70 : 0.50,
+      };
+    }
     default:
       return null;
   }
@@ -584,6 +711,13 @@ const PROJ_SPEC_INFLUX_BEAM: DynamicLightBloomSpec = {
   bloomRadius: 72,
   bloomAlpha: 0.90,
 };
+const PROJ_SPEC_MINION_LASER: DynamicLightBloomSpec = {
+  radius: 4.8,
+  strength: 0.88,
+  sprite: 'laser_red',
+  bloomRadius: 48,
+  bloomAlpha: 0.72,
+};
 
 function getProjectileLightSpec(
   kind: ProjectileKind | undefined,
@@ -635,6 +769,8 @@ function getProjectileLightSpec(
       return PROJ_SPEC_SHADOWFLAME_DAGGER;
     case 'influx_beam':
       return PROJ_SPEC_INFLUX_BEAM;
+    case 'minion_laser':
+      return PROJ_SPEC_MINION_LASER;
     default:
       return null;
   }
@@ -779,6 +915,50 @@ function collectDynamicLights(
       startTy,
       endTy,
     );
+  }
+
+  // Active summoned minions each carry a soft biome-tinted aura.
+  const minions = state.minions;
+  if (minions) {
+    for (let i = 0; i < minions.length && count < MAX_DYNAMIC_LIGHTS; i += 1) {
+      const minion = minions[i];
+      const auraRadius =
+        minion.kind === 'stardust_dragon'
+          ? 96 / TILE_SIZE
+          : minion.kind === 'mini_twins'
+            ? 68 / TILE_SIZE
+            : 48 / TILE_SIZE;
+      count = pushDynamicLight(
+        count,
+        (minion.x + minion.width * 0.5) / TILE_SIZE,
+        (minion.y + minion.height * 0.5) / TILE_SIZE,
+        auraRadius,
+        minion.kind === 'stardust_dragon' ? 0.92 : 0.78,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+  }
+
+  // Placed biome pylon crystals glow warmly within the visible region.
+  const pylons = state.pylons;
+  if (pylons) {
+    for (let i = 0; i < pylons.length && count < MAX_DYNAMIC_LIGHTS; i += 1) {
+      const pylon = pylons[i];
+      count = pushDynamicLight(
+        count,
+        (pylon.tx * TILE_SIZE + 8) / TILE_SIZE,
+        (pylon.ty * TILE_SIZE) / TILE_SIZE,
+        125 / TILE_SIZE,
+        0.86,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
   }
 
   // Active lit bombs (fuse spark light) if budget remains
@@ -1198,7 +1378,51 @@ export function renderColoredLightBlooms(
     }
   }
 
-  // 4. Lit bomb fuse sparks
+  // 4. Summoned minion auras (stardust, twin eyes, baby slime)
+  const minions = state.minions;
+  if (minions) {
+    for (let i = 0; i < minions.length; i += 1) {
+      const minion = minions[i];
+      const mx = minion.x + minion.width * 0.5;
+      const my = minion.y + minion.height * 0.5;
+      if (hasCamBounds && (mx < minX || mx > maxX || my < minY || my > maxY)) {
+        continue;
+      }
+      const pulse = 0.5 + 0.5 * Math.sin(tSec * 4.2 + minion.id * 1.6);
+      const glowKey = getMinionGlowKey(minion.kind);
+      if (minion.kind === 'stardust_dragon') {
+        drawGlowStamp(ctx, glowKey, mx, my, 96 + pulse * 12, 0.66 + pulse * 0.14);
+      } else if (minion.kind === 'mini_twins') {
+        drawGlowStamp(ctx, glowKey, mx, my, 68 + pulse * 9, 0.56 + pulse * 0.12);
+      } else {
+        drawGlowStamp(ctx, glowKey, mx, my, 48 + pulse * 7, 0.44 + pulse * 0.10);
+      }
+    }
+  }
+
+  // 5. Placed biome pylon crystals
+  const pylons = state.pylons;
+  if (pylons) {
+    for (let i = 0; i < pylons.length; i += 1) {
+      const pylon = pylons[i];
+      const px = pylon.tx * TILE_SIZE + 8;
+      const py = pylon.ty * TILE_SIZE;
+      if (hasCamBounds && (px < minX || px > maxX || py < minY || py > maxY)) {
+        continue;
+      }
+      const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.1 + pylon.tx * 0.7 + pylon.ty * 0.9);
+      drawGlowStamp(
+        ctx,
+        getPylonGlowKey(pylon.biome),
+        px,
+        py,
+        125 + pulse * 14,
+        0.52 + pulse * 0.18,
+      );
+    }
+  }
+
+  // 6. Lit bomb fuse sparks
   const bombs = state.bombs;
   if (bombs) {
     for (let i = 0; i < bombs.length; i += 1) {

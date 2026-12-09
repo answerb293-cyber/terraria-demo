@@ -80,6 +80,8 @@ import {
   drawInvasionSkyEffect,
   drawUfoMount,
 } from '../systems/InvasionSystem';
+import { drawMinions } from '../systems/MinionSystem';
+import { drawPylons } from '../systems/PylonSystem';
 
 interface Star {
   x: number;
@@ -273,12 +275,14 @@ export class GameRenderer {
     this.drawWorldTiles(state);
     this.drawHover(state, mouseWorldX, mouseWorldY);
     this.drawDrops(state, now);
+    drawPylons(this.ctx, state, now);
     this.drawEnemies(state, now);
     this.drawNpcs(state, now);
     this.drawBombs(state, now);
     this.drawProjectiles(state);
     drawGrappleHook(this.ctx, state);
     this.drawPlayer(state);
+    drawMinions(this.ctx, state, now);
     this.drawFishingBobber(state, now);
     this.drawBoss(state);
     this.drawKingSlime(state);
@@ -3200,7 +3204,13 @@ export class GameRenderer {
       const size =
         selected.itemId === 'zenith'
           ? 31
-          : selected.itemId === 'influx_waver'
+          : selected.itemId === 'stardust_dragon_staff'
+            ? 27
+            : selected.itemId === 'optic_staff'
+              ? 24
+              : selected.itemId === 'slime_staff'
+                ? 22
+                : selected.itemId === 'influx_waver'
             ? 29
             : selected.itemId === 'terra_blade'
             ? 29
@@ -3233,7 +3243,11 @@ export class GameRenderer {
                     selected.itemId === 'molten_bow' ||
                     selected.itemId === 'star_staff' ||
                     selected.itemId === 'demonite_pickaxe' ||
-                    selected.itemId === 'mythril_pickaxe'
+                    selected.itemId === 'mythril_pickaxe' ||
+                    selected.itemId === 'forest_pylon' ||
+                    selected.itemId === 'snow_pylon' ||
+                    selected.itemId === 'desert_pylon' ||
+                    selected.itemId === 'jungle_pylon'
                   ? 18
                   : item.category === 'block'
                     ? 8

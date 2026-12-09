@@ -716,7 +716,7 @@ function killEnemy(
   onInvasionEnemyKilled(state, enemy.kind, callbacks);
 }
 
-function hurtEnemy(
+export function hurtEnemy(
   state: GameState,
   enemy: EnemyEntity,
   damage: number,
@@ -1837,7 +1837,8 @@ export function updateProjectiles(
       projectile.kind === 'ice_bolt' ||
       projectile.kind === 'vampire_knife' ||
       projectile.kind === 'shadowflame_dagger' ||
-      projectile.kind === 'influx_beam';
+      projectile.kind === 'influx_beam' ||
+      projectile.kind === 'minion_laser';
     const isPiercing = projectile.kind === 'zenith_blade';
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
