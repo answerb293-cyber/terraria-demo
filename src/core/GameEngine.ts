@@ -22,6 +22,11 @@ import { isEntityInActiveSimulation } from '../world/ChunkManager';
 import { GameRenderer } from '../render/Renderer';
 import { SpriteAtlas } from '../render/SpriteAtlas';
 import { getFootstepDustSpec } from '../render/AmbientEffects';
+import {
+  getTileDebrisColor,
+  isAimedWeaponItem,
+  updateSlashArcs,
+} from '../render/WeaponCombatVfx';
 import { computeEntitySubmersion } from '../render/WaterVisuals';
 import {
   addItem,
@@ -206,6 +211,27 @@ import { InputManager } from './Input';
 
 const FIXED_DELTA = 1 / 60;
 const START_DAY_TIME = 0.26;
+
+/** Bright spell/fire/crit hues that should cast a local glow. */
+const LUMINOUS_PARTICLE_COLORS: ReadonlySet<string> = new Set([
+  '#fff4b8',
+  '#ff7b1a',
+  '#f2c2ff',
+  '#9b30ff',
+  '#d9fff0',
+  '#2ce8a2',
+  '#ffe45e',
+  '#ff5ca8',
+  '#33c6ff',
+  '#ffe38c',
+  '#ff8533',
+  '#fde047',
+  '#fef08a',
+  '#fb923c',
+  '#38bdf8',
+  '#a855f7',
+  '#f472b6',
+]);
 const NIGHT_TIME = 0.74;
 const DROP_LIFETIME = 120;
 const MAGNET_RADIUS = 48;
@@ -305,8 +331,14 @@ export class GameEngine {
     onSpawnParticle: (x: number, y: number, color: string, count: number) => {
       this.spawnParticles(x, y, color, count, 0.9);
     },
-    onFloatingText: (x: number, y: number, text: string, color: string) => {
-      this.addFloatingText(x, y, text, color);
+    onFloatingText: (
+      x: number,
+      y: number,
+      text: string,
+      color: string,
+      isCrit?: boolean,
+    ) => {
+      this.addFloatingText(x, y, text, color, isCrit);
     },
     onStatusMessage: (message: string) => {
       this.setStatus(message, 1.8);
@@ -696,6 +728,9 @@ export class GameEngine {
       mountedSlime: false,
       mountedUfo: false,
       buffs: createInitialBuffs(),
+      recoilTimer: 0,
+      recoilDuration: 0.12,
+      aimAngle: 0,
     };
 
     const boss: GameState['boss'] = {
@@ -750,6 +785,7 @@ export class GameEngine {
       projectiles: [],
       particles: [],
       floatingTexts: [],
+      slashArcs: [],
       time: {
         dayTime,
         dayCount: 1,
@@ -1310,6 +1346,15 @@ export class GameEngine {
 
     this.updateMouseWorld();
     this.updatePlayer(dt);
+    const aimPlayer = this.state.player;
+    aimPlayer.aimAngle = Math.atan2(
+      this.mouseWorldY - (aimPlayer.y + 11),
+      this.mouseWorldX - (aimPlayer.x + aimPlayer.width / 2),
+    );
+    aimPlayer.recoilTimer = Math.max(0, (aimPlayer.recoilTimer ?? 0) - dt);
+    if (this.state.slashArcs && this.state.slashArcs.length > 0) {
+      updateSlashArcs(this.state.slashArcs, dt);
+    }
     this.updateSlimeMountStomp();
     this.updateActions(dt);
     updateFishingBobber(this.state, dt, this.fishingCallbacks);
@@ -1960,6 +2005,9 @@ export class GameEngine {
             this.mouseWorldY,
             this.combatCallbacks,
           );
+          if (selected && isAimedWeaponItem(selected.itemId)) {
+            this.kickWeaponRecoil();
+          }
         }
         return;
       case 'block':
@@ -1981,7 +2029,11 @@ export class GameEngine {
             this.mouseWorldY,
             this.combatCallbacks,
           );
-          if (!fired) {
+          if (fired) {
+            if (selected && isAimedWeaponItem(selected.itemId)) {
+              this.kickWeaponRecoil();
+            }
+          } else {
             player.useCooldown = 0.35;
           }
         }
@@ -1989,12 +2041,18 @@ export class GameEngine {
       case 'magic':
         player.miningTarget = null;
         if (leftHeld) {
-          castMagicWeapon(
-            this.state,
-            this.mouseWorldX,
-            this.mouseWorldY,
-            this.combatCallbacks,
-          );
+          if (
+            castMagicWeapon(
+              this.state,
+              this.mouseWorldX,
+              this.mouseWorldY,
+              this.combatCallbacks,
+            ) &&
+            selected &&
+            isAimedWeaponItem(selected.itemId)
+          ) {
+            this.kickWeaponRecoil();
+          }
         }
         return;
       case 'consumable':
@@ -2118,6 +2176,9 @@ export class GameEngine {
             this.lightDirty = true;
             player.useCooldown = 0.4;
           }
+          if (selected && isAimedWeaponItem(selected.itemId)) {
+            this.kickWeaponRecoil();
+          }
         }
         return;
       case 'armor':
@@ -2182,6 +2243,9 @@ export class GameEngine {
               consumeItem: true,
             });
           }
+          if (selected && isAimedWeaponItem(selected.itemId)) {
+            this.kickWeaponRecoil();
+          }
         }
         return;
       case 'pickaxe': {
@@ -2204,6 +2268,12 @@ export class GameEngine {
         this.updateMining(dt);
         return;
     }
+  }
+
+  private kickWeaponRecoil(): void {
+    const player = this.state.player;
+    player.recoilTimer = 0.12;
+    player.recoilDuration = 0.12;
   }
 
   private hasEnemyNearby(radius: number): boolean {
@@ -2587,6 +2657,14 @@ export class GameEngine {
         3,
         0.8,
       );
+      this.spawnMiningDebris(
+        tile,
+        tx * TILE_SIZE + TILE_SIZE / 2,
+        ty * TILE_SIZE + TILE_SIZE / 2,
+        player.x + player.width / 2,
+        player.y + player.height / 2,
+        3 + Math.floor(Math.random() * 3),
+      );
     }
 
     if (target.progress >= 1) {
@@ -2708,6 +2786,43 @@ export class GameEngine {
     );
   }
 
+  /**
+   * Directional pixel debris: chunks spray out of the block back toward the
+   * miner with a lively upward fan, then tumble under heavy gravity.
+   */
+  private spawnMiningDebris(
+    tile: TileType,
+    tileCenterX: number,
+    tileCenterY: number,
+    fromX: number,
+    fromY: number,
+    count: number,
+  ): void {
+    const particles = this.state.particles;
+    const color = getTileDebrisColor(tile);
+    const baseAngle = Math.atan2(fromY - tileCenterY, fromX - tileCenterX);
+    for (let index = 0; index < count; index += 1) {
+      const angle = baseAngle + (Math.random() - 0.5) * 1.15;
+      const speed = 80 + Math.random() * 150;
+      const life = 0.34 + Math.random() * 0.42;
+      particles.push({
+        x: tileCenterX + (Math.random() * 2 - 1) * 4,
+        y: tileCenterY + (Math.random() * 2 - 1) * 4,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 70 - Math.random() * 110,
+        color,
+        size: Math.random() > 0.5 ? 4 : 2,
+        life,
+        maxLife: life,
+        gravity: 340,
+        drag: 0.91 + Math.random() * 0.04,
+      });
+    }
+    if (particles.length > 520) {
+      particles.splice(0, particles.length - 520);
+    }
+  }
+
   private breakTile(tx: number, ty: number): void {
     const state = this.state;
     const world = state.world;
@@ -2743,6 +2858,14 @@ export class GameEngine {
       this.tileColor(tile),
       9,
       1,
+    );
+    this.spawnMiningDebris(
+      tile,
+      tx * TILE_SIZE + TILE_SIZE / 2,
+      ty * TILE_SIZE + TILE_SIZE / 2,
+      state.player.x + state.player.width / 2,
+      state.player.y + state.player.height / 2,
+      3 + Math.floor(Math.random() * 3),
     );
 
     if (tile === TileType.TreeTrunk) {
@@ -2970,6 +3093,12 @@ export class GameEngine {
         particles.splice(index, 1);
         continue;
       }
+      const drag = particle.drag;
+      if (drag !== undefined && drag > 0 && drag < 1) {
+        const damping = Math.pow(drag, dt * 60);
+        particle.vx *= damping;
+        particle.vy *= damping;
+      }
       particle.vy += particle.gravity * dt;
       particle.x += particle.vx * dt;
       particle.y += particle.vy * dt;
@@ -2981,6 +3110,8 @@ export class GameEngine {
     for (let index = texts.length - 1; index >= 0; index -= 1) {
       const text = texts[index];
       text.life -= dt;
+      text.x += (text.vx ?? 0) * dt;
+      text.vy += (text.gravity ?? 0) * dt;
       text.y += text.vy * dt;
       if (text.life <= 0) {
         texts.splice(index, 1);
@@ -3080,6 +3211,7 @@ export class GameEngine {
     power: number,
   ): void {
     const particles = this.state.particles;
+    const luminous = LUMINOUS_PARTICLE_COLORS.has(color.toLowerCase());
     for (let index = 0; index < count; index += 1) {
       const life = 0.35 + Math.random() * 0.5;
       particles.push({
@@ -3092,6 +3224,8 @@ export class GameEngine {
         life,
         maxLife: life,
         gravity: 420,
+        drag: 0.89 + Math.random() * 0.07,
+        emitsLight: luminous,
       });
     }
     if (particles.length > 520) {
@@ -3099,17 +3233,42 @@ export class GameEngine {
     }
   }
 
-  private addFloatingText(x: number, y: number, text: string, color: string): void {
+  private addFloatingText(
+    x: number,
+    y: number,
+    text: string,
+    color: string,
+    isCrit = false,
+  ): void {
     const texts = this.state.floatingTexts;
-    texts.push({
-      x,
-      y,
-      vy: -24,
-      text,
-      color,
-      life: 1,
-      maxLife: 1,
-    });
+    const isDamageNumber = isCrit || /^-?\d+$/.test(text.trim());
+    if (isDamageNumber) {
+      const maxLife = isCrit ? 0.95 : 0.8;
+      texts.push({
+        x,
+        y,
+        vx: (Math.random() - 0.5) * (isCrit ? 76 : 56),
+        vy: isCrit ? -92 : -68,
+        text,
+        color,
+        life: maxLife,
+        maxLife,
+        gravity: 195,
+        isCrit,
+        scale: isCrit ? 1.3 : 1.0,
+      });
+    } else {
+      // Status/utility text (heals, housing, buffs) keeps drifting gently up.
+      texts.push({
+        x,
+        y,
+        vy: -24,
+        text,
+        color,
+        life: 1,
+        maxLife: 1,
+      });
+    }
     if (texts.length > 40) {
       texts.splice(0, texts.length - 40);
     }

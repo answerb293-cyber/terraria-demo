@@ -6,7 +6,6 @@ import {
 } from './ZenithVfx';
 
 const TAU = Math.PI * 2;
-const HALF_PI = Math.PI * 0.5;
 
 function clamp01(value: number): number {
   return value < 0 ? 0 : value > 1 ? 1 : value;
@@ -4950,76 +4949,76 @@ export function drawEnhancedParticles(
   }
 
   ctx.save();
+  // 16-bit hard edges: never let the canvas resample our particle blocks.
+  ctx.imageSmoothingEnabled = false;
   let hasGlow = false;
 
-  // Pass 1: Crisp pixel-block debris particles (dirt, stone, wood, grass, ore)
+  // Pass 1: Crisp opaque pixel debris dust (dirt, stone, wood, grass, ore).
+  // Every mote is a hard 2x2 or 4x4 block, snapped to whole-pixel coordinates.
+  ctx.globalCompositeOperation = 'source-over';
   for (let i = 0; i < count; i += 1) {
     const p = particles[i];
     if (p.life <= 0) {
       continue;
     }
-    if (getGlowSpec(p.color) !== null) {
+    const spec = getGlowSpec(p.color);
+    if (p.emitsLight === true || spec !== null) {
       hasGlow = true;
       continue;
     }
 
     const ratio = clamp01(p.life / Math.max(0.001, p.maxLife));
     const smoothAlpha = ratio < 0.25 ? ratio * 4 : 1;
-    const scale = 0.45 + 0.55 * Math.sqrt(ratio);
-    const drawSize = Math.max(1, Math.round(p.size * scale * 10) / 10);
-    const px = Math.round(p.x - drawSize * 0.5);
-    const py = Math.round(p.y - drawSize * 0.5);
+    const blockSize = p.size >= 3.0 && ratio > 0.3 ? 4 : 2;
+    const px = Math.round(p.x - blockSize * 0.5);
+    const py = Math.round(p.y - blockSize * 0.5);
 
     ctx.globalAlpha = smoothAlpha * 0.95;
     ctx.fillStyle = p.color;
-    ctx.fillRect(px, py, drawSize, drawSize);
+    ctx.fillRect(px, py, blockSize, blockSize);
 
-    // Subtle crisp top-left pixel highlight for larger debris chunks
-    if (drawSize >= 2.6) {
-      ctx.globalAlpha = smoothAlpha * 0.22;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px, py, drawSize * 0.5, 1);
+    // Carve the chunk: one crisp top-left highlight and bottom-right shade pixel.
+    if (blockSize === 4) {
+      ctx.globalAlpha = smoothAlpha * 0.95;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.fillRect(px, py, 1, 1);
+
+      ctx.fillStyle = 'rgba(10, 14, 24, 0.30)';
+      ctx.fillRect(px + blockSize - 1, py + blockSize - 1, 1, 1);
     }
   }
 
-  // Pass 2: Additive soft-bloom glowing sparks & energy particles
+  // Pass 2: Additive glowing magic / fire / slash / energy pixel dust.
+  // No arcs, no anti-aliasing: quantized 4x4 (2x2 when fading) luminous blocks.
   if (hasGlow) {
     ctx.globalCompositeOperation = 'lighter';
+    ctx.imageSmoothingEnabled = false;
     for (let i = 0; i < count; i += 1) {
       const p = particles[i];
       if (p.life <= 0) {
         continue;
       }
       const spec = getGlowSpec(p.color);
-      if (spec === null) {
+      if (p.emitsLight !== true && spec === null) {
         continue;
       }
 
       const ratio = clamp01(p.life / Math.max(0.001, p.maxLife));
       const alpha = Math.pow(ratio, 0.72);
-      const scale = 0.35 + 0.75 * Math.sin(ratio * HALF_PI);
-      const baseSize = Math.max(1.2, p.size * scale);
-      const outerR = baseSize * 2.25;
-      const midR = baseSize * 1.1;
+      const outerSize = ratio < 0.35 ? 2 : 4;
+      const px = Math.round(p.x - outerSize * 0.5);
+      const py = Math.round(p.y - outerSize * 0.5);
 
-      ctx.globalAlpha = alpha;
+      // Outer luminous block in the particle's saturated mid tone.
+      ctx.globalAlpha = alpha * 0.52;
+      ctx.fillStyle = spec?.midStyle ?? p.color;
+      ctx.fillRect(px, py, outerSize, outerSize);
 
-      // Soft outer bloom circle
-      ctx.fillStyle = spec.outerStyle;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, outerR, 0, TAU);
-      ctx.fill();
-
-      // Saturated luminous inner halo
-      ctx.fillStyle = spec.midStyle;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, midR, 0, TAU);
-      ctx.fill();
-
-      // Crisp incandescent pixel core
-      const coreSize = Math.max(1, baseSize * 0.72);
-      ctx.fillStyle = spec.coreStyle;
-      ctx.fillRect(p.x - coreSize * 0.5, p.y - coreSize * 0.5, coreSize, coreSize);
+      // Crisp 2x2 incandescent core centered inside the glow block.
+      const coreOffset = (outerSize - 2) * 0.5;
+      ctx.globalAlpha = alpha * 0.92;
+      ctx.fillStyle = outerSize === 4 ? '#FFFDF5' : '#FFFFFF';
+      ctx.fillRect(px + coreOffset, py + coreOffset, 2, 2);
     }
   }
 

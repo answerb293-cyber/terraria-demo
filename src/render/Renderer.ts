@@ -86,6 +86,12 @@ import {
   drawHeldWeaponAura,
   drawWeaponSwingVfx,
 } from './WeaponVfx';
+import {
+  computeEaseOutSwingAngle,
+  computeRecoilOffset,
+  drawTerrariaSlashArcs,
+  isAimedWeaponItem,
+} from './WeaponCombatVfx';
 import { drawGrappleHook } from '../systems/GrappleSystem';
 import { drawDestroyerBoss, drawDestroyerBossBar } from '../systems/DestroyerSystem';
 import {
@@ -628,6 +634,10 @@ export class GameRenderer {
       worldPass.emitters,
       now,
     );
+
+    // Lingering three-layer additive slash crescents: they sit above the
+    // darkened world and colored blooms, staying crisp even in deep caves.
+    drawTerrariaSlashArcs(this.ctx, state.slashArcs, now);
 
     // Crisp metallic ore/gem glints and water-surface shimmer read on top of
     // the dynamic darkness but stay beneath the spelunker overlay.
@@ -2411,48 +2421,54 @@ export class GameRenderer {
           gfx.aoStrength,
         );
       }
+      const hitWhiteFlash = (enemy.hitFlashTimer ?? 0) > 0;
+      if (hitWhiteFlash) {
+        // Crisp pure-white impact frame for both sprite-backed and procedural
+        // bodies; the enemy's own save/restore pair clears it afterwards.
+        this.ctx.save();
+        this.ctx.filter = 'brightness(8) contrast(2) saturate(0)';
+      }
+
+      let bodyDrawn = false;
       if (drawCavernEnemy(this.ctx, enemy, now)) {
-        this.drawEnemyHealth(enemy);
-        continue;
+        bodyDrawn = true;
+      } else if (drawBiomeMob(this.ctx, enemy, now)) {
+        bodyDrawn = true;
+      } else if (drawInvasionEnemy(this.ctx, enemy, now)) {
+        bodyDrawn = true;
+      } else if (drawHarpyEnemy(this.ctx, enemy, now)) {
+        bodyDrawn = true;
+      } else if (drawCelestialEnemy(this.ctx, enemy, now)) {
+        bodyDrawn = true;
       }
-      if (drawBiomeMob(this.ctx, enemy, now)) {
-        this.drawEnemyHealth(enemy);
-        continue;
+      if (!bodyDrawn) {
+        switch (enemy.kind) {
+          case 'slime':
+            this.drawSlime(enemy, now);
+            break;
+          case 'zombie':
+            this.drawZombie(enemy);
+            break;
+          case 'eye_minion':
+            this.drawEyeMinion(enemy, now);
+            break;
+          case 'eater':
+            this.drawEater(enemy, now);
+            break;
+          case 'ice_slime':
+            this.drawIceSlime(enemy, now);
+            break;
+          case 'antlion':
+            this.drawAntlion(enemy, now);
+            break;
+          case 'hornet':
+            this.drawHornet(enemy, now);
+            break;
+        }
       }
-      if (drawInvasionEnemy(this.ctx, enemy, now)) {
-        this.drawEnemyHealth(enemy);
-        continue;
-      }
-      if (drawHarpyEnemy(this.ctx, enemy, now)) {
-        this.drawEnemyHealth(enemy);
-        continue;
-      }
-      if (drawCelestialEnemy(this.ctx, enemy, now)) {
-        this.drawEnemyHealth(enemy);
-        continue;
-      }
-      switch (enemy.kind) {
-        case 'slime':
-          this.drawSlime(enemy, now);
-          break;
-        case 'zombie':
-          this.drawZombie(enemy);
-          break;
-        case 'eye_minion':
-          this.drawEyeMinion(enemy, now);
-          break;
-        case 'eater':
-          this.drawEater(enemy, now);
-          break;
-        case 'ice_slime':
-          this.drawIceSlime(enemy, now);
-          break;
-        case 'antlion':
-          this.drawAntlion(enemy, now);
-          break;
-        case 'hornet':
-          this.drawHornet(enemy, now);
-          break;
+
+      if (hitWhiteFlash) {
+        this.ctx.restore();
       }
       this.drawEnemyHealth(enemy);
     }
@@ -4157,19 +4173,21 @@ export class GameRenderer {
       const icon = this.atlas.getItemIcon(selected.itemId);
       const item = ITEMS[selected.itemId];
       const walkArmBob = moving ? Math.sin(p.animTimer * 10.5) : 0;
-      const handX = x + (p.facing === 1 ? 10 : 2) + walkArmBob * 1.2 * p.facing;
-      const handY = y + 15 - Math.abs(walkArmBob) * 0.8;
+      const shoulderX = Math.round(x + p.width / 2 + p.facing * 2);
+      const shoulderY = Math.round(y + 11);
+      const aimedWeapon = isAimedWeaponItem(selected.itemId);
+      const aimAngle = aimedWeapon
+        ? (p.aimAngle ?? (p.facing === 1 ? 0 : Math.PI))
+        : 0;
       let angle = p.facing * (0.25 + walkArmBob * 0.16);
       if (p.swingTimer > 0 && p.swingDuration > 0) {
         const progress = clamp01(1 - p.swingTimer / p.swingDuration);
-        angle = p.facing * (-0.85 + Math.sin(progress * Math.PI) * 1.9);
+        // Crisp single-stroke Terraria ease-out arc instead of a sine bounce.
+        angle = computeEaseOutSwingAngle(progress, p.facing);
       } else if (item.category === 'weapon' || item.category === 'pickaxe') {
         angle = p.facing * (0.55 + walkArmBob * 0.14);
       }
       ctx.save();
-      ctx.translate(handX, handY);
-      ctx.scale(p.facing, 1);
-      ctx.rotate(angle * p.facing);
       const size =
         selected.itemId === 'solar_eruption'
           ? 30
@@ -4242,12 +4260,46 @@ export class GameRenderer {
                     : 14;
 
       const weaponNow = performance.now();
-      drawHeldWeaponAura(ctx, selected.itemId, size, weaponNow);
-      if (p.swingTimer > 0 && p.swingDuration > 0) {
-        const swingProgress = clamp01(1 - p.swingTimer / p.swingDuration);
-        drawWeaponSwingVfx(ctx, selected.itemId, size, swingProgress, weaponNow);
+      ctx.imageSmoothingEnabled = false;
+      if (aimedWeapon) {
+        const recoil = computeRecoilOffset(
+          p.recoilTimer ?? 0,
+          p.recoilDuration ?? 0.12,
+          aimAngle,
+          4.5,
+        );
+        // Anchor at the shoulder and kick straight back along the aim ray.
+        ctx.translate(
+          Math.round(shoulderX + recoil.dx),
+          Math.round(shoulderY + recoil.dy),
+        );
+        // The icon points up at rest. Rotate it onto the cursor ray, and mirror
+        // vertically on left-half aims so bows/guns/staves stay right-side-up.
+        if (Math.cos(aimAngle) < 0) {
+          ctx.rotate(aimAngle - Math.PI / 2);
+          ctx.scale(1, -1);
+        } else {
+          ctx.rotate(aimAngle + Math.PI / 2);
+        }
+        drawHeldWeaponAura(ctx, selected.itemId, size, weaponNow);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(icon, -size / 2, -size + 2, size, size);
+      } else {
+        // Shoulder-pivot hold with a subtle integer walking bob.
+        const bob = moving
+          ? Math.round(Math.sin(p.animTimer * 10.5) * 1.2)
+          : 0;
+        ctx.translate(shoulderX, shoulderY + bob);
+        ctx.scale(p.facing, 1);
+        ctx.rotate(angle * p.facing);
+        drawHeldWeaponAura(ctx, selected.itemId, size, weaponNow);
+        if (p.swingTimer > 0 && p.swingDuration > 0) {
+          const swingProgress = clamp01(1 - p.swingTimer / p.swingDuration);
+          drawWeaponSwingVfx(ctx, selected.itemId, size, swingProgress, weaponNow);
+        }
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(icon, -size / 2, -size + 2, size, size);
       }
-      ctx.drawImage(icon, -size / 2, -size + 2, size, size);
       ctx.restore();
     }
 
@@ -7058,15 +7110,27 @@ export class GameRenderer {
   private drawFloatingTexts(state: GameState): void {
     const ctx = this.ctx;
     ctx.textAlign = 'center';
-    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    // Crisp monospace pixel text: no antialiased sans-serif haze.
     for (const text of state.floatingTexts) {
-      const alpha = clamp01(text.life / Math.max(0.001, text.maxLife));
+      const ratio = clamp01(text.life / Math.max(0.001, text.maxLife));
+      const alpha = ratio < 0.35 ? ratio / 0.35 : 1;
+      if (alpha <= 0) {
+        continue;
+      }
+      const isCrit = text.isCrit === true;
+      const fontSize = isCrit
+        ? Math.max(15, Math.round(11 * (text.scale ?? 1.3)))
+        : Math.max(9, Math.round(11 * (text.scale ?? 1)));
+      ctx.font = `bold ${fontSize}px "Consolas", "Cascadia Mono", "Microsoft YaHei", monospace`;
       ctx.globalAlpha = alpha;
+      // 2px near-black pixel outline plus hard integer snapping.
       ctx.lineWidth = 2;
-      ctx.strokeStyle = 'rgba(6, 10, 18, 0.8)';
-      ctx.strokeText(text.text, Math.round(text.x), Math.round(text.y));
+      ctx.strokeStyle = '#090d1a';
+      const screenX = Math.round(text.x);
+      const screenY = Math.round(text.y);
+      ctx.strokeText(text.text, screenX, screenY);
       ctx.fillStyle = text.color;
-      ctx.fillText(text.text, Math.round(text.x), Math.round(text.y));
+      ctx.fillText(text.text, screenX, screenY);
     }
     ctx.globalAlpha = 1;
     ctx.textAlign = 'left';

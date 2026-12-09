@@ -402,6 +402,9 @@ export interface PlayerState {
   mountedUfo?: boolean;
   buffs?: PlayerBuffs;
   spelunkerTimer?: number;
+  recoilTimer?: number;
+  recoilDuration?: number;
+  aimAngle?: number;
 }
 
 export interface DropEntity {
@@ -466,6 +469,7 @@ export interface EnemyEntity {
   onGround: boolean;
   aiTimer: number;
   invulnTimer: number;
+  hitFlashTimer?: number;
 }
 
 export type NpcKind =
@@ -973,6 +977,8 @@ export interface Particle {
   life: number;
   maxLife: number;
   gravity: number;
+  drag?: number;
+  emitsLight?: boolean;
 }
 
 export interface FloatingText {
@@ -983,6 +989,10 @@ export interface FloatingText {
   color: string;
   life: number;
   maxLife: number;
+  vx?: number;
+  gravity?: number;
+  isCrit?: boolean;
+  scale?: number;
 }
 
 export interface GameTime {
@@ -1107,6 +1117,19 @@ export interface ChunkStreamingStats {
   evictedTotal: number;
 }
 
+export type SlashElement = 'fire' | 'shadow' | 'terra' | 'hallowed';
+
+export interface SlashArcEffect {
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  radius: number;
+  element: SlashElement;
+  age: number;
+  maxAge: number;
+  aimAngle: number;
+}
+
 export interface GameState {
   world: WorldData;
   player: PlayerState;
@@ -1165,4 +1188,5 @@ export interface GameState {
   treasureBagsOpened?: number;
   lunarEvent?: LunarEventState;
   chunkStats?: ChunkStreamingStats;
+  slashArcs?: SlashArcEffect[];
 }

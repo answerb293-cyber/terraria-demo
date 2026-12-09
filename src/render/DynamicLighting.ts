@@ -8,6 +8,7 @@ import type {
   PlayerState,
   ProjectileKind,
   PylonBiome,
+  SlashElement,
   WorldData,
 } from '../types';
 import { hasAccessory } from '../systems/InventorySystem';
@@ -18,7 +19,13 @@ import {
   getBiomeAtTile,
   type ParallaxWeights,
 } from './parallax';
-import { hexToRgba, hexToUnitRgb, TERRARIA_PALETTE } from './TerrariaPalette';
+import {
+  hexToRgba,
+  hexToUnitRgb,
+  TERRARIA_PALETTE,
+  type UnitRgb,
+} from './TerrariaPalette';
+import { SLASH_PALETTES } from './WeaponCombatVfx';
 
 /** Shared Terraria palette anchors (resolved once, never per pixel). */
 const TORCH_CORE_HEX = TERRARIA_PALETTE.cavern.lighting.torch_core;
@@ -30,6 +37,30 @@ const FOREST_NIGHT_KEY_RGB = hexToUnitRgb(TERRARIA_PALETTE.forest.lighting.night
 const CAVERN_AMBIENT_DARK_RGB = hexToUnitRgb(
   TERRARIA_PALETTE.cavern.lighting.ambient_dark,
 );
+
+/**
+ * Slash element body colors resolved once at module load, so swinging a blade
+ * never triggers hex parsing inside the per-frame light collection loop.
+ */
+const SLASH_LIGHT_RGB: Readonly<Record<SlashElement, UnitRgb>> = Object.freeze({
+  fire: hexToUnitRgb(SLASH_PALETTES.fire.main),
+  shadow: hexToUnitRgb(SLASH_PALETTES.shadow.main),
+  terra: hexToUnitRgb(SLASH_PALETTES.terra.main),
+  hallowed: hexToUnitRgb(SLASH_PALETTES.hallowed.main),
+});
+
+/** Particle colors are a small fixed set; cache each hex parse exactly once. */
+const particleLightRgbCache = new Map<string, UnitRgb>();
+
+function resolveParticleLightRgb(color: string): UnitRgb {
+  const cached = particleLightRgbCache.get(color);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const resolved = hexToUnitRgb(color);
+  particleLightRgbCache.set(color, resolved);
+  return resolved;
+}
 
 /** Lift the deep night palette into a readable moonlit key tint. */
 const NIGHT_MOONLIGHT_LIFT = 3.1;
@@ -1593,6 +1624,84 @@ function collectDynamicLights(
         endTy,
       );
     }
+  }
+
+  // Active weapon slash arcs briefly flood nearby stone with elemental light.
+  const slashArcs = state.slashArcs;
+  if (slashArcs) {
+    for (let i = 0; i < slashArcs.length && count < MAX_DYNAMIC_LIGHTS; i += 1) {
+      const arc = slashArcs[i];
+      if (arc.age >= arc.maxAge) {
+        continue;
+      }
+      const arcTx = arc.x / TILE_SIZE + arc.facing * 1.1;
+      const arcTy = arc.y / TILE_SIZE;
+      if (
+        arcTx < startTx - 8 ||
+        arcTx > endTx + 8 ||
+        arcTy < startTy - 8 ||
+        arcTy > endTy + 8
+      ) {
+        continue;
+      }
+      const life = clamp01(1 - arc.age / Math.max(0.001, arc.maxAge));
+      const strength = 0.82 * Math.sqrt(life);
+      const arcRgb = SLASH_LIGHT_RGB[arc.element] ?? SLASH_LIGHT_RGB.hallowed;
+      count = pushDynamicLight(
+        count,
+        arcTx,
+        arcTy,
+        Math.max(5.5, (arc.radius / TILE_SIZE) * 2.4),
+        strength,
+        arcRgb.r,
+        arcRgb.g,
+        arcRgb.b,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+  }
+
+  // The newest glowing dust motes each shed a small mote of colored light.
+  const particles = state.particles;
+  let dustLights = 0;
+  for (
+    let i = particles.length - 1;
+    i >= 0 && dustLights < 10 && count < MAX_DYNAMIC_LIGHTS;
+    i -= 1
+  ) {
+    const particle = particles[i];
+    if (!(particle.life > 0 && particle.emitsLight === true)) {
+      continue;
+    }
+    const dustTx = particle.x / TILE_SIZE;
+    const dustTy = particle.y / TILE_SIZE;
+    if (
+      dustTx < startTx - 4 ||
+      dustTx > endTx + 4 ||
+      dustTy < startTy - 4 ||
+      dustTy > endTy + 4
+    ) {
+      continue;
+    }
+    const dustRgb = resolveParticleLightRgb(particle.color);
+    count = pushDynamicLight(
+      count,
+      dustTx,
+      dustTy,
+      3.4,
+      0.42 * clamp01(particle.life / Math.max(0.001, particle.maxLife)),
+      dustRgb.r,
+      dustRgb.g,
+      dustRgb.b,
+      startTx,
+      endTx,
+      startTy,
+      endTy,
+    );
+    dustLights += 1;
   }
 
   // Visible colored tile emitters: scan only the visible viewport (+6 tile apron)

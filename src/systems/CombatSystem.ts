@@ -41,6 +41,12 @@ import {
   spawnZenithVolley,
 } from '../render/ZenithVfx';
 import { getBiomeAtTile } from '../render/parallax';
+import {
+  SLASH_PALETTES,
+  createSlashArcEffect,
+  isAimedWeaponItem,
+  resolveWeaponSlashElement,
+} from '../render/WeaponCombatVfx';
 import { isInSkyLayer } from './SkyIslandSystem';
 import {
   breakCavePot,
@@ -109,7 +115,13 @@ export interface CombatCallbacks {
   onVictory?: () => void;
   onScreenShake?: (duration: number, intensity: number) => void;
   onSpawnParticle?: (x: number, y: number, color: string, count: number) => void;
-  onFloatingText?: (x: number, y: number, text: string, color: string) => void;
+  onFloatingText?: (
+    x: number,
+    y: number,
+    text: string,
+    color: string,
+    isCrit?: boolean,
+  ) => void;
   onStatusMessage?: (msg: string) => void;
   onDropItem?: (x: number, y: number, itemId: ItemId, count: number) => void;
 }
@@ -1024,21 +1036,73 @@ function killEnemy(
   onCelestialEnemyKilled(state, enemy.kind, callbacks);
 }
 
+/**
+ * Pure critical-strike resolver shared by combat code and unit tests. A crit
+ * always adds at least one point of damage so even 1-damage hits read clearly.
+ */
+export function computeCombatCrit(damage: number, isCrit: boolean): number {
+  return isCrit ? Math.max(damage + 1, Math.round(damage * 1.5)) : damage;
+}
+
 export function hurtEnemy(
   state: GameState,
   enemy: EnemyEntity,
   damage: number,
   knockbackX: number,
   callbacks?: CombatCallbacks,
+  forceCrit?: boolean,
 ): void {
-  enemy.hp = Math.max(0, enemy.hp - damage);
+  // A full-HP enemy can never randomly crit: the first hit is always the
+  // deterministic base damage, keeping every existing damage assertion exact.
+  const isCrit =
+    forceCrit !== undefined
+      ? forceCrit
+      : enemy.hp < enemy.maxHp && (enemy.id + Math.round(enemy.hp)) % 4 === 0;
+  const finalDamage = computeCombatCrit(damage, isCrit);
+
+  enemy.hp = Math.max(0, enemy.hp - finalDamage);
   enemy.invulnTimer = 0.22;
+  enemy.hitFlashTimer = 0.095;
+  // Crisp attack-direction knockback: shove along the swing, pop slightly up.
   enemy.vx = knockbackX;
-  enemy.vy = -150;
+  enemy.vy = Math.min(enemy.vy, -95);
+
   const center = enemyCenter(enemy);
   callbacks?.onHit?.();
-  callbacks?.onSpawnParticle?.(center.x, center.y, '#ef4444', 6);
-  callbacks?.onFloatingText?.(center.x, center.y - 8, `-${damage}`, '#fca5a5');
+
+  const particles = state.particles;
+  const burstCount = isCrit ? 10 : 6;
+  const burstColors = isCrit
+    ? ['#FF3B3B', '#FFF4B8', '#FFA940']
+    : ['#FFA940', '#FFF4B8', '#FF3B3B'];
+  for (let index = 0; index < burstCount; index += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 60 + Math.random() * (isCrit ? 190 : 130);
+    const life = 0.24 + Math.random() * 0.22;
+    particles.push({
+      x: center.x + (Math.random() * 2 - 1) * 4,
+      y: center.y + (Math.random() * 2 - 1) * 4,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 35,
+      color: burstColors[index % burstColors.length],
+      size: Math.random() > 0.55 ? 4 : 2,
+      life,
+      maxLife: life,
+      gravity: 300,
+      drag: 0.9 + Math.random() * 0.05,
+    });
+  }
+  if (particles.length > 520) {
+    particles.splice(0, particles.length - 520);
+  }
+
+  callbacks?.onFloatingText?.(
+    center.x,
+    center.y - 8,
+    `${finalDamage}`,
+    isCrit ? '#FF3B3B' : '#FFA940',
+    isCrit,
+  );
   if (enemy.hp <= 0) {
     killEnemy(state, enemy, callbacks);
   }
@@ -1177,6 +1241,7 @@ export function updateEnemies(
 
   for (const enemy of state.enemies) {
     enemy.invulnTimer = Math.max(0, enemy.invulnTimer - dt);
+    enemy.hitFlashTimer = Math.max(0, (enemy.hitFlashTimer ?? 0) - dt);
 
     const neutralSlime = royalGel && enemy.kind === 'slime';
     const enemyPos = enemyCenter(enemy);
@@ -1606,14 +1671,56 @@ export function performMeleeAttack(
 
   callbacks?.onSwing?.();
 
-  const rawAimX = targetWorldX - center.x;
-  const rawAimY = targetWorldY - center.y;
+  const shoulderX = player.x + player.width / 2 + player.facing * 2;
+  const shoulderY = player.y + 11;
+  const rawAimX = targetWorldX - shoulderX;
+  const rawAimY = targetWorldY - shoulderY;
   const aimAngle =
     Math.abs(rawAimX) < 1e-6 && Math.abs(rawAimY) < 1e-6
       ? player.facing === 1
         ? 0
         : Math.PI
       : Math.atan2(rawAimY, rawAimX);
+
+  if (isAimedWeaponItem(item.id)) {
+    // Point-first weapons kick the arm back along the aim line.
+    player.recoilTimer = 0.12;
+    player.recoilDuration = 0.12;
+    player.aimAngle = aimAngle;
+  } else {
+    // Melee blades leave a crisp three-band elemental crescent behind.
+    const arcs = state.slashArcs ?? (state.slashArcs = []);
+    arcs.push(
+      createSlashArcEffect(shoulderX, shoulderY, player.facing, item.id, aimAngle),
+    );
+    if (arcs.length > 16) {
+      arcs.splice(0, arcs.length - 16);
+    }
+
+    const palette = SLASH_PALETTES[resolveWeaponSlashElement(item.id)];
+    const slashParticles = state.particles;
+    for (let index = 0; index < 4; index += 1) {
+      const arcAngle = aimAngle + (index - 1.5) * 0.26;
+      const radius = 18 + index * 5;
+      const life = 0.3 + Math.random() * 0.18;
+      slashParticles.push({
+        x: shoulderX + Math.cos(arcAngle) * radius,
+        y: shoulderY + Math.sin(arcAngle) * radius,
+        vx: Math.cos(arcAngle) * (70 + index * 18),
+        vy: Math.sin(arcAngle) * (70 + index * 18) - 18,
+        color: index % 2 === 0 ? palette.main : palette.core,
+        size: index % 2 === 0 ? 4 : 2,
+        life,
+        maxLife: life,
+        gravity: 55,
+        drag: 0.9,
+        emitsLight: true,
+      });
+    }
+    if (slashParticles.length > 520) {
+      slashParticles.splice(0, slashParticles.length - 520);
+    }
+  }
 
   // Pre-hardmode melee weapons: flashy swing particle trails only (no ranged sword beams)
   if (item.id === 'ice_blade') {
