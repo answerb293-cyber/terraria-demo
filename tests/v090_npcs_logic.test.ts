@@ -1,7 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { INVENTORY_SIZE, ITEMS, TILE_SIZE } from '../src/constants';
-import { TileType, type EnemyEntity, type GameState, type PlayerState, type WorldData } from '../src/types';
+import {
+  TileType,
+  WallType,
+  type EnemyEntity,
+  type GameState,
+  type PlayerState,
+  type WorldData,
+} from '../src/types';
 import { addItem, countItem } from '../src/systems/InventorySystem';
+import { setWall } from '../src/systems/TownSystem';
+import { setTile } from '../src/world/WorldGen';
 import {
   findRosterOfferById,
   getRosterShopOffers,
@@ -120,6 +129,19 @@ function makeState(): GameState {
   };
 }
 
+function buildValidHouse(world: WorldData, tx: number, ty: number): void {
+  // Workbench + torch + door + wood roof + 16 background walls = valid house.
+  setTile(world, tx, ty, TileType.Workbench);
+  setTile(world, tx + 2, ty, TileType.Torch);
+  setTile(world, tx - 2, ty, TileType.DoorClosed);
+  setTile(world, tx, ty - 3, TileType.Wood);
+  for (let wy = ty - 2; wy <= ty + 1; wy += 1) {
+    for (let wx = tx - 2; wx <= tx + 1; wx += 1) {
+      setWall(world, wx, wy, WallType.WoodWall);
+    }
+  }
+}
+
 function makeEnemy(x: number, y: number): EnemyEntity {
   return {
     id: 99,
@@ -150,6 +172,7 @@ describe('v0.9.0 TownNpcRoster (10 new functional Town NPCs)', () => {
   it('spawns Arms Dealer when player holds a bow or >= 20 arrows', () => {
     const state = makeState();
     addItem(state.player, 'arrow', 20);
+    buildValidHouse(state.world, 60, 29);
     const messages: string[] = [];
     updateRosterNpcArrivals(state, { onStatusMessage: (m) => messages.push(m) });
     expect(state.npcs?.some((n) => n.kind === 'arms_dealer')).toBe(true);
@@ -160,6 +183,9 @@ describe('v0.9.0 TownNpcRoster (10 new functional Town NPCs)', () => {
     const state = makeState();
     state.player.coins = 120;
     addItem(state.player, 'fishing_rod', 1);
+    buildValidHouse(state.world, 52, 29);
+    buildValidHouse(state.world, 60, 29);
+    buildValidHouse(state.world, 68, 29);
     updateRosterNpcArrivals(state);
     expect(state.npcs?.some((n) => n.kind === 'goblin_tinkerer')).toBe(true);
     expect(state.npcs?.some((n) => n.kind === 'dye_trader')).toBe(true);
@@ -169,6 +195,12 @@ describe('v0.9.0 TownNpcRoster (10 new functional Town NPCs)', () => {
   it('spawns Mechanic and Clothier after Skeletron is defeated, and Tavernkeep after Eye', () => {
     const state = makeState();
     state.boss.defeated = true;
+    state.player.coins = 50;
+    state.player.equippedArmor = 'copper_armor';
+    buildValidHouse(state.world, 44, 29);
+    buildValidHouse(state.world, 52, 29);
+    buildValidHouse(state.world, 60, 29);
+    buildValidHouse(state.world, 68, 29);
     state.skeletron = {
       active: false,
       name: '骷髅王',
@@ -229,6 +261,9 @@ describe('v0.9.0 TownNpcRoster (10 new functional Town NPCs)', () => {
   it('spawns Witch Doctor after Queen Bee, Wizard in Hardmode, and Steampunker after a Mech Boss', () => {
     const state = makeState();
     state.hardmodeUnlocked = true;
+    buildValidHouse(state.world, 52, 29);
+    buildValidHouse(state.world, 60, 29);
+    buildValidHouse(state.world, 68, 29);
     state.queenBee = {
       active: false,
       name: '蜂后',

@@ -8,7 +8,13 @@ import type {
   ShopOffer,
 } from '../types';
 import type { CombatCallbacks } from './CombatSystem';
-import { addItem, countItem, removeItem } from './InventorySystem';
+import {
+  NPC_CONDITION_HINTS,
+  checkNpcPersonalCondition,
+  findVacantHouse,
+  type ValidHouse,
+} from './HousingSystem';
+import { addItem, removeItem } from './InventorySystem';
 
 export type RosterNpcKind =
   | 'arms_dealer'
@@ -556,7 +562,6 @@ interface RosterArrivalSpec {
   offsetX: number;
   facing: 1 | -1;
   announce: string;
-  canArrive: (state: GameState) => boolean;
 }
 
 const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
@@ -566,16 +571,6 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     offsetX: -124,
     facing: 1,
     announce: '军火商已抵达营地！点击他采购远程强弓与弹药，他还会开火驱逐怪物！',
-    canArrive: (state) => {
-      const p = state.player;
-      return (
-        countItem(p, 'wood_bow') > 0 ||
-        countItem(p, 'demonite_bow') > 0 ||
-        countItem(p, 'molten_bow') > 0 ||
-        countItem(p, 'bee_gun') > 0 ||
-        countItem(p, 'arrow') >= 20
-      );
-    },
   },
   {
     kind: 'goblin_tinkerer',
@@ -583,11 +578,6 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     offsetX: 112,
     facing: -1,
     announce: '哥布林工匠已入住营地！点击他购买风靴、云朵瓶、抓钩与钴护盾！',
-    canArrive: (state) =>
-      Boolean(state.kingSlime?.defeated) ||
-      state.boss.defeated ||
-      (state.player.coins ?? 0) >= 100 ||
-      (state.invasion?.clearedCounts.goblin_army ?? 0) > 0,
   },
   {
     kind: 'wizard',
@@ -595,10 +585,6 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     offsetX: -162,
     facing: 1,
     announce: '巫师已降临营地！点击他瞬间回满魔力并选购法杖与精魄！',
-    canArrive: (state) =>
-      state.hardmodeUnlocked === true ||
-      countItem(state.player, 'star_staff') > 0 ||
-      countItem(state.player, 'spark_wand') > 0,
   },
   {
     kind: 'mechanic',
@@ -606,7 +592,6 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     offsetX: 148,
     facing: -1,
     announce: '机械师已摆脱地牢抵达营地！点击她采购机械三王召唤物与工程设施！',
-    canArrive: (state) => Boolean(state.skeletron?.defeated),
   },
   {
     kind: 'angler',
@@ -614,15 +599,6 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     offsetX: -200,
     facing: 1,
     announce: '渔夫已来到营地！带着鲈鱼找他可兑换 45 金币与木匣悬赏！',
-    canArrive: (state) => {
-      const p = state.player;
-      return (
-        countItem(p, 'fishing_rod') > 0 ||
-        countItem(p, 'bass') > 0 ||
-        countItem(p, 'golden_carp') > 0 ||
-        countItem(p, 'wooden_crate') > 0
-      );
-    },
   },
   {
     kind: 'witch_doctor',
@@ -630,7 +606,6 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     offsetX: 184,
     facing: -1,
     announce: '巫医已从丛林抵达营地！点击他购买蜂枪、蜂巢、翅膀与孢子囊！',
-    canArrive: (state) => Boolean(state.queenBee?.defeated),
   },
   {
     kind: 'steampunker',
@@ -638,10 +613,6 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     offsetX: -238,
     facing: 1,
     announce: '蒸汽朋克人乘飞艇抵达营地！点击她采购神圣锭、日耀之翼与天界符！',
-    canArrive: (state) =>
-      Boolean(state.twinsBoss?.defeated) ||
-      Boolean(state.destroyerBoss?.defeated) ||
-      Boolean(state.skeletronPrime?.defeated),
   },
   {
     kind: 'dye_trader',
@@ -649,10 +620,6 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     offsetX: 220,
     facing: -1,
     announce: '染料商已光临营地！点击他体验彩虹祝福并选购坐骑与特色建材！',
-    canArrive: (state) =>
-      countItem(state.player, 'gel') >= 5 ||
-      countItem(state.player, 'mushroom') >= 3 ||
-      (state.player.coins ?? 0) >= 120,
   },
   {
     kind: 'clothier',
@@ -660,7 +627,6 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     offsetX: -274,
     facing: 1,
     announce: '解脱诅咒的服装商已入驻营地！点击他选购从铜甲到神圣护甲的全系列战甲！',
-    canArrive: (state) => Boolean(state.skeletron?.defeated),
   },
   {
     kind: 'tavernkeep',
@@ -668,8 +634,6 @@ const ROSTER_ARRIVAL_SPECS: readonly RosterArrivalSpec[] = [
     offsetX: 256,
     facing: -1,
     announce: '酒馆老板在营地开张了！点击他畅饮麦芽酒回血并挑选传奇名剑！',
-    canArrive: (state) =>
-      state.boss.defeated || Boolean(state.wormBoss?.defeated),
   },
 ];
 
@@ -742,6 +706,62 @@ function createRosterNpc(
   return npc;
 }
 
+// Notify at most once per roster NPC per GameState that they are ready but homeless.
+const rosterHousingHintNotified = new WeakMap<GameState, Set<RosterNpcKind>>();
+
+function getRosterHousingHintSet(state: GameState): Set<RosterNpcKind> {
+  let notified = rosterHousingHintNotified.get(state);
+  if (!notified) {
+    notified = new Set<RosterNpcKind>();
+    rosterHousingHintNotified.set(state, notified);
+  }
+  return notified;
+}
+
+function notifyRosterMissingHousingOnce(
+  state: GameState,
+  spec: RosterArrivalSpec,
+  callbacks?: CombatCallbacks,
+): void {
+  const notified = getRosterHousingHintSet(state);
+  if (notified.has(spec.kind)) {
+    return;
+  }
+  notified.add(spec.kind);
+  callbacks?.onStatusMessage?.(
+    `💡 ${spec.name} 已满足解锁条件（${NPC_CONDITION_HINTS[spec.kind]}），但缺少合格空房！请建造新房间（按 H 可查房）。`,
+  );
+}
+
+function createRosterNpcInHouse(
+  state: GameState,
+  spec: RosterArrivalSpec,
+  house: ValidHouse,
+): NpcEntity {
+  const npc: NpcEntity = {
+    id: state.nextEntityId,
+    kind: spec.kind,
+    name: spec.name,
+    x: house.x,
+    y: house.y,
+    vx: 0,
+    vy: 0,
+    width: NPC_WIDTH,
+    height: NPC_HEIGHT,
+    facing: spec.facing,
+    onGround: false,
+    homeX: house.x,
+    homeY: house.y,
+    homeHouseTx: house.tx,
+    homeHouseTy: house.ty,
+    aiTimer: 1.5 + (state.nextEntityId % 5) * 0.25,
+    attackCooldown: 0,
+    dialogueIndex: 0,
+  };
+  state.nextEntityId += 1;
+  return npc;
+}
+
 export function updateRosterNpcArrivals(
   state: GameState,
   callbacks?: CombatCallbacks,
@@ -750,14 +770,25 @@ export function updateRosterNpcArrivals(
     state.npcs = [];
   }
   const npcs = state.npcs;
+
   for (const spec of ROSTER_ARRIVAL_SPECS) {
     if (npcs.some((npc) => npc.kind === spec.kind)) {
       continue;
     }
-    if (!spec.canArrive(state)) {
+    if (!checkNpcPersonalCondition(state, spec.kind)) {
       continue;
     }
-    npcs.push(createRosterNpc(state, spec));
+
+    // Fresh lookup per iteration: claiming one house immediately occupies it
+    // before the next candidate is evaluated.
+    const house = findVacantHouse(state);
+    if (!house) {
+      notifyRosterMissingHousingOnce(state, spec, callbacks);
+      continue;
+    }
+
+    npcs.push(createRosterNpcInHouse(state, spec, house));
+    getRosterHousingHintSet(state).delete(spec.kind);
     callbacks?.onStatusMessage?.(spec.announce);
   }
 }

@@ -1,4 +1,12 @@
 import type { GameState, NpcKind } from '../types';
+import {
+  NPC_CONDITION_HINTS,
+  getHousingSummary,
+  getNpcUnlockStatus,
+  isTownHouseRequired,
+  type HousingSummary,
+  type NpcUnlockStatus,
+} from '../systems/HousingSystem';
 
 export interface NpcDirectoryEntry {
   kind: NpcKind;
@@ -7,12 +15,17 @@ export interface NpcDirectoryEntry {
   unlockHint: string;
   accentColor: string;
   arrived: boolean;
+  status: NpcUnlockStatus;
+  requiresHouse: boolean;
+  homeHouseTx?: number;
+  homeHouseTy?: number;
 }
 
 export interface NpcDirectorySummary {
   total: number;
   arrived: number;
   percent: number;
+  housing: HousingSummary;
   entries: NpcDirectoryEntry[];
 }
 
@@ -150,14 +163,22 @@ function escapeHtml(raw: string): string {
 
 export function computeNpcDirectory(state: GameState): NpcDirectorySummary {
   const npcs = state.npcs ?? [];
-  const entries: NpcDirectoryEntry[] = NPC_CATALOG.map((spec) => ({
-    kind: spec.kind,
-    name: spec.name,
-    role: spec.role,
-    unlockHint: spec.unlockHint,
-    accentColor: spec.accentColor,
-    arrived: npcs.some((npc) => npc.kind === spec.kind),
-  }));
+  const housing = getHousingSummary(state);
+  const entries: NpcDirectoryEntry[] = NPC_CATALOG.map((spec) => {
+    const arrivedNpc = npcs.find((npc) => npc.kind === spec.kind);
+    return {
+      kind: spec.kind,
+      name: spec.name,
+      role: spec.role,
+      unlockHint: NPC_CONDITION_HINTS[spec.kind],
+      accentColor: spec.accentColor,
+      arrived: arrivedNpc !== undefined,
+      status: getNpcUnlockStatus(state, spec.kind),
+      requiresHouse: isTownHouseRequired(spec.kind),
+      homeHouseTx: arrivedNpc?.homeHouseTx,
+      homeHouseTy: arrivedNpc?.homeHouseTy,
+    };
+  });
 
   const total = entries.length;
   const arrived = entries.reduce((acc, entry) => acc + (entry.arrived ? 1 : 0), 0);
@@ -167,6 +188,7 @@ export function computeNpcDirectory(state: GameState): NpcDirectorySummary {
     total,
     arrived,
     percent,
+    housing,
     entries,
   };
 }
@@ -222,6 +244,24 @@ const DIRECTORY_STYLE = `<style>
   box-shadow:0 0 12px rgba(16,185,129,0.45);
   transition:width 220ms ease;
 }
+.tr-nd-housing{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  margin:-6px 0 12px;
+  padding:6px 10px;
+  border-radius:8px;
+  font-size:11px;
+  line-height:1.45;
+  color:#cbd5e1;
+  background:rgba(15,23,42,0.72);
+  border:1px solid rgba(251,191,36,0.22);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.05);
+}
+.tr-nd-housing strong{
+  color:#fde68a;
+  font-weight:700;
+}
 .tr-nd-grid{
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
@@ -256,6 +296,10 @@ const DIRECTORY_STYLE = `<style>
   background:rgba(6,40,30,0.44);
   border-color:rgba(52,211,153,0.34);
 }
+.tr-nd-card.is-ready{
+  border-color:rgba(251,191,36,0.52);
+  background:rgba(66,32,6,0.42);
+}
 .tr-nd-card-top{
   display:flex;
   align-items:center;
@@ -285,7 +329,7 @@ const DIRECTORY_STYLE = `<style>
   padding:1px 7px;
   white-space:nowrap;
 }
-.tr-nd-status{
+.tr-nd-badge{
   display:inline-flex;
   align-items:center;
   gap:3px;
@@ -296,12 +340,17 @@ const DIRECTORY_STYLE = `<style>
   white-space:nowrap;
   flex-shrink:0;
 }
-.tr-nd-status.is-arrived{
+.tr-nd-badge.is-arrived{
   color:#6ee7b7;
   background:rgba(16,185,129,0.18);
   border:1px solid rgba(52,211,153,0.42);
 }
-.tr-nd-status.is-pending{
+.tr-nd-badge.is-ready{
+  color:#fde68a;
+  background:rgba(245,158,11,0.18);
+  border:1px solid rgba(251,191,36,0.45);
+}
+.tr-nd-badge.is-pending{
   color:#94a3b8;
   background:rgba(51,65,85,0.45);
   border:1px solid rgba(100,116,139,0.34);
@@ -317,10 +366,22 @@ const DIRECTORY_STYLE = `<style>
 </style>`;
 
 function renderNpcCard(entry: NpcDirectoryEntry): string {
-  const cardClass = entry.arrived ? 'tr-nd-card is-arrived' : 'tr-nd-card';
-  const statusBadge = entry.arrived
-    ? '<span class="tr-nd-status is-arrived">✓ 已入驻</span>'
-    : '<span class="tr-nd-status is-pending">未抵达</span>';
+  let cardClass = 'tr-nd-card';
+  let statusBadge: string;
+
+  if (entry.status === 'arrived') {
+    cardClass = 'tr-nd-card is-arrived';
+    const houseSuffix =
+      entry.homeHouseTx !== undefined && entry.homeHouseTy !== undefined
+        ? ` · 🏠(${entry.homeHouseTx},${entry.homeHouseTy})`
+        : '';
+    statusBadge = `<span class="tr-nd-badge is-arrived">✓ 已入住${escapeHtml(houseSuffix)}</span>`;
+  } else if (entry.status === 'ready_needs_house') {
+    cardClass = 'tr-nd-card is-ready';
+    statusBadge = '<span class="tr-nd-badge is-ready">🏠 条件达标 · 缺空房</span>';
+  } else {
+    statusBadge = '<span class="tr-nd-badge is-pending">未解锁</span>';
+  }
 
   return `<article class="${cardClass}" data-npc-kind="${escapeHtml(entry.kind)}" style="--npc-accent:${escapeHtml(entry.accentColor)};">
   <div class="tr-nd-card-top">
@@ -330,13 +391,14 @@ function renderNpcCard(entry: NpcDirectoryEntry): string {
     </div>
     ${statusBadge}
   </div>
-  <div class="tr-nd-hint"><span class="tr-nd-hint-label">入驻：</span>${escapeHtml(entry.unlockHint)}</div>
+  <div class="tr-nd-hint"><span class="tr-nd-hint-label">${entry.requiresHouse ? '入驻（需合格房屋）：' : '入驻：'}</span>${escapeHtml(entry.unlockHint)}</div>
 </article>`;
 }
 
 export function renderNpcDirectoryHtml(state: GameState): string {
   const summary = computeNpcDirectory(state);
   const cardsHtml = summary.entries.map(renderNpcCard).join('\n');
+  const { housing } = summary;
 
   return `${DIRECTORY_STYLE}
 <section class="tr-nd-wrap" aria-label="城镇居民图鉴">
@@ -347,6 +409,7 @@ export function renderNpcDirectoryHtml(state: GameState): string {
   <div class="tr-nd-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${summary.percent}">
     <div class="tr-nd-bar-fill" style="width:${summary.percent}%;"></div>
   </div>
+  <div class="tr-nd-housing">🏠 合格房屋：<strong>已住 ${housing.occupiedHouses} / 共 ${housing.totalHouses} 间</strong>（空房 ${housing.vacantHouses} 间） · 标准：屋顶 + 背景墙≥12 + 木门 + 火把/篝火 + 工作台（按 H 查房）</div>
   <div class="tr-nd-grid">
 ${cardsHtml}
   </div>

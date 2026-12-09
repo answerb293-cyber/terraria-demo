@@ -1483,7 +1483,7 @@ export class HudOverlay {
     this.inventoryButton = this.createToolbarButton('背包(E)', 'inventory');
     this.inventoryButton.addEventListener('click', this.actions.onToggleInventory);
     this.checklistButton = this.createToolbarButton('图鉴(B)', 'checklist');
-    this.checklistButton.title = '查看 9 大 Boss 冒险进度图鉴与召唤指南 (B)';
+    this.checklistButton.title = '查看 Boss 与 16 NPC 入住条件/住房状态 (B)';
     this.checklistButton.addEventListener('click', () => this.actions.onToggleChecklist?.());
     this.pylonButton = this.createToolbarButton('晶塔(P)', 'pylons');
     this.pylonButton.title = '打开四大生物群落晶塔传送网络 (P)';

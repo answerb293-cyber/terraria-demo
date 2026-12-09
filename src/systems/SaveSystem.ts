@@ -156,6 +156,8 @@ export function serializeGameState(state: GameState): string {
       onGround: npc.onGround,
       homeX: npc.homeX,
       homeY: npc.homeY,
+      ...(npc.homeHouseTx !== undefined ? { homeHouseTx: npc.homeHouseTx } : {}),
+      ...(npc.homeHouseTy !== undefined ? { homeHouseTy: npc.homeHouseTy } : {}),
       aiTimer: npc.aiTimer,
       attackCooldown: npc.attackCooldown,
       dialogueIndex: npc.dialogueIndex,
@@ -427,9 +429,24 @@ function parseNpcs(value: unknown): NpcEntity[] | null {
     const onGround = entry.onGround;
     const homeX = readNumber(entry, 'homeX');
     const homeY = readNumber(entry, 'homeY');
+    const homeHouseTx =
+      entry.homeHouseTx === undefined ? undefined : readNumber(entry, 'homeHouseTx');
+    const homeHouseTy =
+      entry.homeHouseTy === undefined ? undefined : readNumber(entry, 'homeHouseTy');
     const aiTimer = readNumber(entry, 'aiTimer');
     const attackCooldown = readNumber(entry, 'attackCooldown');
     const dialogueIndex = readNumber(entry, 'dialogueIndex');
+
+    if (
+      homeHouseTx === null ||
+      (homeHouseTx !== undefined &&
+        (!Number.isInteger(homeHouseTx) || homeHouseTx < 0)) ||
+      homeHouseTy === null ||
+      (homeHouseTy !== undefined &&
+        (!Number.isInteger(homeHouseTy) || homeHouseTy < 0))
+    ) {
+      return null;
+    }
 
     if (
       id === null ||
@@ -474,6 +491,8 @@ function parseNpcs(value: unknown): NpcEntity[] | null {
       onGround,
       homeX,
       homeY,
+      ...(homeHouseTx !== undefined ? { homeHouseTx } : {}),
+      ...(homeHouseTy !== undefined ? { homeHouseTy } : {}),
       aiTimer,
       attackCooldown,
       dialogueIndex,

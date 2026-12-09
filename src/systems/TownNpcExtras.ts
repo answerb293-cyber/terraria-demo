@@ -15,7 +15,13 @@ import type {
   ShopOffer,
 } from '../types';
 import type { CombatCallbacks } from './CombatSystem';
-import { addItem, countItem } from './InventorySystem';
+import {
+  NPC_CONDITION_HINTS,
+  checkNpcPersonalCondition,
+  findVacantHouse,
+  type ValidHouse,
+} from './HousingSystem';
+import { addItem } from './InventorySystem';
 import { findValidHouseNear } from './TownSystem';
 import {
   findRosterOfferById,
@@ -207,56 +213,119 @@ function createTownNpc(
   return npc;
 }
 
+interface ExtraArrivalSpec {
+  kind: NpcKind;
+  name: string;
+  facing: 1 | -1;
+  announce: string;
+}
+
+const EXTRA_ARRIVAL_SPECS: readonly ExtraArrivalSpec[] = [
+  {
+    kind: 'nurse',
+    name: '护士',
+    facing: 1,
+    announce: '护士已入住你的合格房屋！点击她可花费 25 金币瞬间满血治疗！',
+  },
+  {
+    kind: 'demolitionist',
+    name: '爆破专家',
+    facing: -1,
+    announce: '爆破专家已入住你的合格房屋！点击他可批量采购炸弹、狱石与抓钩！',
+  },
+  {
+    kind: 'dryad',
+    name: '树妖',
+    facing: 1,
+    announce:
+      '树妖已入住你的合格房屋！点击她可获赠「树妖的祝福」护盾并采购丛林 Boss 召唤物！',
+  },
+];
+
+// Notify at most once per NPC per GameState that they are ready but homeless.
+const housingHintNotified = new WeakMap<GameState, Set<NpcKind>>();
+
+function getHousingHintSet(state: GameState): Set<NpcKind> {
+  let notified = housingHintNotified.get(state);
+  if (!notified) {
+    notified = new Set<NpcKind>();
+    housingHintNotified.set(state, notified);
+  }
+  return notified;
+}
+
+function notifyMissingHousingOnce(
+  state: GameState,
+  spec: ExtraArrivalSpec,
+  callbacks?: CombatCallbacks,
+): void {
+  const notified = getHousingHintSet(state);
+  if (notified.has(spec.kind)) {
+    return;
+  }
+  notified.add(spec.kind);
+  callbacks?.onStatusMessage?.(
+    `💡 ${spec.name} 已满足解锁条件（${NPC_CONDITION_HINTS[spec.kind]}），但缺少合格空房！请建造新房间（按 H 可查房）。`,
+  );
+}
+
+function createTownNpcInHouse(
+  state: GameState,
+  spec: ExtraArrivalSpec,
+  house: ValidHouse,
+): NpcEntity {
+  const npc: NpcEntity = {
+    id: state.nextEntityId,
+    kind: spec.kind,
+    name: spec.name,
+    x: house.x,
+    y: house.y,
+    vx: 0,
+    vy: 0,
+    width: NPC_WIDTH,
+    height: NPC_HEIGHT,
+    facing: spec.facing,
+    onGround: false,
+    homeX: house.x,
+    homeY: house.y,
+    homeHouseTx: house.tx,
+    homeHouseTy: house.ty,
+    aiTimer: 1.5,
+    attackCooldown: 0,
+    dialogueIndex: 0,
+  };
+  state.nextEntityId += 1;
+  return npc;
+}
+
 export function updateExtraNpcArrivals(
   state: GameState,
   callbacks?: CombatCallbacks,
 ): void {
-  const player = state.player;
-  const nurseEligible = player.maxHp > 100;
-  const demolitionistEligible = countItem(player, 'bomb') > 0;
-  const dryadEligible = anyBossDefeated(state) || state.hardmodeUnlocked === true;
-
-  // Guard: fresh worlds with default stats must never spawn extra NPCs.
-  if (!nurseEligible && !demolitionistEligible && !dryadEligible) {
-    return;
-  }
-
   if (!state.npcs) {
     state.npcs = [];
   }
   const npcs = state.npcs;
-  const has = (kind: NpcKind): boolean => npcs.some((npc) => npc.kind === kind);
 
-  const needsNurse = nurseEligible && !has('nurse');
-  const needsDemolitionist = demolitionistEligible && !has('demolitionist');
-  const needsDryad = dryadEligible && !has('dryad');
-  if (!needsNurse && !needsDemolitionist && !needsDryad) {
-    return;
-  }
+  for (const spec of EXTRA_ARRIVAL_SPECS) {
+    if (npcs.some((npc) => npc.kind === spec.kind)) {
+      continue;
+    }
+    if (!checkNpcPersonalCondition(state, spec.kind)) {
+      continue;
+    }
 
-  const anchor = resolveTownAnchor(state);
+    // Fresh lookup per iteration: claiming one house immediately occupies it
+    // before the next NPC is considered.
+    const house = findVacantHouse(state);
+    if (!house) {
+      notifyMissingHousingOnce(state, spec, callbacks);
+      continue;
+    }
 
-  if (needsNurse) {
-    npcs.push(createTownNpc(state, 'nurse', '护士', anchor.x, anchor.y, -44, 1));
-    callbacks?.onStatusMessage?.(
-      '护士已抵达营地！点击她可花费 25 金币瞬间满血治疗！',
-    );
-  }
-
-  if (needsDemolitionist) {
-    npcs.push(
-      createTownNpc(state, 'demolitionist', '爆破专家', anchor.x, anchor.y, 76, -1),
-    );
-    callbacks?.onStatusMessage?.(
-      '爆破专家已抵达营地！点击他可批量采购炸弹、狱石与抓钩！',
-    );
-  }
-
-  if (needsDryad) {
-    npcs.push(createTownNpc(state, 'dryad', '树妖', anchor.x, anchor.y, -88, 1));
-    callbacks?.onStatusMessage?.(
-      '树妖已降临营地！点击她可获赠「树妖的祝福」护盾并采购丛林 Boss 召唤物！',
-    );
+    npcs.push(createTownNpcInHouse(state, spec, house));
+    getHousingHintSet(state).delete(spec.kind);
+    callbacks?.onStatusMessage?.(spec.announce);
   }
 }
 

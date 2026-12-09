@@ -170,6 +170,7 @@ import {
   updatePlayerBuffs,
 } from '../systems/BuffAndExpertSystem';
 import { openSkyShrine } from '../systems/SkyIslandSystem';
+import { diagnoseHousingAt } from '../systems/HousingSystem';
 import {
   clearStorage,
   loadFromStorage,
@@ -857,6 +858,28 @@ export class GameEngine {
         }
       }
     }
+    if (this.input.wasPressed('KeyH') && !uiOpen && !player.dead) {
+      this.handleHousingQuery();
+    }
+  }
+
+  private handleHousingQuery(): void {
+    const targetTx = Math.floor(this.mouseWorldX / TILE_SIZE);
+    const targetTy = Math.floor(this.mouseWorldY / TILE_SIZE);
+    const result = diagnoseHousingAt(this.state, targetTx, targetTy);
+
+    if (result.ok) {
+      this.sound.playPickup();
+    } else {
+      this.sound.playHit();
+    }
+
+    const color = result.ok ? '#4ade80' : '#f59e0b';
+    const px = result.tx * TILE_SIZE + 8;
+    const py = result.ty * TILE_SIZE;
+    this.spawnParticles(px, py, color, 14, 1);
+    this.addFloatingText(px, py - 6, result.ok ? '合格房屋!' : '房屋不合格', color);
+    this.setStatus(result.message, 4.5);
   }
 
   private toggleDayNight(): void {

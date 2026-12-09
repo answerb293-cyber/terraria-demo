@@ -464,6 +464,8 @@ export interface NpcEntity {
   onGround: boolean;
   homeX: number;
   homeY: number;
+  homeHouseTx?: number;
+  homeHouseTy?: number;
   aiTimer: number;
   attackCooldown: number;
   dialogueIndex: number;

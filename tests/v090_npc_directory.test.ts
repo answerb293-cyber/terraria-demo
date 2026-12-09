@@ -231,14 +231,16 @@ describe('NPC Town Directory (16 Town NPCs)', () => {
     expect(html).toContain('已入驻 5 / 16 · 31%');
     expect(html).toContain('width:31%');
     expect(html).toContain('grid-template-columns:repeat(2,minmax(0,1fr))');
-    expect(html).toContain('✓ 已入驻');
-    expect(html).toContain('未抵达');
+    expect(html).toContain('✓ 已入住');
+    expect(html).toContain('未解锁');
 
     for (const entry of summary.entries) {
       expect(html).toContain(`data-npc-kind="${entry.kind}"`);
       expect(html).toContain(entry.name);
       expect(html).toContain(entry.role);
-      expect(html).toContain(entry.unlockHint);
+      expect(html).toContain(
+        entry.unlockHint.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+      );
       expect(html).toContain(entry.accentColor);
     }
   });
@@ -247,8 +249,8 @@ describe('NPC Town Directory (16 Town NPCs)', () => {
     const emptyHtml = renderNpcDirectoryHtml(makeMinimalGameState(undefined));
     expect(emptyHtml).toContain('已入驻 0 / 16 · 0%');
     expect(emptyHtml).toContain('width:0%');
-    expect(emptyHtml).toContain('未抵达');
-    expect(emptyHtml).not.toContain('✓ 已入驻');
+    expect(emptyHtml).toContain('未解锁');
+    expect(emptyHtml).not.toContain('✓ 已入住');
 
     const fullHtml = renderNpcDirectoryHtml(
       makeMinimalGameState(
@@ -257,7 +259,7 @@ describe('NPC Town Directory (16 Town NPCs)', () => {
     );
     expect(fullHtml).toContain('已入驻 16 / 16 · 100%');
     expect(fullHtml).toContain('width:100%');
-    expect(fullHtml).toContain('✓ 已入驻');
-    expect(fullHtml).not.toContain('未抵达');
+    expect(fullHtml).toContain('✓ 已入住');
+    expect(fullHtml).not.toContain('未解锁');
   });
 });

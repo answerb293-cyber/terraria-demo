@@ -19,6 +19,12 @@ import type {
 } from '../types';
 import { getTile, setTile } from '../world/WorldGen';
 import { damageBoss } from './BossSystem';
+import {
+  checkNpcPersonalCondition,
+  diagnoseHousingAt,
+  findVacantHouse,
+  isValidHouseAt,
+} from './HousingSystem';
 import type { CombatCallbacks } from './CombatSystem';
 import { removeItem } from './InventorySystem';
 import { damageWormSegment } from './WormBossSystem';
@@ -55,6 +61,9 @@ const BOMB_BLAST_RANGE = 68;
 const BOMB_DAMAGE = 65;
 const BOMB_GROUND_FRICTION = 9;
 const BOMB_DROP_CHANCE = 0.65;
+
+// Housing diagnosis for the merchant is helpful exactly once per game state.
+const merchantHousingDiagnosed = new WeakSet<GameState>();
 
 const GUIDE_DIALOGUES: string[] = [
   '先用木材搭一间有木墙、木门和火把的安全屋，攒够 50 金币后商人就会入住你的安全屋。',
@@ -180,34 +189,9 @@ function hasSolidRoof(world: WorldData, tx: number, ty: number): boolean {
 }
 
 function isSafeHouseAt(world: WorldData, tx: number, ty: number): boolean {
-  if (!hasSolidRoof(world, tx, ty)) {
-    return false;
-  }
-
-  let hasTorch = false;
-  let hasDoor = false;
-  let woodWalls = 0;
-
-  for (let wallTy = ty - 10; wallTy <= ty + 10; wallTy += 1) {
-    for (let wallTx = tx - 10; wallTx <= tx + 10; wallTx += 1) {
-      const wall = getWall(world, wallTx, wallTy);
-      if (wall === WallType.WoodWall) {
-        woodWalls += 1;
-      }
-
-      const tile = getTile(world, wallTx, wallTy);
-      if (tile === TileType.Torch) {
-        hasTorch = true;
-      } else if (
-        tile === TileType.DoorClosed ||
-        tile === TileType.DoorOpen
-      ) {
-        hasDoor = true;
-      }
-    }
-  }
-
-  return hasTorch && hasDoor && woodWalls >= 12;
+  // Housing rules live in one place so Campfire and DungeonWall housing
+  // qualify here exactly as they do for the H-key housing summary.
+  return isValidHouseAt(world, tx, ty);
 }
 
 function diagnoseHouseNear(
@@ -423,22 +407,15 @@ export function updateNpcs(
 
   if (
     !npcs.some((npc) => npc.kind === 'merchant') &&
-    (player.coins ?? 0) >= 50
+    checkNpcPersonalCondition(state, 'merchant')
   ) {
-    const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
-    const playerTy = Math.floor((player.y + player.height / 2) / TILE_SIZE);
-    const spawnTx = Math.floor(player.spawnX / TILE_SIZE);
-    const spawnTy = Math.floor(player.spawnY / TILE_SIZE);
-    const house =
-      findValidHouseNear(state.world, playerTx, playerTy) ??
-      findValidHouseNear(state.world, spawnTx, spawnTy);
-    if (house) {
-      const x = house.x + (TILE_SIZE - NPC_WIDTH) / 2;
+    const house = findVacantHouse(state);
+    if (house !== null) {
       const merchant: NpcEntity = {
         id: state.nextEntityId,
         kind: 'merchant',
         name: '商人',
-        x,
+        x: house.x,
         y: house.y,
         vx: 0,
         vy: 0,
@@ -446,8 +423,10 @@ export function updateNpcs(
         height: NPC_HEIGHT,
         facing: -1,
         onGround: false,
-        homeX: x,
+        homeX: house.x,
         homeY: house.y,
+        homeHouseTx: house.tx,
+        homeHouseTy: house.ty,
         aiTimer: 1.5,
         attackCooldown: 0,
         dialogueIndex: 0,
@@ -457,6 +436,13 @@ export function updateNpcs(
       callbacks?.onStatusMessage?.(
         '商人已入住你的安全屋！点击他可购买炸弹、护符与巫毒娃娃',
       );
+    } else if (
+      (player.coins ?? 0) >= 50 &&
+      !merchantHousingDiagnosed.has(state)
+    ) {
+      merchantHousingDiagnosed.add(state);
+      const diagnosis = diagnoseHousingAt(state);
+      callbacks?.onStatusMessage?.(diagnosis.message);
     }
   }
 

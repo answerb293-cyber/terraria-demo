@@ -243,17 +243,23 @@ describe('TownNpcExtras conditional arrivals & kit helper', () => {
 
   it('spawns Nurse, Demolitionist, and Dryad only when their respective conditions are met', () => {
     const state = makeState();
+    // One distinct valid vacant house per expected arrival, spaced >= 6 tiles.
+    buildSafeHouse(state.world, 20, 20);
+    buildSafeHouse(state.world, 30, 20);
+    buildSafeHouse(state.world, 40, 20);
     const messages: string[] = [];
     const callbacks = { onStatusMessage: (msg: string) => messages.push(msg) };
 
-    // 1. Nurse arrives once maxHp > 100
+    // 1. Nurse arrives once maxHp > 100 and a vacant house exists
     state.player.maxHp = 120;
     updateExtraNpcArrivals(state, callbacks);
     expect(state.npcs?.map((n) => n.kind)).toEqual(['nurse']);
     expect(state.npcs?.[0].name).toBe('护士');
-    expect(state.npcs?.[0].x).toBe(state.player.spawnX - 44);
+    expect(state.npcs?.[0].homeHouseTx).toBe(20);
+    expect(state.npcs?.[0].homeHouseTy).toBe(20);
+    expect(state.npcs?.[0].x).toBe(20 * TILE_SIZE + 2);
     expect(messages[0]).toBe(
-      '护士已抵达营地！点击她可花费 25 金币瞬间满血治疗！',
+      '护士已入住你的合格房屋！点击她可花费 25 金币瞬间满血治疗！',
     );
 
     // 2. Demolitionist arrives once player owns at least one bomb
@@ -262,9 +268,11 @@ describe('TownNpcExtras conditional arrivals & kit helper', () => {
     expect(state.npcs?.map((n) => n.kind)).toEqual(['nurse', 'demolitionist']);
     const demo = state.npcs?.find((n) => n.kind === 'demolitionist');
     expect(demo?.name).toBe('爆破专家');
-    expect(demo?.x).toBe(state.player.spawnX + 76);
+    expect(demo?.homeHouseTx).toBe(30);
+    expect(demo?.homeHouseTy).toBe(20);
+    expect(demo?.x).toBe(30 * TILE_SIZE + 2);
     expect(messages[1]).toBe(
-      '爆破专家已抵达营地！点击他可批量采购炸弹、狱石与抓钩！',
+      '爆破专家已入住你的合格房屋！点击他可批量采购炸弹、狱石与抓钩！',
     );
 
     // 3. Dryad arrives once any boss is defeated (or hardmodeUnlocked is true)
@@ -277,9 +285,11 @@ describe('TownNpcExtras conditional arrivals & kit helper', () => {
     ]);
     const dryad = state.npcs?.find((n) => n.kind === 'dryad');
     expect(dryad?.name).toBe('树妖');
-    expect(dryad?.x).toBe(state.player.spawnX - 88);
+    expect(dryad?.homeHouseTx).toBe(40);
+    expect(dryad?.homeHouseTy).toBe(20);
+    expect(dryad?.x).toBe(40 * TILE_SIZE + 2);
     expect(messages[2]).toBe(
-      '树妖已降临营地！点击她可获赠「树妖的祝福」护盾并采购丛林 Boss 召唤物！',
+      '树妖已入住你的合格房屋！点击她可获赠「树妖的祝福」护盾并采购丛林 Boss 召唤物！',
     );
 
     // Idempotent: calling again does not duplicate NPCs
@@ -291,10 +301,13 @@ describe('TownNpcExtras conditional arrivals & kit helper', () => {
   it('spawns Dryad when hardmodeUnlocked is true even with no boss defeated flag set', () => {
     const state = makeState();
     state.hardmodeUnlocked = true;
+    buildSafeHouse(state.world, 20, 20);
 
     updateExtraNpcArrivals(state);
 
     expect(state.npcs?.map((n) => n.kind)).toEqual(['dryad']);
+    expect(state.npcs?.[0].homeHouseTx).toBe(20);
+    expect(state.npcs?.[0].homeHouseTy).toBe(20);
   });
 
   it('spawnAllTownNpcsForKit ensures merchant, nurse, demolitionist, and dryad are all present without duplicates', () => {
