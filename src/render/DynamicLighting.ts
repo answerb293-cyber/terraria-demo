@@ -18,6 +18,21 @@ import {
   getBiomeAtTile,
   type ParallaxWeights,
 } from './parallax';
+import { hexToRgba, hexToUnitRgb, TERRARIA_PALETTE } from './TerrariaPalette';
+
+/** Shared Terraria palette anchors (resolved once, never per pixel). */
+const TORCH_CORE_HEX = TERRARIA_PALETTE.cavern.lighting.torch_core;
+const TORCH_FALLOFF_HEX = TERRARIA_PALETTE.cavern.lighting.torch_falloff;
+const GLOW_CRYSTAL_HEX = TERRARIA_PALETTE.cavern.lighting.glow_crystal;
+const FOREST_DAY_KEY_RGB = hexToUnitRgb(TERRARIA_PALETTE.forest.lighting.day);
+const FOREST_DUSK_KEY_RGB = hexToUnitRgb(TERRARIA_PALETTE.forest.lighting.dusk);
+const FOREST_NIGHT_KEY_RGB = hexToUnitRgb(TERRARIA_PALETTE.forest.lighting.night);
+const CAVERN_AMBIENT_DARK_RGB = hexToUnitRgb(
+  TERRARIA_PALETTE.cavern.lighting.ambient_dark,
+);
+
+/** Lift the deep night palette into a readable moonlit key tint. */
+const NIGHT_MOONLIGHT_LIFT = 3.1;
 
 export interface LightEmitterTile {
   tx: number;
@@ -92,15 +107,15 @@ type GlowSpriteKey =
 
 const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
   torch_outer: [
-    { offset: 0, color: 'rgba(255, 196, 92, 0.56)' },
-    { offset: 0.36, color: 'rgba(255, 140, 48, 0.28)' },
-    { offset: 0.72, color: 'rgba(249, 98, 22, 0.08)' },
-    { offset: 1, color: 'rgba(249, 98, 22, 0)' },
+    { offset: 0, color: hexToRgba(TORCH_FALLOFF_HEX, 0.56) },
+    { offset: 0.36, color: hexToRgba(TORCH_FALLOFF_HEX, 0.28) },
+    { offset: 0.72, color: hexToRgba(TORCH_FALLOFF_HEX, 0.08) },
+    { offset: 1, color: hexToRgba(TORCH_FALLOFF_HEX, 0) },
   ],
   torch_core: [
-    { offset: 0, color: 'rgba(255, 251, 220, 0.78)' },
-    { offset: 0.42, color: 'rgba(255, 214, 102, 0.36)' },
-    { offset: 1, color: 'rgba(255, 168, 52, 0)' },
+    { offset: 0, color: hexToRgba(TORCH_CORE_HEX, 0.78) },
+    { offset: 0.42, color: hexToRgba(TORCH_CORE_HEX, 0.36) },
+    { offset: 1, color: hexToRgba(TORCH_FALLOFF_HEX, 0) },
   ],
   lava: [
     { offset: 0, color: 'rgba(255, 212, 112, 0.55)' },
@@ -288,16 +303,16 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
     { offset: 1, color: 'rgba(30, 64, 175, 0)' },
   ],
   glowing_mushroom: [
-    { offset: 0, color: 'rgba(186, 230, 253, 0.72)' },
-    { offset: 0.34, color: 'rgba(56, 189, 248, 0.38)' },
-    { offset: 0.7, color: 'rgba(37, 99, 235, 0.14)' },
-    { offset: 1, color: 'rgba(37, 99, 235, 0)' },
+    { offset: 0, color: hexToRgba(GLOW_CRYSTAL_HEX, 0.72) },
+    { offset: 0.34, color: hexToRgba(GLOW_CRYSTAL_HEX, 0.38) },
+    { offset: 0.7, color: hexToRgba(GLOW_CRYSTAL_HEX, 0.14) },
+    { offset: 1, color: hexToRgba(GLOW_CRYSTAL_HEX, 0) },
   ],
   gem_crystal: [
-    { offset: 0, color: 'rgba(224, 242, 254, 0.68)' },
-    { offset: 0.34, color: 'rgba(96, 165, 250, 0.34)' },
-    { offset: 0.7, color: 'rgba(192, 132, 252, 0.12)' },
-    { offset: 1, color: 'rgba(192, 132, 252, 0)' },
+    { offset: 0, color: hexToRgba(GLOW_CRYSTAL_HEX, 0.68) },
+    { offset: 0.34, color: hexToRgba(GLOW_CRYSTAL_HEX, 0.34) },
+    { offset: 0.7, color: hexToRgba(GLOW_CRYSTAL_HEX, 0.12) },
+    { offset: 1, color: hexToRgba(GLOW_CRYSTAL_HEX, 0) },
   ],
   headlamp: [
     { offset: 0, color: 'rgba(254, 249, 195, 0.85)' },
@@ -1981,15 +1996,22 @@ export function renderSmoothDynamicLightmap(
 
   const nightMix = clamp01(weights.nightFactor);
   const duskSunMix = clamp01(weights.duskFactor);
-  const dayR = 1.0;
-  const dayG = lerp(0.99, 0.96, gfx.sunWarmth);
-  const dayB = lerp(0.99, 0.86, gfx.sunWarmth);
-  let sunR = lerp(dayR, 0.68, nightMix);
-  let sunG = lerp(dayG, 0.78, nightMix);
-  let sunB = lerp(dayB, 0.98, nightMix);
-  sunR = lerp(sunR, 1.0, duskSunMix);
-  sunG = lerp(sunG, 0.84, duskSunMix);
-  sunB = lerp(sunB, 0.68, duskSunMix);
+  // Day key anchored to the palette's warm paper-white; sunWarmth still pushes
+  // toward a golden afternoon tint.
+  const dayR = FOREST_DAY_KEY_RGB.r;
+  const dayG = lerp(FOREST_DAY_KEY_RGB.g, 0.96, gfx.sunWarmth);
+  const dayB = lerp(FOREST_DAY_KEY_RGB.b, 0.86, gfx.sunWarmth);
+  // Moonlight is the palette night navy lifted to a readable cool-blue key.
+  const moonR = Math.min(1, FOREST_NIGHT_KEY_RGB.r * NIGHT_MOONLIGHT_LIFT);
+  const moonG = Math.min(1, FOREST_NIGHT_KEY_RGB.g * NIGHT_MOONLIGHT_LIFT);
+  const moonB = Math.min(1, FOREST_NIGHT_KEY_RGB.b * NIGHT_MOONLIGHT_LIFT);
+  let sunR = lerp(dayR, moonR, nightMix);
+  let sunG = lerp(dayG, moonG, nightMix);
+  let sunB = lerp(dayB, moonB, nightMix);
+  // Dusk sun settles onto the palette's burnt-orange horizon tint.
+  sunR = lerp(sunR, FOREST_DUSK_KEY_RGB.r, duskSunMix);
+  sunG = lerp(sunG, FOREST_DUSK_KEY_RGB.g, duskSunMix);
+  sunB = lerp(sunB, FOREST_DUSK_KEY_RGB.b, duskSunMix);
 
   const baseHellMix = weights.underworldWeight * 0.92;
   const dynCount = collectDynamicLights(state, startTx, endTx, startTy, endTy, tSec);
@@ -2052,12 +2074,12 @@ export function renderSmoothDynamicLightmap(
           effShadowG = shadowG * burial;
           effShadowB = shadowB * burial;
           if (burial < 0.4) {
-            // Deep interior: pull 45% toward neutral luminance so stone reads
-            // as cohesive dark charcoal-slate instead of glowing blue static.
-            const avg = (effShadowR + effShadowG + effShadowB) / 3;
-            effShadowR += (avg - effShadowR) * 0.45;
-            effShadowG += (avg - effShadowG) * 0.45;
-            effShadowB += (avg - effShadowB) * 0.45;
+            // Deep interior: settle gently onto the exact Terraria cavern
+            // ambient dark so buried rock reads as cohesive depth, not haze.
+            const deepBlend = smoothstep((0.4 - burial) / 0.4);
+            effShadowR = lerp(effShadowR, CAVERN_AMBIENT_DARK_RGB.r, deepBlend);
+            effShadowG = lerp(effShadowG, CAVERN_AMBIENT_DARK_RGB.g, deepBlend);
+            effShadowB = lerp(effShadowB, CAVERN_AMBIENT_DARK_RGB.b, deepBlend);
           }
         }
       }

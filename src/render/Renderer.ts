@@ -7,6 +7,7 @@ import {
   UNDERWORLD_START_Y,
 } from '../constants';
 import { TileType, WallType } from '../types';
+import { TERRARIA_PALETTE } from './TerrariaPalette';
 import type {
   BombEntity,
   BossState,
@@ -550,9 +551,12 @@ export class GameRenderer {
     }
 
     this.ctx.save();
-    const camX = Math.floor(camera.x);
-    const camY = Math.floor(camera.y);
+    const camX = Math.round(camera.x);
+    const camY = Math.round(camera.y);
     this.ctx.translate(-camX + shakeX, -camY + shakeY);
+    // Keep every baked chunk texel on the integer pixel grid; disabling
+    // smoothing after the rounded translate removes half-pixel shimmer.
+    this.ctx.imageSmoothingEnabled = false;
     const worldPass = this.drawWorldTiles(state);
     this.drawDrops(state, now);
     drawPylons(this.ctx, state, now);
@@ -847,10 +851,13 @@ export class GameRenderer {
       weatherUnderground,
     );
 
-    // Multi-stop atmospheric scattering gradient
+    // Multi-stop atmospheric scattering gradient. The night side leans on the
+    // shared forest lighting palette: a deep starry zenith fading down into the
+    // canonical night tone at mid-sky and the horizon.
+    const skyLighting = TERRARIA_PALETTE.forest.lighting;
     let zenith = mixColor('#050816', '#2b86d6', ambient);
-    let midSky = mixColor('#0d1633', '#6ec3f4', ambient);
-    let horizonCol = mixColor('#1a2747', '#d9f2ff', ambient);
+    let midSky = mixColor(skyLighting.night, '#6ec3f4', ambient);
+    let horizonCol = mixColor(skyLighting.night, '#d9f2ff', ambient);
 
     zenith = mixColor(zenith, '#1f1038', corruption * 0.78);
     midSky = mixColor(midSky, '#3b1c5a', corruption * 0.72);
@@ -881,9 +888,9 @@ export class GameRenderer {
       horizonCol = mixColor(horizonCol, '#86efac', jungle * 0.36);
     }
 
-    // Golden-rose twilight glow near the horizon
-    const duskHorizon = mixColor('#ff9a5a', '#f472b6', 0.22);
-    midSky = mixColor(midSky, '#c06c84', dusk * 0.42);
+    // Golden-rose twilight glow near the horizon, anchored on the palette dusk.
+    const duskHorizon = mixColor(skyLighting.dusk, '#f472b6', 0.22);
+    midSky = mixColor(midSky, duskHorizon, dusk * 0.32);
     horizonCol = mixColor(horizonCol, duskHorizon, dusk * 0.72);
 
     // Rain and blizzards pull the whole daytime dome toward moody storm slate
@@ -904,7 +911,11 @@ export class GameRenderer {
     gradient.addColorStop(0.42, midSky);
     gradient.addColorStop(
       0.76,
-      mixColor(horizonCol, '#ffd29d', dusk * 0.35 * (1 - overcast * 0.85)),
+      mixColor(
+        horizonCol,
+        skyLighting.dusk,
+        dusk * 0.35 * (1 - overcast * 0.85),
+      ),
     );
     gradient.addColorStop(1, horizonCol);
     ctx.fillStyle = gradient;
@@ -1979,28 +1990,22 @@ export class GameRenderer {
         const hasDungeonWall =
           walls !== undefined && walls[index] === WallType.DungeonWall;
 
-        // Background wood wall: warm dark planks that occlude the sky and make
-        // indoor rooms readable. Drawn before the foreground tile sprite.
+        // Background wood wall: same timber family as foreground wood blocks,
+        // but ~35% darker and desaturated so rooms read as recessed interiors.
         if (walls !== undefined && walls[index] === WallType.WoodWall) {
-          ctx.fillStyle = '#3a2414';
+          const woodWall = TERRARIA_PALETTE.forest.bg_wall;
+          ctx.fillStyle = woodWall.wood;
           ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
           for (let row = 0; row < 4; row += 1) {
             const plankY = screenY + row * 4;
-            ctx.fillStyle = row % 2 === 0 ? '#4a2e19' : '#422916';
+            ctx.fillStyle = row % 2 === 0 ? woodWall.wood : woodWall.dirt;
             ctx.fillRect(screenX, plankY, TILE_SIZE, 3);
-            ctx.fillStyle = row % 2 === 0 ? '#5d3a20' : '#54331d';
-            ctx.fillRect(screenX + ((tx * 3 + row * 5 + ty) % 6), plankY, 5, 1);
-            ctx.fillStyle = '#2a180d';
+            ctx.fillStyle = woodWall.edge_shadow;
             ctx.fillRect(screenX, plankY + 3, TILE_SIZE, 1);
           }
-          ctx.fillStyle = '#2a180d';
+          ctx.fillStyle = woodWall.edge_shadow;
           ctx.fillRect(screenX + 5, screenY, 1, TILE_SIZE);
           ctx.fillRect(screenX + 12, screenY, 1, TILE_SIZE);
-          ctx.fillStyle = '#6b4527';
-          ctx.fillRect(screenX + 2, screenY + 2, 1, 1);
-          ctx.fillRect(screenX + 9, screenY + 9, 1, 1);
-          ctx.fillStyle = 'rgba(255, 176, 92, 0.05)';
-          ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
           applyWallProceduralNoiseAndRoughness(
             ctx,
             'wood',

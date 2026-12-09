@@ -1,6 +1,7 @@
 import { ITEMS } from '../constants';
 import { TileType } from '../types';
 import type { ItemId } from '../types';
+import { TERRARIA_PALETTE } from './TerrariaPalette';
 
 const SPRITE_SIZE = 16;
 
@@ -42,6 +43,17 @@ const EXTERNAL_TILES: readonly ExternalTileSpec[] = [
   { file: 'tile_ash.png', tile: TileType.Ash, itemId: null },
   { file: 'tile_hellstone.png', tile: TileType.Hellstone, itemId: null },
 ];
+
+/**
+ * Terrain that is baked from the shared 16x16 palette ramps. These sprites are
+ * intentionally borderless so neighbouring tiles fuse, and the old 32x32
+ * bordered PNGs must never replace them in {@link loadExternalSprites}.
+ */
+const SEAMLESS_PALETTE_TILES: ReadonlySet<TileType> = new Set<TileType>([
+  TileType.Grass,
+  TileType.Dirt,
+  TileType.Stone,
+]);
 
 const ENTITY_SPRITE_FILES: Record<EntitySpriteKey, string> = {
   player: 'entity_player.png',
@@ -198,17 +210,126 @@ function paintStoneBase(ctx: CanvasRenderingContext2D, seed: number): void {
   px(ctx, 13, 6, '#4b535e');
 }
 
-function paintDirtBase(ctx: CanvasRenderingContext2D, seed: number): void {
-  const rng = mulberry32(seed);
-  ctx.fillStyle = '#8b5a2b';
+/**
+ * Writes a pixel through the tile edges, so a hand-pixelled loam/facet motif
+ * that crosses the 16x16 perimeter continues unbroken on the opposite side.
+ * Repeating identical borderless tiles then fuse with no grid seam.
+ */
+function wrappedPixel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: string,
+): void {
+  const wx = ((x % SPRITE_SIZE) + SPRITE_SIZE) % SPRITE_SIZE;
+  const wy = ((y % SPRITE_SIZE) + SPRITE_SIZE) % SPRITE_SIZE;
+  px(ctx, wx, wy, color);
+}
+
+function paintWrappedDots(
+  ctx: CanvasRenderingContext2D,
+  dots: ReadonlyArray<readonly [number, number]>,
+  color: string,
+): void {
+  for (const [x, y] of dots) {
+    wrappedPixel(ctx, x, y, color);
+  }
+}
+
+/** Organic hand-pixelled loam highlights in the exact interior dirt ramp. */
+const DIRT_HIGHLIGHT_DOTS: ReadonlyArray<readonly [number, number]> = [
+  [1, 1], [2, 1], [1, 2],
+  [9, 0], [10, 0], [11, 0], [10, 1],
+  [13, 5], [14, 5], [14, 6],
+  [4, 8], [5, 8], [5, 9], [6, 9],
+  [0, 12], [0, 13], [1, 13],
+  [10, 12], [11, 12],
+  [7, 4], [3, 14], [15, 3], [8, 6],
+];
+
+/** Soft loam pockets / cracks kept inside the borderless loam body. */
+const DIRT_SHADOW_DOTS: ReadonlyArray<readonly [number, number]> = [
+  [4, 2], [5, 2], [5, 3],
+  [8, 7], [9, 7], [9, 8], [10, 8],
+  [2, 10], [2, 11], [3, 11],
+  [6, 12], [6, 13],
+  [12, 7], [12, 8],
+  [1, 6],
+];
+
+/** Interlocking mineral facet lit edges, wrapped across the tile border. */
+const STONE_HIGHLIGHT_DOTS: ReadonlyArray<readonly [number, number]> = [
+  [0, 1], [1, 1], [2, 1], [3, 2], [4, 2], [5, 3],
+  [8, 0], [9, 0], [10, 1], [11, 1], [12, 2],
+  [3, 7], [4, 7], [4, 8], [5, 8],
+  [10, 7], [11, 7], [12, 8],
+  [0, 10], [1, 10], [1, 11],
+  [13, 10], [14, 10], [14, 11],
+  [6, 13], [7, 13], [8, 13], [7, 14],
+  [15, 5], [0, 5],
+  [6, 2], [9, 9], [2, 14], [14, 14], [5, 11], [12, 14],
+];
+
+/** Deep rock facet seams, kept clear of the borderless outer perimeter. */
+const STONE_SHADOW_DOTS: ReadonlyArray<readonly [number, number]> = [
+  [1, 3], [2, 4], [3, 5], [4, 5], [5, 6],
+  [9, 3], [10, 3], [11, 4], [12, 4], [13, 5],
+  [6, 6], [7, 6], [7, 7],
+  [3, 9], [4, 9], [5, 10],
+  [10, 9], [11, 10], [12, 10],
+  [1, 12], [1, 13],
+  [13, 12], [14, 13],
+];
+
+/**
+ * Borderless 16x16 dirt: a flat #915D3E loam bed with organic hand-pixelled
+ * clusters in #B37952 / #663D29. No perimeter outline exists, so dirt rows and
+ * columns fuse seamlessly with their neighbours.
+ */
+function paintSeamlessDirtBase(ctx: CanvasRenderingContext2D): void {
+  const dirt = TERRARIA_PALETTE.forest.dirt;
+  ctx.fillStyle = dirt.base;
   ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
-  noisyPixels(ctx, rng, ['#7a4c22', '#9d6834', '#6d411c', '#a7743f', '#5f3818'], 88);
-  ctx.fillStyle = '#6d411c';
-  ctx.fillRect(3, 5, 2, 2);
-  ctx.fillRect(10, 11, 3, 2);
-  ctx.fillStyle = '#a7743f';
-  ctx.fillRect(11, 4, 2, 1);
-  ctx.fillRect(4, 12, 2, 1);
+  paintWrappedDots(ctx, DIRT_HIGHLIGHT_DOTS, dirt.highlight);
+  paintWrappedDots(ctx, DIRT_SHADOW_DOTS, dirt.shadow);
+}
+
+/**
+ * Same seamless loam body as dirt, with a lush palette turf cap across rows
+ * 0..2. Left/right/bottom stay borderless; the exposed-surface framing outline
+ * and hanging turf teeth are drawn later by TerrariaVisuals.
+ */
+function paintSeamlessGrass(ctx: CanvasRenderingContext2D): void {
+  paintSeamlessDirtBase(ctx);
+  const grass = TERRARIA_PALETTE.forest.grass;
+
+  for (let x = 0; x < SPRITE_SIZE; x += 1) {
+    const depth = 2 + ((x * 7 + 3) % 5 < 2 ? 1 : 0);
+    for (let y = 0; y < depth; y += 1) {
+      const grain = (x * 5 + y * 7 + 1) % 11;
+      let color = grass.base;
+      if (y === 0 && (grain < 3 || x % 7 === 1)) {
+        color = grass.highlight;
+      } else if (y === 1 && grain === 4) {
+        color = grass.highlight;
+      } else if (y === depth - 1 && grain > 5 && x > 0 && x < SPRITE_SIZE - 1) {
+        color = grass.shadow;
+      }
+      px(ctx, x, y, color);
+    }
+  }
+}
+
+/**
+ * Borderless 16x16 stone: a #636A78 bedrock base with interlocking lit facets
+ * (#8D96A6) and deep seams (#424754), all hand-set clear of any outer outline.
+ */
+function paintSeamlessStone(ctx: CanvasRenderingContext2D): void {
+  const stone = TERRARIA_PALETTE.cavern.stone;
+  ctx.fillStyle = stone.base;
+  ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+  paintWrappedDots(ctx, STONE_HIGHLIGHT_DOTS, stone.highlight);
+  paintWrappedDots(ctx, STONE_SHADOW_DOTS, stone.shadow);
 }
 
 function paintOre(ctx: CanvasRenderingContext2D, seed: number, ore: string, shine: string): void {
@@ -2929,10 +3050,14 @@ export class SpriteAtlas {
         const { canvas, ctx } = createCanvas(SPRITE_SIZE * 2);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(image, 0, 0, SPRITE_SIZE * 2, SPRITE_SIZE * 2);
-        this.tileSprites.set(spec.tile, canvas);
+        // These three terrain types are always rendered from the seamless
+        // 16x16 palette bake: never let the legacy bordered PNG replace them.
+        if (!SEAMLESS_PALETTE_TILES.has(spec.tile)) {
+          this.tileSprites.set(spec.tile, canvas);
+        }
         if (spec.itemId !== null) {
-          // Block icons and world tiles share the freshly loaded canvas so
-          // hotbar/inventory art updates together with the terrain.
+          // Block icons keep their detailed external art, independently of the
+          // seamless world-tile canvas above.
           this.itemIcons.set(spec.itemId, canvas);
         }
       };
@@ -3069,50 +3194,20 @@ export class SpriteAtlas {
 
   private paintTile(tile: TileType): HTMLCanvasElement {
     const { canvas, ctx } = createCanvas();
+    ctx.imageSmoothingEnabled = false;
     if (tile === TileType.Air) {
       return canvas;
     }
     if (tile === TileType.Grass) {
-      const rng = mulberry32(17);
-      ctx.fillStyle = '#7a4d25';
-      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
-      noisyPixels(ctx, rng, ['#6d411c', '#8b5a2b', '#9d6834', '#5f3818'], 70);
-      for (let x = 0; x < SPRITE_SIZE; x += 1) {
-        const depth = 3 + Math.floor(rng() * 3);
-        ctx.fillStyle = '#4f8d3b';
-        ctx.fillRect(x, 0, 1, depth);
-        ctx.fillStyle = '#67ad4d';
-        ctx.fillRect(x, 0, 1, Math.max(1, depth - 2));
-        if (rng() > 0.62) {
-          ctx.fillStyle = '#7cc45c';
-          ctx.fillRect(x, 0, 1, 1);
-        }
-        if (rng() > 0.58) {
-          ctx.fillStyle = '#3f7530';
-          ctx.fillRect(x, depth, 1, 1);
-        }
-      }
-      ctx.fillStyle = '#3a6729';
-      ctx.fillRect(0, 5, SPRITE_SIZE, 1);
+      paintSeamlessGrass(ctx);
       return canvas;
     }
     if (tile === TileType.Dirt) {
-      const rng = mulberry32(31);
-      paintDirtBase(ctx, 31);
-      ctx.fillStyle = '#b07c45';
-      ctx.fillRect(6, 3, 3, 1);
-      ctx.fillRect(12, 12, 2, 1);
-      ctx.fillStyle = '#543216';
-      ctx.fillRect(1, 9, 2, 2);
-      ctx.fillRect(8, 14, 3, 1);
-      if (rng() > 0.5) {
-        ctx.fillStyle = '#8f98a4';
-        px(ctx, 12, 6, '#8f98a4');
-      }
+      paintSeamlessDirtBase(ctx);
       return canvas;
     }
     if (tile === TileType.Stone) {
-      paintStoneBase(ctx, 47);
+      paintSeamlessStone(ctx);
       return canvas;
     }
     if (tile === TileType.Wood) {

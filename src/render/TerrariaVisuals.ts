@@ -2,6 +2,11 @@ import { TILE_DEFS, TILE_SIZE } from '../constants';
 import { TileType } from '../types';
 import type { GameState, WorldData } from '../types';
 import { getBiomeAtTile } from './parallax';
+import {
+  getTileMaterialRamp,
+  getTileOutlineHex,
+  TERRARIA_PALETTE,
+} from './TerrariaPalette';
 import { sampleCombinedTileLight } from './WaterVisuals';
 
 export type TreeBiomeStyle = 'forest' | 'snow' | 'jungle' | 'corruption';
@@ -11,6 +16,13 @@ export interface TileEdgeMask {
   bottom: boolean;
   left: boolean;
   right: boolean;
+}
+
+export interface TileInnerCornerMask {
+  topLeft: boolean;
+  topRight: boolean;
+  bottomLeft: boolean;
+  bottomRight: boolean;
 }
 
 export interface TreeCanopyCluster {
@@ -130,6 +142,26 @@ export function computeTileEdgeMask(
   };
 }
 
+export function computeTileInnerCornerMask(
+  world: WorldData,
+  tx: number,
+  ty: number,
+): TileInnerCornerMask {
+  const solid = (nx: number, ny: number): boolean =>
+    isSolidTileType(tileAt(world, nx, ny));
+
+  return {
+    topLeft:
+      solid(tx, ty - 1) && solid(tx - 1, ty) && !solid(tx - 1, ty - 1),
+    topRight:
+      solid(tx, ty - 1) && solid(tx + 1, ty) && !solid(tx + 1, ty - 1),
+    bottomLeft:
+      solid(tx, ty + 1) && solid(tx - 1, ty) && !solid(tx - 1, ty + 1),
+    bottomRight:
+      solid(tx, ty + 1) && solid(tx + 1, ty) && !solid(tx + 1, ty + 1),
+  };
+}
+
 interface TurfPalette {
   deep: string;
   mid: string;
@@ -155,10 +187,10 @@ function turfPalette(tile: TileType): TurfPalette {
     };
   }
   return {
-    deep: '#15803d',
-    mid: '#22c55e',
-    bright: '#4ade80',
-    spark: '#86efac',
+    deep: TERRARIA_PALETTE.forest.grass.shadow,
+    mid: TERRARIA_PALETTE.forest.grass.base,
+    bright: TERRARIA_PALETTE.forest.grass.highlight,
+    spark: TERRARIA_PALETTE.forest.grass.highlight,
   };
 }
 
@@ -232,10 +264,10 @@ function drawSurfaceTufts(
           const lean = step >= height - 1 ? 1 : 0;
           const color =
             step === height - 1
-              ? '#4ade80'
+              ? TERRARIA_PALETTE.forest.grass.highlight
               : step > height / 2
-                ? '#22c55e'
-                : '#15803d';
+                ? TERRARIA_PALETTE.forest.grass.base
+                : TERRARIA_PALETTE.forest.grass.shadow;
           paint(ctx, color, bx + lean, baseY - step, 1, 1);
         }
       }
@@ -244,7 +276,14 @@ function drawSurfaceTufts(
       const fx = screenX + 3 + Math.floor(tileHash(tx, ty, 332) * 10);
       const stemHeight = 4 + Math.floor(tileHash(tx, ty, 333) * 2);
       for (let step = 1; step <= stemHeight; step += 1) {
-        paint(ctx, '#16a34a', fx, baseY - step, 1, 1);
+        paint(
+          ctx,
+          TERRARIA_PALETTE.forest.grass.shadow,
+          fx,
+          baseY - step,
+          1,
+          1,
+        );
       }
       const petals = ['#f43f5e', '#facc15', '#60a5fa', '#f8fafc'];
       const petal = petals[Math.floor(tileHash(tx, ty, 334) * petals.length)];
@@ -350,9 +389,25 @@ function drawCeilingDecorations(
       const length = 4 + Math.floor(tileHash(tx, ty, 523) * 5);
       for (let step = 0; step < length; step += 1) {
         const xx = bx + Math.round(Math.sin(step * 0.7 + tx) * 1.2);
-        paint(ctx, step % 3 === 0 ? '#22c55e' : '#15803d', xx, lipY + step, 1, 1);
+        paint(
+          ctx,
+          step % 3 === 0
+            ? TERRARIA_PALETTE.forest.grass.base
+            : TERRARIA_PALETTE.forest.grass.shadow,
+          xx,
+          lipY + step,
+          1,
+          1,
+        );
         if (step > 1 && step % 3 === 1) {
-          paint(ctx, '#4ade80', xx + 1, lipY + step, 1, 1);
+          paint(
+            ctx,
+            TERRARIA_PALETTE.forest.grass.highlight,
+            xx + 1,
+            lipY + step,
+            1,
+            1,
+          );
         }
       }
     }
@@ -638,6 +693,82 @@ function drawCrossMaterialSeams(
   }
 }
 
+/** Crisp 2-3px turf overhang hanging down an exposed side ledge. */
+function drawSideTurfDrape(
+  ctx: CanvasRenderingContext2D,
+  tile: TileType,
+  tx: number,
+  ty: number,
+  screenX: number,
+  screenY: number,
+  outlineHex: string,
+  side: 'left' | 'right',
+): void {
+  const palette = turfPalette(tile);
+  const length = 5 + Math.floor(
+    tileHash(tx, ty, side === 'left' ? 801 : 811) * 3,
+  );
+  const edgeX = side === 'left' ? screenX : screenX + TILE_SIZE - 1;
+  const inward = side === 'left' ? 1 : -1;
+
+  for (let step = 0; step < length; step += 1) {
+    const y = screenY + 1 + step;
+    const width = 2 + (tileHash(tx, ty, 821 + step) > 0.5 ? 1 : 0);
+
+    paint(ctx, outlineHex, edgeX, y, 1, 1);
+    if (side === 'left') {
+      paint(ctx, palette.mid, edgeX + 1, y, width, 1);
+      paint(ctx, palette.bright, edgeX + 1, y, 1, 1);
+      paint(ctx, palette.deep, edgeX + width, y, 1, 1);
+    } else {
+      paint(ctx, palette.mid, edgeX - width, y, width, 1);
+      paint(ctx, palette.bright, edgeX - 1, y, 1, 1);
+      paint(ctx, palette.deep, edgeX - width, y, 1, 1);
+    }
+  }
+
+  const tipY = screenY + 1 + length;
+  const tipX = edgeX + inward;
+  paint(ctx, palette.deep, tipX, tipY, 1, 1);
+  paint(ctx, palette.bright, tipX + inward, tipY, 1, 1);
+}
+
+/**
+ * Organic green lip that creeps across an exposed dirt top when the dirt
+ * touches neighbouring grass, so hill silhouettes blend automatically.
+ */
+function drawDirtGrassLip(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  screenX: number,
+  screenY: number,
+  fromLeft: boolean,
+): void {
+  const grass = TERRARIA_PALETTE.forest.grass;
+  const width = 6 + Math.floor(
+    tileHash(tx, ty, fromLeft ? 831 : 841) * 4,
+  );
+
+  for (let i = 0; i < width; i += 1) {
+    if (i === width - 1 && tileHash(tx * TILE_SIZE + i, ty, 861) < 0.45) {
+      continue;
+    }
+
+    const px = fromLeft ? screenX + i : screenX + TILE_SIZE - 1 - i;
+    const depth = 2 + Math.floor(
+      tileHash(tx * TILE_SIZE + i, ty, 851) * 2,
+    );
+
+    paint(ctx, grass.outline, px, screenY, 1, 1);
+    paint(ctx, grass.base, px, screenY + 1, 1, depth - 1);
+    if (tileHash(tx * TILE_SIZE + i, ty, 871) > 0.5) {
+      paint(ctx, grass.highlight, px, screenY + 1, 1, 1);
+    }
+    paint(ctx, grass.shadow, px, screenY + depth, 1, 1);
+  }
+}
+
 /**
  * Bakes deterministic material depth into a terrain tile: one of four tonal
  * variants, material-specific organic micro-details and soft seams where
@@ -698,44 +829,168 @@ export function drawTerrariaTileFraming(
   drawTerrariaTileMaterialDetail(ctx, world, tx, ty, screenX, screenY);
 
   const mask = computeTileEdgeMask(world, tx, ty);
+  const inner = computeTileInnerCornerMask(world, tx, ty);
   const right = screenX + TILE_SIZE - 1;
   const bottom = screenY + TILE_SIZE - 1;
+  const outlineHex = getTileOutlineHex(tile);
+  const ramp = getTileMaterialRamp(tile);
+  const isForestGrass = tile === TileType.Grass;
+  const topOutline = isForestGrass
+    ? TERRARIA_PALETTE.forest.grass.outline
+    : outlineHex;
+  const lowerOutline = isForestGrass
+    ? TERRARIA_PALETTE.forest.dirt.outline
+    : outlineHex;
 
-  // Exposed 1px dark Terraria outlines plus inner light/shadow bevels.
+  // Material-specific 1px outer outlines only where the tile faces air.
+  // Touching solid blocks never receive an artificial seam outline.
   if (mask.top) {
-    paint(ctx, 'rgba(9, 13, 22, 0.74)', screenX, screenY, TILE_SIZE, 1);
-    paint(ctx, 'rgba(255, 255, 255, 0.17)', screenX, screenY + 1, TILE_SIZE, 1);
+    paint(ctx, topOutline, screenX, screenY, TILE_SIZE, 1);
   }
   if (mask.bottom) {
-    paint(ctx, 'rgba(7, 10, 18, 0.80)', screenX, bottom, TILE_SIZE, 1);
-    paint(ctx, 'rgba(0, 0, 0, 0.22)', screenX, bottom - 1, TILE_SIZE, 1);
+    paint(ctx, lowerOutline, screenX, bottom, TILE_SIZE, 1);
   }
   if (mask.left) {
-    paint(ctx, 'rgba(9, 13, 22, 0.70)', screenX, screenY, 1, TILE_SIZE);
-    paint(ctx, 'rgba(255, 255, 255, 0.08)', screenX + 1, screenY, 1, TILE_SIZE);
+    if (isForestGrass && mask.top) {
+      paint(ctx, topOutline, screenX, screenY, 1, 6);
+      paint(ctx, lowerOutline, screenX, screenY + 6, 1, TILE_SIZE - 6);
+    } else {
+      paint(ctx, lowerOutline, screenX, screenY, 1, TILE_SIZE);
+    }
   }
   if (mask.right) {
-    paint(ctx, 'rgba(9, 13, 22, 0.72)', right, screenY, 1, TILE_SIZE);
-    paint(ctx, 'rgba(0, 0, 0, 0.14)', right - 1, screenY, 1, TILE_SIZE);
+    if (isForestGrass && mask.top) {
+      paint(ctx, topOutline, right, screenY, 1, 6);
+      paint(ctx, lowerOutline, right, screenY + 6, 1, TILE_SIZE - 6);
+    } else {
+      paint(ctx, lowerOutline, right, screenY, 1, TILE_SIZE);
+    }
   }
 
-  // Rounded outer corners: darken the corner pixel and soften the inner
-  // diagonal. We never clearRect here, so background walls stay intact.
+  // Exposed inner 1px bevels use the exact material ramp for Grass/Dirt/Stone.
+  if (mask.top) {
+    paint(
+      ctx,
+      ramp !== null ? ramp.highlight : 'rgba(255, 255, 255, 0.17)',
+      screenX,
+      screenY + 1,
+      TILE_SIZE,
+      1,
+    );
+  }
+  if (mask.bottom) {
+    paint(
+      ctx,
+      ramp !== null ? ramp.shadow : 'rgba(0, 0, 0, 0.22)',
+      screenX,
+      bottom - 1,
+      TILE_SIZE,
+      1,
+    );
+  }
+  if (mask.left) {
+    paint(
+      ctx,
+      ramp !== null ? ramp.highlight : 'rgba(255, 255, 255, 0.08)',
+      screenX + 1,
+      screenY,
+      1,
+      TILE_SIZE,
+    );
+  }
+  if (mask.right) {
+    paint(
+      ctx,
+      ramp !== null ? ramp.shadow : 'rgba(0, 0, 0, 0.14)',
+      right - 1,
+      screenY,
+      1,
+      TILE_SIZE,
+    );
+  }
+
+  // Rounded outer corners: material outline pixel plus a 1px inner bevel.
+  // We never clearRect here, so background walls stay intact.
+  const cornerBevel = ramp !== null ? ramp.shadow : 'rgba(9, 13, 22, 0.30)';
   if (mask.top && mask.left) {
-    paint(ctx, 'rgba(4, 7, 13, 0.90)', screenX, screenY, 1, 1);
-    paint(ctx, 'rgba(9, 13, 22, 0.30)', screenX + 1, screenY + 1, 1, 1);
+    paint(ctx, topOutline, screenX, screenY, 1, 1);
+    paint(ctx, cornerBevel, screenX + 1, screenY + 1, 1, 1);
   }
   if (mask.top && mask.right) {
-    paint(ctx, 'rgba(4, 7, 13, 0.90)', right, screenY, 1, 1);
-    paint(ctx, 'rgba(9, 13, 22, 0.30)', right - 1, screenY + 1, 1, 1);
+    paint(ctx, topOutline, right, screenY, 1, 1);
+    paint(ctx, cornerBevel, right - 1, screenY + 1, 1, 1);
   }
   if (mask.bottom && mask.left) {
-    paint(ctx, 'rgba(4, 7, 13, 0.90)', screenX, bottom, 1, 1);
-    paint(ctx, 'rgba(9, 13, 22, 0.30)', screenX + 1, bottom - 1, 1, 1);
+    paint(ctx, lowerOutline, screenX, bottom, 1, 1);
+    paint(ctx, cornerBevel, screenX + 1, bottom - 1, 1, 1);
   }
   if (mask.bottom && mask.right) {
-    paint(ctx, 'rgba(4, 7, 13, 0.90)', right, bottom, 1, 1);
-    paint(ctx, 'rgba(9, 13, 22, 0.30)', right - 1, bottom - 1, 1, 1);
+    paint(ctx, lowerOutline, right, bottom, 1, 1);
+    paint(ctx, cornerBevel, right - 1, bottom - 1, 1, 1);
+  }
+
+  // Concave inner corners: a 1px recess pixel wraps stepped terrain and
+  // cave openings so the outline reads continuously around the diagonal.
+  if (inner.topLeft) {
+    paint(ctx, outlineHex, screenX, screenY, 1, 1);
+  }
+  if (inner.topRight) {
+    paint(ctx, outlineHex, right, screenY, 1, 1);
+  }
+  if (inner.bottomLeft) {
+    paint(ctx, outlineHex, screenX, bottom, 1, 1);
+  }
+  if (inner.bottomRight) {
+    paint(ctx, outlineHex, right, bottom, 1, 1);
+  }
+
+  // Hanging turf drapes down exposed side ledges of every grass material.
+  if (
+    tile === TileType.Grass ||
+    tile === TileType.JungleGrass ||
+    tile === TileType.CorruptGrass
+  ) {
+    const drapeOutline = isForestGrass
+      ? TERRARIA_PALETTE.forest.grass.outline
+      : outlineHex;
+    if (mask.left) {
+      drawSideTurfDrape(
+        ctx,
+        tile,
+        tx,
+        ty,
+        screenX,
+        screenY,
+        drapeOutline,
+        'left',
+      );
+    }
+    if (mask.right) {
+      drawSideTurfDrape(
+        ctx,
+        tile,
+        tx,
+        ty,
+        screenX,
+        screenY,
+        drapeOutline,
+        'right',
+      );
+    }
+  }
+
+  // Dirt exposed to air automatically grows a partial lip toward grass.
+  if (
+    tile === TileType.Dirt &&
+    mask.top &&
+    tileAt(world, tx, ty - 1) === TileType.Air
+  ) {
+    if (tileAt(world, tx - 1, ty) === TileType.Grass) {
+      drawDirtGrassLip(ctx, tx, ty, screenX, screenY, true);
+    }
+    if (tileAt(world, tx + 1, ty) === TileType.Grass) {
+      drawDirtGrassLip(ctx, tx, ty, screenX, screenY, false);
+    }
   }
 
   if (mask.top) {

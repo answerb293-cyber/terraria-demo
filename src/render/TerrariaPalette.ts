@@ -1,0 +1,136 @@
+import { TileType } from '../types';
+
+export interface MaterialColorRamp {
+  readonly highlight: string;
+  readonly base: string;
+  readonly shadow: string;
+  readonly outline: string;
+}
+
+export const TERRARIA_PALETTE = Object.freeze({
+  forest: Object.freeze({
+    grass: Object.freeze({
+      highlight: '#86D94B',
+      base: '#4EA634',
+      shadow: '#2B6B2E',
+      outline: '#1A3820',
+    } satisfies MaterialColorRamp),
+    dirt: Object.freeze({
+      highlight: '#B37952',
+      base: '#915D3E',
+      shadow: '#663D29',
+      outline: '#3B2016',
+    } satisfies MaterialColorRamp),
+    bg_wall: Object.freeze({
+      dirt: '#4D3224',
+      wood: '#593D2D',
+      edge_shadow: '#24150F',
+    }),
+    lighting: Object.freeze({
+      day: '#FFFDF5',
+      dusk: '#FF9E66',
+      night: '#1D2747',
+    }),
+  }),
+  cavern: Object.freeze({
+    stone: Object.freeze({
+      highlight: '#8D96A6',
+      base: '#636A78',
+      shadow: '#424754',
+      outline: '#232530',
+    } satisfies MaterialColorRamp),
+    bg_wall: Object.freeze({
+      stone_detail: '#343845',
+      stone_base: '#242733',
+    }),
+    lighting: Object.freeze({
+      ambient_dark: '#0C0E14',
+      torch_core: '#FFE38C',
+      torch_falloff: '#FF8533',
+      glow_crystal: '#33C6FF',
+    }),
+  }),
+});
+
+export interface UnitRgb {
+  readonly r: number;
+  readonly g: number;
+  readonly b: number;
+}
+
+interface RgbBytes {
+  readonly r: number;
+  readonly g: number;
+  readonly b: number;
+}
+
+const WHITE_BYTES: RgbBytes = Object.freeze({ r: 255, g: 255, b: 255 });
+
+function parseHexRgb(hex: string): RgbBytes | null {
+  if (typeof hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(hex)) {
+    return null;
+  }
+
+  return {
+    r: Number.parseInt(hex.slice(1, 3), 16),
+    g: Number.parseInt(hex.slice(3, 5), 16),
+    b: Number.parseInt(hex.slice(5, 7), 16),
+  };
+}
+
+export function hexToUnitRgb(hex: string): UnitRgb {
+  const bytes = parseHexRgb(hex) ?? WHITE_BYTES;
+  return {
+    r: bytes.r / 255,
+    g: bytes.g / 255,
+    b: bytes.b / 255,
+  };
+}
+
+export function hexToRgba(hex: string, alpha: number): string {
+  const bytes = parseHexRgb(hex) ?? WHITE_BYTES;
+  const clampedAlpha = Number.isFinite(alpha)
+    ? Math.min(1, Math.max(0, alpha))
+    : 1;
+  return `rgba(${bytes.r}, ${bytes.g}, ${bytes.b}, ${clampedAlpha})`;
+}
+
+export function getTileMaterialRamp(
+  tile: TileType,
+): MaterialColorRamp | null {
+  switch (tile) {
+    case TileType.Grass:
+      return TERRARIA_PALETTE.forest.grass;
+    case TileType.Dirt:
+      return TERRARIA_PALETTE.forest.dirt;
+    case TileType.Stone:
+      return TERRARIA_PALETTE.cavern.stone;
+    default:
+      return null;
+  }
+}
+
+export function getTileOutlineHex(tile: TileType): string {
+  switch (tile) {
+    case TileType.Grass:
+      return '#1A3820';
+    case TileType.Dirt:
+    case TileType.MudBlock:
+    case TileType.Wood:
+      return '#3B2016';
+    case TileType.Stone:
+    case TileType.Ebonstone:
+    case TileType.DungeonBrick:
+    case TileType.ObsidianBrick:
+    case TileType.CopperOre:
+    case TileType.IronOre:
+    case TileType.DemoniteOre:
+    case TileType.MythrilOre:
+    case TileType.AdamantiteOre:
+    case TileType.GoldOre:
+    case TileType.GemOre:
+      return '#232530';
+    default:
+      return '#1E293B';
+  }
+}

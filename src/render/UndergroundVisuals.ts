@@ -3,6 +3,7 @@ import { TileType } from '../types';
 import type { EnemyEntity, GameState, WorldData } from '../types';
 import { getGraphicsSettings } from './GraphicsSettings';
 import { getBiomeAtTile } from './parallax';
+import { hexToRgba, TERRARIA_PALETTE } from './TerrariaPalette';
 
 /** Ore / treasure tiles revealed by the Spelunker buff. */
 const SPELUNKER_TREASURE_TILES: ReadonlySet<TileType> = new Set<TileType>([
@@ -131,7 +132,7 @@ export function computeContactAOMask(
  */
 function aoRgba(alpha: number): string {
   const clamped = Math.min(0.86, Math.max(0, alpha));
-  return `rgba(3, 6, 14, ${clamped.toFixed(3)})`;
+  return hexToRgba(TERRARIA_PALETTE.cavern.lighting.ambient_dark, clamped);
 }
 
 /**
@@ -446,37 +447,48 @@ function paintStratifiedCavernBackdrop(
 
   const surface = localSurface(world, tx);
   if (ty > surface + DEEP_CAVERN_DEPTH) {
-    const tone = cavernHash(tx, ty, 6);
-    fill(
-      ctx,
-      tone > 0.66 ? '#242a35' : tone > 0.33 ? '#1e232c' : '#1a1f28',
-      x,
-      y,
-      size,
-      size,
+    // Terraria deep stone wall: a desaturated slate base substantially darker
+    // than the foreground stone, layered with lighter rock slabs and crevices.
+    const stoneDetail = hexToRgba(
+      TERRARIA_PALETTE.cavern.bg_wall.stone_detail,
+      0.82,
     );
-    // Layered rock fissures.
+    const creviceShade = hexToRgba(
+      TERRARIA_PALETTE.cavern.lighting.ambient_dark,
+      0.55,
+    );
+    const stoneFleck = hexToRgba(
+      TERRARIA_PALETTE.cavern.bg_wall.stone_detail,
+      0.55,
+    );
+    const subtleFleck = hexToRgba(
+      TERRARIA_PALETTE.cavern.bg_wall.stone_detail,
+      0.3,
+    );
+    fill(ctx, TERRARIA_PALETTE.cavern.bg_wall.stone_base, x, y, size, size);
+
+    // Layered rock slabs with a lit top edge over a deep recess.
     for (let i = 0; i < 3; i += 1) {
-      const fissureY = 1 + Math.floor(cavernHash(tx, ty, 310 + i) * (size - 2));
-      const fissureW = 6 + Math.floor(cavernHash(tx, ty, 320 + i) * 9);
-      const fissureX = Math.floor(cavernHash(tx, ty, 330 + i) * (size - fissureW));
-      fill(ctx, 'rgba(12, 16, 22, 0.7)', x + fissureX, y + fissureY, fissureW, 1);
+      const slabY = 1 + Math.floor(cavernHash(tx, ty, 310 + i) * (size - 2));
+      const slabW = 6 + Math.floor(cavernHash(tx, ty, 320 + i) * 9);
+      const slabX = Math.floor(cavernHash(tx, ty, 330 + i) * (size - slabW));
+      fill(ctx, creviceShade, x + slabX, y + slabY, slabW, 1);
       fill(
         ctx,
-        'rgba(47, 55, 69, 0.55)',
-        x + fissureX,
-        y + fissureY + 1,
-        Math.max(1, fissureW - 2),
+        stoneDetail,
+        x + slabX,
+        y + slabY + 1,
+        Math.max(1, slabW - 2),
         1,
       );
     }
-    // Short diagonal fault lines.
+    // Short diagonal fault lines carved into the stone wall.
     for (let i = 0; i < 2; i += 1) {
       const faultX = 1 + Math.floor(cavernHash(tx, ty, 340 + i) * (size - 6));
       const faultY = 2 + Math.floor(cavernHash(tx, ty, 350 + i) * (size - 7));
-      fill(ctx, 'rgba(15, 19, 26, 0.7)', x + faultX, y + faultY, 1, 3);
-      fill(ctx, 'rgba(15, 19, 26, 0.7)', x + faultX + 1, y + faultY + 3, 1, 2);
-      fill(ctx, 'rgba(59, 70, 88, 0.4)', x + faultX + 1, y + faultY, 1, 2);
+      fill(ctx, creviceShade, x + faultX, y + faultY, 1, 3);
+      fill(ctx, creviceShade, x + faultX + 1, y + faultY + 3, 1, 2);
+      fill(ctx, stoneDetail, x + faultX + 1, y + faultY, 1, 2);
     }
     // Cool mineral flecks catching dim cave light.
     for (let i = 0; i < 4; i += 1) {
@@ -484,7 +496,7 @@ function paintStratifiedCavernBackdrop(
       const mineralY = Math.floor(cavernHash(tx, ty, 370 + i) * size);
       fill(
         ctx,
-        i % 3 === 0 ? 'rgba(124, 138, 160, 0.34)' : 'rgba(59, 70, 88, 0.5)',
+        i % 3 === 0 ? stoneFleck : subtleFleck,
         x + mineralX,
         y + mineralY,
         1,
@@ -494,54 +506,51 @@ function paintStratifiedCavernBackdrop(
     return;
   }
 
-  // Warm earthen dirt-rock wall of the shallow forest underground.
-  const earthTone = cavernHash(tx, ty, 7);
-  fill(
-    ctx,
-    earthTone > 0.66 ? '#33251c' : earthTone > 0.33 ? '#2b1f18' : '#261b15',
-    x,
-    y,
-    size,
-    size,
+  // Warm earthen dirt wall of the shallow forest underground: the Terraria
+  // background dirt is deliberately darker and more desaturated than the
+  // foreground soil, broken by recessed seams and faint loam specks.
+  const loamSpeck = hexToRgba(TERRARIA_PALETTE.forest.dirt.shadow, 0.35);
+  const recessShade = hexToRgba(
+    TERRARIA_PALETTE.forest.bg_wall.edge_shadow,
+    0.55,
   );
+  fill(ctx, TERRARIA_PALETTE.forest.bg_wall.dirt, x, y, size, size);
 
-  // Fine pebble grit.
-  for (let i = 0; i < 7; i += 1) {
-    const pebbleX = Math.floor(cavernHash(tx, ty, 380 + i) * size);
-    const pebbleY = Math.floor(cavernHash(tx, ty, 390 + i) * size);
+  // Subtle strata and recessed seams.
+  for (let i = 0; i < 3; i += 1) {
+    const strataY = 1 + Math.floor(cavernHash(tx, ty, 380 + i) * (size - 2));
+    const strataW = 6 + Math.floor(cavernHash(tx, ty, 390 + i) * 9);
+    const strataX = Math.floor(cavernHash(tx, ty, 400 + i) * (size - strataW));
+    fill(ctx, recessShade, x + strataX, y + strataY, strataW, 1);
     fill(
       ctx,
-      i % 3 === 0
-        ? 'rgba(61, 44, 32, 0.72)'
-        : i % 3 === 1
-          ? 'rgba(20, 13, 9, 0.55)'
-          : 'rgba(78, 58, 42, 0.42)',
-      x + pebbleX,
-      y + pebbleY,
-      i % 4 === 0 ? 2 : 1,
+      hexToRgba(TERRARIA_PALETTE.forest.bg_wall.edge_shadow, 0.25),
+      x + strataX,
+      y + strataY + 1,
+      Math.max(1, strataW - 2),
       1,
     );
   }
 
+  // Faint warm-muted loam specks.
+  for (let i = 0; i < 7; i += 1) {
+    const speckX = Math.floor(cavernHash(tx, ty, 410 + i) * size);
+    const speckY = Math.floor(cavernHash(tx, ty, 420 + i) * size);
+    fill(ctx, loamSpeck, x + speckX, y + speckY, i % 4 === 0 ? 2 : 1, 1);
+  }
+
   // Thin organic roots threading through the soil.
   for (let i = 0; i < 3; i += 1) {
-    const rootX = 1 + Math.floor(cavernHash(tx, ty, 400 + i) * (size - 3));
-    const rootY = Math.floor(cavernHash(tx, ty, 410 + i) * (size - 7));
-    const rootLength = 3 + Math.floor(cavernHash(tx, ty, 420 + i) * 4);
+    const rootX = 1 + Math.floor(cavernHash(tx, ty, 430 + i) * (size - 3));
+    const rootY = Math.floor(cavernHash(tx, ty, 440 + i) * (size - 7));
+    const rootLength = 3 + Math.floor(cavernHash(tx, ty, 450 + i) * 4);
     for (let step = 0; step < rootLength; step += 1) {
-      const drift = cavernHash(tx, ty, 430 + step + i * 10) > 0.6 ? 1 : 0;
-      fill(
-        ctx,
-        'rgba(20, 13, 9, 0.62)',
-        x + rootX + drift,
-        y + rootY + step,
-        1,
-        1,
-      );
+      const drift = cavernHash(tx, ty, 460 + step + i * 10) > 0.6 ? 1 : 0;
+      fill(ctx, recessShade, x + rootX + drift, y + rootY + step, 1, 1);
       if (step === 0) {
         fill(
           ctx,
-          'rgba(90, 66, 46, 0.38)',
+          hexToRgba(TERRARIA_PALETTE.forest.dirt.shadow, 0.38),
           x + rootX + drift,
           y + rootY,
           1,
@@ -550,8 +559,8 @@ function paintStratifiedCavernBackdrop(
       }
     }
   }
-  fill(ctx, 'rgba(52, 38, 27, 0.5)', x + 3, y + 12, 2, 1);
-  fill(ctx, 'rgba(14, 9, 6, 0.45)', x + 12, y + 4, 1, 3);
+  fill(ctx, loamSpeck, x + 3, y + 12, 2, 1);
+  fill(ctx, recessShade, x + 12, y + 4, 1, 3);
 }
 
 /**
