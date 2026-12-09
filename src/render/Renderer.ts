@@ -82,6 +82,10 @@ import {
 } from '../systems/InvasionSystem';
 import { drawMinions } from '../systems/MinionSystem';
 import { drawPylons } from '../systems/PylonSystem';
+import {
+  drawHarpyEnemy,
+  drawSkyIslandsShrines,
+} from '../systems/SkyIslandSystem';
 
 interface Star {
   x: number;
@@ -276,6 +280,7 @@ export class GameRenderer {
     this.drawHover(state, mouseWorldX, mouseWorldY);
     this.drawDrops(state, now);
     drawPylons(this.ctx, state, now);
+    drawSkyIslandsShrines(this.ctx, state, now);
     this.drawEnemies(state, now);
     this.drawNpcs(state, now);
     this.drawBombs(state, now);
@@ -1606,6 +1611,10 @@ export class GameRenderer {
         continue;
       }
       if (drawInvasionEnemy(this.ctx, enemy, now)) {
+        this.drawEnemyHealth(enemy);
+        continue;
+      }
+      if (drawHarpyEnemy(this.ctx, enemy, now)) {
         this.drawEnemyHealth(enemy);
         continue;
       }
@@ -3237,9 +3246,18 @@ export class GameRenderer {
                 ? 23
                 : selected.itemId === 'muramasa'
                   ? 22
-                  : selected.itemId === 'cosmic_car_key'
-                    ? 16
-                    : selected.itemId === 'demonite_bow' ||
+                  : selected.itemId === 'starfury'
+                    ? 26
+                    : selected.itemId === 'treasure_bag'
+                      ? 18
+                      : selected.itemId === 'campfire' ||
+                          selected.itemId === 'ironskin_potion' ||
+                          selected.itemId === 'swiftness_potion' ||
+                          selected.itemId === 'regen_potion'
+                        ? 16
+                        : selected.itemId === 'cosmic_car_key'
+                          ? 16
+                          : selected.itemId === 'demonite_bow' ||
                     selected.itemId === 'molten_bow' ||
                     selected.itemId === 'star_staff' ||
                     selected.itemId === 'demonite_pickaxe' ||

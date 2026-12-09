@@ -40,6 +40,10 @@ export const enum TileType {
   SandstoneBlock = 32,
   JungleGrass = 33,
   MudBlock = 34,
+  // v1.3.0 Floating Sky Islands & Campfire
+  CloudBlock = 35,
+  SunplateBlock = 36,
+  Campfire = 37,
 }
 
 export const enum WallType {
@@ -170,7 +174,17 @@ export type ItemId =
   | 'forest_pylon'
   | 'snow_pylon'
   | 'desert_pylon'
-  | 'jungle_pylon';
+  | 'jungle_pylon'
+  // v1.3.0 Sky Islands, Expert Mode & Buff Potions
+  | 'cloud_block'
+  | 'sunplate_block'
+  | 'campfire'
+  | 'starfury'
+  | 'lucky_horseshoe'
+  | 'treasure_bag'
+  | 'ironskin_potion'
+  | 'swiftness_potion'
+  | 'regen_potion';
 
 export type ItemCategory =
   | 'block'
@@ -255,6 +269,23 @@ export interface StorageChestData {
   slots: (InventorySlot | null)[]; // length 20
 }
 
+export interface SkyIslandData {
+  cx: number;
+  cy: number;
+  width: number;
+  shrineTx: number;
+  shrineTy: number;
+  shrineOpened: boolean;
+  loot: ItemId[];
+}
+
+export interface PlayerBuffs {
+  ironskinTimer: number;
+  swiftnessTimer: number;
+  regenTimer: number;
+  campfireActive: boolean;
+}
+
 export interface WorldData {
   width: number;
   height: number;
@@ -275,6 +306,7 @@ export interface WorldData {
   desertEndX?: number;
   jungleStartX?: number;
   jungleEndX?: number;
+  skyIslands?: SkyIslandData[];
 }
 
 export interface MiningTarget {
@@ -323,6 +355,7 @@ export interface PlayerState {
   animTimer: number;
   mountedSlime?: boolean;
   mountedUfo?: boolean;
+  buffs?: PlayerBuffs;
 }
 
 export interface DropEntity {
@@ -348,7 +381,8 @@ export type EnemyKind =
   | 'blood_zombie'
   | 'goblin_warrior'
   | 'goblin_sorcerer'
-  | 'martian_saucer';
+  | 'martian_saucer'
+  | 'harpy';
 
 export interface EnemyEntity {
   id: number;
@@ -836,7 +870,9 @@ export type ProjectileKind =
   | 'vampire_knife'
   | 'shadowflame_dagger'
   | 'influx_beam'
-  | 'minion_laser';
+  | 'minion_laser'
+  | 'starfury_star'
+  | 'harpy_feather';
 
 export interface ProjectileEntity {
   id: number;
@@ -1015,4 +1051,6 @@ export interface GameState {
   minions?: MinionEntity[];
   pylons?: PylonNode[];
   pylonOpen?: boolean;
+  expertMode?: boolean;
+  treasureBagsOpened?: number;
 }

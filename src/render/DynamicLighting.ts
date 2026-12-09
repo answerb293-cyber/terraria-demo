@@ -66,7 +66,10 @@ type GlowSpriteKey =
   | 'pylon_snow'
   | 'pylon_desert'
   | 'pylon_jungle'
-  | 'treasure';
+  | 'treasure'
+  | 'starfury'
+  | 'campfire'
+  | 'sky_shrine';
 
 const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
   torch_outer: [
@@ -216,6 +219,24 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
     { offset: 0, color: 'rgba(254, 240, 138, 0.52)' },
     { offset: 0.45, color: 'rgba(245, 158, 11, 0.22)' },
     { offset: 1, color: 'rgba(245, 158, 11, 0)' },
+  ],
+  starfury: [
+    { offset: 0, color: 'rgba(255, 247, 237, 0.88)' },
+    { offset: 0.34, color: 'rgba(244, 114, 182, 0.52)' },
+    { offset: 0.7, color: 'rgba(253, 224, 71, 0.18)' },
+    { offset: 1, color: 'rgba(190, 24, 93, 0)' },
+  ],
+  campfire: [
+    { offset: 0, color: 'rgba(255, 247, 237, 0.82)' },
+    { offset: 0.34, color: 'rgba(251, 146, 60, 0.5)' },
+    { offset: 0.7, color: 'rgba(234, 88, 12, 0.16)' },
+    { offset: 1, color: 'rgba(154, 52, 18, 0)' },
+  ],
+  sky_shrine: [
+    { offset: 0, color: 'rgba(254, 249, 195, 0.72)' },
+    { offset: 0.34, color: 'rgba(244, 114, 182, 0.38)' },
+    { offset: 0.7, color: 'rgba(250, 204, 21, 0.14)' },
+    { offset: 1, color: 'rgba(168, 85, 247, 0)' },
   ],
 };
 
@@ -426,6 +447,24 @@ function getHeldItemLightSpec(
         bloomRadius: swinging ? 72 : 52,
         bloomAlpha: swinging ? 0.72 : 0.46,
       };
+    case 'starfury':
+      return {
+        radius: swinging ? 9.4 : 7.6,
+        strength: swinging ? 0.98 : 0.86,
+        sprite: 'starfury',
+        bloomRadius: swinging ? 92 : 70,
+        bloomAlpha: swinging ? 0.82 : 0.56,
+      };
+    case 'campfire': {
+      const flicker = 0.94 + 0.06 * Math.sin(tSec * 11.3);
+      return {
+        radius: 7.4 * flicker,
+        strength: 0.9,
+        sprite: 'campfire',
+        bloomRadius: 85 * flicker,
+        bloomAlpha: 0.78 * flicker,
+      };
+    }
     case 'molten_sword':
       return {
         radius: swinging ? 7.8 : 6.4,
@@ -718,6 +757,20 @@ const PROJ_SPEC_MINION_LASER: DynamicLightBloomSpec = {
   bloomRadius: 48,
   bloomAlpha: 0.72,
 };
+const PROJ_SPEC_STARFURY_STAR: DynamicLightBloomSpec = {
+  radius: 7.8,
+  strength: 0.96,
+  sprite: 'starfury',
+  bloomRadius: 72,
+  bloomAlpha: 0.86,
+};
+const PROJ_SPEC_HARPY_FEATHER: DynamicLightBloomSpec = {
+  radius: 4.6,
+  strength: 0.74,
+  sprite: 'muramasa',
+  bloomRadius: 36,
+  bloomAlpha: 0.62,
+};
 
 function getProjectileLightSpec(
   kind: ProjectileKind | undefined,
@@ -771,6 +824,10 @@ function getProjectileLightSpec(
       return PROJ_SPEC_INFLUX_BEAM;
     case 'minion_laser':
       return PROJ_SPEC_MINION_LASER;
+    case 'starfury_star':
+      return PROJ_SPEC_STARFURY_STAR;
+    case 'harpy_feather':
+      return PROJ_SPEC_HARPY_FEATHER;
     default:
       return null;
   }
@@ -953,6 +1010,28 @@ function collectDynamicLights(
         (pylon.ty * TILE_SIZE) / TILE_SIZE,
         125 / TILE_SIZE,
         0.86,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+  }
+
+  // Unopened sky-island shrines radiate a golden-pink starlight beacon.
+  const skyIslands = state.world.skyIslands;
+  if (skyIslands) {
+    for (let i = 0; i < skyIslands.length && count < MAX_DYNAMIC_LIGHTS; i += 1) {
+      const island = skyIslands[i];
+      if (island.shrineOpened) {
+        continue;
+      }
+      count = pushDynamicLight(
+        count,
+        island.shrineTx + 0.5,
+        island.shrineTy + 0.5,
+        110 / TILE_SIZE,
+        0.84,
         startTx,
         endTx,
         startTy,
@@ -1209,6 +1288,19 @@ export function renderColoredLightBlooms(
         ctx.fillRect(cx - 2 + flameSwayX * 0.6, cy - 5 + flameBobY * 0.5, 4, 2);
         break;
       }
+      case TileType.Campfire: {
+        const phase = tx * 2.3 + ty * 1.7;
+        const flicker =
+          0.88 +
+          0.08 * Math.sin(tSec * 8.7 + phase) +
+          0.04 * Math.sin(tSec * 19.1 + phase * 1.8);
+        drawGlowStamp(ctx, 'campfire', cx, cy - 2, 50 * flicker, 0.76 * flicker);
+        drawGlowStamp(ctx, 'torch_core', cx, cy - 4, 19 * flicker, 0.74);
+        ctx.globalAlpha = clamp01(0.6 * flicker);
+        ctx.fillStyle = '#fef9c3';
+        ctx.fillRect(cx - 1, cy - 6 + Math.sin(tSec * 16 + phase) * 0.8, 2, 2);
+        break;
+      }
       case TileType.LavaTile: {
         const phase = tx * 1.91 + ty * 0.73;
         const pulse = 0.78 + 0.22 * Math.sin(tSec * 5.2 + phase);
@@ -1422,7 +1514,29 @@ export function renderColoredLightBlooms(
     }
   }
 
-  // 6. Lit bomb fuse sparks
+  // 6. Unopened sky-island shrines cast a golden-pink starlight beacon.
+  const skyIslands = world.skyIslands;
+  if (skyIslands) {
+    for (let i = 0; i < skyIslands.length; i += 1) {
+      const island = skyIslands[i];
+      if (island.shrineOpened) {
+        continue;
+      }
+      const sx = island.shrineTx * TILE_SIZE + TILE_SIZE * 0.5;
+      const sy = island.shrineTy * TILE_SIZE + TILE_SIZE * 0.5;
+      if (hasCamBounds && (sx < minX || sx > maxX || sy < minY || sy > maxY)) {
+        continue;
+      }
+      const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.4 + island.shrineTx * 0.8);
+      drawGlowStamp(ctx, 'sky_shrine', sx, sy, 110 + pulse * 12, 0.58 + pulse * 0.18);
+      drawGlowStamp(ctx, 'starfury', sx, sy, 34 + pulse * 5, 0.48 + pulse * 0.16);
+      ctx.globalAlpha = clamp01(0.45 + pulse * 0.3);
+      ctx.fillStyle = '#fef9c3';
+      ctx.fillRect(sx - 1, sy - 2, 2, 2);
+    }
+  }
+
+  // 7. Lit bomb fuse sparks
   const bombs = state.bombs;
   if (bombs) {
     for (let i = 0; i < bombs.length; i += 1) {

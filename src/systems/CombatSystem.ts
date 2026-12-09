@@ -38,6 +38,7 @@ import {
   spawnZenithVolley,
 } from '../render/ZenithVfx';
 import { getBiomeAtTile } from '../render/parallax';
+import { isInSkyLayer } from './SkyIslandSystem';
 
 export const MAX_WING_FLIGHT_TIME = 1.8;
 
@@ -105,6 +106,9 @@ const EYE_MINION_SPEED = 95;
 const EATER_SPEED = 105;
 const HORNET_SPEED = 118;
 const HORNET_FIRE_INTERVAL = 2.2;
+const HARPY_SPEED = 140;
+const HARPY_FIRE_INTERVAL = 2.1;
+const HARPY_FEATHER_SPEED = 280;
 const ICE_SLIME_HOP_SPEED = 115;
 const ICE_SLIME_HOP_VY = -275;
 const ANTLION_PROWL_SPEED = 120;
@@ -121,7 +125,7 @@ interface EnemyStats {
   height: number;
 }
 
-const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
+export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   slime: { hp: 28, damage: 8, width: 16, height: 12 },
   zombie: { hp: 48, damage: 14, width: 14, height: 26 },
   eye_minion: { hp: 30, damage: 12, width: 14, height: 14 },
@@ -133,6 +137,7 @@ const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   goblin_warrior: { hp: 85, damage: 20, width: 14, height: 26 },
   goblin_sorcerer: { hp: 68, damage: 18, width: 14, height: 26 },
   martian_saucer: { hp: 180, damage: 28, width: 34, height: 20 },
+  harpy: { hp: 65, damage: 22, width: 22, height: 20 },
 };
 
 const COIN_REWARDS: Record<EnemyKind, number> = {
@@ -147,6 +152,7 @@ const COIN_REWARDS: Record<EnemyKind, number> = {
   goblin_warrior: 22,
   goblin_sorcerer: 28,
   martian_saucer: 55,
+  harpy: 26,
 };
 
 /** Per-state spawn timers. GameState deliberately has no spawn bookkeeping field. */
@@ -429,9 +435,32 @@ function findGroundTile(world: GameState['world'], tx: number): number {
   return -1;
 }
 
+function isPlayerHighInSky(state: GameState): boolean {
+  const player = state.player;
+  if (!isInSkyLayer(player)) {
+    return false;
+  }
+  const tx = Math.max(
+    0,
+    Math.min(state.world.width - 1, Math.floor((player.x + player.width / 2) / TILE_SIZE)),
+  );
+  const surfaceTy = state.world.surfaceHeights[tx] ?? 60;
+  const playerTy = (player.y + player.height / 2) / TILE_SIZE;
+  return surfaceTy - playerTy >= 14;
+}
+
 function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
   const world = state.world;
   const player = state.player;
+
+  // A player flying high through the sky layer attracts harpies instead of the
+  // requested ground enemy. Require a real altitude gap above the surface so
+  // small synthetic worlds with a low surface do not spawn harpies on the
+  // ground.
+  if (isPlayerHighInSky(state)) {
+    return trySpawnFlyingEnemy(state, 'harpy');
+  }
+
   const stats = ENEMY_STATS[kind];
   const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
   const halfViewTiles = Math.ceil((state.camera.width / 2) / TILE_SIZE);
@@ -499,8 +528,11 @@ function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
   return false;
 }
 
-/** Spawns an aerial biome enemy (eater / hornet) above the player, ignoring terrain. */
-function trySpawnFlyingEnemy(state: GameState, kind: 'eater' | 'hornet'): boolean {
+/** Spawns an aerial enemy (eater / hornet / harpy) above the player, ignoring terrain. */
+function trySpawnFlyingEnemy(
+  state: GameState,
+  kind: 'eater' | 'hornet' | 'harpy',
+): boolean {
   const world = state.world;
   const player = state.player;
   const stats = ENEMY_STATS[kind];
@@ -542,8 +574,11 @@ function trySpawnFlyingEnemy(state: GameState, kind: 'eater' | 'hornet'): boolea
       damage: stats.damage,
       facing: playerTx < tx ? -1 : 1,
       onGround: false,
-      // Hornets need a deterministic 2.2s first stinger volley.
-      aiTimer: kind === 'hornet' ? 0 : randomRange(0, Math.PI * 2),
+      // Hornets and harpies need a deterministic first volley timer.
+      aiTimer:
+        kind === 'hornet' || kind === 'harpy'
+          ? 0
+          : randomRange(0, Math.PI * 2),
       invulnTimer: 0,
     });
     state.nextEntityId += 1;
@@ -624,6 +659,16 @@ function dropEnemyLoot(state: GameState, enemy: EnemyEntity, callbacks?: CombatC
     spawnLoot(state, lootCenter.x, lootCenter.y, 'mud_block', 2, callbacks);
     if (Math.random() < 0.5) {
       spawnLoot(state, lootCenter.x, lootCenter.y, 'gel', 2, callbacks);
+    }
+    return;
+  }
+
+  if (enemy.kind === 'harpy') {
+    const lootCenter = enemyCenter(enemy);
+    if (Math.random() < 0.5) {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'swiftness_potion', 1, callbacks);
+    } else {
+      spawnLoot(state, lootCenter.x, lootCenter.y, 'cloud_block', 6, callbacks);
     }
     return;
   }
@@ -842,8 +887,9 @@ export function updateEnemies(
   let spawnTimer = spawnTimers.get(state) ?? randomRange(5.5, 8.5);
   spawnTimer -= dt;
   if (!player.dead && state.enemies.length < maxEnemies && spawnTimer <= 0) {
-    const spawned =
-      biome === 'corruption'
+    const spawned = isPlayerHighInSky(state)
+      ? trySpawnFlyingEnemy(state, 'harpy')
+      : biome === 'corruption'
         ? trySpawnEater(state)
         : biome === 'jungle'
           ? trySpawnFlyingEnemy(state, 'hornet')
@@ -920,6 +966,49 @@ export function updateEnemies(
           state.nextEntityId += 1;
         }
         callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#06b6d4', 8);
+      }
+    } else if (enemy.kind === 'harpy') {
+      // Harpy: smooth aerial hover beside the player, firing fanned feathers.
+      const hoverOffsetX = enemyPos.x < center.x ? -120 : 120;
+      const hoverX = center.x + hoverOffsetX;
+      const hoverY = center.y - 68;
+      const hoverDx = hoverX - enemyPos.x;
+      const hoverDy = hoverY - enemyPos.y;
+      const hoverDistance = Math.hypot(hoverDx, hoverDy);
+      if (hoverDistance > 1e-6) {
+        enemy.vx = (hoverDx / hoverDistance) * HARPY_SPEED;
+        enemy.vy = (hoverDy / hoverDistance) * HARPY_SPEED;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+
+      enemy.aiTimer += dt;
+      if (enemy.aiTimer >= HARPY_FIRE_INTERVAL) {
+        enemy.aiTimer -= HARPY_FIRE_INTERVAL;
+        const baseAngle = Math.atan2(
+          center.y - enemyPos.y,
+          center.x - enemyPos.x,
+        );
+        for (const offset of [-0.2, 0, 0.2]) {
+          const featherAngle = baseAngle + offset;
+          state.projectiles.push({
+            id: state.nextEntityId,
+            x: enemyPos.x,
+            y: enemyPos.y,
+            vx: Math.cos(featherAngle) * HARPY_FEATHER_SPEED,
+            vy: Math.sin(featherAngle) * HARPY_FEATHER_SPEED,
+            damage: 18,
+            fromPlayer: false,
+            life: 2.2,
+            kind: 'harpy_feather',
+            color: '#38bdf8',
+          });
+          state.nextEntityId += 1;
+        }
+        callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#38bdf8', 6);
       }
     } else if (enemy.kind === 'eater' || enemy.kind === 'hornet') {
       // Eater / hornet: fly through everything and weave towards the player.
@@ -1172,6 +1261,33 @@ export function performMeleeAttack(
       life: 1.45,
       kind: 'ice_bolt',
       color: '#38bdf8',
+    });
+    state.nextEntityId += 1;
+  } else if (item.id === 'starfury') {
+    const dir = targetWorldX >= center.x ? 1 : -1;
+    for (const step of [-0.55, -0.2, 0.15, 0.5]) {
+      const px = center.x + dir * (18 + Math.cos(step) * 22);
+      const py = center.y + Math.sin(step) * 22;
+      callbacks?.onSpawnParticle?.(px, py, '#f472b6', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#fde047', 2);
+    }
+
+    const spawnX = targetWorldX - dir * 90;
+    const spawnY = targetWorldY - 260;
+    const starDx = targetWorldX - spawnX;
+    const starDy = targetWorldY - spawnY;
+    const starDistance = Math.hypot(starDx, starDy);
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: spawnX,
+      y: spawnY,
+      vx: (starDx / starDistance) * 640,
+      vy: (starDy / starDistance) * 640,
+      damage: 52,
+      fromPlayer: true,
+      life: 1.4,
+      kind: 'starfury_star',
+      color: '#f472b6',
     });
     state.nextEntityId += 1;
   } else if (item.id === 'blade_of_grass') {
@@ -1838,7 +1954,9 @@ export function updateProjectiles(
       projectile.kind === 'vampire_knife' ||
       projectile.kind === 'shadowflame_dagger' ||
       projectile.kind === 'influx_beam' ||
-      projectile.kind === 'minion_laser';
+      projectile.kind === 'minion_laser' ||
+      projectile.kind === 'starfury_star' ||
+      projectile.kind === 'harpy_feather';
     const isPiercing = projectile.kind === 'zenith_blade';
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
@@ -1892,7 +2010,14 @@ export function updateProjectiles(
 
       const tx = Math.floor(projectile.x / TILE_SIZE);
       const ty = Math.floor(projectile.y / TILE_SIZE);
-      if (!isPiercing && TILE_DEFS[getTile(world, tx, ty)].solid) {
+      const starPassesOverhead =
+        projectile.kind === 'starfury_star' &&
+        projectile.y < state.player.y - 60;
+      if (
+        !isPiercing &&
+        !starPassesOverhead &&
+        TILE_DEFS[getTile(world, tx, ty)].solid
+      ) {
         const wallParticleColor = isMagicProjectile
           ? (projectile.color ?? '#cbd5e1')
           : '#cbd5e1';

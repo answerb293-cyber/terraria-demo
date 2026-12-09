@@ -154,6 +154,17 @@ import {
   teleportToPylon,
 } from '../systems/PylonSystem';
 import {
+  consumeBuffPotion,
+  createInitialBuffs,
+  dropExpertTreasureBagIfEnabled,
+  getSpeedMultiplier,
+  isBuffPotion,
+  openTreasureBag,
+  toggleExpertMode,
+  updatePlayerBuffs,
+} from '../systems/BuffAndExpertSystem';
+import { openSkyShrine } from '../systems/SkyIslandSystem';
+import {
   clearStorage,
   loadFromStorage,
   saveToStorage,
@@ -257,6 +268,15 @@ export class GameEngine {
     },
     onVictory: () => {
       this.sound.playVictory();
+      if (this.state.expertMode === true) {
+        dropExpertTreasureBagIfEnabled(
+          this.state,
+          this.state.player.x + 22,
+          this.state.player.y - 16,
+          'Boss',
+          this.combatCallbacks,
+        );
+      }
     },
     onScreenShake: (duration: number, intensity: number) => {
       this.state.camera.shakeTimer = Math.max(0, duration);
@@ -339,6 +359,9 @@ export class GameEngine {
     if (this.state.pylonOpen === undefined) {
       this.state.pylonOpen = false;
     }
+    if (!this.state.player.buffs) {
+      this.state.player.buffs = createInitialBuffs();
+    }
 
     this.hud = new HudOverlay({
       onToggleInventory: () => this.toggleInventory(),
@@ -354,6 +377,7 @@ export class GameEngine {
       onToggleMute: () => this.handleToggleMute(),
       onToggleBgm: () => this.handleToggleBgm(),
       onCycleWeather: () => this.handleCycleWeather(),
+      onToggleExpertMode: () => this.handleToggleExpertMode(),
       onCloseVictory: () => {
         this.state.victoryShown = false;
         this.state.wormVictoryShown = false;
@@ -439,7 +463,7 @@ export class GameEngine {
   private grantV2Kit(): void {
     const player = this.state.player;
     player.equippedArmor = 'hallowed_armor';
-    player.accessories = ['solar_wings', 'pygmy_necklace', 'hermes_boots'];
+    player.accessories = ['solar_wings', 'pygmy_necklace', 'lucky_horseshoe'];
     player.maxHp = 200;
     player.hp = 200;
     player.maxMana = 100;
@@ -448,13 +472,13 @@ export class GameEngine {
 
     // Put flagship endgame showcase gear directly on hotbar slots 0..8 for instant play
     const hotbarKit: Array<[number, ItemId, number]> = [
-      [0, 'zenith', 1],
+      [0, 'starfury', 1],
       [1, 'stardust_dragon_staff', 1],
-      [2, 'optic_staff', 1],
-      [3, 'slime_staff', 1],
-      [4, 'vampire_knives', 1],
-      [5, 'influx_waver', 1],
-      [6, 'blood_tear', 2],
+      [2, 'treasure_bag', 3],
+      [3, 'campfire', 2],
+      [4, 'ironskin_potion', 3],
+      [5, 'swiftness_potion', 3],
+      [6, 'regen_potion', 3],
       [7, 'cosmic_car_key', 1],
       [8, 'healing_potion', 10],
     ];
@@ -465,24 +489,24 @@ export class GameEngine {
       }
       player.inventory[slotIdx] = { itemId, count };
     }
+    addItem(player, 'zenith', 1);
+    addItem(player, 'optic_staff', 1);
+    addItem(player, 'slime_staff', 1);
+    addItem(player, 'vampire_knives', 1);
+    addItem(player, 'influx_waver', 1);
+    addItem(player, 'blood_tear', 2);
     addItem(player, 'goblin_standard', 2);
     addItem(player, 'martian_beacon', 2);
-    addItem(player, 'shadowflame_knife', 1);
     addItem(player, 'celestial_sigil', 2);
     addItem(player, 'plantera_bulb', 2);
     addItem(player, 'abeemination', 2);
     addItem(player, 'mechanical_eye', 2);
-    addItem(player, 'mechanical_worm', 2);
-    addItem(player, 'mechanical_skull', 2);
     addItem(player, 'suspicious_eye', 2);
-    addItem(player, 'worm_bait', 2);
     addItem(player, 'slime_crown', 2);
     addItem(player, 'voodoo_doll', 2);
     addItem(player, 'grappling_hook', 1);
-    addItem(player, 'slime_saddle', 1);
     addItem(player, 'mythril_pickaxe', 1);
     addItem(player, 'magic_mirror', 1);
-    addItem(player, 'terra_blade', 1);
     spawnAllTownNpcsForKit(this.state);
     spawnRosterNpcsForKit(this.state);
     saveToStorage(this.state);
@@ -495,7 +519,7 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放 v1.2.0 召唤师与晶塔终局礼包：快捷栏含星尘之龙/魔眼/史莱姆法杖（上限 3），按 P 打开四大群落晶塔传送，按 U 驾驶 UFO！',
+      '已发放 v1.3.0 空岛与专家终局礼包：快捷栏含星怒/星尘龙/专家宝藏袋/篝火/三大药水，按 U 飞上高空探索空岛！',
       5.2,
     );
   }
@@ -633,6 +657,7 @@ export class GameEngine {
       animTimer: 0,
       mountedSlime: false,
       mountedUfo: false,
+      buffs: createInitialBuffs(),
     };
 
     const boss: GameState['boss'] = {
@@ -722,6 +747,8 @@ export class GameEngine {
       dungeonGuardianCooldown: 0,
       hardmodeUnlocked: false,
       hardmodeOresBlessed: false,
+      expertMode: false,
+      treasureBagsOpened: 0,
       nextEntityId: 1,
       statusMessage: '欢迎来到泰拉瑞亚 Demo！左键挖掘，右键放置；向右探索可进入腐化之地。',
       statusMessageTimer: 5,
@@ -836,6 +863,12 @@ export class GameEngine {
       `天气已切换为：${getWeatherLabel(next)}（按 V 键随时切换）`,
       2.4,
     );
+  }
+
+  private handleToggleExpertMode(): void {
+    toggleExpertMode(this.state, this.combatCallbacks);
+    this.sound.playPickup();
+    saveToStorage(this.state);
   }
 
   private toggleInventory(): void {
@@ -1069,7 +1102,15 @@ export class GameEngine {
         return;
       }
       if (item.category === 'consumable') {
-        if (slot.itemId === 'life_crystal') {
+        if (slot.itemId === 'treasure_bag') {
+          if (openTreasureBag(this.state, slotIndex, this.combatCallbacks)) {
+            this.sound.playVictory();
+          }
+        } else if (isBuffPotion(slot.itemId)) {
+          if (consumeBuffPotion(player, slotIndex, this.combatCallbacks)) {
+            this.sound.playPickup();
+          }
+        } else if (slot.itemId === 'life_crystal') {
           this.useLifeCrystal(slotIndex);
         } else if (slot.itemId === 'wooden_crate') {
           openWoodenCrate(this.state, slotIndex, this.fishingCallbacks);
@@ -1210,6 +1251,7 @@ export class GameEngine {
     updatePlantera(this.state, dt, this.buildBossCallbacks());
     updateMoonLord(this.state, dt, this.buildBossCallbacks());
     updateDryadBlessing(this.state, dt);
+    updatePlayerBuffs(this.state, dt, this.combatCallbacks);
     updateSporeSac(this.state, dt, this.combatCallbacks);
     updateDungeonCurse(this.state, dt, this.buildBossCallbacks());
     if (this.state.player.dead) {
@@ -1367,7 +1409,9 @@ export class GameEngine {
     }
 
     const hasHermes = hasAccessory(player, 'hermes_boots');
-    const moveSpeed = hasHermes ? PLAYER_SPEED * 1.35 : PLAYER_SPEED;
+    const moveSpeed =
+      (hasHermes ? PLAYER_SPEED * 1.35 : PLAYER_SPEED) *
+      getSpeedMultiplier(player);
     const left = this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
     const right = this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
     if (left && !right) {
@@ -1546,6 +1590,14 @@ export class GameEngine {
       return;
     }
     if (
+      rightJust &&
+      openSkyShrine(state, this.mouseWorldX, this.mouseWorldY, this.combatCallbacks)
+    ) {
+      this.sound.playVictory();
+      player.miningTarget = null;
+      return;
+    }
+    if (
       (leftJust || rightJust) &&
       inBounds(state.world, targetTx, targetTy) &&
       getTile(state.world, targetTx, targetTy) === TileType.ChestTile &&
@@ -1640,7 +1692,15 @@ export class GameEngine {
       case 'consumable':
         player.miningTarget = null;
         if (leftJust) {
-          if (selected?.itemId === 'life_crystal') {
+          if (selected?.itemId === 'treasure_bag') {
+            if (openTreasureBag(state, player.selectedSlot, this.combatCallbacks)) {
+              this.sound.playVictory();
+            }
+          } else if (selected && isBuffPotion(selected.itemId)) {
+            if (consumeBuffPotion(player, player.selectedSlot, this.combatCallbacks)) {
+              this.sound.playPickup();
+            }
+          } else if (selected?.itemId === 'life_crystal') {
             this.useLifeCrystal(player.selectedSlot);
           } else if (selected?.itemId === 'wooden_crate') {
             openWoodenCrate(state, player.selectedSlot, this.fishingCallbacks);
@@ -2774,6 +2834,12 @@ export class GameEngine {
         return '#2dd4bf';
       case TileType.AdamantiteOre:
         return '#fb7185';
+      case TileType.CloudBlock:
+        return '#f1f5f9';
+      case TileType.SunplateBlock:
+        return '#2563eb';
+      case TileType.Campfire:
+        return '#f97316';
       default:
         return '#e2e8f0';
     }

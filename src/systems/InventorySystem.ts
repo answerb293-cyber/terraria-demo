@@ -256,7 +256,8 @@ export function craftRecipe(
 export function getPlayerDefense(player: PlayerState): number {
   const armorDef = player.equippedArmor ? (ITEMS[player.equippedArmor].defense ?? 0) : 0;
   const blessingDef = (player.dryadBlessingTimer ?? 0) > 0 ? 8 : 0;
-  return armorDef + blessingDef;
+  const ironskinDef = (player.buffs?.ironskinTimer ?? 0) > 0 ? 8 : 0;
+  return armorDef + blessingDef + ironskinDef;
 }
 
 /**

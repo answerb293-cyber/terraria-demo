@@ -4,7 +4,14 @@ import {
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from '../constants';
-import { TileType, WallType, type ChestData, type ItemId, type WorldData } from '../types';
+import {
+  TileType,
+  WallType,
+  type ChestData,
+  type ItemId,
+  type SkyIslandData,
+  type WorldData,
+} from '../types';
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
 export const DUNGEON_X = Math.floor(WORLD_WIDTH * 0.12);
@@ -141,6 +148,96 @@ const CHEST_SUPPLIES: ChestSupply[] = [
   { itemId: 'iron_ore', count: 8 },
   { itemId: 'demonite_ore', count: 6 },
 ];
+
+interface SkyIslandSpec {
+  cx: number;
+  cy: number;
+  width: number;
+  loot: ItemId[];
+}
+
+/**
+ * Builds the two iconic floating sky islands in the high sky layer. The helper
+ * only ever writes rows 12..28, so it can run after every surface, dungeon and
+ * fishing-pool pass without touching ground terrain, trees or chests.
+ */
+export function generateSkyIslands(
+  tiles: Uint8Array,
+  width: number,
+  height: number,
+): SkyIslandData[] {
+  const specs: SkyIslandSpec[] = [
+    {
+      cx: 152,
+      cy: 20,
+      width: 24,
+      loot: ['starfury', 'lucky_horseshoe', 'cloud_block'],
+    },
+    {
+      cx: 262,
+      cy: 19,
+      width: 24,
+      loot: ['lucky_horseshoe', 'starfury', 'sunplate_block'],
+    },
+  ];
+
+  const set = (tx: number, ty: number, tile: TileType): void => {
+    if (tx >= 0 && tx < width && ty >= 0 && ty < height) {
+      tiles[ty * width + tx] = tile;
+    }
+  };
+
+  return specs.map((spec) => {
+    const halfW = Math.floor(spec.width / 2);
+    const { cx, cy } = spec;
+
+    // Fluffy rounded cloud underside: five rows that taper towards a soft point.
+    for (let dy = 1; dy <= 5; dy += 1) {
+      const taper = Math.max(1, halfW - 1 - dy * 2);
+      for (let dx = -taper; dx <= taper; dx += 1) {
+        set(cx + dx, cy + dy, TileType.CloudBlock);
+      }
+    }
+
+    // Top crust: grass in the middle, cloud puffs on the outer two tiles per side.
+    for (let dx = -halfW; dx <= halfW; dx += 1) {
+      const edge = Math.abs(dx) > halfW - 2;
+      set(cx + dx, cy, edge ? TileType.CloudBlock : TileType.Grass);
+    }
+
+    // Sunplate pavilion floor trim.
+    for (let dx = -4; dx <= 4; dx += 1) {
+      set(cx + dx, cy, TileType.SunplateBlock);
+    }
+
+    // Hollow, walk-in interior.
+    for (let dy = 1; dy <= 4; dy += 1) {
+      for (let dx = -3; dx <= 3; dx += 1) {
+        set(cx + dx, cy - dy, TileType.Air);
+      }
+      set(cx - 4, cy - dy, TileType.SunplateBlock);
+      set(cx + 4, cy - dy, TileType.SunplateBlock);
+    }
+
+    // Roof arch and stepped peak.
+    for (let dx = -5; dx <= 5; dx += 1) {
+      set(cx + dx, cy - 5, TileType.SunplateBlock);
+    }
+    for (let dx = -3; dx <= 3; dx += 1) {
+      set(cx + dx, cy - 6, TileType.SunplateBlock);
+    }
+
+    return {
+      cx,
+      cy,
+      width: spec.width,
+      shrineTx: cx,
+      shrineTy: cy - 1,
+      shrineOpened: false,
+      loot: [...spec.loot],
+    };
+  });
+}
 
 export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   const actualSeed = seed >>> 0;
@@ -1201,6 +1298,10 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   ) {
     carveFishingPool(rightPoolCenter, rightPoolWidth, rightPoolDepth);
   }
+
+  // Floating sky islands are written last, far above the surface, so they never
+  // disturb the established ground, tree, pool, dungeon or chest layout.
+  world.skyIslands = generateSkyIslands(tiles, WORLD_WIDTH, WORLD_HEIGHT);
 
   return world;
 }

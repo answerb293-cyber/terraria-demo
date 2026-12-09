@@ -8,6 +8,7 @@ import type {
   MinionKind,
   NpcEntity,
   NpcKind,
+  PlayerBuffs,
   PylonBiome,
   PylonNode,
   StorageChestData,
@@ -25,6 +26,7 @@ import { createInitialMoonLord } from './MoonLordSystem';
 import { createInitialQueenBee } from './QueenBeeSystem';
 import { createInitialPlantera } from './PlanteraSystem';
 import { createInitialInvasion } from './InvasionSystem';
+import { createInitialBuffs } from './BuffAndExpertSystem';
 
 export const SAVE_STORAGE_KEY = 'terraria_demo_save_v3';
 
@@ -135,6 +137,7 @@ export function serializeGameState(state: GameState): string {
       selectedSlot: player.selectedSlot,
       mountedSlime: player.mountedSlime ?? false,
       mountedUfo: player.mountedUfo ?? false,
+      buffs: player.buffs ? { ...player.buffs } : undefined,
     },
     npcs: (state.npcs ?? []).map((npc) => ({
       id: npc.id,
@@ -248,6 +251,11 @@ export function serializeGameState(state: GameState): string {
       : undefined,
     minionKinds: state.minions
       ? state.minions.map((minion) => minion.kind)
+      : undefined,
+    expertMode: state.expertMode ?? false,
+    treasureBagsOpened: state.treasureBagsOpened ?? 0,
+    skyIslandShrinesOpened: state.world.skyIslands
+      ? state.world.skyIslands.map((island) => island.shrineOpened === true)
       : undefined,
   });
 }
@@ -546,6 +554,34 @@ function parseTilesRLE(
 function readNumber(record: Record<string, unknown>, key: string): number | null {
   const value = record[key];
   return isFiniteNumber(value) ? value : null;
+}
+
+/** `null` when the buff payload is malformed; legacy saves simply omit it. */
+function parsePlayerBuffs(value: unknown): PlayerBuffs | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const ironskinTimer = readNumber(value, 'ironskinTimer');
+  const swiftnessTimer = readNumber(value, 'swiftnessTimer');
+  const regenTimer = readNumber(value, 'regenTimer');
+  const campfireActive = value.campfireActive;
+  if (
+    ironskinTimer === null ||
+    swiftnessTimer === null ||
+    regenTimer === null ||
+    ironskinTimer < 0 ||
+    swiftnessTimer < 0 ||
+    regenTimer < 0 ||
+    typeof campfireActive !== 'boolean'
+  ) {
+    return null;
+  }
+  return {
+    ironskinTimer,
+    swiftnessTimer,
+    regenTimer,
+    campfireActive,
+  };
 }
 
 const VALID_WEATHER_KINDS: ReadonlySet<string> = new Set<WeatherKind>([
@@ -935,6 +971,9 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     mountedUfo = playerRaw.mountedUfo;
   }
 
+  // v1.3.0 buff timers are optional so pre-1.3.0 saves keep loading cleanly.
+  const restoredBuffs = parsePlayerBuffs(playerRaw.buffs) ?? createInitialBuffs();
+
   const equippedRaw = playerRaw.equippedArmor;
   let equippedArmor: ItemId | null;
   if (equippedRaw === null) {
@@ -1253,6 +1292,31 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     minionKinds = parsedMinionKinds;
   }
 
+  // v1.3.0 expert-mode progress defaults cleanly for legacy saves.
+  const expertMode = parsed.expertMode === true;
+  const treasureBagsRaw = parsed.treasureBagsOpened;
+  const treasureBagsOpened =
+    isFiniteNumber(treasureBagsRaw) && treasureBagsRaw >= 0
+      ? Math.floor(treasureBagsRaw)
+      : 0;
+
+  let skyIslandShrinesOpened: boolean[] | undefined;
+  if (Array.isArray(parsed.skyIslandShrinesOpened)) {
+    const shrineEntries: unknown[] = parsed.skyIslandShrinesOpened;
+    const shrineFlags: boolean[] = [];
+    let shrinesValid = true;
+    for (const entry of shrineEntries) {
+      if (typeof entry !== 'boolean') {
+        shrinesValid = false;
+        break;
+      }
+      shrineFlags.push(entry);
+    }
+    if (shrinesValid) {
+      skyIslandShrinesOpened = shrineFlags;
+    }
+  }
+
   // All validation passed; commit the restored world and player atomically.
   const world = state.world;
   world.seed = seed;
@@ -1274,6 +1338,15 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.storageChests = storageChests;
   world.dungeonEntranceX = dungeonEntranceX;
   world.dungeonEntranceY = dungeonEntranceY;
+  if (
+    skyIslandShrinesOpened &&
+    world.skyIslands &&
+    world.skyIslands.length === skyIslandShrinesOpened.length
+  ) {
+    for (let index = 0; index < world.skyIslands.length; index += 1) {
+      world.skyIslands[index].shrineOpened = skyIslandShrinesOpened[index];
+    }
+  }
 
   const player = state.player;
   player.x = x;
@@ -1300,6 +1373,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   player.selectedSlot = selectedSlotRaw;
   player.mountedSlime = mountedSlime;
   player.mountedUfo = mountedUfo;
+  player.buffs = restoredBuffs;
   if (npcs !== undefined) {
     state.npcs = npcs;
   }
@@ -1318,6 +1392,8 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   player.miningTarget = null;
   player.onGround = false;
 
+  state.expertMode = expertMode;
+  state.treasureBagsOpened = treasureBagsOpened;
   state.pylons = pylons ?? [];
   if (minionKinds !== undefined) {
     const restoredMinions: MinionEntity[] = [];

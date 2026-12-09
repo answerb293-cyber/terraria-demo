@@ -127,6 +127,28 @@ function px(ctx: CanvasRenderingContext2D, x: number, y: number, color: string):
   ctx.fillRect(x, y, 1, 1);
 }
 
+/** Crisp 4-point sparkle used by the v1.3.0 HD item icons. */
+function drawIconSparkle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+): void {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - size);
+  ctx.lineTo(x + size * 0.24, y - size * 0.24);
+  ctx.lineTo(x + size, y);
+  ctx.lineTo(x + size * 0.24, y + size * 0.24);
+  ctx.lineTo(x, y + size);
+  ctx.lineTo(x - size * 0.24, y + size * 0.24);
+  ctx.lineTo(x - size, y);
+  ctx.lineTo(x - size * 0.24, y - size * 0.24);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function noisyPixels(
   ctx: CanvasRenderingContext2D,
   rng: () => number,
@@ -415,6 +437,9 @@ export class SpriteAtlas {
       TileType.SandstoneBlock,
       TileType.JungleGrass,
       TileType.MudBlock,
+      TileType.CloudBlock,
+      TileType.SunplateBlock,
+      TileType.Campfire,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -458,6 +483,11 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    const v130Icon = this.paintV130ItemIcon(itemId);
+    if (v130Icon) {
+      this.itemIcons.set(itemId, v130Icon);
+      return v130Icon;
     }
     const v120Icon = this.paintV120ItemIcon(itemId);
     if (v120Icon) {
@@ -1006,6 +1036,485 @@ export class SpriteAtlas {
     ctx.fillRect(24, 10, 3, 1);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
     ctx.fillRect(12, 4, 1, 1);
+    return canvas;
+  }
+
+  /**
+   * 32x32 v1.3.0 HD icons for the sky-island blocks, the Starfury blade, the
+   * lucky horseshoe, the expert treasure bag and the three buff potions.
+   */
+  private paintV130ItemIcon(itemId: ItemId): HTMLCanvasElement | null {
+    if (
+      itemId !== 'cloud_block' &&
+      itemId !== 'sunplate_block' &&
+      itemId !== 'campfire' &&
+      itemId !== 'starfury' &&
+      itemId !== 'lucky_horseshoe' &&
+      itemId !== 'treasure_bag' &&
+      itemId !== 'ironskin_potion' &&
+      itemId !== 'swiftness_potion' &&
+      itemId !== 'regen_potion'
+    ) {
+      return null;
+    }
+    const { canvas, ctx } = createCanvas(32);
+
+    if (itemId === 'cloud_block') {
+      // Soft contact shadow keeps the fluffy block grounded.
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(16, 27, 12, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Sky-blue underside puffs.
+      ctx.fillStyle = '#bae6fd';
+      ctx.beginPath();
+      ctx.arc(8, 20, 6.4, 0, Math.PI * 2);
+      ctx.arc(16, 22, 7.4, 0, Math.PI * 2);
+      ctx.arc(24, 19, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0f2fe';
+      ctx.beginPath();
+      ctx.arc(7, 15, 7.2, 0, Math.PI * 2);
+      ctx.arc(15, 12, 8.6, 0, Math.PI * 2);
+      ctx.arc(24, 15, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      // Pearl-white crown of cloud fluff.
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(8, 13, 6.2, 0, Math.PI * 2);
+      ctx.arc(16, 10, 7.2, 0, Math.PI * 2);
+      ctx.arc(24, 13, 5.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(3, 12, 26, 6);
+      // Crisp rim light and a couple of tiny sparkles.
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(16, 10, 6.6, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(6, 8, 2, 1);
+      ctx.fillRect(5, 9, 1, 2);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(25, 8, 2, 1);
+      ctx.fillRect(26, 7, 1, 2);
+      return canvas;
+    }
+
+    if (itemId === 'sunplate_block') {
+      // Isometric royal-azure temple brick with beveled faces.
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.2)';
+      ctx.fillRect(5, 27, 22, 2);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.beginPath();
+      ctx.moveTo(4, 10);
+      ctx.lineTo(16, 4);
+      ctx.lineTo(28, 10);
+      ctx.lineTo(16, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#2563eb';
+      ctx.beginPath();
+      ctx.moveTo(4, 10);
+      ctx.lineTo(16, 16);
+      ctx.lineTo(16, 27);
+      ctx.lineTo(4, 21);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#1e3a8a';
+      ctx.beginPath();
+      ctx.moveTo(28, 10);
+      ctx.lineTo(16, 16);
+      ctx.lineTo(16, 27);
+      ctx.lineTo(28, 21);
+      ctx.closePath();
+      ctx.fill();
+      // Gold celestial filigree trim along every edge.
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(4, 10);
+      ctx.lineTo(16, 4);
+      ctx.lineTo(28, 10);
+      ctx.lineTo(16, 16);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(4, 10);
+      ctx.lineTo(4, 21);
+      ctx.lineTo(16, 27);
+      ctx.moveTo(28, 10);
+      ctx.lineTo(28, 21);
+      ctx.lineTo(16, 27);
+      ctx.stroke();
+      // Golden sun-disc emblem on the top face.
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(16, 10, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(15, 9, 1.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      for (let i = 0; i < 8; i += 1) {
+        const a = (i * Math.PI) / 4;
+        ctx.fillRect(16 + Math.cos(a) * 5 - 0.6, 10 + Math.sin(a) * 5 - 0.6, 1.2, 1.2);
+      }
+      // Runed gold band on the visible side faces.
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(7, 15, 2, 5);
+      ctx.fillRect(23, 15, 2, 5);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(9, 17, 3, 1);
+      ctx.fillRect(20, 17, 3, 1);
+      return canvas;
+    }
+
+    if (itemId === 'campfire') {
+      // Crossed charred logs resting on a small ash bed.
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(16, 28, 12, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 16; i += 1) {
+        ctx.fillStyle = i % 2 === 0 ? '#3f2712' : '#5c3a1d';
+        ctx.fillRect(4 + i, 25 - Math.floor(i * 0.45), 2, 4);
+        ctx.fillStyle = i % 2 === 0 ? '#5c3a1d' : '#3f2712';
+        ctx.fillRect(28 - i, 25 - Math.floor(i * 0.45), 2, 4);
+      }
+      ctx.fillStyle = '#7c2d12';
+      ctx.fillRect(5, 23, 3, 2);
+      ctx.fillRect(24, 23, 3, 2);
+      // Broad orange flame body.
+      ctx.fillStyle = '#ea580c';
+      ctx.beginPath();
+      ctx.moveTo(16, 2);
+      ctx.quadraticCurveTo(23, 10, 22, 19);
+      ctx.quadraticCurveTo(20, 26, 16, 26);
+      ctx.quadraticCurveTo(12, 26, 10, 19);
+      ctx.quadraticCurveTo(9, 11, 16, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(16, 5);
+      ctx.quadraticCurveTo(21, 12, 20, 20);
+      ctx.quadraticCurveTo(18, 25, 16, 25);
+      ctx.quadraticCurveTo(13, 25, 12, 20);
+      ctx.quadraticCurveTo(11, 13, 16, 5);
+      ctx.closePath();
+      ctx.fill();
+      // Golden inner flame and white-hot core.
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.moveTo(16, 10);
+      ctx.quadraticCurveTo(19, 15, 18, 21);
+      ctx.quadraticCurveTo(17, 24, 16, 24);
+      ctx.quadraticCurveTo(14, 24, 13.6, 21);
+      ctx.quadraticCurveTo(13, 16, 16, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(16, 15);
+      ctx.quadraticCurveTo(17.5, 18, 17, 22);
+      ctx.quadraticCurveTo(16, 24, 15.4, 21.5);
+      ctx.quadraticCurveTo(15, 18, 16, 15);
+      ctx.closePath();
+      ctx.fill();
+      // Rising embers.
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(9, 7, 1.4, 1.4);
+      ctx.fillRect(22, 9, 1.2, 1.2);
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(12, 3, 1, 1);
+      ctx.fillRect(25, 5, 1, 1);
+      return canvas;
+    }
+
+    if (itemId === 'starfury') {
+      // Magenta-gold cosmic halo behind the blade.
+      const halo = ctx.createRadialGradient(18, 14, 2, 18, 14, 17);
+      halo.addColorStop(0, 'rgba(253, 240, 138, 0.62)');
+      halo.addColorStop(0.45, 'rgba(244, 114, 182, 0.38)');
+      halo.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(18, 14, 17, 0, Math.PI * 2);
+      ctx.fill();
+      // Winged magenta-gold star blade sweeping bottom-left to upper-right.
+      const bladeGrad = ctx.createLinearGradient(7, 26, 27, 5);
+      bladeGrad.addColorStop(0, '#9d174d');
+      bladeGrad.addColorStop(0.55, '#f472b6');
+      bladeGrad.addColorStop(1, '#fde047');
+      ctx.fillStyle = bladeGrad;
+      ctx.beginPath();
+      ctx.moveTo(7, 26);
+      ctx.lineTo(25, 7);
+      ctx.lineTo(28, 4);
+      ctx.lineTo(27, 9);
+      ctx.lineTo(10, 28);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(9, 26);
+      ctx.lineTo(26, 8);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(25, 6, 1, 3);
+      // Swept gold-and-pink wings around the crossguard.
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(7, 18);
+      ctx.lineTo(15, 21);
+      ctx.lineTo(13, 25);
+      ctx.lineTo(5, 22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(13, 13);
+      ctx.lineTo(20, 17);
+      ctx.lineTo(17, 21);
+      ctx.lineTo(10, 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.moveTo(8, 19);
+      ctx.lineTo(13, 22);
+      ctx.lineTo(11, 24);
+      ctx.lineTo(6, 21);
+      ctx.closePath();
+      ctx.fill();
+      // Glowing star pommel and cosmic sparkles.
+      drawIconSparkle(ctx, 7, 26, 4.2, '#fde047');
+      drawIconSparkle(ctx, 7, 26, 2.2, '#ffffff');
+      drawIconSparkle(ctx, 27, 5, 3.4, '#ffffff');
+      drawIconSparkle(ctx, 22, 13, 2.2, '#fef08a');
+      ctx.fillStyle = '#f472b6';
+      ctx.fillRect(4, 8, 1.4, 1.4);
+      ctx.fillRect(29, 17, 1.2, 1.2);
+      return canvas;
+    }
+
+    if (itemId === 'lucky_horseshoe') {
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.2)';
+      ctx.beginPath();
+      ctx.arc(16, 17, 15, 0, Math.PI * 2);
+      ctx.fill();
+      // Dark bronze outline then a bright golden horseshoe body.
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(16, 17, 8.5, Math.PI * 1.84, Math.PI * 1.16, false);
+      ctx.stroke();
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 7.4;
+      ctx.beginPath();
+      ctx.arc(16, 17, 8.5, Math.PI * 1.84, Math.PI * 1.16, false);
+      ctx.stroke();
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(16, 17, 8.5, Math.PI * 1.88, Math.PI * 1.12, false);
+      ctx.stroke();
+      // Rounded arm tips with dark nail holes and bevel highlights.
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(9.4, 9.8, 4.2, 0, Math.PI * 2);
+      ctx.arc(22.6, 9.8, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.arc(9.4, 10, 1.1, 0, Math.PI * 2);
+      ctx.arc(22.6, 10, 1.1, 0, Math.PI * 2);
+      ctx.arc(8.4, 18, 1.1, 0, Math.PI * 2);
+      ctx.arc(23.6, 18, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(7, 7, 2, 1);
+      ctx.fillRect(21, 7, 2, 1);
+      drawIconSparkle(ctx, 26, 7, 4, '#ffffff');
+      drawIconSparkle(ctx, 26, 7, 2.2, '#fef08a');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(11, 23, 1, 1);
+      ctx.fillRect(20, 23, 1, 1);
+      return canvas;
+    }
+
+    if (itemId === 'treasure_bag') {
+      // Violet expert-mode aura.
+      const aura = ctx.createRadialGradient(16, 18, 2, 16, 18, 17);
+      aura.addColorStop(0, 'rgba(168, 85, 247, 0.54)');
+      aura.addColorStop(0.6, 'rgba(126, 34, 206, 0.22)');
+      aura.addColorStop(1, 'rgba(88, 28, 135, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(16, 18, 17, 0, Math.PI * 2);
+      ctx.fill();
+      // Plump purple sack with a cinched neck.
+      const bag = ctx.createLinearGradient(7, 10, 24, 28);
+      bag.addColorStop(0, '#c084fc');
+      bag.addColorStop(0.45, '#a855f7');
+      bag.addColorStop(1, '#6b21a8');
+      ctx.fillStyle = bag;
+      ctx.beginPath();
+      ctx.moveTo(11, 10);
+      ctx.quadraticCurveTo(4, 15, 6, 22);
+      ctx.quadraticCurveTo(8, 29, 16, 29);
+      ctx.quadraticCurveTo(24, 29, 26, 22);
+      ctx.quadraticCurveTo(28, 15, 21, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#581c87';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // Gold drawstring and tied bow.
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(10, 11, 12, 2.6);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(10, 11, 12, 1);
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(12, 9, 3.2, 0.2, Math.PI * 1.55);
+      ctx.arc(20, 9, 3.2, Math.PI * 1.45, Math.PI * 2.8);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(16, 9, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(15, 8, 1, 1);
+      // Gold seam and star clasp.
+      ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(9, 20);
+      ctx.quadraticCurveTo(16, 23, 23, 20);
+      ctx.stroke();
+      drawIconSparkle(ctx, 16, 20, 3.4, '#facc15');
+      drawIconSparkle(ctx, 16, 20, 1.7, '#ffffff');
+      drawIconSparkle(ctx, 27, 8, 3, '#fde047');
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(4, 15, 1.4, 1.4);
+      ctx.fillRect(27, 24, 1.2, 1.2);
+      return canvas;
+    }
+
+    // The three buff potions share a glass flask silhouette but keep their
+    // own liquid colour and bottle shape.
+    const isRegen = itemId === 'regen_potion';
+    if (isRegen) {
+      // Heart-shaped ruby-rose flask.
+      const heart = (): void => {
+        ctx.beginPath();
+        ctx.moveTo(16, 29);
+        ctx.bezierCurveTo(8, 23, 4, 17, 7, 12);
+        ctx.bezierCurveTo(10, 7, 15, 9, 16, 13);
+        ctx.bezierCurveTo(17, 9, 22, 7, 25, 12);
+        ctx.bezierCurveTo(28, 17, 24, 23, 16, 29);
+        ctx.closePath();
+      };
+      heart();
+      const liquid = ctx.createLinearGradient(8, 12, 24, 28);
+      liquid.addColorStop(0, '#fda4af');
+      liquid.addColorStop(0.45, '#f43f5e');
+      liquid.addColorStop(1, '#9f1239');
+      ctx.fillStyle = liquid;
+      ctx.fill();
+      heart();
+      ctx.strokeStyle = '#fecdd3';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      // Neck, glass collar and cork stopper.
+      ctx.fillStyle = 'rgba(255, 241, 242, 0.72)';
+      ctx.fillRect(13, 6, 6, 7);
+      ctx.fillStyle = '#fda4af';
+      ctx.fillRect(14, 8, 4, 5);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(12, 5, 8, 1.4);
+      ctx.fillStyle = '#a16207';
+      ctx.fillRect(13, 2, 6, 4);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(13, 2, 6, 1);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(14, 3, 2, 1);
+      // Shine and bubbles.
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(11, 15, 2.2, 3.4, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fecdd3';
+      ctx.beginPath();
+      ctx.arc(13, 23, 1.3, 0, Math.PI * 2);
+      ctx.arc(20, 19, 1, 0, Math.PI * 2);
+      ctx.arc(18, 25, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+      drawIconSparkle(ctx, 25, 11, 2.6, '#ffffff');
+      return canvas;
+    }
+
+    const isSwiftness = itemId === 'swiftness_potion';
+    const liquidTop = isSwiftness ? '#bbf7d0' : '#fef08a';
+    const liquidMid = isSwiftness ? '#4ade80' : '#eab308';
+    const liquidBottom = isSwiftness ? '#15803d' : '#a16207';
+    const glow = isSwiftness ? 'rgba(74, 222, 128, 0.42)' : 'rgba(234, 179, 8, 0.42)';
+    const halo = ctx.createRadialGradient(16, 19, 2, 16, 19, 15);
+    halo.addColorStop(0, glow);
+    halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(16, 19, 15, 0, Math.PI * 2);
+    ctx.fill();
+    // Round glass body with a clipped liquid fill.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(16, 20, 9, 0, Math.PI * 2);
+    ctx.clip();
+    const liquid = ctx.createLinearGradient(8, 13, 24, 29);
+    liquid.addColorStop(0, liquidTop);
+    liquid.addColorStop(0.5, liquidMid);
+    liquid.addColorStop(1, liquidBottom);
+    ctx.fillStyle = liquid;
+    ctx.fillRect(6, 14, 20, 16);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.fillRect(8, 15, 16, 2);
+    ctx.fillStyle = liquidTop;
+    ctx.beginPath();
+    ctx.arc(12.5, 23, 1.5, 0, Math.PI * 2);
+    ctx.arc(19, 18, 1.1, 0, Math.PI * 2);
+    ctx.arc(20.5, 24.5, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(16, 20, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    // Neck and cork.
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.78)';
+    ctx.fillRect(12, 8, 8, 6);
+    ctx.fillStyle = liquidMid;
+    ctx.fillRect(13, 10, 6, 4);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(11, 7, 10, 1.5);
+    ctx.fillStyle = '#a16207';
+    ctx.fillRect(13, 3, 6, 4);
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(13, 3, 6, 1);
+    ctx.fillStyle = '#fde68a';
+    ctx.fillRect(14, 4, 2, 1);
+    // Bottle shine.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+    ctx.beginPath();
+    ctx.ellipse(11, 17, 2, 3.2, -0.45, 0, Math.PI * 2);
+    ctx.fill();
+    drawIconSparkle(ctx, 25, 13, 2.6, isSwiftness ? '#dcfce7' : '#fef9c3');
     return canvas;
   }
 
@@ -2180,6 +2689,137 @@ export class SpriteAtlas {
     }
     if (tile === TileType.IronOre) {
       paintOre(ctx, 131, '#b8c4d4', '#eef5ff');
+      return canvas;
+    }
+    if (tile === TileType.CloudBlock) {
+      // Full sky-blue base keeps the solid tile seamless.
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      // Fluffy pearl-white upper puffs.
+      const cloudRows: Array<[number, number]> = [
+        [5, 10],
+        [3, 12],
+        [2, 13],
+        [1, 14],
+        [0, 15],
+        [0, 15],
+        [0, 15],
+        [1, 14],
+        [2, 13],
+        [4, 11],
+      ];
+      ctx.fillStyle = '#ffffff';
+      for (let y = 0; y < cloudRows.length; y += 1) {
+        const [start, end] = cloudRows[y];
+        ctx.fillRect(start, y + 1, end - start + 1, 1);
+      }
+      // Soft sky-blue shaded underside puffs.
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(0, 11, 16, 3);
+      ctx.fillRect(1, 14, 14, 2);
+      ctx.fillRect(0, 8, 1, 5);
+      ctx.fillRect(15, 8, 1, 5);
+      ctx.fillRect(6, 9, 4, 1);
+      ctx.fillRect(3, 10, 3, 1);
+      ctx.fillRect(10, 10, 3, 1);
+      // Crisp top rim highlights and a tiny sparkle.
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(4, 4, 3, 1);
+      ctx.fillRect(9, 3, 3, 1);
+      ctx.fillRect(12, 5, 1, 1);
+      px(ctx, 13, 2, '#ffffff');
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(2, 12, 3, 1);
+      ctx.fillRect(11, 12, 3, 1);
+      return canvas;
+    }
+    if (tile === TileType.SunplateBlock) {
+      // Royal azure stone base with staggered brick courses.
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      ctx.fillStyle = '#1e3a8a';
+      for (let y = 3; y < SPRITE_SIZE; y += 4) {
+        ctx.fillRect(0, y, SPRITE_SIZE, 1);
+      }
+      for (let y = 0; y < SPRITE_SIZE; y += 4) {
+        const offset = (y / 4) % 2 === 0 ? 4 : 0;
+        ctx.fillRect(offset, y, 1, 4);
+        ctx.fillRect(offset + 8, y, 1, 4);
+      }
+      // Cool blue brick bevels.
+      ctx.fillStyle = '#2563eb';
+      for (let y = 0; y < SPRITE_SIZE; y += 4) {
+        ctx.fillRect(0, y, SPRITE_SIZE, 1);
+        const offset = (y / 4) % 2 === 0 ? 4 : 0;
+        ctx.fillRect(offset + 1, y + 1, 6, 1);
+        ctx.fillRect(offset + 9, y + 1, 6, 1);
+      }
+      // Gleaming gold celestial trim around the whole tile.
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(0, 0, SPRITE_SIZE, 1);
+      ctx.fillRect(0, 15, SPRITE_SIZE, 1);
+      ctx.fillRect(0, 0, 1, SPRITE_SIZE);
+      ctx.fillRect(15, 0, 1, SPRITE_SIZE);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(1, 1, 14, 1);
+      ctx.fillRect(1, 1, 1, 14);
+      ctx.fillRect(4, 0, 1, 2);
+      ctx.fillRect(11, 0, 1, 2);
+      ctx.fillRect(4, 14, 1, 2);
+      ctx.fillRect(11, 14, 1, 2);
+      // Central gold sun-disc filigree.
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(7, 6, 2, 2);
+      ctx.fillRect(5, 8, 6, 1);
+      ctx.fillRect(6, 9, 4, 1);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(7, 6, 1, 1);
+      ctx.fillRect(6, 7, 4, 1);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(8, 4, 1, 1);
+      ctx.fillRect(8, 11, 1, 1);
+      ctx.fillRect(3, 8, 1, 1);
+      ctx.fillRect(12, 8, 1, 1);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(4, 4, 1, 1);
+      ctx.fillRect(11, 11, 1, 1);
+      return canvas;
+    }
+    if (tile === TileType.Campfire) {
+      // Crossed charred logs.
+      ctx.fillStyle = '#3f2712';
+      for (let i = 0; i < 10; i += 1) {
+        px(ctx, 3 + i, 14 - Math.floor(i * 0.35), '#3f2712');
+        px(ctx, 4 + i, 14 - Math.floor(i * 0.35), '#5c3a1d');
+        px(ctx, 12 - i, 14 - Math.floor(i * 0.35), '#3f2712');
+        px(ctx, 12 - i, 15 - Math.floor(i * 0.35), '#5c3a1d');
+      }
+      ctx.fillStyle = '#7c2d12';
+      ctx.fillRect(2, 13, 12, 2);
+      ctx.fillStyle = '#5c3a1d';
+      ctx.fillRect(3, 13, 10, 1);
+      // Layered flickering orange-gold-white flames.
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(5, 7, 6, 6);
+      ctx.fillRect(4, 9, 8, 3);
+      ctx.fillRect(6, 4, 4, 4);
+      ctx.fillRect(7, 2, 2, 3);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(6, 8, 4, 5);
+      ctx.fillRect(5, 10, 6, 2);
+      ctx.fillRect(7, 5, 2, 4);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(6, 10, 4, 3);
+      ctx.fillRect(7, 7, 2, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(7, 11, 2, 2);
+      ctx.fillRect(7, 9, 1, 2);
+      // Rising ember dots.
+      px(ctx, 3, 6, '#fde047');
+      px(ctx, 12, 5, '#f97316');
+      px(ctx, 9, 2, '#fde047');
+      px(ctx, 4, 10, '#ea580c');
+      px(ctx, 12, 10, '#fde047');
       return canvas;
     }
     if (tile === TileType.Workbench) {

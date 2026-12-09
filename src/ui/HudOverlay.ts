@@ -47,6 +47,7 @@ export interface HudActions {
   onToggleMute: () => void;
   onToggleBgm: () => void;
   onCycleWeather?: () => void;
+  onToggleExpertMode?: () => void;
   onCloseVictory: () => void;
   onBuyOffer: (offerId: string) => void;
   onCloseShop: () => void;
@@ -1372,6 +1373,15 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   snow_pylon: '雪原塔',
   desert_pylon: '沙漠塔',
   jungle_pylon: '丛林塔',
+  cloud_block: '云块',
+  sunplate_block: '天域砖',
+  campfire: '篝火',
+  starfury: '星怒',
+  lucky_horseshoe: '马蹄铁',
+  treasure_bag: '宝藏袋',
+  ironskin_potion: '铁皮药',
+  swiftness_potion: '敏捷药',
+  regen_potion: '再生药',
 };
 
 function itemLabel(itemId: ItemId): string {
@@ -1398,6 +1408,7 @@ export class HudOverlay {
   private readonly checklistButton: HTMLButtonElement;
   private readonly pylonButton: HTMLButtonElement;
   private readonly weatherButton: HTMLButtonElement;
+  private readonly expertButton: HTMLButtonElement;
   private readonly inventory: HTMLDivElement;
   private readonly inventoryContent: HTMLDivElement;
   private readonly checklist: HTMLDivElement;
@@ -1432,6 +1443,7 @@ export class HudOverlay {
   private lastBgmMuted: boolean | null = null;
   private lastTrack: BgmTrackId | null | undefined = undefined;
   private lastWeatherKind: WeatherKind | null = null;
+  private lastExpertMode: boolean | null = null;
   private lastInventoryOpen: boolean | null = null;
   private lastDead: boolean | null = null;
   private lastRespawnText = '';
@@ -1466,6 +1478,9 @@ export class HudOverlay {
     this.weatherButton = this.createToolbarButton('天气:晴朗', 'weather');
     this.weatherButton.title = '切换动态天气：晴朗 / 暴雨 / 暴风雪 / 沙尘暴 (V)';
     this.weatherButton.addEventListener('click', () => this.actions.onCycleWeather?.());
+    this.expertButton = this.createToolbarButton('专家:关', 'expert');
+    this.expertButton.title = '切换专家模式：Boss 额外掉落专家宝藏袋';
+    this.expertButton.addEventListener('click', () => this.actions.onToggleExpertMode?.());
     const saveButton = this.createToolbarButton('保存', 'save');
     saveButton.addEventListener('click', this.actions.onSave);
     const newWorldButton = this.createToolbarButton('新世界', 'new-world');
@@ -1483,6 +1498,7 @@ export class HudOverlay {
       this.checklistButton,
       this.pylonButton,
       this.weatherButton,
+      this.expertButton,
       this.inventoryButton,
       saveButton,
       newWorldButton,
@@ -1775,6 +1791,16 @@ export class HudOverlay {
       this.weatherButton.classList.toggle('is-active', weatherKind !== 'clear');
     }
 
+    const expertMode = state.expertMode === true;
+    if (this.lastExpertMode !== expertMode) {
+      this.lastExpertMode = expertMode;
+      this.expertButton.textContent = expertMode ? '专家:开' : '专家:关';
+      this.expertButton.classList.toggle('is-active', expertMode);
+      this.expertButton.title = expertMode
+        ? '专家模式已开启：Boss 额外掉落专家宝藏袋'
+        : '切换专家模式：Boss 额外掉落专家宝藏袋';
+    }
+
     const rain = state.slimeRain;
     const rainActive = rain?.active === true;
     const kingArrived =
@@ -1784,6 +1810,10 @@ export class HudOverlay {
     const mountedUfo = state.player.mountedUfo === true;
     const invasion = state.invasion;
     const blessingSecs = Math.ceil(Math.max(0, state.player.dryadBlessingTimer ?? 0));
+    const campfireActive = state.player.buffs?.campfireActive === true;
+    const ironskinSec = Math.ceil(state.player.buffs?.ironskinTimer ?? 0);
+    const swiftnessSec = Math.ceil(state.player.buffs?.swiftnessTimer ?? 0);
+    const regenSec = Math.ceil(state.player.buffs?.regenTimer ?? 0);
     const minionCount = state.minions?.length ?? 0;
     const minionCap = getMinionCap(state.player);
     const statusSignature = [
@@ -1800,6 +1830,11 @@ export class HudOverlay {
       blessingSecs,
       minionCount,
       minionCap,
+      expertMode ? 'expert' : 'classic',
+      campfireActive ? 'campfire' : 'no-campfire',
+      ironskinSec,
+      swiftnessSec,
+      regenSec,
     ].join('|');
     if (statusSignature !== this.lastStatusSignature) {
       this.lastStatusSignature = statusSignature;
@@ -1876,6 +1911,31 @@ export class HudOverlay {
       if (blessingSecs > 0) {
         capsules.push(
           `<div class="tr-mount-badge" style="border-color:rgba(74,222,128,0.5);background:rgba(20,83,45,0.88);color:#bbf7d0">🌿 树妖的祝福 +8防御 · ${blessingSecs}s</div>`,
+        );
+      }
+      if (expertMode) {
+        capsules.push(
+          '<div class="tr-mount-badge" style="border-color:rgba(192,132,252,0.72);background:rgba(46,16,101,0.92);color:#f3e8ff">👑 专家模式 · Boss 掉宝藏袋</div>',
+        );
+      }
+      if (campfireActive) {
+        capsules.push(
+          '<div class="tr-mount-badge" style="border-color:rgba(251,146,60,0.7);background:rgba(67,20,7,0.9);color:#fed7aa">🔥 温馨之火 (+2/s 回血)</div>',
+        );
+      }
+      if (ironskinSec > 0) {
+        capsules.push(
+          `<div class="tr-mount-badge" style="border-color:rgba(234,179,8,0.68);background:rgba(66,32,6,0.9);color:#fef08a">🛡️ 铁皮 +8防 (${ironskinSec}s)</div>`,
+        );
+      }
+      if (swiftnessSec > 0) {
+        capsules.push(
+          `<div class="tr-mount-badge" style="border-color:rgba(74,222,128,0.68);background:rgba(5,46,22,0.9);color:#bbf7d0">⚡ 敏捷 +25% (${swiftnessSec}s)</div>`,
+        );
+      }
+      if (regenSec > 0) {
+        capsules.push(
+          `<div class="tr-mount-badge" style="border-color:rgba(244,63,94,0.68);background:rgba(76,5,25,0.9);color:#fecdd3">❤️ 再生 +3/s (${regenSec}s)</div>`,
         );
       }
       this.statusStack.innerHTML = capsules.join('');

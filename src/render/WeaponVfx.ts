@@ -47,6 +47,33 @@ function drawCrossStar(
 }
 
 /**
+ * Draws a crisp five-point star (used by the Starfury falling-star projectile).
+ */
+function drawFivePointStar(
+  ctx: CanvasRenderingContext2D,
+  outerR: number,
+  innerR: number,
+  rotation: number,
+  fillStyle: string | CanvasGradient,
+): void {
+  ctx.fillStyle = fillStyle;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i += 1) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = rotation - Math.PI * 0.5 + (i * Math.PI) / 5;
+    const px = Math.cos(angle) * r;
+    const py = Math.sin(angle) * r;
+    if (i === 0) {
+      ctx.moveTo(px, py);
+    } else {
+      ctx.lineTo(px, py);
+    }
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/**
  * Draws a filled, needle-tapered crescent slash arc around (cx, cy).
  * Thickness peaks toward the leading edge (endAngle) and tapers smoothly to
  * zero at both tips so the slash feels sharp and layered rather than blunt.
@@ -2130,6 +2157,94 @@ export function drawWeaponSwingVfx(
       return;
     }
 
+    case 'starfury': {
+      const a0 = -Math.PI * (0.84 + sweepExpand);
+      const a1 = -Math.PI * 0.015;
+      const rOuter = size * 1.2;
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = envelope;
+
+      // Broad pink cosmic wake behind the blade.
+      const pinkGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 1.06,
+        a0,
+        a1,
+        'rgba(190, 24, 93, 0)',
+        'rgba(244, 114, 182, 0.66)',
+        'rgba(251, 207, 232, 0.96)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 1.06, size * 0.38, a0, a1, pinkGrad, 18, 0.58);
+
+      // Golden starlight slash riding inside the magenta aura.
+      const goldGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter,
+        a0 + 0.07,
+        a1,
+        'rgba(161, 98, 7, 0)',
+        'rgba(253, 224, 71, 0.78)',
+        'rgba(254, 249, 195, 0.98)',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter, size * 0.2, a0 + 0.07, a1, goldGrad, 18, 0.66);
+
+      // Incandescent razor edge at the leading tip.
+      const coreGrad = createArcTrailGradient(
+        ctx,
+        0,
+        0,
+        rOuter * 0.96,
+        a0 + 0.2,
+        a1,
+        'rgba(255, 255, 255, 0)',
+        'rgba(255, 241, 242, 0.94)',
+        '#ffffff',
+      );
+      drawCrescentArc(ctx, 0, 0, rOuter * 0.96, size * 0.075, a0 + 0.2, a1, coreGrad, 14, 0.76);
+
+      // Twinkling 4-point stars scattered through the starlight arc.
+      const starTick = Math.floor(now * 0.045);
+      for (let i = 0; i < 8; i += 1) {
+        const frac = 0.1 + i * 0.115 + (hash01(starTick + i * 5.3) - 0.5) * 0.045;
+        const a = a0 + (a1 - a0) * frac;
+        const sr = rOuter * (0.9 + hash01(i * 9.1 + starTick) * 0.24);
+        const sx = Math.cos(a) * sr;
+        const sy = Math.sin(a) * sr;
+        const twinkle = 0.55 + 0.45 * Math.sin(starTick * 0.9 + i * 1.7);
+        const starSize = (2.2 + (i % 3) * 1.1) * envelope * twinkle;
+        const rot = t * 2.4 + i * 0.8;
+        drawCrossStar(
+          ctx,
+          sx,
+          sy,
+          starSize * 1.8,
+          starSize * 0.28,
+          rot,
+          'rgba(244, 114, 182, 0.7)',
+        );
+        drawCrossStar(ctx, sx, sy, starSize, starSize * 0.18, rot, i % 2 === 0 ? '#fde047' : '#ffffff');
+      }
+
+      // Drifting pink-gold stardust motes.
+      for (let i = 0; i < 4; i += 1) {
+        const a = a0 + (a1 - a0) * (0.2 + i * 0.2);
+        const dist = rOuter * (0.82 + 0.16 * Math.sin(t * 5 + i));
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(253, 224, 71, 0.8)' : 'rgba(244, 114, 182, 0.85)';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * dist, Math.sin(a) * dist, 1.2 * envelope, 0, TAU);
+        ctx.fill();
+      }
+
+      ctx.restore();
+      return;
+    }
+
     default:
       return;
   }
@@ -3618,6 +3733,191 @@ function drawInfluxBeamProjectile(
   ctx.restore();
 }
 
+function drawStarfuryStarProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const t = now * 0.001;
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const pulse = 0.94 + 0.08 * Math.sin(t * 18 + projectile.id * 1.6);
+  const spin = t * 7.2 + projectile.id * 0.9;
+  const wave = Math.sin(t * 14 + projectile.id * 2.3) * 1.8;
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Blazing pink-gold head bloom.
+  drawRadialGlow(
+    ctx,
+    2,
+    0,
+    27 * pulse,
+    'rgba(255, 247, 237, 0.82)',
+    'rgba(244, 114, 182, 0.46)',
+    'rgba(190, 24, 93, 0)',
+    0.38,
+  );
+
+  // Long comet tail streaming behind the falling star.
+  const outerTail = ctx.createLinearGradient(-50 * pulse, 0, 5, 0);
+  outerTail.addColorStop(0, 'rgba(126, 34, 206, 0)');
+  outerTail.addColorStop(0.35, 'rgba(244, 114, 182, 0.34)');
+  outerTail.addColorStop(0.75, 'rgba(251, 207, 232, 0.72)');
+  outerTail.addColorStop(1, 'rgba(255, 251, 235, 0.96)');
+  ctx.fillStyle = outerTail;
+  ctx.beginPath();
+  ctx.moveTo(-50 * pulse, 0);
+  ctx.quadraticCurveTo(-22, 7.5 * pulse + wave, 4, 4.2);
+  ctx.quadraticCurveTo(-22, -7.5 * pulse + wave, -50 * pulse, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  const innerTail = ctx.createLinearGradient(-34 * pulse, 0, 4, 0);
+  innerTail.addColorStop(0, 'rgba(253, 224, 71, 0)');
+  innerTail.addColorStop(0.5, 'rgba(253, 224, 71, 0.56)');
+  innerTail.addColorStop(1, 'rgba(255, 255, 255, 0.98)');
+  ctx.fillStyle = innerTail;
+  ctx.beginPath();
+  ctx.moveTo(-34 * pulse, 0);
+  ctx.quadraticCurveTo(-15, 3.6 * pulse - wave * 0.4, 4, 1.8);
+  ctx.quadraticCurveTo(-15, -3.6 * pulse - wave * 0.4, -34 * pulse, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Hot white core streak down the comet.
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.moveTo(-26 * pulse, 0);
+  ctx.lineTo(5, 0);
+  ctx.stroke();
+
+  // Sparkle trail falling away from the tail.
+  for (let i = 0; i < 8; i += 1) {
+    const phase = (t * 1.8 + i * 0.16 + projectile.id * 0.11) % 1;
+    const sx = -8 - phase * 42;
+    const sy = Math.sin(phase * 11 + i * 2.4 + projectile.id) * (2.4 + phase * 5.4);
+    const sr = (1.7 - phase * 1.05) * pulse;
+    if (sr <= 0.15) {
+      continue;
+    }
+    ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#f9a8d4';
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, TAU);
+    ctx.fill();
+    if (i % 3 === 0) {
+      drawCrossStar(ctx, sx, sy, sr * 2.6, sr * 0.35, phase * 2.4, 'rgba(255, 255, 255, 0.86)');
+    }
+  }
+
+  // Rotating five-point magenta-gold star body.
+  ctx.save();
+  ctx.rotate(spin);
+  drawFivePointStar(ctx, 11.5 * pulse, 5.2 * pulse, 0, 'rgba(244, 114, 182, 0.96)');
+  drawFivePointStar(ctx, 8.4 * pulse, 3.8 * pulse, Math.PI * 0.18, '#fde047');
+  drawFivePointStar(ctx, 4.4 * pulse, 1.9 * pulse, Math.PI * 0.34, '#ffffff');
+  ctx.restore();
+
+  // Blazing halo star and orbiting sparkles.
+  drawCrossStar(ctx, 0, 0, 19 * pulse, 1.4, t * 3.1, 'rgba(253, 224, 71, 0.46)');
+  drawCrossStar(ctx, 0, 0, 13 * pulse, 0.9, -t * 2.4, 'rgba(255, 255, 255, 0.82)');
+  for (let i = 0; i < 3; i += 1) {
+    const a = t * 5.5 + i * 2.1 + projectile.id;
+    ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#f472b6';
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * 8, Math.sin(a) * 8, 1, 0, TAU);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawHarpyFeatherProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const t = now * 0.001;
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const pulse = 0.94 + 0.08 * Math.sin(t * 16 + projectile.id * 2.1);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Soft sky-blue blade bloom.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    17 * pulse,
+    'rgba(224, 242, 254, 0.74)',
+    'rgba(56, 189, 248, 0.38)',
+    'rgba(49, 46, 129, 0)',
+    0.4,
+  );
+
+  // Razor feather silhouette: sharp tip at the front, quill at the rear.
+  const feather = ctx.createLinearGradient(-11, 0, 15, 0);
+  feather.addColorStop(0, '#312e81');
+  feather.addColorStop(0.35, '#1d4ed8');
+  feather.addColorStop(0.72, '#38bdf8');
+  feather.addColorStop(1, '#e0f2fe');
+  ctx.fillStyle = feather;
+  ctx.beginPath();
+  ctx.moveTo(15, 0);
+  ctx.quadraticCurveTo(6, -5.4, -7, -2.7);
+  ctx.lineTo(-11, 0);
+  ctx.lineTo(-7, 2.7);
+  ctx.quadraticCurveTo(6, 5.4, 15, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Indigo edge fletching and a glowing icy rachis.
+  ctx.strokeStyle = 'rgba(99, 102, 241, 0.9)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-9, 0);
+  ctx.lineTo(14, 0);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.96)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(-8, 0);
+  ctx.lineTo(13, 0);
+  ctx.stroke();
+  for (let i = 0; i < 5; i += 1) {
+    const bx = 4 - i * 3.1;
+    const spread = 2.5 + i * 0.45;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(125, 211, 252, 0.82)' : 'rgba(129, 140, 248, 0.78)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(bx, 0);
+    ctx.lineTo(bx - 2.2, -spread);
+    ctx.moveTo(bx, 0);
+    ctx.lineTo(bx - 2.2, spread);
+    ctx.stroke();
+  }
+
+  // White-hot leading point and violet-blue sparkle trail.
+  drawCrossStar(ctx, 14, 0, 5.4 * pulse, 0.8, angle, 'rgba(255, 255, 255, 0.94)');
+  for (let i = 0; i < 5; i += 1) {
+    const phase = (t * 2.4 + i * 0.2 + projectile.id * 0.13) % 1;
+    const sx = -9 - phase * 20;
+    const sy = Math.sin(phase * 8.5 + i * 2.2) * (1.4 + phase * 3);
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(186, 230, 253, 0.9)' : 'rgba(129, 140, 248, 0.82)';
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(0.3, 1.2 - phase * 0.7), 0, TAU);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
 export function drawEnhancedProjectile(
   ctx: CanvasRenderingContext2D,
   projectile: ProjectileEntity,
@@ -3796,6 +4096,12 @@ export function drawEnhancedProjectile(
       return;
     case 'minion_laser':
       drawMinionLaserProjectile(ctx, projectile, now);
+      return;
+    case 'starfury_star':
+      drawStarfuryStarProjectile(ctx, projectile, now);
+      return;
+    case 'harpy_feather':
+      drawHarpyFeatherProjectile(ctx, projectile, now);
       return;
     case 'arrow':
     default:

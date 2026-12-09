@@ -499,6 +499,34 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       price: 420,
       description: '泰拉刃：释放巨大翡翠剑气波的传说圣剑',
     },
+    {
+      id: 'tavern_ironskin_potion',
+      itemId: 'ironskin_potion',
+      count: 1,
+      price: 25,
+      description: '铁皮药水：180 秒内防御力 +8',
+    },
+    {
+      id: 'tavern_swiftness_potion',
+      itemId: 'swiftness_potion',
+      count: 1,
+      price: 25,
+      description: '敏捷药水：180 秒内移动速度 +25%',
+    },
+    {
+      id: 'tavern_regen_potion',
+      itemId: 'regen_potion',
+      count: 1,
+      price: 30,
+      description: '再生药水：180 秒内大幅提升生命再生',
+    },
+    {
+      id: 'tavern_campfire',
+      itemId: 'campfire',
+      count: 1,
+      price: 20,
+      description: '便携篝火：照亮营地并提供温馨之火回血',
+    },
   ],
 };
 
