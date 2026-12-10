@@ -51,6 +51,7 @@ import {
   isAimedWeaponItem,
   resolveWeaponSlashElement,
 } from '../render/WeaponCombatVfx';
+import { getEffectiveWeaponStats } from './ReforgeSystem';
 import { isInSkyLayer } from './SkyIslandSystem';
 import {
   breakCavePot,
@@ -165,7 +166,7 @@ interface PiercingProjectile extends ProjectileEntity {
   pierce?: number;
 }
 
-/** The Cursed Flames Tome fireball carries bounce/gravity data at runtime. */
+/** Bouncing bolts (cursed fireball, crystal shards) carry runtime arc data. */
 interface BouncingFireballProjectile extends ProjectileEntity {
   pierce?: number;
   gravity?: number;
@@ -246,6 +247,11 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   pink_jellyfish: biomeEnemyStats('pink_jellyfish'),
   shark: biomeEnemyStats('shark'),
   sea_snail: biomeEnemyStats('sea_snail'),
+  // v2.16.0 Hallow mobs (AI and loot live in BiomeMobsSystem).
+  pixie: biomeEnemyStats('pixie'),
+  unicorn: biomeEnemyStats('unicorn'),
+  gastropod: biomeEnemyStats('gastropod'),
+  chaos_elemental: biomeEnemyStats('chaos_elemental'),
   // v2.11.0 world-event invaders (AI lives in updateEnemies).
   vampire: { hp: 165, damage: 34, width: 18, height: 24 },
   reaper: { hp: 210, damage: 42, width: 20, height: 28 },
@@ -318,6 +324,11 @@ export const ENEMY_COINS: Record<EnemyKind, EnemyCoinReward> = {
   pink_jellyfish: [6, 12] as const,
   shark: [18, 30] as const,
   sea_snail: [8, 14] as const,
+  // v2.16.0 Hallow mobs award their randomised coin range through dropBiomeMobLoot.
+  pixie: 0,
+  unicorn: 0,
+  gastropod: 0,
+  chaos_elemental: 0,
   // v2.11.0 world-event invaders.
   vampire: 24,
   reaper: 30,
@@ -340,6 +351,9 @@ const CELESTIAL_FRAGMENT_DROPS: Partial<Record<EnemyKind, ItemId>> = {
 
 /** Per-state spawn timers. GameState deliberately has no spawn bookkeeping field. */
 const spawnTimers = new WeakMap<GameState, number>();
+
+/** Per-projectile rainbow dust cadence, kept off the shared projectile type. */
+const rainbowTrailTimers = new WeakMap<ProjectileEntity, number>();
 
 function randomRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -411,6 +425,70 @@ function spawnCursedFlameDust(
       maxLife: life,
       gravity: -45,
       drag: 0.92,
+      emitsLight: true,
+    });
+  }
+  if (particles.length > 520) {
+    particles.splice(0, particles.length - 520);
+  }
+}
+
+/** Pink/blue crystal motes shed by the Crystal Storm's bouncing shards. */
+function spawnCrystalShardDust(
+  state: GameState,
+  x: number,
+  y: number,
+  count: number,
+): void {
+  const particles = state.particles;
+  for (let index = 0; index < count; index += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 18 + Math.random() * 84;
+    const life = 0.24 + Math.random() * 0.28;
+    particles.push({
+      x: x + (Math.random() * 2 - 1) * 4,
+      y: y + (Math.random() * 2 - 1) * 4,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 26,
+      color: index % 2 === 0 ? '#ec4899' : '#38bdf8',
+      size: Math.random() > 0.5 ? 4 : 2,
+      life,
+      maxLife: life,
+      gravity: -20,
+      drag: 0.93,
+      emitsLight: true,
+    });
+  }
+  if (particles.length > 520) {
+    particles.splice(0, particles.length - 520);
+  }
+}
+
+const RAINBOW_DUST_COLORS = ['#f472b6', '#fde047', '#67e8f9', '#c084fc', '#86efac'] as const;
+
+/** Light prismatic star dust that trails and bursts from rainbow magic. */
+function spawnRainbowDust(
+  state: GameState,
+  x: number,
+  y: number,
+  count: number,
+): void {
+  const particles = state.particles;
+  for (let index = 0; index < count; index += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 22 + Math.random() * 96;
+    const life = 0.34 + Math.random() * 0.4;
+    particles.push({
+      x: x + (Math.random() * 2 - 1) * 5,
+      y: y + (Math.random() * 2 - 1) * 5,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 34,
+      color: RAINBOW_DUST_COLORS[index % RAINBOW_DUST_COLORS.length],
+      size: Math.random() > 0.5 ? 4 : 2,
+      life,
+      maxLife: life,
+      gravity: -34,
+      drag: 0.9,
       emitsLight: true,
     });
   }
@@ -779,7 +857,9 @@ type FlyingEnemyKind =
   | 'pumpking'
   | 'ice_queen'
   | 'pink_jellyfish'
-  | 'shark';
+  | 'shark'
+  | 'pixie'
+  | 'gastropod';
 
 type OceanSwimmerKind = 'pink_jellyfish' | 'shark';
 
@@ -809,6 +889,8 @@ function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
     case 'ice_queen':
     case 'pink_jellyfish':
     case 'shark':
+    case 'pixie':
+    case 'gastropod':
       return true;
     default:
       return false;
@@ -1343,11 +1425,11 @@ function killEnemy(
     dropEnemyLoot(state, enemy, callbacks);
   }
   callbacks?.onSpawnParticle?.(center.x, center.y, '#f97316', 12);
+  const lootTx = Math.floor(center.x / TILE_SIZE);
+  const lootTy = Math.floor(center.y / TILE_SIZE);
   if (state.hardmodeUnlocked) {
     // Hardmode underground corruption corpses can shed a Shadow Soul even when
     // the biome-specific loot table did not already grant one.
-    const lootTx = Math.floor(center.x / TILE_SIZE);
-    const lootTy = Math.floor(center.y / TILE_SIZE);
     if (
       !soulOfNightDropped &&
       Math.random() < 0.35 &&
@@ -1358,6 +1440,18 @@ function killEnemy(
     if (Math.random() < 0.25) {
       spawnLoot(state, center.x, center.y - 4, 'soul_of_flight', 1, callbacks);
     }
+  }
+  if (
+    state.world.hardmodeHallowUnlocked === true &&
+    enemy.kind !== 'chaos_elemental' &&
+    getBiomeAtTile(state.world, lootTx, lootTy) === 'underground_hallow' &&
+    Math.random() < 0.25
+  ) {
+    // Underground Hallow kills can shed a Soul of Light even when the mob's own
+    // loot table did not roll one.
+    spawnLoot(state, center.x, center.y - 4, 'soul_of_light', 1, callbacks);
+    callbacks?.onSpawnParticle?.(center.x, center.y - 4, '#f9a8d4', 8);
+    callbacks?.onSpawnParticle?.(center.x, center.y - 4, '#ffffff', 5);
   }
   if (enemy.kind === 'slime') {
     onSlimeKilledDuringRain(state, callbacks);
@@ -1371,7 +1465,7 @@ function killEnemy(
  * always adds at least one point of damage so even 1-damage hits read clearly.
  */
 export function computeCombatCrit(damage: number, isCrit: boolean): number {
-  return isCrit ? Math.max(damage + 1, Math.round(damage * 1.5)) : damage;
+  return isCrit ? Math.max(damage + 1, Math.round(damage * 1.8)) : damage;
 }
 
 export function hurtEnemy(
@@ -1381,13 +1475,17 @@ export function hurtEnemy(
   knockbackX: number,
   callbacks?: CombatCallbacks,
   forceCrit?: boolean,
+  critChance?: number,
 ): void {
   // A full-HP enemy can never randomly crit: the first hit is always the
   // deterministic base damage, keeping every existing damage assertion exact.
   const isCrit =
     forceCrit !== undefined
       ? forceCrit
-      : enemy.hp < enemy.maxHp && (enemy.id + Math.round(enemy.hp)) % 4 === 0;
+      : enemy.hp < enemy.maxHp &&
+        (critChance !== undefined
+          ? Math.random() < critChance
+          : (enemy.id + Math.round(enemy.hp)) % 4 === 0);
   const finalDamage = computeCombatCrit(damage, isCrit);
 
   enemy.hp = Math.max(0, enemy.hp - finalDamage);
@@ -2199,7 +2297,10 @@ export function performMeleeAttack(
     player.facing = 1;
   }
 
-  const swingDuration = item.swingDuration ?? 0.28;
+  const eff = getEffectiveWeaponStats(player);
+  const scaledDamage = (base: number): number =>
+    Math.max(1, Math.round(base * eff.damageMultiplier));
+  const swingDuration = eff.swingDuration;
   player.swingDuration = swingDuration;
   player.swingTimer = swingDuration;
   player.useCooldown = swingDuration;
@@ -2282,7 +2383,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: boltDx * 450,
       vy: boltDy * 450,
-      damage: 30,
+      damage: scaledDamage(30),
       fromPlayer: true,
       life: 1.45,
       kind: 'ice_bolt',
@@ -2309,7 +2410,7 @@ export function performMeleeAttack(
       y: spawnY,
       vx: (starDx / starDistance) * 640,
       vy: (starDy / starDistance) * 640,
-      damage: 52,
+      damage: scaledDamage(52),
       fromPlayer: true,
       life: 1.4,
       kind: 'starfury_star',
@@ -2377,7 +2478,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: bvx,
       vy: bvy,
-      damage: 34,
+      damage: scaledDamage(34),
       fromPlayer: true,
       life: 1.4,
       kind: 'excalibur_beam',
@@ -2403,7 +2504,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: bvx,
       vy: bvy,
-      damage: 50,
+      damage: scaledDamage(50),
       fromPlayer: true,
       life: 1.6,
       kind: 'terra_beam',
@@ -2427,7 +2528,7 @@ export function performMeleeAttack(
         y: center.y - 2,
         vx: Math.cos(lanceAngle) * 620,
         vy: Math.sin(lanceAngle) * 620,
-        damage: 118,
+        damage: scaledDamage(118),
         fromPlayer: true,
         life: 1.4,
         kind: 'ethereal_lance',
@@ -2464,7 +2565,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: nvx,
       vy: nvy,
-      damage: 54,
+      damage: scaledDamage(54),
       fromPlayer: true,
       life: 0.95,
       kind: 'seedler_nut',
@@ -2485,7 +2586,7 @@ export function performMeleeAttack(
         y: center.y - 2,
         vx: Math.cos(knifeAngle) * 520,
         vy: Math.sin(knifeAngle) * 520,
-        damage: 26,
+        damage: scaledDamage(26),
         fromPlayer: true,
         life: 0.9,
         kind: 'vampire_knife',
@@ -2506,7 +2607,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: Math.cos(aimAngle) * 560,
       vy: Math.sin(aimAngle) * 560,
-      damage: 38,
+      damage: scaledDamage(38),
       fromPlayer: true,
       life: 1.3,
       kind: 'shadowflame_dagger',
@@ -2527,7 +2628,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: Math.cos(aimAngle) * 520,
       vy: Math.sin(aimAngle) * 520,
-      damage: 64,
+      damage: scaledDamage(64),
       fromPlayer: true,
       life: 1.5,
       kind: 'shadowflame_dagger',
@@ -2548,7 +2649,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: Math.cos(aimAngle) * 420,
       vy: Math.sin(aimAngle) * 420,
-      damage: 76,
+      damage: scaledDamage(76),
       fromPlayer: true,
       life: 2.0,
       kind: 'fireball',
@@ -2569,7 +2670,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: Math.cos(aimAngle) * 620,
       vy: Math.sin(aimAngle) * 620,
-      damage: 68,
+      damage: scaledDamage(68),
       fromPlayer: true,
       life: 1.5,
       kind: 'influx_beam',
@@ -2589,7 +2690,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: Math.cos(aimAngle) * 620,
       vy: Math.sin(aimAngle) * 620,
-      damage: 78,
+      damage: scaledDamage(78),
       fromPlayer: true,
       life: 0.45,
       kind: 'solar_flare',
@@ -2610,7 +2711,7 @@ export function performMeleeAttack(
         y: center.y - 2,
         vx: Math.cos(bulletAngle) * 680,
         vy: Math.sin(bulletAngle) * 680,
-        damage: 46,
+        damage: scaledDamage(46),
         fromPlayer: true,
         life: 1.1,
         kind: 'vortex_bullet',
@@ -2624,7 +2725,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: Math.cos(aimAngle) * 460,
       vy: Math.sin(aimAngle) * 460,
-      damage: 72,
+      damage: scaledDamage(72),
       fromPlayer: true,
       life: 1.8,
       kind: 'vortex_rocket',
@@ -2643,7 +2744,7 @@ export function performMeleeAttack(
       y: center.y - 2,
       vx: Math.cos(aimAngle) * 240,
       vy: Math.sin(aimAngle) * 240,
-      damage: 64,
+      damage: scaledDamage(64),
       fromPlayer: true,
       life: 2.6,
       kind: 'nebula_orb',
@@ -2664,7 +2765,7 @@ export function performMeleeAttack(
         y: center.y - 2,
         vx: Math.cos(arrowAngle) * 640,
         vy: Math.sin(arrowAngle) * 640,
-        damage: 48,
+        damage: scaledDamage(48),
         fromPlayer: true,
         life: 1.3,
         kind: 'vortex_bullet',
@@ -2680,7 +2781,7 @@ export function performMeleeAttack(
   const maxX = player.facing === 1 ? center.x + range : center.x;
   const minY = center.y - verticalHalf;
   const maxY = center.y + verticalHalf;
-  const damage = Math.max(1, item.damage ?? 1);
+  const damage = eff.damage;
 
   // Cavern props: swings smash cave pots and shred cobwebs within reach.
   const minPropTx = Math.max(0, Math.floor(minX / TILE_SIZE));
@@ -3001,7 +3102,15 @@ export function performMeleeAttack(
       continue;
     }
 
-    hurtEnemy(state, enemy, damage, player.facing * 220, callbacks);
+    hurtEnemy(
+      state,
+      enemy,
+      damage,
+      player.facing * 220,
+      callbacks,
+      undefined,
+      eff.critChance,
+    );
   }
 
   return true;
@@ -3037,6 +3146,7 @@ export function fireBow(
     dy = 0;
   }
   const distance = Math.hypot(dx, dy);
+  const eff = getEffectiveWeaponStats(player);
   const isDemonBow = item.id === 'demonite_bow';
   const isMoltenBow = item.id === 'molten_bow';
   const speed = isMoltenBow ? 620 : isDemonBow ? 580 : PROJECTILE_SPEED;
@@ -3046,7 +3156,7 @@ export function fireBow(
   if (Math.abs(dx) > 0.01) {
     player.facing = dx < 0 ? -1 : 1;
   }
-  const swingDuration = item.swingDuration ?? 0.34;
+  const swingDuration = eff.swingDuration;
   player.swingDuration = swingDuration;
   player.swingTimer = swingDuration;
   player.useCooldown = swingDuration;
@@ -3058,7 +3168,7 @@ export function fireBow(
     y: center.y,
     vx,
     vy,
-    damage: (item.damage ?? 0) + (ITEMS.arrow.damage ?? 0),
+    damage: eff.damage + (ITEMS.arrow.damage ?? 0),
     fromPlayer: true,
     life: PROJECTILE_LIFE,
     kind: isMoltenBow ? 'hell_arrow' : 'arrow',
@@ -3092,8 +3202,9 @@ export function castMagicWeapon(
     return false;
   }
 
+  const eff = getEffectiveWeaponStats(player);
   const mana = player.mana ?? PLAYER_BASE_MAX_MANA;
-  const cost = item.manaCost ?? 12;
+  const cost = eff.manaCost;
   if (mana < cost) {
     callbacks?.onStatusMessage?.('魔力不足！');
     return false;
@@ -3109,7 +3220,7 @@ export function castMagicWeapon(
   const distance = Math.hypot(dx, dy);
   if (item.id === 'bee_gun') {
     player.mana = mana - cost;
-    const swingDuration = item.swingDuration ?? 0.22;
+    const swingDuration = eff.swingDuration;
     player.swingDuration = swingDuration;
     player.swingTimer = swingDuration;
     player.useCooldown = swingDuration;
@@ -3126,7 +3237,7 @@ export function castMagicWeapon(
         y: center.y - 2,
         vx: Math.cos(ang) * 320,
         vy: Math.sin(ang) * 320,
-        damage: item.damage ?? 22,
+        damage: eff.damage,
         fromPlayer: true,
         life: 3.2,
         kind: 'homing_bee',
@@ -3143,7 +3254,7 @@ export function castMagicWeapon(
   if (item.id === 'cursed_flames_tome') {
     // Hardmode corruption spellbook: a bouncing, piercing cursed fireball.
     player.mana = mana - cost;
-    const swingDuration = item.swingDuration ?? 0.24;
+    const swingDuration = eff.swingDuration;
     player.swingDuration = swingDuration;
     player.swingTimer = swingDuration;
     player.useCooldown = swingDuration;
@@ -3159,7 +3270,7 @@ export function castMagicWeapon(
       y: spawnY,
       vx: (dx / distance) * 310,
       vy: (dy / distance) * 310,
-      damage: 54,
+      damage: eff.damage,
       fromPlayer: true,
       life: 2.6,
       kind: 'cursed_fireball',
@@ -3179,7 +3290,7 @@ export function castMagicWeapon(
   if (item.id === 'blizzard_staff') {
     // Blizzard Staff: three rapid frost shards rain down from high above.
     player.mana = mana - cost;
-    const swingDuration = item.swingDuration ?? 0.2;
+    const swingDuration = eff.swingDuration;
     player.swingDuration = swingDuration;
     player.swingTimer = swingDuration;
     player.useCooldown = swingDuration;
@@ -3196,7 +3307,7 @@ export function castMagicWeapon(
         y: spawnY,
         vx: 0,
         vy: 440,
-        damage: 62,
+        damage: eff.damage,
         fromPlayer: true,
         life: 1.2,
         kind: 'ice_bolt',
@@ -3213,7 +3324,7 @@ export function castMagicWeapon(
   if (item.id === 'blade_staff') {
     // Blade Staff: a fanned volley of three fast, armour-piercing daggers.
     player.mana = mana - cost;
-    const swingDuration = item.swingDuration ?? 0.24;
+    const swingDuration = eff.swingDuration;
     player.swingDuration = swingDuration;
     player.swingTimer = swingDuration;
     player.useCooldown = swingDuration;
@@ -3230,7 +3341,7 @@ export function castMagicWeapon(
         y: center.y - 2,
         vx: Math.cos(daggerAngle) * 540,
         vy: Math.sin(daggerAngle) * 540,
-        damage: item.damage ?? 42,
+        damage: eff.damage,
         fromPlayer: true,
         life: 1.5,
         kind: 'enchanted_dagger',
@@ -3249,7 +3360,7 @@ export function castMagicWeapon(
   if (item.id === 'razorblade_typhoon') {
     // Razorblade Typhoon: twin homing water-blade cyclones.
     player.mana = mana - cost;
-    const swingDuration = item.swingDuration ?? 0.26;
+    const swingDuration = eff.swingDuration;
     player.swingDuration = swingDuration;
     player.swingTimer = swingDuration;
     player.useCooldown = swingDuration;
@@ -3266,7 +3377,7 @@ export function castMagicWeapon(
         y: center.y - 2,
         vx: Math.cos(bladeAngle) * 380,
         vy: Math.sin(bladeAngle) * 380,
-        damage: item.damage ?? 74,
+        damage: eff.damage,
         fromPlayer: true,
         life: 2.4,
         kind: 'typhoon_blade',
@@ -3286,7 +3397,7 @@ export function castMagicWeapon(
   if (item.id === 'nightglow') {
     // Nightglow: four rainbow star bolts that curve toward nearby foes.
     player.mana = mana - cost;
-    const swingDuration = item.swingDuration ?? 0.28;
+    const swingDuration = eff.swingDuration;
     player.swingDuration = swingDuration;
     player.swingTimer = swingDuration;
     player.useCooldown = swingDuration;
@@ -3303,7 +3414,7 @@ export function castMagicWeapon(
         y: center.y - 2,
         vx: Math.cos(boltAngle) * 350,
         vy: Math.sin(boltAngle) * 350,
-        damage: item.damage ?? 68,
+        damage: eff.damage,
         fromPlayer: true,
         life: 2.4,
         kind: 'nightglow_bolt',
@@ -3321,6 +3432,77 @@ export function castMagicWeapon(
     return true;
   }
 
+  if (item.id === 'crystal_storm') {
+    // Crystal Storm: one high-rate shard per cast, slightly scattered.
+    player.mana = mana - cost;
+    const swingDuration = eff.swingDuration;
+    player.swingDuration = swingDuration;
+    player.swingTimer = swingDuration;
+    player.useCooldown = swingDuration;
+    const shardAngle = Math.atan2(dy, dx) + (Math.random() * 2 - 1) * 0.14;
+    player.swingAngle = shardAngle;
+    if (Math.abs(dx) > 0.01) {
+      player.facing = dx < 0 ? -1 : 1;
+    }
+    const shardX = center.x + player.facing * 14;
+    const shardY = center.y - 2;
+    const shard: BouncingFireballProjectile = {
+      id: state.nextEntityId,
+      x: shardX,
+      y: shardY,
+      vx: Math.cos(shardAngle) * 520,
+      vy: Math.sin(shardAngle) * 520,
+      damage: eff.damage,
+      fromPlayer: true,
+      life: 1.5,
+      kind: 'crystal_shard_bolt',
+      color: '#ec4899',
+      gravity: 95,
+      bounces: 3,
+    };
+    state.nextEntityId += 1;
+    state.projectiles.push(shard);
+    callbacks?.onSpawnParticle?.(shardX, shardY, '#ec4899', 8);
+    callbacks?.onSpawnParticle?.(shardX, shardY, '#38bdf8', 5);
+    callbacks?.onBow?.();
+    return true;
+  }
+
+  if (item.id === 'rainbow_rod') {
+    // Rainbow Rod: one strong homing prismatic bolt trailing star dust.
+    player.mana = mana - cost;
+    const swingDuration = eff.swingDuration;
+    player.swingDuration = swingDuration;
+    player.swingTimer = swingDuration;
+    player.useCooldown = swingDuration;
+    const boltAngle = Math.atan2(dy, dx);
+    player.swingAngle = boltAngle;
+    if (Math.abs(dx) > 0.01) {
+      player.facing = dx < 0 ? -1 : 1;
+    }
+    const boltX = center.x + player.facing * 14;
+    const boltY = center.y - 2;
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: boltX,
+      y: boltY,
+      vx: Math.cos(boltAngle) * 380,
+      vy: Math.sin(boltAngle) * 380,
+      damage: eff.damage,
+      fromPlayer: true,
+      life: 3.2,
+      kind: 'rainbow_bolt',
+      homing: true,
+      color: '#f472b6',
+    });
+    state.nextEntityId += 1;
+    for (const tint of RAINBOW_DUST_COLORS) {
+      callbacks?.onSpawnParticle?.(boltX, boltY, tint, 2);
+    }
+    callbacks?.onBow?.();
+    return true;
+  }
+
   if (item.id === 'gem_staff') {
     // Gem Staff owns its mana deduction, cooldown and piercing crystal bolt.
     return fireGemStaff(state, targetWorldX, targetWorldY, callbacks);
@@ -3330,7 +3512,7 @@ export function castMagicWeapon(
   const speed = isSparkWand ? 380 : 340;
 
   player.mana = mana - cost;
-  const swingDuration = item.swingDuration ?? 0.32;
+  const swingDuration = eff.swingDuration;
   player.swingDuration = swingDuration;
   player.swingTimer = swingDuration;
   player.useCooldown = swingDuration;
@@ -3345,7 +3527,7 @@ export function castMagicWeapon(
     y: center.y,
     vx: (dx / distance) * speed,
     vy: (dy / distance) * speed,
-    damage: item.damage ?? 0,
+    damage: eff.damage,
     fromPlayer: true,
     life: isSparkWand ? 2.2 : 3.0,
     kind: isSparkWand ? 'fireball' : 'star',
@@ -3406,7 +3588,9 @@ export function updateProjectiles(
       projectile.kind === 'ethereal_lance' ||
       projectile.kind === 'enchanted_dagger' ||
       projectile.kind === 'typhoon_blade' ||
-      projectile.kind === 'nightglow_bolt';
+      projectile.kind === 'nightglow_bolt' ||
+      projectile.kind === 'crystal_shard_bolt' ||
+      projectile.kind === 'rainbow_bolt';
     const isPiercing = projectile.kind === 'zenith_blade';
     // Solar flares burn straight through solid terrain and enemy ranks.
     const piercesTerrain = projectile.kind === 'solar_flare';
@@ -3472,6 +3656,17 @@ export function updateProjectiles(
       }
     }
 
+    if (projectile.fromPlayer && projectile.kind === 'rainbow_bolt') {
+      // The Rainbow Rod sheds a light prismatic stardust wake as it flies.
+      const trailTimer = (rainbowTrailTimers.get(projectile) ?? 0) - dt;
+      if (trailTimer <= 0) {
+        spawnRainbowDust(state, projectile.x, projectile.y, 2);
+        rainbowTrailTimers.set(projectile, 0.05);
+      } else {
+        rainbowTrailTimers.set(projectile, trailTimer);
+      }
+    }
+
     const distance = Math.hypot(projectile.vx * dt, projectile.vy * dt);
     const steps = Math.max(1, Math.min(10, Math.ceil(distance / 8)));
     const stepDt = dt / steps;
@@ -3479,10 +3674,15 @@ export function updateProjectiles(
     let stoppedByTerrain = false;
 
     for (let step = 0; step < steps && !destroyed; step += 1) {
-      if (projectile.fromPlayer && projectile.kind === 'cursed_fireball') {
+      if (
+        projectile.fromPlayer &&
+        (projectile.kind === 'cursed_fireball' ||
+          projectile.kind === 'crystal_shard_bolt')
+      ) {
         // Gentle arc, then clean solid-tile bounces up to three times.
-        const fireball = projectile as BouncingFireballProjectile;
-        fireball.vy = (fireball.vy ?? 0) + (fireball.gravity ?? 220) * stepDt;
+        const bouncer = projectile as BouncingFireballProjectile;
+        const gravity = bouncer.gravity ?? 220;
+        bouncer.vy = (bouncer.vy ?? 0) + gravity * stepDt;
       }
       projectile.x += projectile.vx * stepDt;
       projectile.y += projectile.vy * stepDt;
@@ -3519,11 +3719,15 @@ export function updateProjectiles(
         continue;
       }
 
-      if (projectile.fromPlayer && projectile.kind === 'cursed_fireball') {
+      if (
+        projectile.fromPlayer &&
+        (projectile.kind === 'cursed_fireball' ||
+          projectile.kind === 'crystal_shard_bolt')
+      ) {
         const fireTx = Math.floor(projectile.x / TILE_SIZE);
         const fireTy = Math.floor(projectile.y / TILE_SIZE);
         if (TILE_DEFS[getTile(world, fireTx, fireTy)].solid) {
-          const fireball = projectile as BouncingFireballProjectile;
+          const bouncer = projectile as BouncingFireballProjectile;
           const previousX = projectile.x - projectile.vx * stepDt;
           const previousY = projectile.y - projectile.vy * stepDt;
           const blockedHorizontally =
@@ -3542,10 +3746,15 @@ export function updateProjectiles(
           }
           projectile.x = previousX;
           projectile.y = previousY;
-          fireball.bounces = (fireball.bounces ?? 0) - 1;
-          spawnCursedFlameDust(state, projectile.x, projectile.y, 6);
-          callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#bef264', 4);
-          if (fireball.bounces <= 0) {
+          bouncer.bounces = (bouncer.bounces ?? 0) - 1;
+          if (projectile.kind === 'crystal_shard_bolt') {
+            spawnCrystalShardDust(state, projectile.x, projectile.y, 6);
+            callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#f9a8d4', 4);
+          } else {
+            spawnCursedFlameDust(state, projectile.x, projectile.y, 6);
+            callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#bef264', 4);
+          }
+          if (bouncer.bounces <= 0) {
             stoppedByTerrain = true;
             destroyed = true;
           }
@@ -3987,11 +4196,28 @@ export function updateProjectiles(
     if (projectile.kind === 'cursed_fireball' && Math.random() < 0.65) {
       spawnCursedFlameDust(state, projectile.x, projectile.y, 1);
     }
+    if (
+      projectile.kind === 'crystal_shard_bolt' &&
+      Math.random() < 0.4
+    ) {
+      spawnCrystalShardDust(state, projectile.x, projectile.y, 1);
+    }
 
     if (destroyed) {
       if (projectile.kind === 'cursed_fireball') {
         spawnCursedFlameDust(state, projectile.x, projectile.y, 12);
         callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#84cc16', 8);
+      }
+      if (projectile.kind === 'crystal_shard_bolt') {
+        spawnCrystalShardDust(state, projectile.x, projectile.y, 10);
+        callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#ec4899', 8);
+        callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#38bdf8', 6);
+      }
+      if (projectile.kind === 'rainbow_bolt') {
+        spawnRainbowDust(state, projectile.x, projectile.y, 18);
+        for (const tint of RAINBOW_DUST_COLORS) {
+          callbacks?.onSpawnParticle?.(projectile.x, projectile.y, tint, 5);
+        }
       }
       if (projectile.kind === 'seedler_nut') {
         callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#f472b6', 10);

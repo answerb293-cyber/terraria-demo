@@ -107,6 +107,16 @@ const WATER_PALETTES: Record<BiomeId, BiomeWaterPalette> = {
     deep: [6, 58, 128],
     foam: [236, 254, 255],
   },
+  hallow: {
+    shallow: [236, 72, 153],
+    deep: [112, 26, 117],
+    foam: [253, 242, 248],
+  },
+  underground_hallow: {
+    shallow: [217, 70, 239],
+    deep: [88, 28, 135],
+    foam: [250, 232, 255],
+  },
 };
 
 const PLAYER_LIGHT_RADIUS = 7.5;
@@ -128,6 +138,8 @@ const BIOME_INDEX: Record<BiomeId, number> = {
   underground_jungle: 9,
   underground_corruption: 10,
   ocean: 11,
+  hallow: 12,
+  underground_hallow: 13,
 };
 
 interface CachedWaterAppearance extends WaterColorAppearance {
@@ -156,6 +168,8 @@ const LUMINOUS_ITEM_FRAGMENTS: readonly string[] = [
   'staff',
   'muramasa',
   'pylon',
+  'crystal',
+  'rainbow',
 ];
 
 const WORK_APPEARANCE: WaterColorAppearance = {

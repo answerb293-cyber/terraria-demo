@@ -66,6 +66,15 @@ export const enum TileType {
   DartTrap = 53,
   BoulderBlock = 54,
   Explosives = 55,
+  // v2.16.0 The Hallow & Tiered Crafting Stations
+  Pearlgrass = 56,
+  Pearlstone = 57,
+  Pearlsand = 58,
+  CrystalShardBlock = 59,
+  Furnace = 60,
+  IronAnvil = 61,
+  MythrilAnvil = 62,
+  AlchemyTable = 63,
 }
 
 export const enum WallType {
@@ -282,7 +291,20 @@ export type ItemId =
   | 'pressure_plate'
   | 'dart_trap'
   | 'boulder'
-  | 'explosives';
+  | 'explosives'
+  // v2.16.0 The Hallow & Tiered Crafting Stations
+  | 'pearlstone'
+  | 'pearlsand'
+  | 'crystal_shard'
+  | 'pixie_dust'
+  | 'unicorn_horn'
+  | 'soul_of_light'
+  | 'crystal_storm'
+  | 'rainbow_rod'
+  | 'furnace'
+  | 'iron_anvil'
+  | 'mythril_anvil'
+  | 'alchemy_table';
 
 export type ItemCategory =
   | 'block'
@@ -299,6 +321,35 @@ export type ItemCategory =
   | 'consumable'
   | 'summon'
   | 'material';
+
+export type CraftingStationKind =
+  | 'none'
+  | 'workbench'
+  | 'furnace'
+  | 'iron_anvil'
+  | 'mythril_anvil'
+  | 'alchemy_table';
+
+export type ItemPrefixId =
+  | 'legendary'
+  | 'godly'
+  | 'demonic'
+  | 'sharp'
+  | 'agile'
+  | 'broken'
+  | 'unreal'
+  | 'deadly'
+  | 'rapid'
+  | 'mythical'
+  | 'celestial'
+  | 'mystic'
+  | 'warding'
+  | 'menacing'
+  | 'lucky'
+  | 'quick'
+  | 'arcane'
+  | 'armored'
+  | 'jagged';
 
 export interface ItemDef {
   id: ItemId;
@@ -337,6 +388,8 @@ export interface TileDef {
 export interface InventorySlot {
   itemId: ItemId;
   count: number;
+  prefix?: ItemPrefixId;
+  favorited?: boolean;
 }
 
 export interface RecipeDef {
@@ -344,6 +397,7 @@ export interface RecipeDef {
   result: { itemId: ItemId; count: number };
   ingredients: { itemId: ItemId; count: number }[];
   requiresWorkbench: boolean;
+  station?: CraftingStationKind;
 }
 
 export interface ShopOffer {
@@ -406,6 +460,14 @@ export interface UndergroundCorruptionZone {
   minTy: number;
   maxTy: number;
   /** Half-width in tiles of the diagonal corruption V-stripe. */
+  halfWidth: number;
+}
+
+export interface UndergroundHallowZone {
+  originTx: number;
+  topTx: number;
+  minTy: number;
+  maxTy: number;
   halfWidth: number;
 }
 
@@ -500,6 +562,10 @@ export interface WorldData {
   westOceanEndX?: number;
   eastOceanStartX?: number;
   oceanData?: OceanWorldData;
+  hardmodeHallowUnlocked?: boolean;
+  hallowZone?: UndergroundHallowZone;
+  hallowStartX?: number;
+  hallowEndX?: number;
 }
 
 export interface MiningTarget {
@@ -530,6 +596,7 @@ export interface PlayerState {
   spawnY: number;
   equippedArmor: ItemId | null;
   accessories?: (ItemId | null)[]; // length 3
+  accessoryPrefixes?: (ItemPrefixId | null)[];
   doubleJumpAvailable?: boolean;
   wingFlightTime?: number;
   isGliding?: boolean;
@@ -638,7 +705,12 @@ export type EnemyKind =
   | 'crab'
   | 'pink_jellyfish'
   | 'shark'
-  | 'sea_snail';
+  | 'sea_snail'
+  // v2.16.0 Hallow biome mobs
+  | 'pixie'
+  | 'unicorn'
+  | 'gastropod'
+  | 'chaos_elemental';
 
 export interface EnemyEntity {
   id: number;
@@ -1273,7 +1345,10 @@ export type ProjectileKind =
   | 'nightglow_bolt'
   | 'enchanted_dagger'
   // v2.15.0 Dart trap projectile
-  | 'poison_dart';
+  | 'poison_dart'
+  // v2.16.0 Hallow magic projectiles
+  | 'crystal_shard_bolt'
+  | 'rainbow_bolt';
 
 export interface ProjectileEntity {
   id: number;
@@ -1357,7 +1432,9 @@ export type BiomeId =
   | 'underground_snow'
   | 'underground_jungle'
   | 'underground_corruption'
-  | 'ocean';
+  | 'ocean'
+  | 'hallow'
+  | 'underground_hallow';
 
 export type WeatherKind = 'clear' | 'rain' | 'blizzard' | 'sandstorm';
 
@@ -1529,4 +1606,5 @@ export interface GameState {
   slashArcs?: SlashArcEffect[];
   fallingSands?: FallingSandEntity[];
   rollingBoulders?: RollingBoulderEntity[];
+  smartCursorEnabled?: boolean;
 }

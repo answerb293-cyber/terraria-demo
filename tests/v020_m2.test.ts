@@ -377,7 +377,7 @@ describe('damageWallBoss', () => {
     ).toBe(true);
     expect(victory).toBe(true);
     expect(message).toBe(
-      '史诗通关！血肉之墙已倒下，古老的光明与黑暗之魂已释放——秘银/精金已赐福，地下腐化已觉醒蔓延！',
+      '史诗通关！血肉之墙已倒下，古老的光明与黑暗之魂已释放！神圣之地与地下腐化呈 V 字席卷世界！秘银/精金已赐福！',
     );
   });
 });

@@ -2,6 +2,7 @@ import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
 import { TileType, type GameState, type ItemId, type WallOfFleshState } from '../types';
 import { blessWorldWithHardmodeOres, getTile } from '../world/WorldGen';
 import { unlockHardmodeUndergroundCorruption } from '../world/UndergroundBiomesGen';
+import { unlockHardmodeHallow } from '../world/HallowGen';
 import type { BossCallbacks } from './BossSystem';
 import { damagePlayer, type CombatCallbacks } from './CombatSystem';
 import { hasAccessory, removeItem } from './InventorySystem';
@@ -170,6 +171,9 @@ export function damageWallBoss(
     if (!state.world.hardmodeCorruptionUnlocked) {
       unlockHardmodeUndergroundCorruption(state.world);
     }
+    if (!state.world.hardmodeHallowUnlocked) {
+      unlockHardmodeHallow(state.world);
+    }
 
     spawnLoot(state, wall.x, midY, 'hellstone', 16, callbacks);
     spawnLoot(state, wall.x + 18, midY, 'healing_potion', 4, callbacks);
@@ -178,7 +182,7 @@ export function damageWallBoss(
     callbacks?.onVictory?.();
     callbacks?.onScreenShake?.(1.0, 12);
     callbacks?.onStatusMessage?.(
-      '史诗通关！血肉之墙已倒下，古老的光明与黑暗之魂已释放——秘银/精金已赐福，地下腐化已觉醒蔓延！',
+      '史诗通关！血肉之墙已倒下，古老的光明与黑暗之魂已释放！神圣之地与地下腐化呈 V 字席卷世界！秘银/精金已赐福！',
     );
   }
 

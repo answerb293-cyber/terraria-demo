@@ -149,6 +149,11 @@ import {
 } from './WaterVisuals';
 import { resolveWorldHoverPrompt } from '../ui/HoverPrompt';
 import {
+  resolveSmartCursorTarget,
+  type SmartCursorMode,
+  type SmartCursorTarget,
+} from '../systems/SmartCursorSystem';
+import {
   drawInvasionEnemy,
   drawInvasionSkyEffect,
   drawUfoMount,
@@ -184,6 +189,15 @@ interface WorldPassInfo {
 const WALL_HALF_WIDTH = 34;
 
 const SLIME_RAIN_COLORS = ['#38bdf8', '#4ade80', '#a855f7', '#f472b6', '#facc15'];
+
+/** Tiny top-right mode dot on the smart-cursor target box. */
+const SMART_CURSOR_MODE_COLORS: Record<SmartCursorMode, string> = {
+  mine: '#facc15',
+  place: '#2dd4bf',
+  torch: '#fb923c',
+  hammer: '#e879f9',
+  wall: '#a78bfa',
+};
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -468,6 +482,15 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [100, 116, 139, 255], // DartTrap
   [120, 113, 108, 255], // BoulderBlock
   [220, 38, 38, 255], // Explosives
+  // v2.16.0 The Hallow & tiered crafting stations.
+  [34, 211, 238, 255], // Pearlgrass
+  [216, 180, 254, 255], // Pearlstone
+  [245, 208, 254, 255], // Pearlsand
+  [244, 114, 182, 255], // CrystalShardBlock
+  [249, 115, 22, 255], // Furnace
+  [148, 163, 184, 255], // IronAnvil
+  [45, 212, 191, 255], // MythrilAnvil
+  [167, 139, 250, 255], // AlchemyTable
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -614,11 +637,26 @@ export class GameRenderer {
     return this.chunkManager.getStats();
   }
 
-  render(state: GameState, mouseWorldX: number, mouseWorldY: number): void {
+  /**
+   * Paints a frame. `smartCursor` is optional and fully backward compatible:
+   * callers that omit it get the smart-cursor target resolved from `state`
+   * (which yields `null` while smart cursor is disabled), while callers that
+   * already know the target can pass it directly.
+   */
+  render(
+    state: GameState,
+    mouseWorldX: number,
+    mouseWorldY: number,
+    smartCursor?: SmartCursorTarget | null,
+  ): void {
     const ratio = this.pixelRatio();
     const viewWidth = this.canvas.width / ratio;
     const viewHeight = this.canvas.height / ratio;
     const now = performance.now();
+    const activeSmartCursor =
+      smartCursor !== undefined
+        ? smartCursor
+        : resolveSmartCursorTarget(state, mouseWorldX, mouseWorldY);
     this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     this.ctx.imageSmoothingEnabled = false;
     this.ctx.clearRect(0, 0, viewWidth, viewHeight);
@@ -796,7 +834,7 @@ export class GameRenderer {
 
     this.drawParticles(state);
     this.drawFloatingTexts(state);
-    this.drawHover(state, mouseWorldX, mouseWorldY);
+    this.drawHover(state, mouseWorldX, mouseWorldY, activeSmartCursor, now);
     this.ctx.restore();
 
     renderAtmosphericPostLighting(this.ctx, state, viewWidth, viewHeight, now);
@@ -1008,6 +1046,15 @@ export class GameRenderer {
       zenith = mixColor(zenith, '#0284c7', ocean * 0.28);
       midSky = mixColor(midSky, '#38bdf8', ocean * 0.34);
       horizonCol = mixColor(horizonCol, '#cffafe', ocean * 0.52);
+    }
+
+    // Hallow wonderland: a clear pastel pink-blue fairy haze blended into the
+    // dome so the pearl biome reads instantly, day or night.
+    const hallowWeight = weights.hallowWeight ?? 0;
+    if (hallowWeight > 0.02) {
+      zenith = mixColor(zenith, '#a5b4fc', hallowWeight * 0.24);
+      midSky = mixColor(midSky, '#c4b5fd', hallowWeight * 0.32);
+      horizonCol = mixColor(horizonCol, '#fbcfe8', hallowWeight * 0.48);
     }
 
     // Golden-rose twilight glow near the horizon, anchored on the palette dusk.
@@ -1379,9 +1426,12 @@ export class GameRenderer {
           height * 0.78,
         );
         this.drawParallaxClouds(weights, width, height, now, camX, overcast);
+        this.drawHallowRainbow(weights, width, height, horizon, camX, now);
         this.drawFarMountains(weights, width, height, horizon, camX, now);
+        this.drawHallowCrystalPeaks(weights, width, height, horizon, camX, now);
         this.drawMidgroundForest(weights, width, height, horizon, camX);
         this.drawNearMist(weights, width, height, horizon, camX, now);
+        this.drawHallowSkyDust(weights, width, height, horizon, camX, now);
         this.drawOceanParallax(weights, width, height, horizon, camX, now);
         this.lastHorizonY = horizon;
       }
@@ -1630,6 +1680,235 @@ export class GameRenderer {
           ctx.fillRect(sx - 1.5, ridgeY - towerHeight + 7, 3, 5);
         }
       }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /**
+   * Hallow dream sky: a translucent multi-band pixel rainbow arc that drifts
+   * with slow parallax behind the mountain silhouettes. Only painted during
+   * the day (`nightFactor < 0.7`) and inside the pearl biome band.
+   */
+  private drawHallowRainbow(
+    weights: ParallaxWeights,
+    width: number,
+    height: number,
+    horizon: number,
+    camX: number,
+    now: number,
+  ): void {
+    const hallowWeight = weights.hallowWeight ?? 0;
+    if (
+      hallowWeight <= 0.02 ||
+      weights.surfaceVisibility <= 0.02 ||
+      weights.nightFactor >= 0.7
+    ) {
+      return;
+    }
+    const ctx = this.ctx;
+    const daylight = 1 - weights.nightFactor;
+    const alpha = clamp01(
+      hallowWeight * weights.surfaceVisibility * (0.2 + daylight * 0.5),
+    );
+    if (alpha <= 0.01) {
+      return;
+    }
+
+    const drift =
+      Math.sin(camX * 0.0012) * width * 0.12 +
+      Math.sin(now * 0.00008) * 10;
+    const centerX = width * 0.5 + drift;
+    const centerY = horizon + height * 0.05;
+    const baseRadius =
+      Math.min(width * 0.46, height * 0.4) +
+      Math.sin(now * 0.00018) * 4;
+    const bandWidth = Math.max(2.4, Math.min(width, height) * 0.008);
+    const bands = [
+      '#fb7185',
+      '#fb923c',
+      '#fde047',
+      '#4ade80',
+      '#38bdf8',
+      '#818cf8',
+      '#c084fc',
+    ];
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'butt';
+    for (let i = 0; i < bands.length; i += 1) {
+      const radius = baseRadius - i * bandWidth;
+      if (radius <= 6) {
+        continue;
+      }
+      // Per-band wobble keeps the arch airy instead of a rigid target ring.
+      const wobble = Math.sin(now * 0.0004 + i * 0.7) * 0.9;
+      ctx.strokeStyle = rgba(bands[i], alpha * (0.9 - i * 0.03));
+      ctx.lineWidth = bandWidth;
+      ctx.beginPath();
+      ctx.arc(centerX, centerY, radius + wobble, Math.PI + 0.1, TAU - 0.1);
+      ctx.stroke();
+    }
+
+    // Pale fairy veil filling the inside of the arch.
+    const veil = ctx.createRadialGradient(
+      centerX,
+      centerY,
+      baseRadius * 0.18,
+      centerX,
+      centerY,
+      baseRadius * 1.05,
+    );
+    veil.addColorStop(0, rgba('#fbcfe8', alpha * 0.16));
+    veil.addColorStop(0.7, rgba('#c4b5fd', alpha * 0.09));
+    veil.addColorStop(1, rgba('#c4b5fd', 0));
+    ctx.fillStyle = veil;
+    ctx.fillRect(0, 0, width, Math.max(0, centerY));
+    ctx.restore();
+  }
+
+  /**
+   * Crystalline pearlstone spires layered over the distant alpine ridge:
+   * pale lavender facets with bright left-hand catchlights and pulsing tips.
+   */
+  private drawHallowCrystalPeaks(
+    weights: ParallaxWeights,
+    width: number,
+    height: number,
+    horizon: number,
+    camX: number,
+    now: number,
+  ): void {
+    const hallowWeight = weights.hallowWeight ?? 0;
+    const presence = clamp01(
+      hallowWeight * weights.surfaceVisibility,
+    );
+    if (presence <= 0.02) {
+      return;
+    }
+    const ctx = this.ctx;
+    const period = 620;
+    const offset = computeLayerOffset(camX, 0.16, period);
+    const baseY = horizon + height * 0.045;
+    const night = weights.nightFactor;
+
+    let bodyTop = mixColor('#ede9fe', '#7c6a9e', night * 0.55);
+    bodyTop = mixColor(bodyTop, '#fbcfe8', 0.18);
+    const bodyFoot = mixColor('#c4b5fd', '#3f3358', night * 0.6);
+    const facet = mixColor('#ffffff', '#c4b5fd', 0.35);
+    const blocks = Math.ceil(width / period) + 2;
+
+    ctx.save();
+    const bodyGrad = ctx.createLinearGradient(
+      0,
+      baseY - height * 0.22,
+      0,
+      baseY,
+    );
+    bodyGrad.addColorStop(0, bodyTop);
+    bodyGrad.addColorStop(1, bodyFoot);
+    for (let tile = -1; tile <= blocks; tile += 1) {
+      const segmentStart = tile * period - offset;
+      for (let j = 0; j < 4; j += 1) {
+        const local =
+          ((j + 0.2 + hash01(tile * 19.3 + j * 6.1) * 0.6) / 4) * period;
+        const sx = segmentStart + local;
+        if (sx < -48 || sx > width + 48) {
+          continue;
+        }
+        const spireHeight =
+          height * (0.08 + hash01(tile * 7.7 + j * 11.9) * 0.13);
+        const spireWidth = 10 + hash01(tile * 3.3 + j * 5.7) * 16;
+        const lean = (hash01(tile * 9.1 + j * 2.9) - 0.5) * spireWidth * 0.5;
+        const glide = 0.5 + hash01(tile * 4.1 + j * 3.7) * 0.3;
+
+        ctx.globalAlpha = presence * glide;
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.moveTo(sx - spireWidth * 0.5, baseY);
+        ctx.lineTo(sx - spireWidth * 0.2 + lean * 0.3, baseY - spireHeight * 0.68);
+        ctx.lineTo(sx + lean, baseY - spireHeight);
+        ctx.lineTo(sx + spireWidth * 0.24 + lean * 0.2, baseY - spireHeight * 0.6);
+        ctx.lineTo(sx + spireWidth * 0.5, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bright crystalline left facet.
+        ctx.globalAlpha = presence * glide * 0.72;
+        ctx.fillStyle = rgba(facet, 0.34);
+        ctx.beginPath();
+        ctx.moveTo(sx + lean, baseY - spireHeight);
+        ctx.lineTo(sx - spireWidth * 0.5, baseY);
+        ctx.lineTo(sx + lean * 0.4, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Twinkling apex shard.
+        const twinkle = 0.45 + 0.55 * Math.sin(now * 0.0024 + tile * 1.7 + j * 2.3);
+        ctx.globalAlpha = presence * 0.85;
+        ctx.fillStyle = rgba('#fff7fe', 0.55 * twinkle);
+        ctx.fillRect(
+          Math.round(sx + lean) - 1,
+          Math.round(baseY - spireHeight) - 1,
+          2,
+          2,
+        );
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /** Weightless holy motes drifting through the pastel hallow sky. */
+  private drawHallowSkyDust(
+    weights: ParallaxWeights,
+    width: number,
+    height: number,
+    horizon: number,
+    camX: number,
+    now: number,
+  ): void {
+    const hallowWeight = weights.hallowWeight ?? 0;
+    if (hallowWeight <= 0.02 || weights.surfaceVisibility <= 0.02) {
+      return;
+    }
+    const ctx = this.ctx;
+    const alpha = clamp01(
+      hallowWeight *
+        weights.surfaceVisibility *
+        (0.3 + (1 - weights.nightFactor) * 0.5),
+    );
+    if (alpha <= 0.01) {
+      return;
+    }
+    const colors = ['#fef3c7', '#fbcfe8', '#ddd6fe', '#a5f3fc'];
+    const span = width + 90;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 24; i += 1) {
+      const x =
+        ((((i * 0.6180339 * span +
+          now * (0.004 + (i % 4) * 0.0015) -
+          camX * 0.06) %
+          span) +
+          span) %
+          span) -
+        45;
+      const y =
+        horizon -
+        height * (0.03 + hash01(i * 12.7) * 0.38) +
+        Math.sin(now * 0.0008 + i * 2.3) * 11;
+      const pulse = 0.35 + 0.65 * Math.sin(now * 0.0026 + i * 3.1);
+      const size = 1 + (i % 3 === 0 ? 1 : 0);
+      const px = Math.round(x);
+      const py = Math.round(y);
+      ctx.globalAlpha = clamp01(alpha * pulse * 0.4);
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.fillRect(px - size, py - size, size * 2 + 1, size * 2 + 1);
+      ctx.globalAlpha = clamp01(alpha * pulse * 0.85);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(px, py, size, size);
     }
     ctx.globalAlpha = 1;
     ctx.restore();
@@ -2629,7 +2908,11 @@ export class GameRenderer {
           tile === TileType.AdamantiteOre ||
           tile === TileType.GemOre ||
           tile === TileType.GlowingMushroomGrass ||
-          tile === TileType.GlowingMushroom
+          tile === TileType.GlowingMushroom ||
+          tile === TileType.CrystalShardBlock ||
+          tile === TileType.Furnace ||
+          tile === TileType.MythrilAnvil ||
+          tile === TileType.AlchemyTable
         ) {
           emitters.push({ tx, ty, tile });
         }
@@ -2651,11 +2934,29 @@ export class GameRenderer {
     return { startTx, endTx, startTy, endTy, emitters };
   }
 
-  private drawHover(state: GameState, mouseWorldX: number, mouseWorldY: number): void {
+  private drawHover(
+    state: GameState,
+    mouseWorldX: number,
+    mouseWorldY: number,
+    smartCursor: SmartCursorTarget | null,
+    now: number,
+  ): void {
     const { world, player } = state;
     const tx = Math.floor(mouseWorldX / TILE_SIZE);
     const ty = Math.floor(mouseWorldY / TILE_SIZE);
-    if (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height) {
+    const smartActive =
+      smartCursor !== null &&
+      smartCursor.tx >= 0 &&
+      smartCursor.ty >= 0 &&
+      smartCursor.tx < world.width &&
+      smartCursor.ty < world.height;
+    const activeTarget: SmartCursorTarget | null = smartActive
+      ? smartCursor
+      : null;
+    if (
+      activeTarget === null &&
+      (tx < 0 || ty < 0 || tx >= world.width || ty >= world.height)
+    ) {
       return;
     }
     const centerX = player.x + player.width / 2;
@@ -2670,36 +2971,42 @@ export class GameRenderer {
 
     ctx.save();
 
-    // Crisp L-shaped corner brackets instead of a heavy boxed tile outline.
-    if (inReach) {
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.08)';
-      ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+    if (activeTarget) {
+      // Smart cursor takes over the highlight: the classic Terraria pulsing
+      // golden target box replaces the raw mouse brackets.
+      this.drawSmartCursorHighlight(activeTarget, now);
+    } else {
+      // Crisp L-shaped corner brackets instead of a heavy boxed tile outline.
+      if (inReach) {
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.08)';
+        ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+      }
+      const bracket = 4;
+      const left = x + 1;
+      const top = y + 1;
+      const right = x + TILE_SIZE - 1;
+      const bottom = y + TILE_SIZE - 1;
+      ctx.strokeStyle = inReach ? '#fde047' : 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      // Top-left.
+      ctx.moveTo(left + bracket, top);
+      ctx.lineTo(left, top);
+      ctx.lineTo(left, top + bracket);
+      // Top-right.
+      ctx.moveTo(right - bracket, top);
+      ctx.lineTo(right, top);
+      ctx.lineTo(right, top + bracket);
+      // Bottom-left.
+      ctx.moveTo(left, bottom - bracket);
+      ctx.lineTo(left, bottom);
+      ctx.lineTo(left + bracket, bottom);
+      // Bottom-right.
+      ctx.moveTo(right, bottom - bracket);
+      ctx.lineTo(right, bottom);
+      ctx.lineTo(right - bracket, bottom);
+      ctx.stroke();
     }
-    const bracket = 4;
-    const left = x + 1;
-    const top = y + 1;
-    const right = x + TILE_SIZE - 1;
-    const bottom = y + TILE_SIZE - 1;
-    ctx.strokeStyle = inReach ? '#fde047' : 'rgba(148, 163, 184, 0.35)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    // Top-left.
-    ctx.moveTo(left + bracket, top);
-    ctx.lineTo(left, top);
-    ctx.lineTo(left, top + bracket);
-    // Top-right.
-    ctx.moveTo(right - bracket, top);
-    ctx.lineTo(right, top);
-    ctx.lineTo(right, top + bracket);
-    // Bottom-left.
-    ctx.moveTo(left, bottom - bracket);
-    ctx.lineTo(left, bottom);
-    ctx.lineTo(left + bracket, bottom);
-    // Bottom-right.
-    ctx.moveTo(right, bottom - bracket);
-    ctx.lineTo(right, bottom);
-    ctx.lineTo(right - bracket, bottom);
-    ctx.stroke();
 
     const target = player.miningTarget;
     if (target && target.tx === tx && target.ty === ty && target.progress > 0) {
@@ -2762,6 +3069,64 @@ export class GameRenderer {
       );
       ctx.textBaseline = 'alphabetic';
     }
+
+    ctx.restore();
+  }
+
+  /**
+   * Classic Terraria smart-cursor target box: a breathing gold fill, a 2px
+   * golden rim with bright pixel corner guards, and a tiny mode dot.
+   */
+  private drawSmartCursorHighlight(
+    target: SmartCursorTarget,
+    now: number,
+  ): void {
+    const ctx = this.ctx;
+    const x = target.tx * TILE_SIZE;
+    const y = target.ty * TILE_SIZE;
+    // Sine pulse keeps the glow between 0.16 and 0.34 opacity.
+    const pulse = 0.16 + (Math.sin(now * 0.006) * 0.5 + 0.5) * 0.18;
+
+    ctx.save();
+
+    // Soft golden interior wash, breathing gently with time.
+    ctx.fillStyle = rgba('#facc15', pulse);
+    ctx.fillRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+
+    // 2px golden outer frame.
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+
+    // Crisp bright inner keyline so the box reads over any terrain.
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 3.5, y + 3.5, TILE_SIZE - 7, TILE_SIZE - 7);
+
+    // Pixel corner guards: two 2px bars per corner, no antialiasing.
+    const guard = 4;
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillRect(x, y, guard, 2);
+    ctx.fillRect(x, y, 2, guard);
+    ctx.fillRect(x + TILE_SIZE - guard, y, guard, 2);
+    ctx.fillRect(x + TILE_SIZE - 2, y, 2, guard);
+    ctx.fillRect(x, y + TILE_SIZE - 2, guard, 2);
+    ctx.fillRect(x, y + TILE_SIZE - guard, 2, guard);
+    ctx.fillRect(x + TILE_SIZE - guard, y + TILE_SIZE - 2, guard, 2);
+    ctx.fillRect(x + TILE_SIZE - 2, y + TILE_SIZE - guard, 2, guard);
+
+    // Top-right micro mode dot with a dark socket so it never muddies.
+    const modeColor = SMART_CURSOR_MODE_COLORS[target.mode] ?? '#facc15';
+    const dotX = x + TILE_SIZE - 4;
+    const dotY = y + 4;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.beginPath();
+    ctx.arc(dotX, dotY, 2.3, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = modeColor;
+    ctx.beginPath();
+    ctx.arc(dotX, dotY, 1.5, 0, TAU);
+    ctx.fill();
 
     ctx.restore();
   }

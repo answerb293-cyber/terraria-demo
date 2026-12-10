@@ -3,8 +3,19 @@ import type {
   ItemCategory,
   ItemDef,
   ItemId,
+  ItemPrefixId,
   RecipeDef,
 } from '../types';
+import {
+  PREFIX_DEFS,
+  describePrefixBonuses,
+  formatPrefixedItemName,
+  isValidPrefixForItem,
+} from '../systems/ReforgeSystem';
+import {
+  STATION_META,
+  getRecipeRequiredStation,
+} from '../systems/CraftingStationSystem';
 
 export type CraftFilterTab =
   | 'all'
@@ -79,6 +90,10 @@ const HARDMODE_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
   'martian_beacon',
   'pygmy_necklace',
   'lucky_horseshoe',
+  'crystal_storm',
+  'rainbow_rod',
+  'soul_of_light',
+  'mythril_anvil',
 ]);
 
 const MID_TIER_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
@@ -132,12 +147,32 @@ const SUMMON_STAFF_IDS: ReadonlySet<ItemId> = new Set<ItemId>([
   'stardust_dragon_staff',
 ]);
 
+/**
+ * Whether a recipe matches the free-text search box: result name/id, any
+ * ingredient name/id, or the required station's Chinese name.
+ */
+function recipeMatchesSearch(recipe: RecipeDef, query: string): boolean {
+  const result = ITEMS[recipe.result.itemId];
+  const station = STATION_META[getRecipeRequiredStation(recipe)];
+  const haystack: string[] = [result.name, recipe.result.itemId, station.name];
+  for (const ingredient of recipe.ingredients) {
+    haystack.push(ITEMS[ingredient.itemId].name, ingredient.itemId);
+  }
+  return haystack.some((value) => value.toLowerCase().includes(query));
+}
+
 /** Whether a recipe belongs to the selected crafting filter tab. */
 export function matchesCraftFilter(
   recipe: RecipeDef,
   tab: CraftFilterTab,
   craftable: boolean,
+  searchQuery?: string,
 ): boolean {
+  const query = searchQuery?.trim().toLowerCase() ?? '';
+  if (query.length > 0 && !recipeMatchesSearch(recipe, query)) {
+    return false;
+  }
+
   if (tab === 'all') {
     return true;
   }
@@ -180,19 +215,45 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export interface ItemTooltipOptions {
+  prefix?: ItemPrefixId;
+  favorited?: boolean;
+}
+
 /** Renders the compact dark-fantasy item tooltip card. */
 export function renderItemTooltipHtml(
   itemId: ItemId,
   count?: number,
   extraHint?: string,
+  options?: ItemTooltipOptions,
 ): string {
   const item = ITEMS[itemId];
   const rarityColor = getItemRarityColor(item);
+  let prefix: ItemPrefixId | undefined;
+  const candidatePrefix = options?.prefix;
+  if (
+    candidatePrefix !== undefined &&
+    isValidPrefixForItem(itemId, candidatePrefix)
+  ) {
+    prefix = candidatePrefix;
+  }
+  const prefixDef = prefix !== undefined ? PREFIX_DEFS[prefix] : undefined;
+  const nameColor = prefixDef?.color ?? rarityColor;
   const categoryLabel = escapeHtml(getItemCategoryLabel(item.category));
-  const name = escapeHtml(item.name);
+  const name = escapeHtml(
+    prefix !== undefined ? formatPrefixedItemName(itemId, prefix) : item.name,
+  );
   const countHtml =
     count !== undefined
       ? `<span class="tr-tt-count">×${escapeHtml(String(count))}</span>`
+      : '';
+  const prefixHtml =
+    prefixDef !== undefined
+      ? `<span class="tr-tt-prefix" style="color:${prefixDef.color};border-color:${prefixDef.color}">${escapeHtml(prefixDef.name)}词缀</span>`
+      : '';
+  const favoriteHtml =
+    options?.favorited === true
+      ? '<span class="tr-tt-fav">★ 已收藏锁定（防丢弃/防堆叠）</span>'
       : '';
 
   const chips: string[] = [];
@@ -214,6 +275,15 @@ export function renderItemTooltipHtml(
   if (item.maxHpBonus !== undefined) {
     chips.push(`<span class="tr-tt-stat">💗 上限 +${item.maxHpBonus}</span>`);
   }
+  if (prefix !== undefined) {
+    for (const bonus of describePrefixBonuses(prefix)) {
+      const negative = bonus.trim().startsWith('-');
+      const tone = negative ? 'is-negative' : 'is-positive';
+      chips.push(
+        `<span class="tr-tt-prefix-bonus ${tone}">${escapeHtml(bonus)}</span>`,
+      );
+    }
+  }
 
   const statsHtml =
     chips.length > 0
@@ -226,7 +296,7 @@ export function renderItemTooltipHtml(
 
   return `<div class="tr-tt-card">
   <div class="tr-tt-head">
-    <span class="tr-tt-name" style="color:${rarityColor}">${name}</span>${countHtml}
+    <span class="tr-tt-name" style="color:${nameColor}">${name}</span>${countHtml}${prefixHtml}${favoriteHtml}
     <span class="tr-tt-cat">${categoryLabel}</span>
   </div>${statsHtml}
   <div class="tr-tt-desc">${escapeHtml(item.description)}</div>${hintHtml}

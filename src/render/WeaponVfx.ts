@@ -875,6 +875,94 @@ export function drawHeldWeaponAura(
       return;
     }
 
+    case 'crystal_storm': {
+      // v2.16.0 Crystal Storm: a ring of orbiting magenta/ice-blue shards.
+      const breathe = 0.88 + 0.16 * Math.sin(t * 6.2);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      drawRadialGlow(
+        ctx,
+        0,
+        tipY,
+        size * 0.82 * breathe,
+        'rgba(253, 242, 248, 0.62)',
+        'rgba(244, 114, 182, 0.34)',
+        'rgba(56, 189, 248, 0)',
+        0.44,
+      );
+      for (let i = 0; i < 3; i += 1) {
+        const orbit = t * 3.4 + (i * TAU) / 3;
+        const ox = Math.cos(orbit) * size * 0.26;
+        const oy = tipY + Math.sin(orbit) * size * 0.2;
+        const spin = orbit * 1.7;
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.rotate(spin);
+        ctx.fillStyle = i % 2 === 0 ? '#f472b6' : '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(0, -3.1 * (size / 24));
+        ctx.lineTo(1.5 * (size / 24), 0);
+        ctx.lineTo(0, 3.1 * (size / 24));
+        ctx.lineTo(-1.5 * (size / 24), 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-0.5, -0.5, 1, 1);
+        ctx.restore();
+      }
+      drawCrossStar(ctx, size * 0.04, tipY, 2.8, 0.6, t * 2.1, 'rgba(255, 255, 255, 0.92)');
+      ctx.restore();
+      return;
+    }
+
+    case 'rainbow_rod': {
+      // v2.16.0 Rainbow Rod: a slowly cycling rainbow star at the wand tip.
+      const hue = (t * 120) % 360;
+      const breathe = 0.9 + 0.14 * Math.sin(t * 4.6);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      drawRadialGlow(
+        ctx,
+        0,
+        tipY,
+        size * 0.86 * breathe,
+        'rgba(255, 255, 255, 0.68)',
+        `hsla(${hue.toFixed(0)}, 94%, 72%, 0.38)`,
+        `hsla(${((hue + 120) % 360).toFixed(0)}, 94%, 60%, 0)`,
+        0.44,
+      );
+      drawCrossStar(
+        ctx,
+        size * 0.04,
+        tipY,
+        (3.6 + 0.9 * Math.sin(t * 7.1)) * (size / 24),
+        0.8,
+        t * 1.6,
+        `hsl(${hue.toFixed(0)}, 100%, 82%)`,
+      );
+      drawCrossStar(
+        ctx,
+        size * 0.04,
+        tipY,
+        (2.2 + 0.5 * Math.sin(t * 5.3)) * (size / 24),
+        0.45,
+        -t * 1.1,
+        '#ffffff',
+      );
+      for (let i = 0; i < 2; i += 1) {
+        const phase = t * 2.2 + i * Math.PI;
+        ctx.fillStyle = i === 0 ? '#fde047' : '#f472b6';
+        ctx.fillRect(
+          Math.cos(phase) * size * 0.22,
+          tipY + Math.sin(phase) * size * 0.24,
+          1.4,
+          1.4,
+        );
+      }
+      ctx.restore();
+      return;
+    }
+
     default:
       return;
   }
@@ -5546,6 +5634,193 @@ function drawPoisonDartProjectile(
   ctx.restore();
 }
 
+/** v2.16.0 Crystal Storm: high-speed spinning prism shard with a flashing trail. */
+function drawCrystalShardBoltProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 1 + 0.13 * Math.sin(t * 24 + projectile.id * 1.7);
+  const spin = t * 17 + projectile.id * 0.9;
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Prismatic magenta / ice-blue halo.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    15 * pulse,
+    'rgba(255, 255, 255, 0.82)',
+    'rgba(244, 114, 182, 0.36)',
+    'rgba(56, 189, 248, 0)',
+    0.4,
+  );
+
+  // Flashing pixel trail: alternating hot pink and ice-blue chips.
+  for (let i = 0; i < 6; i += 1) {
+    const phase = i / 6;
+    const tx = -3 - phase * 17;
+    const ty = Math.sin(t * 15 - phase * 7 + projectile.id) * (0.5 + phase * 2.4);
+    const flicker = 0.55 + 0.45 * Math.sin(t * 32 + i * 2.1 + projectile.id);
+    ctx.fillStyle =
+      i % 2 === 0
+        ? `rgba(249, 168, 212, ${(0.9 - phase * 0.66).toFixed(3)})`
+        : `rgba(125, 211, 252, ${(0.82 - phase * 0.6).toFixed(3)})`;
+    const size = Math.max(0.9, 3.1 - phase * 2.1) * flicker;
+    ctx.fillRect(tx - size * 0.5, ty - size * 0.5, size, size);
+  }
+
+  // Spinning faceted prism: dark magenta rim, pink body, blue lit facet.
+  ctx.save();
+  ctx.rotate(spin);
+  ctx.fillStyle = '#9d174d';
+  ctx.beginPath();
+  ctx.moveTo(9.4 * pulse, 0);
+  ctx.lineTo(1.8, -5.6 * pulse);
+  ctx.lineTo(-8.4, -1.2);
+  ctx.lineTo(-5.2, 3.2);
+  ctx.lineTo(2.2, 5.6 * pulse);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f472b6';
+  ctx.beginPath();
+  ctx.moveTo(7.6 * pulse, 0);
+  ctx.lineTo(1.4, -4.2 * pulse);
+  ctx.lineTo(-6.6, -0.9);
+  ctx.lineTo(-4.2, 2.4);
+  ctx.lineTo(2, 4.2 * pulse);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.moveTo(7.6 * pulse, 0);
+  ctx.lineTo(1.4, 4.2 * pulse);
+  ctx.lineTo(-4.2, 2.4);
+  ctx.lineTo(-6.6, -0.9);
+  ctx.lineTo(1.4, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#bae6fd';
+  ctx.beginPath();
+  ctx.moveTo(6.4 * pulse, 0);
+  ctx.lineTo(1.4, -3.2 * pulse);
+  ctx.lineTo(1.2, 0);
+  ctx.closePath();
+  ctx.fill();
+  // White-hot inner core.
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(5.3 * pulse, 0);
+  ctx.lineTo(1.2, -1.8);
+  ctx.lineTo(-1.6, 0);
+  ctx.lineTo(1.2, 1.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Sharp 4-point glints orbiting the shard.
+  drawCrossStar(
+    ctx,
+    6.5,
+    0,
+    4.2 * pulse,
+    0.7,
+    spin * 0.6,
+    'rgba(255, 255, 255, 0.96)',
+  );
+  ctx.fillStyle = '#fdf2f8';
+  ctx.fillRect(-1, -7.2, 1.4, 1.4);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillRect(-2.5, 6.4, 1.4, 1.4);
+  ctx.restore();
+}
+
+/** v2.16.0 Rainbow Rod: hue-cycling prismatic star with a soft rainbow wake. */
+function drawRainbowBoltProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 1 + 0.14 * Math.sin(t * 18 + projectile.id * 1.3);
+  const hue = (t * 140 + projectile.id * 47) % 360;
+  const hue2 = (hue + 55) % 360;
+  const hue3 = (hue + 190) % 360;
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Soft multi-hue outer halo.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    19 * pulse,
+    'rgba(255, 255, 255, 0.88)',
+    `hsla(${hue.toFixed(0)}, 96%, 72%, 0.48)`,
+    `hsla(${hue2.toFixed(0)}, 96%, 58%, 0)`,
+    0.42,
+  );
+
+  // Rainbow pixel wake.
+  for (let i = 0; i < 8; i += 1) {
+    const phase = i / 8;
+    const tx = -3 - phase * 22;
+    const ty = Math.sin(phase * 8 + t * 11 + projectile.id) * (0.7 + phase * 2.6);
+    const tailHue = (hue + phase * 190) % 360;
+    const alpha = 0.9 - phase * 0.78;
+    ctx.fillStyle = `hsla(${tailHue.toFixed(0)}, 98%, 70%, ${alpha.toFixed(3)})`;
+    const size = Math.max(0.8, 2.9 - phase * 2);
+    ctx.fillRect(tx - size * 0.5, ty - size * 0.5, size, size);
+  }
+
+  // Prismatic star: eight-point cross with an inner diamond.
+  drawCrossStar(ctx, 0, 0, 11 * pulse, 2.2, angle + t * 1.4, `hsl(${hue.toFixed(0)}, 100%, 74%)`);
+  drawCrossStar(ctx, 0, 0, 6.8 * pulse, 1.2, angle - t * 1.9, '#ffffff');
+  ctx.fillStyle = `hsl(${hue3.toFixed(0)}, 100%, 66%)`;
+  ctx.beginPath();
+  ctx.moveTo(7.2 * pulse, 0);
+  ctx.lineTo(1.4, -4.2 * pulse);
+  ctx.lineTo(-6.4, 0);
+  ctx.lineTo(1.4, 4.2 * pulse);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = `hsl(${hue2.toFixed(0)}, 100%, 80%)`;
+  ctx.beginPath();
+  ctx.moveTo(7.2 * pulse, 0);
+  ctx.lineTo(1.4, -4.2 * pulse);
+  ctx.lineTo(1.4, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(4.6 * pulse, 0);
+  ctx.lineTo(1, -2.2);
+  ctx.lineTo(-2.4, 0);
+  ctx.lineTo(1, 2.2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Orbiting rainbow motes.
+  for (let i = 0; i < 5; i += 1) {
+    const orbit = t * 4.6 + (i * TAU) / 5 + projectile.id;
+    const ox = Math.cos(orbit) * 9.5;
+    const oy = Math.sin(orbit) * 6.5;
+    ctx.fillStyle = `hsl(${((hue + i * 72) % 360).toFixed(0)}, 100%, 78%)`;
+    ctx.fillRect(ox, oy, 1.5, 1.5);
+  }
+  ctx.restore();
+}
+
 export function drawEnhancedProjectile(
   ctx: CanvasRenderingContext2D,
   projectile: ProjectileEntity,
@@ -5772,6 +6047,12 @@ export function drawEnhancedProjectile(
       return;
     case 'enchanted_dagger':
       drawEnchantedDaggerProjectile(ctx, projectile, now);
+      return;
+    case 'crystal_shard_bolt':
+      drawCrystalShardBoltProjectile(ctx, projectile, now);
+      return;
+    case 'rainbow_bolt':
+      drawRainbowBoltProjectile(ctx, projectile, now);
       return;
     case 'poison_dart':
       drawPoisonDartProjectile(ctx, projectile, now);

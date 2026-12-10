@@ -1,5 +1,9 @@
 import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
 import type { BiomeId, GameState, WorldData } from '../types';
+import {
+  isPointInHallowZone,
+  isPointInUndergroundHallowZone,
+} from '../world/HallowGen';
 
 /**
  * Blend weights for the day/night and biome parallax backdrop.
@@ -24,6 +28,8 @@ export interface ParallaxWeights {
   jungleWeight: number;
   /** 0..1, rises smoothly as the camera enters either ocean biome. */
   oceanWeight: number;
+  /** 0..1, full inside the hardmode Hallow band, ocean-suppressed. */
+  hallowWeight?: number;
   /** 0..1, warm dusk/dawn tint. */
   duskFactor: number;
   /** 0..1, full night factor. */
@@ -175,6 +181,21 @@ export function computeParallaxWeights(state: GameState): ParallaxWeights {
       : 0;
   const oceanWeight = clamp01(Math.max(westOceanWeight, eastOceanWeight));
 
+  // v3.0.0 Hallow: the pearlstone band on the western side of the world. It is
+  // computed independently of the other cosmetic bands and suppressed inside
+  // the oceans so the liquid sky stays magenta-free over the sea.
+  const hallowWeight =
+    state.world.hardmodeHallowUnlocked === true
+      ? clamp01(
+          biomeBandWeight(
+            camTx,
+            state.world.hallowStartX,
+            state.world.hallowEndX,
+          ) *
+            (1 - oceanWeight),
+        )
+      : 0;
+
   // The east ocean sits beyond `corruptionStartX`; suppress the corruption
   // tint there so the sea sky stays clean instead of turning purple.
   const finalCorruptionWeight = clamp01(corruptionWeight * (1 - oceanWeight));
@@ -201,6 +222,7 @@ export function computeParallaxWeights(state: GameState): ParallaxWeights {
     desertWeight,
     jungleWeight,
     oceanWeight,
+    hallowWeight,
     duskFactor,
     nightFactor,
   };
@@ -212,7 +234,8 @@ export function isUndergroundBiome(biome: BiomeId): boolean {
     biome === 'underground_desert' ||
     biome === 'underground_snow' ||
     biome === 'underground_jungle' ||
-    biome === 'underground_corruption'
+    biome === 'underground_corruption' ||
+    biome === 'underground_hallow'
   );
 }
 
@@ -279,6 +302,17 @@ export function getBiomeAtTile(
   if (world.corruptionStartX !== undefined && tx >= world.corruptionStartX) {
     return 'corruption';
   }
+
+  // Hardmode Hallow: the pearlstone V-stripe lives on the western half, so it
+  // never overlaps the eastern Corruption bands checked just above.
+  if (world.hardmodeHallowUnlocked === true) {
+    if (isPointInUndergroundHallowZone(world, tx, ty)) {
+      return 'underground_hallow';
+    }
+    if (isPointInHallowZone(world, tx, ty)) {
+      return 'hallow';
+    }
+  }
   if (
     world.snowStartX !== undefined &&
     world.snowEndX !== undefined &&
@@ -319,6 +353,8 @@ const BIOME_LABELS: Record<BiomeId, string> = {
   underground_jungle: '地下丛林',
   underground_corruption: '地下腐化',
   ocean: '海洋',
+  hallow: '神圣之地',
+  underground_hallow: '地下神圣',
 };
 
 /** Localised display name for HUD / weather banners. */

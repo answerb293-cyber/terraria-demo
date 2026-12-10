@@ -46,7 +46,11 @@ export type BiomeMobKind =
   | 'crab'
   | 'pink_jellyfish'
   | 'shark'
-  | 'sea_snail';
+  | 'sea_snail'
+  | 'pixie'
+  | 'unicorn'
+  | 'gastropod'
+  | 'chaos_elemental';
 
 export interface BiomeMobStatDef {
   readonly name: string;
@@ -357,6 +361,43 @@ export const BIOME_MOB_STATS: Record<BiomeMobKind, BiomeMobStatDef> = {
     coins: [8, 14],
     flying: false,
   },
+  // v2.16.0 Hallow biome roster (post-Wall of Flesh stat curve).
+  pixie: {
+    name: '神圣精灵',
+    width: 16,
+    height: 16,
+    hp: 145,
+    damage: 34,
+    coins: [18, 30],
+    flying: true,
+  },
+  unicorn: {
+    name: '独角兽',
+    width: 28,
+    height: 22,
+    hp: 260,
+    damage: 46,
+    coins: [28, 46],
+    flying: false,
+  },
+  gastropod: {
+    name: '腹足怪',
+    width: 20,
+    height: 18,
+    hp: 190,
+    damage: 38,
+    coins: [22, 36],
+    flying: true,
+  },
+  chaos_elemental: {
+    name: '混沌精',
+    width: 16,
+    height: 26,
+    hp: 220,
+    damage: 44,
+    coins: [30, 50],
+    flying: false,
+  },
 };
 
 const ICE_BAT_SPEED = 108;
@@ -430,8 +471,27 @@ const SEA_SNAIL_SPEED = 26;
 const SEA_SNAIL_WATER_SPEED = 34;
 const SEA_SNAIL_HOP_VY = -145;
 
+// v2.16.0 Hallow movement and attack tuning.
+const PIXIE_SPEED = 138;
+const PIXIE_DUST_INTERVAL = 0.2;
+const UNICORN_RUN_SPEED = 148;
+const UNICORN_CHARGE_SPEED = 300;
+const UNICORN_ACCELERATION = 980;
+const UNICORN_HOOF_DUST_INTERVAL = 0.11;
+const GASTROPOD_FLOAT_SPEED = 72;
+const GASTROPOD_HOVER_DISTANCE = 142;
+const GASTROPOD_FIRE_INTERVAL = 2.2;
+const GASTROPOD_BOLT_SPEED = 235;
+const GASTROPOD_BOLT_DAMAGE = 34;
+const CHAOS_ELEMENTAL_SPEED = 108;
+const CHAOS_ELEMENTAL_TELEPORT_INTERVAL = 3.5;
+const RAINBOW_HOOF_COLORS = ['#f472b6', '#facc15', '#22d3ee', '#a855f7'] as const;
+
 /** Per-enemy timers that cannot live on the shared EnemyEntity contract. */
 const mobFireCooldowns = new WeakMap<EnemyEntity, number>();
+
+/** Dust-burst / teleport countdown shared by the newer biome rosters. */
+const mobUtilityCooldowns = new WeakMap<EnemyEntity, number>();
 
 function randomRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -462,6 +522,40 @@ function isSolidPixel(world: WorldData, x: number, y: number): boolean {
     return true;
   }
   return TILE_DEFS[getTile(world, tx, ty)].solid;
+}
+
+/** Returns true once the shared utility countdown elapses, then re-arms it. */
+function consumeMobCooldown(
+  enemy: EnemyEntity,
+  dt: number,
+  interval: number,
+): boolean {
+  const remaining = (mobUtilityCooldowns.get(enemy) ?? interval) - dt;
+  if (remaining > 0) {
+    mobUtilityCooldowns.set(enemy, remaining);
+    return false;
+  }
+  mobUtilityCooldowns.set(enemy, interval);
+  return true;
+}
+
+/** Corner + center sampling for teleports into open air. */
+function isBodyAreaFree(
+  world: WorldData,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): boolean {
+  const midX = x + width / 2;
+  const midY = y + height / 2;
+  return (
+    !isSolidPixel(world, x, y) &&
+    !isSolidPixel(world, x + width, y) &&
+    !isSolidPixel(world, x, y + height) &&
+    !isSolidPixel(world, x + width, y + height) &&
+    !isSolidPixel(world, midX, midY)
+  );
 }
 
 /** Water-aware probe used by the v2.12.0 ocean swimmers. */
@@ -1204,6 +1298,226 @@ function updateSeaSnailAI(
   }
 }
 
+/**
+ * v2.16.0 Hallow roster AI.
+ *
+ * Pixie: glowing spiral dancer that orbits in toward the player on a wavy
+ * approach, shedding golden dust. Unicorn: pure-white charger that accelerates
+ * into a full gallop, bursts to high horizontal speed in close range and leaps
+ * over obstacles while kicking up rainbow hoof dust. Gastropod: floating
+ * crystal snail that keeps its distance and fires pink prismatic bolts.
+ * Chaos elemental: ground hunter that blinks to a safe spot beside the player
+ * roughly every 3.5 seconds in a burst of pink-violet teleport particles.
+ */
+function updatePixieAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  enemy.aiTimer += dt;
+
+  // Spiral inward: the orbit radius breathes while the angle winds forward.
+  const angle = enemy.aiTimer * 2.15 + enemy.id * 0.7;
+  const radius = 58 + Math.sin(enemy.aiTimer * 1.9) * 20;
+  const targetX = playerPos.x + Math.cos(angle) * radius;
+  const targetY = playerPos.y - 24 + Math.sin(angle * 1.35) * 28;
+  const dx = targetX - position.x;
+  const dy = targetY - position.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance > 1e-6) {
+    const wave = Math.sin(enemy.aiTimer * 8.4) * 0.36;
+    let moveX = dx / distance - (dy / distance) * wave;
+    let moveY = dy / distance + (dx / distance) * wave;
+    const moveLength = Math.hypot(moveX, moveY);
+    if (moveLength > 1e-6) {
+      moveX /= moveLength;
+      moveY /= moveLength;
+    }
+    enemy.vx = moveX * PIXIE_SPEED;
+    enemy.vy = moveY * PIXIE_SPEED;
+  } else {
+    enemy.vx = 0;
+    enemy.vy = 0;
+  }
+  if (Math.abs(enemy.vx) > 0.01) {
+    enemy.facing = enemy.vx < 0 ? -1 : 1;
+  }
+
+  moveFlyingBody(state, enemy, dt);
+
+  if (consumeMobCooldown(enemy, dt, PIXIE_DUST_INTERVAL)) {
+    callbacks?.onSpawnParticle?.(position.x, position.y + 4, '#fde047', 2);
+    callbacks?.onSpawnParticle?.(position.x, position.y + 4, '#f0abfc', 1);
+  }
+}
+
+function updateUnicornAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  const dirX: 1 | -1 = playerPos.x < position.x ? -1 : 1;
+  const distance = Math.hypot(playerPos.x - position.x, playerPos.y - position.y);
+  const targetSpeed =
+    distance < 220 ? UNICORN_CHARGE_SPEED : UNICORN_RUN_SPEED;
+
+  enemy.aiTimer += dt;
+  const targetVx = dirX * targetSpeed;
+  if (enemy.vx < targetVx) {
+    enemy.vx = Math.min(targetVx, enemy.vx + UNICORN_ACCELERATION * dt);
+  } else if (enemy.vx > targetVx) {
+    enemy.vx = Math.max(targetVx, enemy.vx - UNICORN_ACCELERATION * dt);
+  }
+  enemy.facing = dirX;
+  enemy.vy = Math.min(MAX_FALL_SPEED, enemy.vy + GRAVITY * dt);
+
+  const beforeX = enemy.x;
+  moveWithCollision(state.world, enemy, dt);
+  if (enemy.onGround && Math.abs(enemy.x - beforeX) < 0.01) {
+    // Vault over blocks instead of grinding against them at full gallop.
+    enemy.vy = -335;
+    enemy.onGround = false;
+  }
+
+  if (consumeMobCooldown(enemy, dt, UNICORN_HOOF_DUST_INTERVAL)) {
+    const color =
+      RAINBOW_HOOF_COLORS[
+        Math.abs(Math.floor(enemy.aiTimer * 12 + enemy.id)) %
+          RAINBOW_HOOF_COLORS.length
+      ];
+    callbacks?.onSpawnParticle?.(
+      position.x - dirX * 7,
+      enemy.y + enemy.height - 2,
+      color,
+      2,
+    );
+    callbacks?.onSpawnParticle?.(
+      position.x + dirX * 5,
+      enemy.y + enemy.height - 2,
+      '#fdf4ff',
+      1,
+    );
+  }
+}
+
+function updateGastropodAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  enemy.aiTimer += dt;
+
+  // Hold a mid-range station, drifting gently up and down.
+  const side = position.x < playerPos.x ? -1 : 1;
+  const targetX =
+    playerPos.x + side * GASTROPOD_HOVER_DISTANCE + Math.sin(enemy.aiTimer * 0.8) * 24;
+  const targetY =
+    playerPos.y - 66 + Math.sin(enemy.aiTimer * 1.7) * 26;
+  const dx = targetX - position.x;
+  const dy = targetY - position.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance > 1e-6) {
+    enemy.vx = (dx / distance) * GASTROPOD_FLOAT_SPEED;
+    enemy.vy = (dy / distance) * GASTROPOD_FLOAT_SPEED;
+  } else {
+    enemy.vx = 0;
+    enemy.vy = 0;
+  }
+  if (Math.abs(enemy.vx) > 0.01) {
+    enemy.facing = enemy.vx < 0 ? -1 : 1;
+  }
+
+  moveFlyingBody(state, enemy, dt);
+
+  if (consumeMobCooldown(enemy, dt, GASTROPOD_FIRE_INTERVAL)) {
+    const origin = enemyCenter(enemy);
+    const aimX = playerPos.x - origin.x;
+    const aimY = playerPos.y - origin.y;
+    const aimDistance = Math.hypot(aimX, aimY);
+    if (aimDistance > 1e-6) {
+      state.projectiles.push({
+        id: state.nextEntityId,
+        x: origin.x,
+        y: origin.y,
+        vx: (aimX / aimDistance) * GASTROPOD_BOLT_SPEED,
+        vy: (aimY / aimDistance) * GASTROPOD_BOLT_SPEED,
+        damage: GASTROPOD_BOLT_DAMAGE,
+        fromPlayer: false,
+        life: 3.0,
+        kind: 'prismatic_bolt',
+        color: '#f472b6',
+      });
+      state.nextEntityId += 1;
+    }
+    callbacks?.onSpawnParticle?.(origin.x, origin.y, '#f472b6', 6);
+    callbacks?.onSpawnParticle?.(origin.x, origin.y, '#e9d5ff', 3);
+  }
+}
+
+function updateChaosElementalAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  const dirX: 1 | -1 = playerPos.x < position.x ? -1 : 1;
+
+  enemy.vy = Math.min(MAX_FALL_SPEED, enemy.vy + GRAVITY * dt);
+  enemy.vx = dirX * CHAOS_ELEMENTAL_SPEED;
+  enemy.facing = dirX;
+  const beforeX = enemy.x;
+  moveWithCollision(state.world, enemy, dt);
+  if (enemy.onGround && Math.abs(enemy.x - beforeX) < 0.01) {
+    enemy.vy = -290;
+    enemy.onGround = false;
+  }
+
+  if (!consumeMobCooldown(enemy, dt, CHAOS_ELEMENTAL_TELEPORT_INTERVAL)) {
+    return;
+  }
+
+  // Blink to the first open-air candidate near the player.
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const offsetX = randomRange(-112, 112);
+    const offsetY = randomRange(-30, 26);
+    const targetX = playerPos.x + offsetX - enemy.width / 2;
+    const targetY = playerPos.y + offsetY - enemy.height;
+    if (
+      !isBodyAreaFree(
+        state.world,
+        targetX,
+        targetY,
+        enemy.width,
+        enemy.height,
+      )
+    ) {
+      continue;
+    }
+
+    callbacks?.onSpawnParticle?.(position.x, position.y, '#e879f9', 9);
+    callbacks?.onSpawnParticle?.(position.x, position.y, '#7c3aed', 5);
+    enemy.x = targetX;
+    enemy.y = targetY;
+    enemy.vx = 0;
+    enemy.vy = 0;
+    enemy.onGround = false;
+    callbacks?.onSpawnParticle?.(targetX + enemy.width / 2, targetY + enemy.height / 2, '#f0abfc', 9);
+    callbacks?.onSpawnParticle?.(targetX + enemy.width / 2, targetY + enemy.height / 2, '#c084fc', 5);
+    break;
+  }
+}
+
 export function isBiomeMobKind(kind: EnemyKind): kind is BiomeMobKind {
   switch (kind) {
     case 'ice_bat':
@@ -1239,6 +1553,10 @@ export function isBiomeMobKind(kind: EnemyKind): kind is BiomeMobKind {
     case 'pink_jellyfish':
     case 'shark':
     case 'sea_snail':
+    case 'pixie':
+    case 'unicorn':
+    case 'gastropod':
+    case 'chaos_elemental':
       return true;
     default:
       return false;
@@ -1288,6 +1606,25 @@ export function pickBiomeMobForLocation(
         : roll < 0.85
           ? 'sea_snail'
           : 'pink_jellyfish';
+  }
+
+  if (biome === 'underground_hallow') {
+    // Crystal caverns: chaotic blinkers dominate, with floating gastropods and
+    // stray pixies drifting down from the surface Hallow.
+    return roll < 0.55
+      ? 'chaos_elemental'
+      : roll < 0.8
+        ? 'gastropod'
+        : 'pixie';
+  }
+
+  if (biome === 'hallow') {
+    const isDaytime = state.time.dayTime < 0.6;
+    if (isDaytime) {
+      return roll < 0.45 ? 'pixie' : roll < 0.85 ? 'unicorn' : 'gastropod';
+    }
+    // Night shifts the spawn table toward the floating gastropod.
+    return roll < 0.45 ? 'pixie' : roll < 0.65 ? 'unicorn' : 'gastropod';
   }
 
   if (biome === 'underground_desert') {
@@ -1537,6 +1874,18 @@ export function updateBiomeMobAI(
       return true;
     case 'sea_snail':
       updateSeaSnailAI(state, enemy, dt);
+      return true;
+    case 'pixie':
+      updatePixieAI(state, enemy, dt, callbacks);
+      return true;
+    case 'unicorn':
+      updateUnicornAI(state, enemy, dt, callbacks);
+      return true;
+    case 'gastropod':
+      updateGastropodAI(state, enemy, dt, callbacks);
+      return true;
+    case 'chaos_elemental':
+      updateChaosElementalAI(state, enemy, dt, callbacks);
       return true;
   }
 }
@@ -1877,6 +2226,65 @@ export function dropBiomeMobLoot(
     case 'pink_jellyfish':
       if (Math.random() < 0.3) {
         spawnBiomeDrop(state, center.x, center.y, 'coral', 1, callbacks);
+      }
+      break;
+    case 'pixie':
+      spawnBiomeDrop(
+        state,
+        center.x,
+        center.y,
+        'pixie_dust',
+        randomInt(1, 3),
+        callbacks,
+      );
+      if (Math.random() < 0.25) {
+        spawnBiomeDrop(state, center.x, center.y, 'crystal_shard', 1, callbacks);
+      }
+      break;
+    case 'unicorn':
+      spawnBiomeDrop(state, center.x, center.y, 'unicorn_horn', 1, callbacks);
+      if (Math.random() < 0.4) {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          'pixie_dust',
+          randomInt(1, 2),
+          callbacks,
+        );
+      }
+      break;
+    case 'gastropod':
+      spawnBiomeDrop(state, center.x, center.y, 'gel', randomInt(2, 4), callbacks);
+      if (Math.random() < 0.5) {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          'pixie_dust',
+          randomInt(1, 2),
+          callbacks,
+        );
+      }
+      break;
+    case 'chaos_elemental':
+      spawnBiomeDrop(
+        state,
+        center.x,
+        center.y,
+        'soul_of_light',
+        randomInt(1, 2),
+        callbacks,
+      );
+      if (Math.random() < 0.5) {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          'crystal_shard',
+          randomInt(1, 2),
+          callbacks,
+        );
       }
       break;
   }

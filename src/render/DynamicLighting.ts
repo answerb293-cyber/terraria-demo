@@ -875,6 +875,13 @@ function getProjectileLightRgb(kind: ProjectileKind | undefined): RgbTriplet {
     case 'enchanted_dagger':
       // Bright silver-pink (#f9a8d4).
       return [0.976, 0.659, 0.831];
+    case 'crystal_shard_bolt':
+      // Vivid hallow magenta (#f472b6) with an ice-blue VFX body.
+      return [0.957, 0.447, 0.714];
+    case 'rainbow_bolt':
+      // Radiant rainbow gold highlight (#fde047); a second pink light is
+      // queued next to it so the bolt reads as a true prismatic source.
+      return [0.992, 0.878, 0.278];
     case 'star':
       return [1.0, 0.94, 0.7];
     case 'fireball':
@@ -1457,6 +1464,22 @@ const PROJ_SPEC_POISON_DART: DynamicLightBloomSpec = {
   bloomRadius: 42,
   bloomAlpha: 0.62,
 };
+// v2.16.0 Hallow magic projectiles. The shard reuses the faceted gem glow and
+// the rainbow bolt rides the prismatic star palette, tuned a touch brighter.
+const PROJ_SPEC_CRYSTAL_SHARD_BOLT: DynamicLightBloomSpec = {
+  radius: 6.4,
+  strength: 0.92,
+  sprite: 'gem_crystal',
+  bloomRadius: 56,
+  bloomAlpha: 0.78,
+};
+const PROJ_SPEC_RAINBOW_BOLT: DynamicLightBloomSpec = {
+  radius: 8.2,
+  strength: 0.98,
+  sprite: 'star',
+  bloomRadius: 74,
+  bloomAlpha: 0.86,
+};
 
 /** Lunar pillar glow tint keyed by celestial pillar kind. */
 const PILLAR_GLOW_KEYS: Record<PillarKind, GlowSpriteKey> = {
@@ -1564,6 +1587,10 @@ function getProjectileLightSpec(
       return PROJ_SPEC_ENCHANTED_DAGGER;
     case 'poison_dart':
       return PROJ_SPEC_POISON_DART;
+    case 'crystal_shard_bolt':
+      return PROJ_SPEC_CRYSTAL_SHARD_BOLT;
+    case 'rainbow_bolt':
+      return PROJ_SPEC_RAINBOW_BOLT;
     default:
       return null;
   }
@@ -1960,6 +1987,38 @@ function collectDynamicLights(
           g = 0.62;
           b = 0.043;
           break;
+        case TileType.CrystalShardBlock:
+          // v2.16.0 soft pink-violet crystal cluster light (#f472b6 / #a855f7).
+          radius = 5.6;
+          strength = 0.7;
+          r = 0.82;
+          g = 0.48;
+          b = 0.93;
+          break;
+        case TileType.Furnace:
+          // v2.16.0 warm orange-red forge firelight.
+          radius = 6.4;
+          strength = 0.86;
+          r = 1.0;
+          g = 0.55;
+          b = 0.22;
+          break;
+        case TileType.MythrilAnvil:
+          // Faint emerald-teal mythril sheen.
+          radius = 3.8;
+          strength = 0.44;
+          r = 0.133;
+          g = 0.827;
+          b = 0.733;
+          break;
+        case TileType.AlchemyTable:
+          // Weak emerald-violet potion glow from the bubbling flasks.
+          radius = 4.2;
+          strength = 0.46;
+          r = 0.45;
+          g = 0.86;
+          b = 0.7;
+          break;
         default:
           continue;
       }
@@ -2003,6 +2062,23 @@ function collectDynamicLights(
       startTy,
       endTy,
     );
+    if (proj.kind === 'rainbow_bolt') {
+      // Twin rainbow highlight: a softer magenta corona around the gold core.
+      count = pushDynamicLight(
+        count,
+        proj.x / TILE_SIZE,
+        proj.y / TILE_SIZE,
+        spec.radius * 0.72,
+        spec.strength * 0.78,
+        0.957,
+        0.447,
+        0.714,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
   }
 
   // Glowing cavern / biome mobs carry soft biome-tinted auras through the dark.
@@ -2707,6 +2783,49 @@ function paintColoredLightBlooms(
         ctx.fillRect(cx - 1, cy - 1, 2, 2);
         break;
       }
+      case TileType.CrystalShardBlock: {
+        // v2.16.0 breathing pink-violet shard cluster.
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.6 + tx * 1.4 + ty * 1.1);
+        drawGlowStamp(ctx, 'life_crystal', cx, cy, 27 + pulse * 7, 0.28 + pulse * 0.14);
+        drawGlowStamp(ctx, 'gem_crystal', cx, cy - 2, 18 + pulse * 4, 0.14 + pulse * 0.08);
+        ctx.globalAlpha = clamp01(0.4 + pulse * 0.34);
+        ctx.fillStyle = '#fdf2f8';
+        ctx.fillRect(cx - 1, cy - 4, 2, 2);
+        break;
+      }
+      case TileType.Furnace: {
+        // v2.16.0 roaring forge: warm campfire bloom plus a white-gold core.
+        const phase = tx * 1.9 + ty * 1.3;
+        const flicker =
+          0.9 +
+          0.07 * Math.sin(tSec * 9.4 + phase) +
+          0.03 * Math.sin(tSec * 21.7 + phase * 1.6);
+        drawGlowStamp(ctx, 'campfire', cx, cy + 1, 38 * flicker, 0.28 * flicker);
+        drawGlowStamp(ctx, 'torch_core', cx, cy + 2, 12 * flicker, 0.22);
+        ctx.globalAlpha = clamp01(0.44 * flicker);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(cx - 2, cy, 4, 2);
+        break;
+      }
+      case TileType.MythrilAnvil: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.9 + tx * 1.6 + ty * 1.2);
+        drawGlowStamp(ctx, 'mythril', cx, cy, 20 + pulse * 5, 0.14 + pulse * 0.08);
+        ctx.globalAlpha = clamp01(0.22 + pulse * 0.24);
+        ctx.fillStyle = '#ccfbf1';
+        ctx.fillRect(cx - 1, cy - 3, 2, 1);
+        break;
+      }
+      case TileType.AlchemyTable: {
+        // v2.16.0 faint emerald-violet potion shimmer.
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.4 + tx * 1.8 + ty * 1.3);
+        drawGlowStamp(ctx, 'mythril', cx, cy - 2, 20 + pulse * 4, 0.12 + pulse * 0.07);
+        ctx.globalAlpha = clamp01(0.26 + pulse * 0.26);
+        ctx.fillStyle = '#a7f3d0';
+        ctx.fillRect(cx - 2, cy - 5, 1, 2);
+        ctx.fillStyle = '#f9a8d4';
+        ctx.fillRect(cx + 2, cy - 4, 1, 2);
+        break;
+      }
       default:
         break;
     }
@@ -2865,7 +2984,9 @@ function paintColoredLightBlooms(
       proj.kind === 'ethereal_lance' ||
       proj.kind === 'prismatic_bolt' ||
       proj.kind === 'golem_laser' ||
-      proj.kind === 'nightglow_bolt'
+      proj.kind === 'nightglow_bolt' ||
+      proj.kind === 'crystal_shard_bolt' ||
+      proj.kind === 'rainbow_bolt'
     ) {
       drawGlowStamp(ctx, 'torch_core', proj.x, proj.y, spec.bloomRadius * 0.36, 0.55);
     }

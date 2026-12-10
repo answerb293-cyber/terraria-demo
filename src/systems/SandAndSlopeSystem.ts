@@ -51,6 +51,11 @@ export function isHammerItem(itemId: ItemId | null | undefined): boolean {
   return itemId !== null && itemId !== undefined && HAMMER_ITEM_IDS.has(itemId);
 }
 
+/** Tiles that obey sand physics and cascade downward when unsupported. */
+export function isGravitySandTile(tile: TileType): boolean {
+  return tile === TileType.SandBlock || tile === TileType.Pearlsand;
+}
+
 export function getTileSlope(world: WorldData, tx: number, ty: number): TileSlope {
   if (!world.tileSlopes || !inBounds(world, tx, ty)) {
     return TileSlope.Full;
@@ -127,6 +132,8 @@ function particleColorForTile(tile: TileType): string {
     case TileType.SandstoneBlock:
     case TileType.HardenedSandstone:
       return '#eab308';
+    case TileType.Pearlsand:
+      return '#f0abfc';
     case TileType.SnowBlock:
     case TileType.IceBlock:
       return '#e0f2fe';
@@ -228,7 +235,8 @@ export function triggerSandCollapse(
   let collapsed = 0;
 
   for (let y = firstY; y >= lastY; y -= 1) {
-    if (getTile(world, tx, y) !== TileType.SandBlock) {
+    const tile = getTile(world, tx, y);
+    if (!isGravitySandTile(tile)) {
       continue;
     }
 
@@ -252,7 +260,7 @@ export function triggerSandCollapse(
       x: tx * TILE_SIZE,
       y: y * TILE_SIZE,
       vy: 20,
-      tileType: TileType.SandBlock,
+      tileType: tile,
     };
     state.nextEntityId += 1;
     fallingSands.push(sand);
@@ -394,7 +402,7 @@ export function updateFallingSands(
       continue;
     }
 
-    setTile(world, landing.tx, landing.ty, TileType.SandBlock);
+    setTile(world, landing.tx, landing.ty, sand.tileType);
     setTileSlope(world, landing.tx, landing.ty, TileSlope.Full);
 
     callbacks?.onMarkTileDirty?.(landing.tx, landing.ty);
@@ -403,7 +411,7 @@ export function updateFallingSands(
       state,
       landing.tx * TILE_SIZE + TILE_SIZE / 2,
       landing.ty * TILE_SIZE + TILE_SIZE / 2,
-      '#eab308',
+      particleColorForTile(sand.tileType),
       4,
     );
 
@@ -423,6 +431,31 @@ export function drawFallingSands(
   for (const sand of sands) {
     const px = Math.round(sand.x);
     const py = Math.round(sand.y);
+
+    if (sand.tileType === TileType.Pearlsand) {
+      // Pink-violet crystal sand trail and faceted pearl sand block.
+      ctx.fillStyle = 'rgba(240, 171, 252, 0.5)';
+      ctx.fillRect(px + 3, py - 6, 2, 4);
+      ctx.fillRect(px + 10, py - 4, 2, 3);
+      ctx.fillStyle = 'rgba(233, 213, 255, 0.35)';
+      ctx.fillRect(px + 6, py - 10, 2, 5);
+
+      ctx.fillStyle = '#701a75';
+      ctx.fillRect(px, py, FALLING_SAND_SIZE, FALLING_SAND_SIZE);
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(px + 1, py + 1, FALLING_SAND_SIZE - 2, FALLING_SAND_SIZE - 2);
+      ctx.fillStyle = '#e879f9';
+      ctx.fillRect(px + 2, py + 2, FALLING_SAND_SIZE - 5, FALLING_SAND_SIZE - 5);
+      ctx.fillStyle = '#f5d0fe';
+      ctx.fillRect(px + 3, py + 3, 4, 3);
+      ctx.fillRect(px + 10, py + 7, 2, 3);
+      ctx.fillStyle = '#fdf2f8';
+      ctx.fillRect(px + 3, py + 3, 1, 1);
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(px + 9, py + 9, 4, 4);
+      ctx.fillRect(px + 11, py + 3, 2, 2);
+      continue;
+    }
 
     // Trailing grit streaks above the falling block.
     ctx.fillStyle = 'rgba(250, 204, 21, 0.45)';

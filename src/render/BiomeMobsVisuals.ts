@@ -1,8 +1,8 @@
 import type { EnemyEntity } from '../types';
 
 /**
- * Crisp pixel-art renderer for the twenty-nine v1.9.0/v2.9.0/v2.10.0
- * biome-native mobs.
+ * Crisp pixel-art renderer for the v1.9.0/v2.9.0/v2.10.0/v2.12.0/v2.16.0
+ * biome-native mobs, including the four Hallow creatures.
  *
  * Every sprite is drawn from integer-aligned fillRect blocks so it stays sharp
  * at any canvas scale. Returns false for any other enemy kind so the caller can
@@ -2033,6 +2033,323 @@ export function drawBiomeMob(
       block('#facc15', -3, -9, 2, 1);
       block('#fde047', -3, -9, 1, 1);
       block('#f5d0fe', -6, -12, 1, 1);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'pixie': {
+      const bob = Math.round(Math.sin(nowMs * 0.009 + enemy.id * 1.4) * 2);
+      const cy = Math.round(enemy.y + height / 2 + bob);
+      const flicker = Math.sin(nowMs * 0.028 + enemy.id * 2.1);
+      const wingLift = Math.round(flicker * 3);
+      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.018 + enemy.id * 1.7);
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 16, height / 16))),
+      );
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(facing * scale, scale);
+
+      // Starlight trail streaming out behind the sprite.
+      for (let i = 0; i < 4; i += 1) {
+        const trailX = -7 - i * 4;
+        const trailY = Math.round(
+          Math.sin(nowMs * 0.011 + enemy.id + i * 0.9) * 2,
+        ) + i;
+        block('rgba(253, 224, 71, 0.34)', trailX, trailY, 3, 1);
+        block('rgba(254, 249, 195, 0.6)', trailX + 1, trailY, 1, 1);
+        if (i % 2 === 0) {
+          block('rgba(240, 171, 252, 0.45)', trailX, trailY - 2, 1, 1);
+        }
+      }
+
+      // Soft golden halo behind the body.
+      block('rgba(253, 224, 71, 0.16)', -8, -8, 16, 16);
+      block('rgba(254, 249, 195, 0.2)', -6, -6, 12, 12);
+
+      // Fluttering translucent double wings.
+      block('rgba(254, 249, 195, 0.38)', -7, -9 + wingLift, 6, 7);
+      block('rgba(253, 224, 71, 0.58)', -6, -8 + wingLift, 4, 5);
+      block('rgba(254, 249, 195, 0.26)', -5, -5 + wingLift, 3, 4);
+      block('rgba(254, 249, 195, 0.38)', 2, -9 - wingLift, 6, 7);
+      block('rgba(253, 224, 71, 0.58)', 3, -8 - wingLift, 4, 5);
+      block('rgba(254, 249, 195, 0.26)', 3, -5 - wingLift, 3, 4);
+
+      // Glowing golden core body.
+      block('#a16207', -4, -4, 8, 8);
+      block('#f59e0b', -4, -5, 8, 10);
+      block('#facc15', -3, -5, 6, 9);
+      block('#fde047', -2, -4, 4, 7);
+      block('#fef9c3', -2, -3, 2, 3);
+      block('#fffbeb', -1, -2, 1, 2);
+      block('#fbbf24', 2, 1, 2, 2);
+
+      // Tiny face and sparkle highlights.
+      block('#78350f', -3, -2, 1, 2);
+      block('#78350f', 2, -2, 1, 2);
+      block('#fffbeb', -3, -2, 1, 1);
+      block('#fffbeb', 2, -2, 1, 1);
+      block('#fde047', -1, 3, 2, 1);
+      if (pulse > 0.45) {
+        block('#fffbeb', -6, -1, 1, 1);
+        block('#f0abfc', 5, -3, 1, 1);
+        block('#fde047', 4, 4, 1, 1);
+      }
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'unicorn': {
+      const gallop = Math.sin(nowMs * 0.02 + enemy.id * 1.5);
+      const stride = Math.round(gallop * 3);
+      const bounce = Math.round(Math.abs(gallop) * 2);
+      const maneWave = Math.round(Math.sin(nowMs * 0.012 + enemy.id) * 2);
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 28, height / 22))),
+      );
+
+      shadow(12);
+
+      ctx.save();
+      ctx.translate(cx, footY - bounce);
+      ctx.scale(facing * scale, scale);
+
+      // Rainbow dust kicked up beneath the hooves.
+      block('rgba(244, 114, 182, 0.4)', -10, -1, 4, 1);
+      block('rgba(250, 204, 21, 0.35)', -6, 0, 3, 1);
+      block('rgba(34, 211, 238, 0.3)', 3, -1, 4, 1);
+      block('rgba(168, 85, 247, 0.32)', 7, 0, 3, 1);
+
+      // Flowing pink-violet tail.
+      for (let i = 0; i < 5; i += 1) {
+        const tailX = -12 - i * 2;
+        const tailY = -14 + i * 2 + Math.round(
+          Math.sin(nowMs * 0.012 + enemy.id + i * 0.7) * 2,
+        );
+        block('#831843', tailX, tailY, 3, 3);
+        block(i % 2 === 0 ? '#f472b6' : '#c084fc', tailX, tailY, 2, 2);
+        block('#fbcfe8', tailX, tailY, 1, 1);
+      }
+
+      // Far legs, shaded lavender for depth.
+      block('#cbd5e1', -8 - stride, -7, 3, 6);
+      block('#94a3b8', -8 - stride, -2, 3, 2);
+      block('#312e81', -8 - stride, 0, 3, 1);
+      block('#cbd5e1', 4 + stride, -7, 3, 7);
+      block('#94a3b8', 4 + stride, -2, 3, 2);
+      block('#312e81', 4 + stride, 0, 3, 1);
+
+      // Muscular pure-white hindquarters and barrel.
+      block('#312e81', -11, -15, 20, 11);
+      block('#f8fafc', -10, -14, 18, 8);
+      block('#ffffff', -9, -14, 12, 4);
+      block('#e2e8f0', -9, -8, 17, 2);
+      block('#cbd5e1', -10, -6, 17, 1);
+      block('#f1f5f9', -6, -13, 8, 3);
+
+      // Near legs with a full running gait.
+      block('#f8fafc', -5 + stride, -6, 3, 6);
+      block('#e2e8f0', -5 + stride, -2, 3, 2);
+      block('#312e81', -5 + stride, 0, 3, 1);
+      block('#f8fafc', 6 - stride, -6, 3, 7);
+      block('#e2e8f0', 6 - stride, -2, 3, 2);
+      block('#312e81', 6 - stride, 0, 3, 1);
+      block('#fde047', 6 - stride, -1, 1, 1);
+
+      // Arched neck and proud head.
+      block('#312e81', 5, -20, 8, 12);
+      block('#f8fafc', 6, -19, 6, 10);
+      block('#ffffff', 7, -19, 3, 5);
+      block('#312e81', 7, -23, 10, 7);
+      block('#f8fafc', 8, -22, 8, 5);
+      block('#ffffff', 9, -22, 4, 2);
+      block('#e2e8f0', 14, -19, 4, 3);
+      block('#64748b', 16, -18, 1, 1);
+      block('#be185d', 11, -21, 2, 2);
+      block('#fbcfe8', 11, -21, 1, 1);
+      block('#312e81', 8, -25, 2, 2);
+      block('#f8fafc', 12, -25, 2, 2);
+      block('#fbcfe8', 8, -25, 1, 1);
+
+      // Flowing pink-purple mane along the crest.
+      for (let i = 0; i < 5; i += 1) {
+        const mx = 5 - i * 2;
+        const my = -23 + i * 2 + maneWave;
+        block('#831843', mx, my, 3, 4);
+        block(i % 2 === 0 ? '#f472b6' : '#a855f7', mx, my, 2, 3);
+        block('#fbcfe8', mx, my, 1, 1);
+      }
+      block('#c084fc', 3, -14 + maneWave, 2, 4);
+      block('#f472b6', 2, -11 + maneWave, 2, 3);
+
+      // Golden spiral horn with a shining tip.
+      block('#78350f', 14, -25, 2, 3);
+      block('#facc15', 14, -25, 1, 3);
+      block('#78350f', 13, -28, 2, 4);
+      block('#facc15', 13, -28, 1, 4);
+      block('#fde047', 12, -31, 2, 3);
+      block('#fef9c3', 12, -31, 1, 1);
+      block('#fde047', 11, -33, 2, 2);
+      block('#fffbeb', 11, -33, 1, 1);
+      if (Math.sin(nowMs * 0.02 + enemy.id) > 0.3) {
+        block('#ffffff', 10, -35, 1, 1);
+        block('#fde047', 9, -32, 1, 1);
+      }
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'gastropod': {
+      const bob = Math.round(Math.sin(nowMs * 0.006 + enemy.id * 1.2) * 3);
+      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.014 + enemy.id * 1.8);
+      const stalk = Math.round(Math.sin(nowMs * 0.008 + enemy.id) * 2);
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 20, height / 18))),
+      );
+
+      ctx.save();
+      ctx.translate(cx, Math.round(enemy.y + height / 2) + bob);
+      ctx.scale(facing * scale, scale);
+
+      // Pale crystal-pink aura.
+      block('rgba(244, 114, 182, 0.12)', -11, -10, 22, 18);
+      block('rgba(233, 213, 255, 0.18)', -7, -6, 15, 13);
+
+      // Translucent crystal-pink slug body.
+      block('#831843', -4, 2, 14, 6);
+      block('rgba(244, 114, 182, 0.68)', -3, 2, 12, 5);
+      block('rgba(249, 168, 212, 0.6)', -2, 2, 8, 3);
+      block('rgba(252, 231, 243, 0.7)', -1, 3, 5, 1);
+      block('#f9a8d4', 7, 3, 3, 2);
+      block('#831843', -4, 6, 13, 1);
+      block('rgba(244, 114, 182, 0.45)', -2, 7, 3, 1);
+      block('rgba(244, 114, 182, 0.45)', 3, 7, 3, 1);
+
+      // Purple-blue spiral shell with banded whorls.
+      block('#1e1b4b', -11, -11, 15, 15);
+      block('#312e81', -10, -10, 13, 13);
+      block('#1d4ed8', -9, -10, 11, 11);
+      block('#4338ca', -9, -9, 10, 9);
+      block('#6d28d9', -8, -8, 8, 8);
+      block('#7c3aed', -7, -7, 7, 6);
+      block('#a855f7', -6, -7, 5, 4);
+      block('#c084fc', -5, -6, 3, 3);
+      block('#e9d5ff', -4, -5, 2, 2);
+      block('#f5d0fe', -3, -4, 1, 1);
+      block('#60a5fa', -9, -3, 8, 1);
+      block('#93c5fd', -8, -3, 5, 1);
+      block('#818cf8', -6, -1, 5, 1);
+      block('#1e1b4b', -1, -8, 2, 6);
+
+      // Glowing eye stalks with luminous pink tips.
+      block('#831843', 5, -5 + stalk, 2, 7);
+      block('#c084fc', 5, -4 + stalk, 1, 4);
+      block('#831843', 2, -4 - stalk, 2, 6);
+      block('#f472b6', 2, -3 - stalk, 1, 3);
+      block('#f9a8d4', 5, -6 + stalk, 2, 2);
+      block('#fdf2f8', 5, -6 + stalk, 1, 1);
+      block('#f9a8d4', 2, -5 - stalk, 2, 2);
+      block('#fdf2f8', 2, -5 - stalk, 1, 1);
+      block('#f0abfc', 6, -7 + stalk, 1, 1);
+      block('#f0abfc', 1, -6 - stalk, 1, 1);
+
+      // Floating crystal motes orbiting the shell.
+      if (pulse > 0.35) {
+        block('rgba(240, 171, 252, 0.7)', -13, -2, 2, 2);
+        block('rgba(196, 181, 253, 0.6)', 9, -8, 2, 1);
+        block('rgba(244, 114, 182, 0.65)', -9, 5, 1, 1);
+      }
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'chaos_elemental': {
+      const levitate = Math.round(Math.sin(nowMs * 0.007 + enemy.id * 1.3) * 1);
+      const flicker = 0.5 + 0.5 * Math.sin(nowMs * 0.026 + enemy.id * 2.4);
+      const jitter = Math.round(Math.sin(nowMs * 0.04 + enemy.id * 1.7) * 1);
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 16, height / 26))),
+      );
+
+      shadow(7);
+
+      ctx.save();
+      ctx.translate(cx, footY - levitate);
+      ctx.scale(facing * scale, scale);
+
+      // Flickering teleport afterimages trailing the body.
+      block('rgba(217, 70, 239, 0.16)', -10 + jitter, -24, 9, 23);
+      block('rgba(168, 85, 247, 0.13)', 3 - jitter, -21, 8, 20);
+      block('rgba(240, 171, 252, 0.1)', -12, -18 + jitter, 6, 14);
+
+      // Wispy magenta energy legs.
+      block('#701a75', -5, -10, 4, 8);
+      block('#a21caf', -5, -9, 3, 6);
+      block('#d946ef', -4, -6, 2, 3);
+      block('#701a75', 1, -10, 4, 9);
+      block('#a21caf', 1, -9, 3, 7);
+      block('#e879f9', 2, -5, 2, 3);
+      block('rgba(217, 70, 239, 0.5)', -5, -2, 3, 2);
+      block('rgba(217, 70, 239, 0.5)', 2, -1, 3, 2);
+
+      // Translucent humanoid torso with a dark rose outline.
+      block('#4a044e', -6, -21, 12, 12);
+      block('#86198f', -5, -20, 10, 10);
+      block('#c026d3', -4, -19, 8, 8);
+      block('#e879f9', -3, -18, 5, 5);
+      block('rgba(240, 171, 252, 0.75)', -2, -18, 3, 3);
+      block('#4a044e', -7, -19, 2, 7);
+      block('#a21caf', -7, -18, 2, 6);
+      block('#4a044e', 5, -19, 2, 8);
+      block('#c026d3', 5, -18, 2, 6);
+      block('#f0abfc', 5, -17, 1, 2);
+
+      // Brilliant white-pink core cracks.
+      block('#fdf4ff', 0, -18, 1, 6);
+      block('#fdf4ff', -1, -14, 3, 1);
+      block('#f0abfc', -2, -12, 2, 2);
+      block('#fdf4ff', 1, -11, 1, 2);
+      block('#f5d0fe', -4, -16, 1, 1);
+      block('#f5d0fe', 3, -13, 1, 1);
+      if (flicker > 0.4) {
+        block('#ffffff', 0, -17, 1, 1);
+        block('#ffffff', 1, -12, 1, 1);
+        block('#f0abfc', -8, -21, 2, 2);
+        block('#f0abfc', 6, -8, 2, 2);
+      }
+
+      // Floating horned energy head with blazing pale eyes.
+      block('#4a044e', -5, -27, 10, 8);
+      block('#86198f', -4, -26, 8, 6);
+      block('#c026d3', -3, -26, 6, 4);
+      block('#e879f9', -2, -25, 3, 2);
+      block('#fdf4ff', -3, -24, 2, 2);
+      block('#fdf4ff', 2, -24, 2, 2);
+      block('#fffbeb', -3, -24, 1, 1);
+      block('#fffbeb', 2, -24, 1, 1);
+      block('#4a044e', -6, -29, 2, 3);
+      block('#4a044e', 5, -29, 2, 3);
+      block('#f0abfc', -6, -29, 1, 1);
+      block('#f0abfc', 5, -29, 1, 1);
+      block('#f5d0fe', -1, -21, 3, 1);
+
+      // Drifting pink-violet teleport motes.
+      for (let i = 0; i < 3; i += 1) {
+        const angle = nowMs * 0.004 + enemy.id + (i * Math.PI * 2) / 3;
+        const mx = Math.round(Math.cos(angle) * 12);
+        const my = Math.round(Math.sin(angle) * 14 - 10);
+        block(i % 2 === 0 ? '#e879f9' : '#c084fc', mx, my, 2, 2);
+        block('#fdf4ff', mx, my, 1, 1);
+      }
 
       ctx.restore();
       return true;

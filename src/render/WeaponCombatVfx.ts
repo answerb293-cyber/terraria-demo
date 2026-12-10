@@ -75,6 +75,8 @@ export function resolveWeaponSlashElement(itemId: ItemId): SlashElement {
     case 'blizzard_staff':
     case 'reaver_shark':
     case 'terraprisma':
+    case 'crystal_storm':
+    case 'rainbow_rod':
       return 'hallowed';
     default:
       return 'hallowed';
@@ -107,6 +109,8 @@ export function isAimedWeaponItem(itemId: ItemId): boolean {
     case 'blade_staff':
     case 'razorblade_typhoon':
     case 'nightglow':
+    case 'crystal_storm':
+    case 'rainbow_rod':
       return true;
     default:
       return false;
@@ -236,6 +240,23 @@ export function getTileDebrisColor(tile: TileType): string {
       return '#57534e';
     case TileType.Explosives:
       return '#dc2626';
+    // v2.16.0 Hallow terrain, crystal clusters and tiered crafting stations.
+    case TileType.Pearlgrass:
+      return '#22d3ee';
+    case TileType.Pearlstone:
+      return '#cbb8e6';
+    case TileType.Pearlsand:
+      return '#f3cfe8';
+    case TileType.CrystalShardBlock:
+      return '#f472b6';
+    case TileType.Furnace:
+      return '#78716c';
+    case TileType.IronAnvil:
+      return '#475569';
+    case TileType.MythrilAnvil:
+      return '#2dd4bf';
+    case TileType.AlchemyTable:
+      return '#8b5a2b';
     default:
       return TERRARIA_PALETTE.cavern.stone.base;
   }

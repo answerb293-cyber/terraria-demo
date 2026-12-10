@@ -65,6 +65,10 @@ const FRAMABLE_TILES: ReadonlySet<TileType> = new Set<TileType>([
   TileType.FrozenIceBrick,
   TileType.HiveBlock,
   TileType.CursedEbonstone,
+  // v2.16.0 Hallow surface terrain receives the same organic edge framing.
+  TileType.Pearlgrass,
+  TileType.Pearlstone,
+  TileType.Pearlsand,
   // v2.15.0 DartTrap / BoulderBlock / Explosives are deliberately absent: their
   // baked 16x16 sprites carry their own temple-slot, round-rock and barrel rims.
 ]);
@@ -219,6 +223,15 @@ function turfPalette(tile: TileType): TurfPalette {
       mid: '#7e22ce',
       bright: '#a855f7',
       spark: '#d8b4fe',
+    };
+  }
+  if (tile === TileType.Pearlgrass) {
+    // Hallow turf: neon cyan blades over a cool pink loam.
+    return {
+      deep: '#0e7490',
+      mid: '#22d3ee',
+      bright: '#38bdf8',
+      spark: '#f472b6',
     };
   }
   return {
@@ -532,6 +545,9 @@ const MICRO_VARIATION_TILES: ReadonlySet<TileType> = new Set<TileType>([
   TileType.FrozenIceBrick,
   TileType.HiveBlock,
   TileType.CursedEbonstone,
+  TileType.Pearlgrass,
+  TileType.Pearlstone,
+  TileType.Pearlsand,
 ]);
 
 function materialWash(variant: number): string | null {
@@ -552,7 +568,8 @@ function isMineralDetailTile(tile: TileType): boolean {
     tile === TileType.Stone ||
     tile === TileType.Ebonstone ||
     tile === TileType.DungeonBrick ||
-    tile === TileType.SandstoneBlock
+    tile === TileType.SandstoneBlock ||
+    tile === TileType.Pearlstone
   );
 }
 
@@ -579,6 +596,15 @@ function seamTint(tile: TileType): string {
   }
   if (tile === TileType.CorruptGrass) {
     return 'rgba(126, 68, 170, 0.20)';
+  }
+  if (tile === TileType.Pearlgrass) {
+    return 'rgba(56, 189, 248, 0.20)';
+  }
+  if (tile === TileType.Pearlstone) {
+    return 'rgba(192, 132, 252, 0.22)';
+  }
+  if (tile === TileType.Pearlsand) {
+    return 'rgba(244, 114, 182, 0.22)';
   }
   if (tile === TileType.Dirt) {
     return 'rgba(120, 78, 46, 0.22)';
@@ -723,6 +749,52 @@ function drawSandRipples(
       px = clamp(px + 1, 0, 15);
       py = clamp(py - 1, 0, 15);
     }
+  }
+}
+
+/**
+ * v2.16.0 pearlsand glitter: soft diagonal pale-lavender ripples sprinkled with
+ * white and magenta crystal grains so the dune reads at a glance.
+ */
+function drawPearlSandDetail(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  x: number,
+  y: number,
+): void {
+  const ripples = 2 + Math.floor(tileHash(tx, ty, 530) * 2);
+  for (let i = 0; i < ripples; i += 1) {
+    let px = 1 + Math.floor(tileHash(tx, ty, 540 + i) * 12);
+    let py = 3 + Math.floor(tileHash(tx, ty, 550 + i) * 10);
+    const length = 4 + Math.floor(tileHash(tx, ty, 560 + i) * 3);
+    for (let step = 0; step < length; step += 1) {
+      paint(
+        ctx,
+        step % 2 === 0
+          ? 'rgba(216, 166, 207, 0.22)'
+          : 'rgba(255, 245, 251, 0.26)',
+        x + px,
+        y + py,
+        1,
+        1,
+      );
+      px = clamp(px + 1, 0, 15);
+      py = clamp(py - 1, 0, 15);
+    }
+  }
+  const grains = 2 + Math.floor(tileHash(tx, ty, 570) * 2);
+  for (let i = 0; i < grains; i += 1) {
+    const px = 1 + Math.floor(tileHash(tx, ty, 580 + i) * 13);
+    const py = 1 + Math.floor(tileHash(tx, ty, 590 + i) * 13);
+    paint(
+      ctx,
+      i === 0 ? 'rgba(255, 255, 255, 0.30)' : 'rgba(240, 171, 252, 0.24)',
+      x + px,
+      y + py,
+      1,
+      1,
+    );
   }
 }
 
@@ -904,6 +976,8 @@ export function drawTerrariaTileMaterialDetail(
       drawFrostDetail(ctx, tx, ty, x, y);
     } else if (tile === TileType.SandBlock) {
       drawSandRipples(ctx, tx, ty, x, y);
+    } else if (tile === TileType.Pearlsand) {
+      drawPearlSandDetail(ctx, tx, ty, x, y);
     }
   }
 
@@ -1057,7 +1131,8 @@ export function drawTerrariaTileFraming(
   if (
     tile === TileType.Grass ||
     tile === TileType.JungleGrass ||
-    tile === TileType.CorruptGrass
+    tile === TileType.CorruptGrass ||
+    tile === TileType.Pearlgrass
   ) {
     const drapeOutline = isForestGrass
       ? TERRARIA_PALETTE.forest.grass.outline
@@ -1106,7 +1181,8 @@ export function drawTerrariaTileFraming(
     if (
       tile === TileType.Grass ||
       tile === TileType.JungleGrass ||
-      tile === TileType.CorruptGrass
+      tile === TileType.CorruptGrass ||
+      tile === TileType.Pearlgrass
     ) {
       drawTurfFringe(ctx, tile, tx, ty, screenX, screenY);
     } else if (tile === TileType.SnowBlock) {

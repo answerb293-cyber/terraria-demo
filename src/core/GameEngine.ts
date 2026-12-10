@@ -35,7 +35,7 @@ import {
   consumeHealingItem,
   consumeLifeCrystal,
   countItem,
-  craftRecipe,
+  craftRecipeDetailed,
   depositToChest,
   ensureAccessories,
   equipAccessory,
@@ -43,6 +43,7 @@ import {
   findStorageChest,
   getOrCreateStorageChest,
   hasAccessory,
+  isSlotFavorited,
   isStorageChestEmpty,
   openChestAt,
   quickStackToNearbyChests,
@@ -50,6 +51,7 @@ import {
   removeStorageChest,
   restoreTrashSlot,
   sortPlayerInventory,
+  toggleSlotFavorite,
   trashInventorySlot,
   unequipAccessory,
   withdrawFromChest,
@@ -221,6 +223,17 @@ import {
 } from '../systems/LiquidSystem';
 import type { LiquidCallbacks } from '../systems/LiquidSystem';
 import {
+  PREFIX_DEFS,
+  formatPrefixedItemName,
+  getAccessoryPrefixManaBonus,
+  getAccessoryPrefixMoveSpeedMultiplier,
+  reforgeInventorySlot,
+} from '../systems/ReforgeSystem';
+import {
+  getEffectiveTileCursor,
+  resolveSmartCursorTarget,
+} from '../systems/SmartCursorSystem';
+import {
   isHammerItem,
   setTileSlope,
   triggerSandCollapse,
@@ -239,6 +252,7 @@ import type { GameState, ItemId, PylonBiome } from '../types';
 import { HudOverlay } from '../ui/HudOverlay';
 import { computeAmbientLight, updateLighting } from '../world/Lighting';
 import { generateWorld, getTile, inBounds, setTile } from '../world/WorldGen';
+import { unlockHardmodeHallow } from '../world/HallowGen';
 import { InputManager } from './Input';
 
 const FIXED_DELTA = 1 / 60;
@@ -387,6 +401,8 @@ export class GameEngine {
   private lastLightCameraX = Number.NaN;
   private lastLightCameraY = Number.NaN;
   private lightDirty = true;
+  /** Accessory prefix mana already baked into `player.maxMana` last sync. */
+  private lastManaPrefixBonus = 0;
   private wasHardmodeCorruptionUnlocked = false;
   private playerWasInWater = false;
   private waterBubbleTimer = 0;
@@ -521,6 +537,9 @@ export class GameEngine {
     this.wasHardmodeCorruptionUnlocked =
       this.state.world.hardmodeCorruptionUnlocked === true;
     ensureAccessories(this.state.player);
+    // Saved `maxMana` already includes the previously applied prefix bonus, so
+    // seed the tracker before the first sync to avoid stacking it twice.
+    this.lastManaPrefixBonus = getAccessoryPrefixManaBonus(this.state.player);
     if (this.state.player.mountedSlime === undefined) {
       this.state.player.mountedSlime = false;
     }
@@ -599,6 +618,9 @@ export class GameEngine {
       onQuickStack: () => this.handleQuickStack(),
       onTrashSlot: (slotIndex) => this.handleTrashSlot(slotIndex),
       onRestoreTrash: () => this.handleRestoreTrash(),
+      onReforgeSlot: (slotIndex) => this.handleReforgeSlot(slotIndex),
+      onToggleFavorite: (slotIndex) => this.handleToggleFavorite(slotIndex),
+      onToggleSmartCursor: () => this.toggleSmartCursor(),
       onDepositToChest: (invSlotIndex) => this.handleDepositToChest(invSlotIndex),
       onWithdrawFromChest: (chestSlotIndex) => this.handleWithdrawFromChest(chestSlotIndex),
       onCloseStorageChest: () => {
@@ -745,11 +767,26 @@ export class GameEngine {
     this.state.hardmodeUnlocked = true;
     player.equippedArmor = 'hallowed_armor';
     player.accessories = ['solar_wings', 'pygmy_necklace', 'lucky_horseshoe'];
+    // Showcase the reforge system immediately: solar wings start Warding and
+    // the companion slots carry Menacing / Lucky so all affix colours pop.
+    player.accessoryPrefixes = ['warding', 'menacing', 'lucky'];
     player.maxHp = 200;
     player.hp = 200;
     player.maxMana = 100;
     player.mana = 100;
-    player.coins = (player.coins ?? 0) + 300;
+    player.coins = (player.coins ?? 0) + 800;
+
+    // v2.16.0: give the test world its full Hallow immediately (pearlgrass,
+    // pearlstone, crystal shards, pink/purple water and Hallow BGM).
+    if (!this.state.world.hardmodeHallowUnlocked) {
+      unlockHardmodeHallow(this.state.world);
+      this.renderer.resetChunkCache(this.state.world);
+      this.lightDirty = true;
+      this.lastLightAmbient = Number.NaN;
+      this.lastLightCameraX = Number.NaN;
+      this.lastLightCameraY = Number.NaN;
+      this.refreshLighting(true);
+    }
 
     // Seed flagship endgame showcase gear into free hotbar slots 0..8 without
     // overwriting a kit the player has already curated.
@@ -775,6 +812,27 @@ export class GameEngine {
         addItem(player, itemId, count);
       }
     }
+    // v2.16.0 Hallow / reforge showcase kit goes first so these ten entries
+    // always fit inside the front half of the 36-slot backpack.
+    addItem(player, 'crystal_storm', 1);
+    addItem(player, 'rainbow_rod', 1);
+    addItem(player, 'furnace', 1);
+    addItem(player, 'iron_anvil', 1);
+    addItem(player, 'mythril_anvil', 1);
+    addItem(player, 'alchemy_table', 1);
+    addItem(player, 'crystal_shard', 20);
+    addItem(player, 'soul_of_light', 15);
+    addItem(player, 'pixie_dust', 15);
+    addItem(player, 'unicorn_horn', 3);
+    // Give the flagship blade a dazzling starting affix when it arrived with
+    // none, so players can immediately try the Goblin Tinkerer reforge flow.
+    const solarSlot = player.inventory.find(
+      (slot) => slot?.itemId === 'solar_eruption',
+    );
+    if (solarSlot && solarSlot.prefix === undefined) {
+      solarSlot.prefix = 'legendary';
+    }
+    this.syncPlayerMaxMana();
     // v2.12.0 ocean showcase + v2.11.0 event summons go first so a fresh
     // world's 36-slot inventory can never overflow before they are granted.
     if (countItem(player, 'magic_conch') <= 0) {
@@ -840,8 +898,8 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放终局测试礼包：按 5 召唤天界四柱，按 1-4 体验四职业天界神器，按 U 驾飞碟畅游 4200×1200（5016 分块）原版小世界！',
-      5.2,
+      '已发放 v2.16.0 终局测试礼包：神圣之地已解锁，按 Ctrl 切换智能光标，背包内可重铸词缀 / Alt+左键收藏锁定；按 5 召唤天界四柱，按 1-4 体验四职业天界神器！',
+      6,
     );
   }
 
@@ -898,7 +956,12 @@ export class GameEngine {
     }
 
     this.updateMouseWorld();
-    this.renderer.render(this.state, this.mouseWorldX, this.mouseWorldY);
+    this.renderer.render(
+      this.state,
+      this.mouseWorldX,
+      this.mouseWorldY,
+      resolveSmartCursorTarget(this.state, this.mouseWorldX, this.mouseWorldY),
+    );
     this.hud.sync(this.state, this.sound.muted, this.sound.bgmMuted, this.sound.currentTrack);
     if (steps > 0) {
       this.input.endFrame();
@@ -1171,6 +1234,14 @@ export class GameEngine {
       this.state.pylonOpen === true ||
       this.hud.isHelpOpen() ||
       victoryModalOpen;
+    if (
+      !uiOpen &&
+      !player.dead &&
+      (this.input.wasPressed('ControlLeft') ||
+        this.input.wasPressed('ControlRight'))
+    ) {
+      this.toggleSmartCursor();
+    }
     if (this.input.wasPressed('KeyX') && !uiOpen && !player.dead) {
       const dismissed = dismissAllMinions(this.state, this.combatCallbacks);
       if (dismissed > 0) {
@@ -1316,9 +1387,67 @@ export class GameEngine {
     }
   }
 
+  private handleReforgeSlot(slotIndex: number): void {
+    const player = this.state.player;
+    const result = reforgeInventorySlot(this.state, slotIndex);
+    if (!result.ok) {
+      this.sound.playHit();
+      this.setStatus(result.message, 2.2);
+      return;
+    }
+    this.sound.playHit();
+    const itemId = result.itemId;
+    const newPrefix = result.newPrefix;
+    const affixColor =
+      newPrefix !== undefined ? PREFIX_DEFS[newPrefix].color : '#fbbf24';
+    const centerX = player.x + player.width / 2;
+    const centerY = player.y + player.height / 2;
+    this.spawnParticles(centerX, centerY, '#fbbf24', 18, 1.25);
+    this.spawnParticles(centerX, centerY, affixColor, 14, 1);
+    if (itemId !== undefined) {
+      const displayName = formatPrefixedItemName(itemId, newPrefix);
+      this.addFloatingText(centerX, player.y - 10, displayName, affixColor);
+    }
+    this.setStatus(result.message, 2.8);
+  }
+
+  private handleToggleFavorite(slotIndex: number): void {
+    const player = this.state.player;
+    const slot = player.inventory[slotIndex];
+    if (!slot || slot.count <= 0) {
+      this.setStatus('该槽位没有可收藏的物品', 1.6);
+      return;
+    }
+    const itemName = ITEMS[slot.itemId].name;
+    const favorited = toggleSlotFavorite(player, slotIndex);
+    this.sound.playPickup();
+    this.setStatus(
+      favorited
+        ? `★ 已收藏锁定：${itemName}（防丢弃/防堆叠）`
+        : `已取消收藏锁定：${itemName}`,
+      2.4,
+    );
+  }
+
+  private toggleSmartCursor(): void {
+    const enabled = this.state.smartCursorEnabled !== true;
+    this.state.smartCursorEnabled = enabled;
+    this.sound.playPickup();
+    this.setStatus(
+      enabled
+        ? '✦ 智能光标已开启（自动挖矿/铺路）'
+        : '已关闭智能光标（恢复精准手动光标）',
+      2.6,
+    );
+  }
+
   private handleTrashSlot(slotIndex: number): void {
     const player = this.state.player;
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= player.inventory.length) {
+      return;
+    }
+    if (isSlotFavorited(player, slotIndex)) {
+      this.setStatus('★ 已收藏锁定的物品无法丢弃（Alt+点击可解锁）', 2.4);
       return;
     }
     const slot = player.inventory[slotIndex];
@@ -1456,15 +1585,27 @@ export class GameEngine {
     if (!recipe) {
       return;
     }
-    if (craftRecipe(this.state.world, this.state.player, recipe)) {
-      this.sound.playPickup();
-      this.setStatus(
-        `合成成功：${ITEMS[recipe.result.itemId].name} ×${recipe.result.count}`,
-        2.2,
-      );
-    } else {
+    const result = craftRecipeDetailed(
+      this.state.world,
+      this.state.player,
+      recipe,
+    );
+    if (!result.ok) {
       this.setStatus('材料不足，或需要靠近工作台', 1.8);
+      return;
     }
+    this.sound.playPickup();
+    const displayName = formatPrefixedItemName(
+      recipe.result.itemId,
+      result.craftedPrefix,
+    );
+    const alchemySuffix = result.alchemySaved
+      ? '（⚗ 炼药台节材生效！）'
+      : '';
+    this.setStatus(
+      `合成成功：${displayName} ×${recipe.result.count}${alchemySuffix}`,
+      2.6,
+    );
   }
 
   private handleSlotClick(slotIndex: number): void {
@@ -1695,7 +1836,7 @@ export class GameEngine {
     updateBoss(this.state, dt, this.buildBossCallbacks());
     if (!this.state.player.dead) {
       const player = this.state.player;
-      const maxMana = player.maxMana ?? PLAYER_BASE_MAX_MANA;
+      const maxMana = this.syncPlayerMaxMana();
       player.mana = Math.min(
         maxMana,
         (player.mana ?? PLAYER_BASE_MAX_MANA) + 16 * dt,
@@ -1954,7 +2095,8 @@ export class GameEngine {
     const hasHermes = hasAccessory(player, 'hermes_boots');
     const moveSpeed =
       (hasHermes ? PLAYER_SPEED * 1.35 : PLAYER_SPEED) *
-      getSpeedMultiplier(player);
+      getSpeedMultiplier(player) *
+      getAccessoryPrefixMoveSpeedMultiplier(player);
     const left = this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
     const right = this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
     if (left && !right) {
@@ -2295,6 +2437,14 @@ export class GameEngine {
       return;
     }
 
+    // Smart cursor resolves the real target tile for tile-based actions.
+    // When it is disabled this is exactly the raw mouse tile, preserving feel.
+    const cursor = getEffectiveTileCursor(
+      state,
+      this.mouseWorldX,
+      this.mouseWorldY,
+    );
+
     switch (item?.category) {
       case 'wall':
         player.miningTarget = null;
@@ -2402,8 +2552,8 @@ export class GameEngine {
           isHammerItem(selected.itemId) &&
           player.useCooldown <= 0
         ) {
-          const tx = Math.floor(this.mouseWorldX / TILE_SIZE);
-          const ty = Math.floor(this.mouseWorldY / TILE_SIZE);
+          const tx = cursor.tx;
+          const ty = cursor.ty;
           const centerX = player.x + player.width / 2;
           const centerY = player.y + player.height / 2;
           const maxRange = (ITEMS[selected.itemId].range ?? 68) + 20;
@@ -2648,8 +2798,8 @@ export class GameEngine {
         }
         return;
       case 'pickaxe': {
-        const tx = Math.floor(this.mouseWorldX / TILE_SIZE);
-        const ty = Math.floor(this.mouseWorldY / TILE_SIZE);
+        const tx = cursor.tx;
+        const ty = cursor.ty;
         const tile =
           inBounds(state.world, tx, ty) ? getTile(state.world, tx, ty) : TileType.Air;
         if (tile !== TileType.Air && this.withinReach(tx, ty)) {
@@ -3080,8 +3230,13 @@ export class GameEngine {
   private updateMining(dt: number): void {
     const state = this.state;
     const player = state.player;
-    const tx = Math.floor(this.mouseWorldX / TILE_SIZE);
-    const ty = Math.floor(this.mouseWorldY / TILE_SIZE);
+    const cursor = getEffectiveTileCursor(
+      state,
+      this.mouseWorldX,
+      this.mouseWorldY,
+    );
+    const tx = cursor.tx;
+    const ty = cursor.ty;
     if (!inBounds(state.world, tx, ty) || !this.withinReach(tx, ty)) {
       player.miningTarget = null;
       return;
@@ -3156,8 +3311,13 @@ export class GameEngine {
     if (tile === undefined) {
       return;
     }
-    const tx = Math.floor(this.mouseWorldX / TILE_SIZE);
-    const ty = Math.floor(this.mouseWorldY / TILE_SIZE);
+    const cursor = getEffectiveTileCursor(
+      state,
+      this.mouseWorldX,
+      this.mouseWorldY,
+    );
+    const tx = cursor.tx;
+    const ty = cursor.ty;
     if (!inBounds(state.world, tx, ty) || !this.withinReach(tx, ty)) {
       return;
     }
@@ -3229,8 +3389,13 @@ export class GameEngine {
     if (wall === undefined) {
       return;
     }
-    const tx = Math.floor(this.mouseWorldX / TILE_SIZE);
-    const ty = Math.floor(this.mouseWorldY / TILE_SIZE);
+    const cursor = getEffectiveTileCursor(
+      state,
+      this.mouseWorldX,
+      this.mouseWorldY,
+    );
+    const tx = cursor.tx;
+    const ty = cursor.ty;
     if (!inBounds(state.world, tx, ty) || !this.withinReach(tx, ty)) {
       return;
     }
@@ -3778,6 +3943,28 @@ export class GameEngine {
   private setStatus(message: string, duration: number): void {
     this.state.statusMessage = message;
     this.state.statusMessageTimer = duration;
+  }
+
+  /**
+   * Recomputes `player.maxMana` from the stable base value plus the current
+   * Arcane accessory-prefix bonus. Tracking the last applied bonus keeps the
+   * sync idempotent, so the +20 mana never stacks frame after frame.
+   */
+  private syncPlayerMaxMana(): number {
+    const player = this.state.player;
+    const previousMax = player.maxMana ?? PLAYER_BASE_MAX_MANA;
+    const baseMax = Math.max(
+      PLAYER_BASE_MAX_MANA,
+      previousMax - this.lastManaPrefixBonus,
+    );
+    const manaBonus = getAccessoryPrefixManaBonus(player);
+    this.lastManaPrefixBonus = manaBonus;
+    const nextMax = baseMax + manaBonus;
+    player.maxMana = nextMax;
+    if ((player.mana ?? nextMax) > nextMax) {
+      player.mana = nextMax;
+    }
+    return nextMax;
   }
 
   private respawnPlayer(): void {

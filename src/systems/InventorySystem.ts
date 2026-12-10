@@ -13,39 +13,83 @@ import type {
   InventorySlot,
   ItemCategory,
   ItemId,
+  ItemPrefixId,
   PlayerState,
   RecipeDef,
   StorageChestData,
   WorldData,
 } from '../types';
 import { getTile, setTile } from '../world/WorldGen';
+import {
+  getNearbyStations,
+  hasRequiredStation,
+  shouldAlchemyTableSaveIngredient,
+} from './CraftingStationSystem';
+import {
+  getAccessoryPrefixDefenseBonus,
+  isReforgeableItem,
+  maybeRollCraftedPrefix,
+} from './ReforgeSystem';
 
 type Inventory = PlayerState['inventory'];
 
-function cloneInventory(inventory: Inventory): Inventory {
+export function cloneInventory(inventory: Inventory): Inventory {
   return inventory.map((slot) =>
-    slot ? { itemId: slot.itemId, count: slot.count } : null,
+    slot
+      ? {
+          itemId: slot.itemId,
+          count: slot.count,
+          ...(slot.prefix !== undefined ? { prefix: slot.prefix } : {}),
+          ...(slot.favorited !== undefined ? { favorited: slot.favorited } : {}),
+        }
+      : null,
   );
 }
 
-function addToInventory(inventory: Inventory, itemId: ItemId, count: number): number {
+export function addToInventory(
+  inventory: Inventory,
+  itemId: ItemId,
+  count: number,
+  prefix?: ItemPrefixId,
+): number {
   if (!Number.isFinite(count) || count <= 0) {
     return 0;
   }
 
-  const maxStack = ITEMS[itemId].maxStack;
+  const maxStack = Math.max(1, ITEMS[itemId].maxStack);
   let remaining = Math.floor(count);
 
-  // Top up existing stacks first so the hotbar stays as compact as possible.
-  for (let index = 0; index < inventory.length && remaining > 0; index += 1) {
-    const slot = inventory[index];
-    if (!slot || slot.itemId !== itemId || slot.count >= maxStack) {
-      continue;
+  // Non-stackable prefixed gear is written one slot at a time. It must never
+  // merge with an un-prefixed copy, otherwise the modifier would be lost.
+  if (maxStack === 1 && prefix !== undefined) {
+    for (let index = 0; index < inventory.length && remaining > 0; index += 1) {
+      if (inventory[index]) {
+        continue;
+      }
+      inventory[index] = { itemId, count: 1, prefix };
+      remaining -= 1;
     }
-    const room = maxStack - slot.count;
-    const added = Math.min(room, remaining);
-    slot.count += added;
-    remaining -= added;
+    return remaining;
+  }
+
+  // Top up existing stacks first so the hotbar stays as compact as possible.
+  // Only plain stackable slots may merge; prefixed slots are protected.
+  if (maxStack > 1) {
+    for (let index = 0; index < inventory.length && remaining > 0; index += 1) {
+      const slot = inventory[index];
+      if (
+        !slot ||
+        slot.prefix !== undefined ||
+        slot.itemId !== itemId ||
+        slot.count >= maxStack
+      ) {
+        continue;
+      }
+      const room = maxStack - slot.count;
+      const added = Math.min(room, remaining);
+      slot.count += added;
+      remaining -= added;
+    }
   }
 
   // Then consume empty slots from the start of the inventory.
@@ -98,10 +142,16 @@ function removeFromInventory(inventory: Inventory, itemId: ItemId, count: number
 
 /**
  * Adds items to the player's inventory, stacking into existing slots before
- * filling empty ones. Returns the amount that could not be stored.
+ * filling empty ones. Returns the amount that could not be stored. Passing a
+ * `prefix` keeps non-stackable gear as a distinct, unmergeable slot.
  */
-export function addItem(player: PlayerState, itemId: ItemId, count: number): number {
-  return addToInventory(player.inventory, itemId, count);
+export function addItem(
+  player: PlayerState,
+  itemId: ItemId,
+  count: number,
+  prefix?: ItemPrefixId,
+): number {
+  return addToInventory(player.inventory, itemId, count, prefix);
 }
 
 /**
@@ -151,10 +201,18 @@ function compareBackpackSlots(a: InventorySlot, b: InventorySlot): number {
   return b.count - a.count;
 }
 
+function slotSignature(slot: InventorySlot | null): string {
+  if (!slot || slot.count <= 0) {
+    return '-';
+  }
+  return `${slot.itemId}:${slot.count}:${slot.prefix ?? ''}:${slot.favorited === true ? '1' : '0'}`;
+}
+
 /**
- * Tidies the backpack (slots 9..35) by merging duplicate stacks and sorting
- * by category, item id and stack size. Slots 0..8 (the hotbar) are untouched.
- * Returns whether anything actually changed.
+ * Tidies the backpack (slots 9..35) by merging duplicate un-prefixed stacks and
+ * sorting by category, item id and stack size. Favourited slots keep their
+ * exact position and contents, and every equipment prefix is preserved.
+ * Slots 0..8 (the hotbar) are untouched. Returns whether anything changed.
  */
 export function sortPlayerInventory(player: PlayerState): boolean {
   const inventory = player.inventory;
@@ -164,17 +222,29 @@ export function sortPlayerInventory(player: PlayerState): boolean {
   }
 
   const before: string[] = [];
+  const merged: InventorySlot[] = [];
   const totals = new Map<ItemId, number>();
   for (let index = HOTBAR_SIZE; index < end; index += 1) {
     const slot = inventory[index];
-    before.push(slot ? `${slot.itemId}:${slot.count}` : '-');
-    if (!slot || slot.count <= 0) {
+    before.push(slotSignature(slot));
+    if (!slot || slot.count <= 0 || slot.favorited === true) {
       continue;
     }
-    totals.set(slot.itemId, (totals.get(slot.itemId) ?? 0) + slot.count);
+
+    const maxStack = Math.max(1, ITEMS[slot.itemId].maxStack);
+    if (slot.prefix === undefined && maxStack > 1) {
+      totals.set(slot.itemId, (totals.get(slot.itemId) ?? 0) + slot.count);
+      continue;
+    }
+
+    // Preserve prefixed gear (and non-stackable equipment) as its own slot.
+    merged.push({
+      itemId: slot.itemId,
+      count: slot.count,
+      ...(slot.prefix !== undefined ? { prefix: slot.prefix } : {}),
+    });
   }
 
-  const merged: InventorySlot[] = [];
   for (const [itemId, total] of totals) {
     const maxStack = Math.max(1, ITEMS[itemId].maxStack);
     let remaining = Math.floor(total);
@@ -186,14 +256,18 @@ export function sortPlayerInventory(player: PlayerState): boolean {
   }
   merged.sort(compareBackpackSlots);
 
-  for (let offset = 0; offset < end - HOTBAR_SIZE; offset += 1) {
-    inventory[HOTBAR_SIZE + offset] = merged[offset] ?? null;
+  let cursor = 0;
+  for (let index = HOTBAR_SIZE; index < end; index += 1) {
+    if (inventory[index]?.favorited === true) {
+      continue;
+    }
+    inventory[index] = merged[cursor] ?? null;
+    cursor += 1;
   }
 
   const after: string[] = [];
   for (let index = HOTBAR_SIZE; index < end; index += 1) {
-    const slot = inventory[index];
-    after.push(slot ? `${slot.itemId}:${slot.count}` : '-');
+    after.push(slotSignature(inventory[index]));
   }
   return before.join('|') !== after.join('|');
 }
@@ -215,7 +289,7 @@ export function isNearWorkbench(world: WorldData, player: PlayerState): boolean 
 }
 
 /**
- * Checks ingredients, workbench proximity and whether the crafted result fits.
+ * Checks ingredients, station proximity and whether the crafted result fits.
  * The inventory is simulated on a copy so this function never mutates state.
  */
 export function canCraft(
@@ -223,7 +297,7 @@ export function canCraft(
   player: PlayerState,
   recipe: RecipeDef,
 ): boolean {
-  if (recipe.requiresWorkbench && !isNearWorkbench(world, player)) {
+  if (!hasRequiredStation(world, player, recipe)) {
     return false;
   }
 
@@ -237,20 +311,130 @@ export function canCraft(
   return addToInventory(simulated, recipe.result.itemId, recipe.result.count) === 0;
 }
 
+export interface CraftRecipeOptions {
+  rng?: () => number;
+  skipRandomPrefix?: boolean;
+}
+
+export interface CraftRecipeDetailedResult {
+  ok: boolean;
+  alchemySaved: boolean;
+  craftedPrefix?: ItemPrefixId;
+}
+
+interface IngredientDeduction {
+  itemId: ItemId;
+  count: number;
+}
+
+/**
+ * Applies the alchemy-table saving rule to the recipe's ingredient costs.
+ * When a saving roll succeeds, the first ingredient with more than one unit
+ * costs only half as much (rounded up on the saved side, at least one saved).
+ * Recipes whose ingredients are all single units skip the first one entirely.
+ */
+function computeIngredientDeductions(
+  recipe: RecipeDef,
+  alchemySaved: boolean,
+): IngredientDeduction[] {
+  const deductions: IngredientDeduction[] = recipe.ingredients.map((ingredient) => ({
+    itemId: ingredient.itemId,
+    count: Math.max(0, Math.floor(ingredient.count)),
+  }));
+
+  if (!alchemySaved) {
+    return deductions;
+  }
+
+  const stackableIndex = deductions.findIndex((ingredient) => ingredient.count > 1);
+  if (stackableIndex !== -1) {
+    const original = deductions[stackableIndex].count;
+    const saved = Math.max(1, Math.ceil(original / 2));
+    deductions[stackableIndex].count = Math.max(1, original - saved);
+  } else if (deductions.length > 0) {
+    deductions[0].count = 0;
+  }
+
+  return deductions;
+}
+
+/**
+ * Crafts a recipe and returns detailed information about the alchemy saving and
+ * any random prefix rolled for the freshly crafted equipment.
+ */
+export function craftRecipeDetailed(
+  world: WorldData,
+  player: PlayerState,
+  recipe: RecipeDef,
+  options?: CraftRecipeOptions,
+): CraftRecipeDetailedResult {
+  const rng = options?.rng ?? Math.random;
+  const stations = getNearbyStations(world, player);
+  if (!hasRequiredStation(world, player, recipe, stations)) {
+    return { ok: false, alchemySaved: false };
+  }
+
+  // Keep Terraria's crafting contract: the full recipe must be affordable.
+  // The alchemy table then refunds part of the cost during deduction.
+  const affordable = cloneInventory(player.inventory);
+  for (const ingredient of recipe.ingredients) {
+    if (!removeFromInventory(affordable, ingredient.itemId, ingredient.count)) {
+      return { ok: false, alchemySaved: false };
+    }
+  }
+
+  const alchemySaved = shouldAlchemyTableSaveIngredient(recipe, stations, rng);
+  const deductions = computeIngredientDeductions(recipe, alchemySaved);
+  const simulated = cloneInventory(player.inventory);
+
+  for (const deduction of deductions) {
+    if (
+      deduction.count > 0 &&
+      !removeFromInventory(simulated, deduction.itemId, deduction.count)
+    ) {
+      return { ok: false, alchemySaved: false };
+    }
+  }
+
+  const resultItem = ITEMS[recipe.result.itemId];
+  let craftedPrefix: ItemPrefixId | undefined;
+  if (
+    resultItem.maxStack === 1 &&
+    isReforgeableItem(recipe.result.itemId) &&
+    options?.skipRandomPrefix !== true
+  ) {
+    craftedPrefix = maybeRollCraftedPrefix(recipe.result.itemId, rng);
+  }
+
+  const leftover = addToInventory(
+    simulated,
+    recipe.result.itemId,
+    recipe.result.count,
+    craftedPrefix,
+  );
+  if (leftover !== 0) {
+    return { ok: false, alchemySaved: false };
+  }
+
+  // Commit the fully validated simulation atomically to the real inventory.
+  for (let index = 0; index < player.inventory.length; index += 1) {
+    player.inventory[index] = simulated[index] ?? null;
+  }
+
+  return {
+    ok: true,
+    alchemySaved,
+    ...(craftedPrefix !== undefined ? { craftedPrefix } : {}),
+  };
+}
+
 export function craftRecipe(
   world: WorldData,
   player: PlayerState,
   recipe: RecipeDef,
+  options?: CraftRecipeOptions,
 ): boolean {
-  if (!canCraft(world, player, recipe)) {
-    return false;
-  }
-
-  for (const ingredient of recipe.ingredients) {
-    removeItem(player, ingredient.itemId, ingredient.count);
-  }
-  const leftover = addItem(player, recipe.result.itemId, recipe.result.count);
-  return leftover === 0;
+  return craftRecipeDetailed(world, player, recipe, options).ok;
 }
 
 export function getPlayerDefense(player: PlayerState): number {
@@ -265,7 +449,13 @@ export function getPlayerDefense(player: PlayerState): number {
       accessoryDef += 3;
     }
   }
-  return armorDef + blessingDef + ironskinDef + accessoryDef;
+  return (
+    armorDef +
+    blessingDef +
+    ironskinDef +
+    accessoryDef +
+    getAccessoryPrefixDefenseBonus(player)
+  );
 }
 
 /**
@@ -353,11 +543,34 @@ export function hasAccessory(player: PlayerState, itemId: ItemId): boolean {
   return ensureAccessories(player).includes(itemId);
 }
 
+/**
+ * Ensures `player.accessoryPrefixes` has exactly one entry per accessory slot.
+ * Existing prefixes are preserved and missing entries become `null`.
+ */
+export function ensureAccessoryPrefixes(
+  player: PlayerState,
+): (ItemPrefixId | null)[] {
+  if (
+    player.accessoryPrefixes &&
+    player.accessoryPrefixes.length === ACCESSORY_SLOTS
+  ) {
+    return player.accessoryPrefixes;
+  }
+
+  const prefixes: (ItemPrefixId | null)[] = [];
+  for (let index = 0; index < ACCESSORY_SLOTS; index += 1) {
+    prefixes.push(player.accessoryPrefixes?.[index] ?? null);
+  }
+  player.accessoryPrefixes = prefixes;
+  return prefixes;
+}
+
 /** Simulates removing the selected item and returning `returned` in its place. */
 function canReturnAccessory(
   player: PlayerState,
   slotIndex: number,
   returned: ItemId,
+  returnedPrefix?: ItemPrefixId,
 ): boolean {
   const simulated = cloneInventory(player.inventory);
   const slot = simulated[slotIndex];
@@ -369,13 +582,14 @@ function canReturnAccessory(
   } else {
     simulated[slotIndex] = null;
   }
-  return addToInventory(simulated, returned, 1) === 0;
+  return addToInventory(simulated, returned, 1, returnedPrefix) === 0;
 }
 
 /**
  * Equips the accessory in `slotIndex`. Empty accessory slots are filled first;
  * when all three slots are occupied the first slot is swapped back into the
- * inventory. Equipping a duplicate accessory is rejected.
+ * inventory. Equipping a duplicate accessory is rejected. The accessory's
+ * prefix travels with it in both directions.
  */
 export function equipAccessory(player: PlayerState, slotIndex: number): boolean {
   if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= player.inventory.length) {
@@ -397,13 +611,24 @@ export function equipAccessory(player: PlayerState, slotIndex: number): boolean 
     return false;
   }
 
+  const prefixes = ensureAccessoryPrefixes(player);
+  const incomingPrefix = slot.prefix ?? null;
+
   const emptyIndex = accessories.indexOf(null);
   if (emptyIndex === -1) {
     const previous = accessories[0];
     if (previous === null) {
       return false;
     }
-    if (!canReturnAccessory(player, slotIndex, previous)) {
+    const previousPrefix = prefixes[0] ?? null;
+    if (
+      !canReturnAccessory(
+        player,
+        slotIndex,
+        previous,
+        previousPrefix ?? undefined,
+      )
+    ) {
       return false;
     }
 
@@ -413,15 +638,26 @@ export function equipAccessory(player: PlayerState, slotIndex: number): boolean 
       player.inventory[slotIndex] = null;
     }
     accessories[0] = itemId;
+    prefixes[0] = incomingPrefix;
 
-    const leftover = addItem(player, previous, 1);
+    const leftover = addItem(
+      player,
+      previous,
+      1,
+      previousPrefix ?? undefined,
+    );
     if (leftover > 0) {
       // Defensive rollback; canReturnAccessory makes this unreachable.
       accessories[0] = previous;
+      prefixes[0] = previousPrefix;
       if (player.inventory[slotIndex] === null) {
-        player.inventory[slotIndex] = { itemId, count: 1 };
+        player.inventory[slotIndex] = {
+          itemId,
+          count: 1,
+          ...(incomingPrefix !== null ? { prefix: incomingPrefix } : {}),
+        };
       } else {
-        addItem(player, itemId, 1);
+        addItem(player, itemId, 1, incomingPrefix ?? undefined);
       }
       return false;
     }
@@ -434,10 +670,11 @@ export function equipAccessory(player: PlayerState, slotIndex: number): boolean 
     player.inventory[slotIndex] = null;
   }
   accessories[emptyIndex] = itemId;
+  prefixes[emptyIndex] = incomingPrefix;
   return true;
 }
 
-/** Moves an equipped accessory back into the inventory when there is room. */
+/** Moves an equipped accessory and its prefix back into the inventory. */
 export function unequipAccessory(player: PlayerState, accIndex: number): boolean {
   if (!Number.isInteger(accIndex) || accIndex < 0 || accIndex >= ACCESSORY_SLOTS) {
     return false;
@@ -449,10 +686,13 @@ export function unequipAccessory(player: PlayerState, accIndex: number): boolean
     return false;
   }
 
-  if (addItem(player, itemId, 1) !== 0) {
+  const prefixes = ensureAccessoryPrefixes(player);
+  const prefix = prefixes[accIndex] ?? null;
+  if (addItem(player, itemId, 1, prefix ?? undefined) !== 0) {
     return false;
   }
   accessories[accIndex] = null;
+  prefixes[accIndex] = null;
   return true;
 }
 
@@ -517,8 +757,42 @@ export function openChestAt(
 }
 
 /**
+ * Flips the favourite lock on an occupied inventory slot and returns the new
+ * state. Empty or invalid slots return false.
+ */
+export function toggleSlotFavorite(player: PlayerState, slotIndex: number): boolean {
+  if (
+    !Number.isInteger(slotIndex) ||
+    slotIndex < 0 ||
+    slotIndex >= player.inventory.length
+  ) {
+    return false;
+  }
+
+  const slot = player.inventory[slotIndex];
+  if (!slot || slot.count <= 0) {
+    return false;
+  }
+
+  slot.favorited = slot.favorited !== true;
+  return slot.favorited;
+}
+
+export function isSlotFavorited(player: PlayerState, slotIndex: number): boolean {
+  if (
+    !Number.isInteger(slotIndex) ||
+    slotIndex < 0 ||
+    slotIndex >= player.inventory.length
+  ) {
+    return false;
+  }
+  return player.inventory[slotIndex]?.favorited === true;
+}
+
+/**
  * Moves the whole stack in `slotIndex` into the player's trash slot, replacing
- * whatever was there before. Returns false when the slot is invalid or empty.
+ * whatever was there before. Favourited stacks are protected from accidental
+ * deletion. Returns false when the slot is invalid, empty or locked.
  */
 export function trashInventorySlot(
   player: PlayerState,
@@ -533,11 +807,15 @@ export function trashInventorySlot(
   }
 
   const slot = player.inventory[slotIndex];
-  if (!slot || slot.count <= 0) {
+  if (!slot || slot.count <= 0 || slot.favorited === true) {
     return false;
   }
 
-  player.trashSlot = { itemId: slot.itemId, count: slot.count };
+  player.trashSlot = {
+    itemId: slot.itemId,
+    count: slot.count,
+    ...(slot.prefix !== undefined ? { prefix: slot.prefix } : {}),
+  };
   player.inventory[slotIndex] = null;
   return true;
 }
@@ -552,7 +830,12 @@ export function restoreTrashSlot(player: PlayerState): boolean {
     return false;
   }
 
-  const remaining = addItem(player, trashSlot.itemId, trashSlot.count);
+  const remaining = addItem(
+    player,
+    trashSlot.itemId,
+    trashSlot.count,
+    trashSlot.prefix,
+  );
   if (remaining === 0) {
     player.trashSlot = null;
     return true;
@@ -612,6 +895,12 @@ export function quickStackToNearbyChests(
   for (let invIndex = HOTBAR_SIZE; invIndex < end; invIndex += 1) {
     const slot = inventory[invIndex];
     if (!slot || slot.count <= 0) {
+      continue;
+    }
+
+    // Favourited stacks are locked in place. Prefixed gear is skipped as well
+    // so quick-stacking can never fold a modifier into a plain chest stack.
+    if (slot.favorited === true || slot.prefix !== undefined) {
       continue;
     }
 
@@ -765,7 +1054,12 @@ export function depositToChest(
     return false;
   }
 
-  const remaining = addToInventory(chest.slots, slot.itemId, slot.count);
+  const remaining = addToInventory(
+    chest.slots,
+    slot.itemId,
+    slot.count,
+    slot.prefix,
+  );
   if (remaining >= slot.count) {
     return false;
   }
@@ -800,7 +1094,12 @@ export function withdrawFromChest(
     return false;
   }
 
-  const remaining = addToInventory(player.inventory, slot.itemId, slot.count);
+  const remaining = addToInventory(
+    player.inventory,
+    slot.itemId,
+    slot.count,
+    slot.prefix,
+  );
   if (remaining >= slot.count) {
     return false;
   }
@@ -812,3 +1111,6 @@ export function withdrawFromChest(
   }
   return true;
 }
+
+/** Compatibility alias for the quick-stack action used by older call sites. */
+export const quickStackToStorageChest = quickStackToNearbyChests;

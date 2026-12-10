@@ -11,6 +11,7 @@ import type {
   InvasionKind,
   InventorySlot,
   ItemId,
+  ItemPrefixId,
   PlayerState,
   PylonBiome,
   RecipeDef,
@@ -27,8 +28,24 @@ import {
   countItem,
   findStorageChest,
   getPlayerDefense,
-  isNearWorkbench,
 } from '../systems/InventorySystem';
+import {
+  ORDERED_PLACEABLE_STATIONS,
+  STATION_META,
+  getNearbyStations,
+  getRecipeRequiredStation,
+  getStationSignature,
+  type NearbyStations,
+} from '../systems/CraftingStationSystem';
+import {
+  PREFIX_DEFS,
+  describePrefixBonuses,
+  formatPrefixedItemName,
+  isValidPrefixForItem,
+  listReforgeableSlots,
+  type PrefixDef,
+  type ReforgeableSlot,
+} from '../systems/ReforgeSystem';
 import { getWeatherLabel } from '../systems/WeatherSystem';
 import { getInvasionLabel } from '../systems/InvasionSystem';
 import { renderBossChecklistHtml } from './BossChecklist';
@@ -82,6 +99,9 @@ export interface HudActions {
   onTeleportPylon?: (biome: PylonBiome) => void;
   onHousingQuery?: () => void;
   onGuideNextTip?: () => void;
+  onReforgeSlot?: (slotIndex: number) => void;
+  onToggleFavorite?: (slotIndex: number) => void;
+  onToggleSmartCursor?: () => void;
 }
 
 const HUD_CSS = `
@@ -1636,6 +1656,356 @@ const HUD_CSS = `
   padding: 12px 14px 14px;
   overflow-y: auto;
 }
+.tr-tt-prefix {
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  background: rgba(8, 13, 24, 0.72);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.tr-tt-fav {
+  padding: 1px 5px;
+  border: 1px solid rgba(251, 191, 36, 0.72);
+  border-radius: 3px;
+  background: rgba(120, 86, 16, 0.32);
+  color: #fde047;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.18);
+}
+.tr-tt-prefix-bonus {
+  padding: 1px 5px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tr-tt-prefix-bonus.is-positive {
+  border-color: rgba(74, 222, 128, 0.42);
+  background: rgba(20, 83, 45, 0.34);
+  color: #86efac;
+}
+.tr-tt-prefix-bonus.is-negative {
+  border-color: rgba(148, 163, 184, 0.32);
+  background: rgba(51, 65, 85, 0.35);
+  color: #94a3b8;
+}
+.tr-slot.is-favorited {
+  border-color: #fbbf24;
+  background: rgba(87, 63, 12, 0.38);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.52), 0 0 9px rgba(251, 191, 36, 0.22);
+}
+.tr-slot.is-favorited:hover {
+  border-color: #fde047;
+  box-shadow: inset 0 0 0 1px rgba(253, 224, 71, 0.62), 0 0 11px rgba(251, 191, 36, 0.32);
+}
+.tr-slot-fav {
+  position: absolute;
+  top: 1px;
+  z-index: 2;
+  color: #fde047;
+  font-size: 9px;
+  line-height: 1;
+  text-shadow: 0 0 4px rgba(251, 191, 36, 0.85), 0 1px 1px #000;
+  pointer-events: none;
+}
+.tr-slot-fav.is-left { left: 2px; }
+.tr-slot-fav.is-right { right: 2px; }
+.tr-slot-prefix-dot {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  z-index: 2;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid rgba(2, 6, 23, 0.72);
+  box-shadow: 0 0 4px currentColor;
+  pointer-events: none;
+}
+.tr-accessory { position: relative; }
+.tr-accessory-prefix-dot {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  border: 1px solid rgba(2, 6, 23, 0.72);
+  box-shadow: 0 0 4px currentColor;
+  pointer-events: none;
+}
+.tr-fav-btn {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 5px;
+  background: rgba(69, 52, 13, 0.55);
+  color: #fde68a;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 100ms ease, border-color 100ms ease, color 100ms ease;
+}
+.tr-fav-btn:hover {
+  border-color: #fbbf24;
+  background: rgba(120, 86, 16, 0.62);
+  color: #fef9c3;
+}
+.tr-fav-btn.is-active {
+  border-color: #fde047;
+  background: rgba(161, 98, 7, 0.55);
+  color: #fffbeb;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.25);
+}
+.tr-trash-btn:disabled {
+  border-color: rgba(148, 163, 184, 0.22);
+  background: rgba(51, 65, 85, 0.42);
+  color: #64748b;
+  cursor: not-allowed;
+}
+.tr-station-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 7px;
+}
+.tr-station-badge {
+  padding: 2px 6px;
+  border: 1px solid rgba(100, 116, 139, 0.35);
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #64748b;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+.tr-station-badge.is-ready {
+  border-color: rgba(74, 222, 128, 0.48);
+  background: rgba(20, 83, 45, 0.32);
+  color: #86efac;
+  box-shadow: inset 0 1px 0 rgba(240, 253, 244, 0.08);
+}
+.tr-craft-search-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+}
+.tr-craft-search-icon {
+  flex: 0 0 auto;
+  color: #64748b;
+  font-size: 10px;
+}
+.tr-craft-search {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  border-radius: 4px;
+  background: rgba(4, 9, 18, 0.72);
+  color: #e2e8f0;
+  font-family: inherit;
+  font-size: 10px;
+  outline: none;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.tr-craft-search::placeholder { color: #475569; }
+.tr-craft-search:focus {
+  border-color: rgba(251, 191, 36, 0.64);
+  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.16), 0 0 10px rgba(251, 191, 36, 0.12);
+}
+.tr-craft-search-clear {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.7);
+  color: #94a3b8;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+.tr-craft-search-clear:hover { color: #fde68a; border-color: rgba(251, 191, 36, 0.5); }
+.tr-recipe-station {
+  padding: 1px 5px;
+  border: 1px solid rgba(148, 163, 184, 0.26);
+  border-radius: 3px;
+  background: rgba(15, 23, 42, 0.6);
+  color: #94a3b8;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tr-recipe-station.is-ready {
+  border-color: rgba(74, 222, 128, 0.42);
+  background: rgba(20, 83, 45, 0.3);
+  color: #86efac;
+}
+.tr-recipe-station.is-missing {
+  border-color: rgba(248, 113, 113, 0.36);
+  background: rgba(69, 21, 23, 0.4);
+  color: #fca5a5;
+}
+.tr-reforge-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 4px;
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  border-radius: 7px;
+  background:
+    radial-gradient(ellipse at top left, rgba(120, 86, 16, 0.3), transparent 62%),
+    linear-gradient(180deg, rgba(31, 23, 10, 0.96), rgba(12, 10, 6, 0.96));
+  box-shadow: inset 0 1px 0 rgba(253, 230, 138, 0.14), 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+.tr-reforge-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(251, 191, 36, 0.24);
+}
+.tr-reforge-title {
+  color: #fde68a;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-shadow: 0 0 12px rgba(251, 191, 36, 0.22);
+}
+.tr-reforge-sub { color: #a08a63; font-size: 9px; white-space: nowrap; }
+.tr-reforge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
+  gap: 5px;
+  max-height: 132px;
+  overflow-y: auto;
+}
+.tr-reforge-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 6px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 9px;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-reforge-card:hover { border-color: rgba(251, 191, 36, 0.6); background: rgba(48, 38, 14, 0.72); }
+.tr-reforge-card.is-selected {
+  border-color: #fbbf24;
+  background: rgba(120, 86, 16, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.32);
+}
+.tr-reforge-card-swatch {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 3px;
+  color: #fff7ed;
+  font-size: 8px;
+  font-weight: 700;
+}
+.tr-reforge-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tr-reforge-card-name {
+  overflow: hidden;
+  color: #e2e8f0;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tr-reforge-card-cost { color: #fbbf24; font-size: 8px; }
+.tr-reforge-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 8px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 5px;
+  background: rgba(4, 9, 18, 0.45);
+}
+.tr-reforge-name { flex: 1 1 150px; min-width: 0; font-size: 11px; font-weight: 800; }
+.tr-reforge-bonuses { display: flex; flex-wrap: wrap; gap: 3px 4px; }
+.tr-reforge-chip {
+  padding: 1px 5px;
+  border: 1px solid rgba(74, 222, 128, 0.38);
+  border-radius: 3px;
+  background: rgba(20, 83, 45, 0.32);
+  color: #86efac;
+  font-size: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tr-reforge-chip.is-negative {
+  border-color: rgba(148, 163, 184, 0.32);
+  background: rgba(51, 65, 85, 0.4);
+  color: #94a3b8;
+}
+.tr-reforge-price {
+  padding: 2px 7px;
+  border: 1px solid rgba(251, 191, 36, 0.46);
+  border-radius: 3px;
+  background: rgba(120, 86, 16, 0.26);
+  color: #fde047;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.tr-reforge-exec {
+  padding: 5px 11px;
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(161, 98, 7, 0.9), rgba(120, 53, 15, 0.92));
+  color: #fffbeb;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.55);
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.24), 0 2px 0 rgba(5, 8, 18, 0.5);
+}
+.tr-reforge-exec:hover { border-color: #fde047; background: linear-gradient(180deg, rgba(202, 138, 4, 0.95), rgba(146, 64, 14, 0.95)); }
+.tr-reforge-exec:disabled {
+  border-color: rgba(148, 163, 184, 0.24);
+  background: rgba(51, 65, 85, 0.42);
+  color: #64748b;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.tr-reforge-empty {
+  padding: 10px;
+  border: 1px dashed rgba(148, 163, 184, 0.24);
+  border-radius: 5px;
+  color: #64748b;
+  font-size: 10px;
+  text-align: center;
+}
+.tr-smart-cursor-capsule {
+  border-color: rgba(251, 191, 36, 0.72) !important;
+  background: linear-gradient(180deg, rgba(87, 63, 12, 0.94), rgba(31, 23, 10, 0.94)) !important;
+  color: #fde047 !important;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.2), inset 0 1px 0 rgba(254, 240, 138, 0.18) !important;
+}
 @media (max-width: 820px) {
   .tr-panel-body { grid-template-columns: 1fr; }
   .tr-left { border-right: 0; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
@@ -1832,6 +2202,18 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   dart_trap: '镖机',
   boulder: '巨石',
   explosives: '炸药',
+  pearlstone: '珠石',
+  pearlsand: '珠沙',
+  crystal_shard: '水晶',
+  pixie_dust: '妖尘',
+  unicorn_horn: '独角',
+  soul_of_light: '光魂',
+  crystal_storm: '晶暴',
+  rainbow_rod: '彩杖',
+  furnace: '熔炉',
+  iron_anvil: '铁砧',
+  mythril_anvil: '秘砧',
+  alchemy_table: '药台',
 };
 
 interface InvasionCapsuleTheme {
@@ -1923,6 +2305,26 @@ function itemAccent(itemId: ItemId): string {
   return item.accentColor ?? item.color;
 }
 
+function getPrefixDefForItem(
+  itemId: ItemId,
+  prefix: ItemPrefixId | undefined,
+): PrefixDef | null {
+  if (prefix === undefined || !isValidPrefixForItem(itemId, prefix)) {
+    return null;
+  }
+  return PREFIX_DEFS[prefix];
+}
+
+function prefixBonusChips(prefix: ItemPrefixId): string {
+  return describePrefixBonuses(prefix)
+    .map((line) => {
+      const tone = line.trim().startsWith('-') ? 'is-negative' : '';
+      const className = tone ? `tr-reforge-chip ${tone}` : 'tr-reforge-chip';
+      return `<span class="${className}">${escapeHtml(line)}</span>`;
+    })
+    .join('');
+}
+
 export class HudOverlay {
   private readonly actions: HudActions;
   private readonly root: HTMLDivElement;
@@ -1941,6 +2343,7 @@ export class HudOverlay {
   private readonly pylonButton: HTMLButtonElement;
   private readonly weatherButton: HTMLButtonElement;
   private readonly expertButton: HTMLButtonElement;
+  private readonly smartCursorButton: HTMLButtonElement;
   private readonly inventory: HTMLDivElement;
   private readonly inventoryContent: HTMLDivElement;
   private readonly checklist: HTMLDivElement;
@@ -1994,7 +2397,11 @@ export class HudOverlay {
   private lastToastText = '';
   private lastVictoryShown: boolean | null = null;
   private lastVictorySignature = '';
+  private lastSmartCursor: boolean | null = null;
   private activeCraftTab: CraftFilterTab = 'all';
+  private craftSearchQuery = '';
+  private selectedReforgeSlot: number | null = null;
+  private lastSyncedState: GameState | null = null;
   private tooltipKey = '';
 
   constructor(actions: HudActions) {
@@ -2030,6 +2437,12 @@ export class HudOverlay {
     const housingButton = this.createToolbarButton('查房', 'housing-query');
     housingButton.title = '检测当前房屋是否合格并查询 NPC 入住条件 (H)';
     housingButton.addEventListener('click', () => this.actions.onHousingQuery?.());
+    this.smartCursorButton = this.createToolbarButton('光标', 'smart-cursor');
+    this.smartCursorButton.setAttribute('data-smart-cursor', '1');
+    this.smartCursorButton.title = '切换智能光标 (Ctrl)：自动挖矿/铺路';
+    this.smartCursorButton.addEventListener('click', () =>
+      this.actions.onToggleSmartCursor?.(),
+    );
 
     this.menuPopover = document.createElement('div');
     this.menuPopover.className = 'tr-menu-popover';
@@ -2092,6 +2505,7 @@ export class HudOverlay {
       this.checklistButton,
       this.pylonButton,
       housingButton,
+      this.smartCursorButton,
       this.menuButton,
     );
     this.toolbar.append(quickGroup, this.menuPopover);
@@ -2109,6 +2523,7 @@ export class HudOverlay {
     this.inventory.hidden = true;
     this.inventory.addEventListener('click', this.handleInventoryClick);
     this.inventory.addEventListener('contextmenu', this.handleInventoryContextMenu);
+    this.inventory.addEventListener('input', this.handleInventoryInput);
 
     const panel = document.createElement('div');
     panel.className = 'tr-panel';
@@ -2445,6 +2860,13 @@ export class HudOverlay {
     currentTrack: BgmTrackId | null = null,
   ): void {
     const player = state.player;
+    this.lastSyncedState = state;
+    const smartCursor = state.smartCursorEnabled === true;
+    if (this.lastSmartCursor !== smartCursor) {
+      this.lastSmartCursor = smartCursor;
+      this.smartCursorButton.textContent = smartCursor ? '✦ 智能' : '光标';
+      this.smartCursorButton.classList.toggle('is-active', smartCursor);
+    }
     if (this.lastMuted !== muted) {
       this.lastMuted = muted;
       this.muteButton.textContent = muted ? '音效 关' : '音效 开';
@@ -2513,6 +2935,7 @@ export class HudOverlay {
       minionCount,
       minionCap,
       expertMode ? 'expert' : 'classic',
+      smartCursor ? 'smart-cursor' : 'normal-cursor',
       campfireActive ? 'campfire' : 'no-campfire',
       ironskinSec,
       swiftnessSec,
@@ -2621,6 +3044,11 @@ export class HudOverlay {
           '<div class="tr-mount-badge" style="border-color:rgba(192,132,252,0.72);background:rgba(46,16,101,0.92);color:#f3e8ff">👑 专家模式 · Boss 掉宝藏袋</div>',
         );
       }
+      if (smartCursor) {
+        capsules.push(
+          '<div class="tr-mount-badge tr-smart-cursor-capsule">✦ 智能光标已开启 (Ctrl)</div>',
+        );
+      }
       if (campfireActive) {
         capsules.push(
           '<div class="tr-mount-badge" style="border-color:rgba(251,146,60,0.7);background:rgba(67,20,7,0.9);color:#fed7aa">🔥 温馨之火 (+2/s 回血)</div>',
@@ -2685,11 +3113,30 @@ export class HudOverlay {
     }
 
     if (state.inventoryOpen) {
-      const nearWorkbench = isNearWorkbench(state.world, state.player);
-      const signature = this.inventorySignature(state, nearWorkbench);
+      const signature = this.inventorySignature(state);
       if (signature !== this.lastInventorySignature) {
         this.lastInventorySignature = signature;
-        this.inventoryContent.innerHTML = this.renderInventory(state, nearWorkbench);
+        const activeElement = document.activeElement;
+        const focusedSearch =
+          activeElement instanceof HTMLInputElement &&
+          activeElement.classList.contains('tr-craft-search')
+            ? activeElement
+            : null;
+        const selectionStart = focusedSearch?.selectionStart ?? null;
+        const selectionEnd = focusedSearch?.selectionEnd ?? null;
+        this.inventoryContent.innerHTML = this.renderInventory(state);
+        if (focusedSearch !== null) {
+          const nextInput =
+            this.inventoryContent.querySelector<HTMLInputElement>(
+              '.tr-craft-search',
+            );
+          if (nextInput) {
+            nextInput.focus({ preventScroll: true });
+            if (selectionStart !== null && selectionEnd !== null) {
+              nextInput.setSelectionRange(selectionStart, selectionEnd);
+            }
+          }
+        }
         this.hideTooltip();
       }
     }
@@ -2792,7 +3239,23 @@ export class HudOverlay {
     const shopOpen = state.shopOpen === true;
     const shopNpc = state.activeShopNpc ?? 'merchant';
     const coins = state.player.coins ?? 0;
-    const shopSignature = `${shopOpen ? 'open' : 'closed'}|${shopNpc}|${coins}`;
+    if (shopOpen && shopNpc === 'goblin_tinkerer') {
+      this.resolveReforgeSlots(state.player);
+    }
+    const reforgeInventorySummary = state.player.inventory
+      .map((slot) =>
+        slot
+          ? `${slot.itemId}:${slot.count}:${slot.prefix ?? ''}:${slot.favorited === true ? '1' : '0'}`
+          : '-',
+      )
+      .join(',');
+    const shopSignature = [
+      shopOpen ? 'open' : 'closed',
+      shopNpc,
+      coins,
+      this.selectedReforgeSlot ?? '-',
+      reforgeInventorySummary,
+    ].join('|');
     if (shopSignature !== this.lastShopSignature) {
       this.lastShopSignature = shopSignature;
       this.shop.hidden = !shopOpen;
@@ -3017,7 +3480,7 @@ export class HudOverlay {
               : twinsVictory
                 ? '你获得了神圣锭与飞翔之魂，可锻造传奇断钢圣剑与天使之翼！'
                 : wallVictory
-                  ? '古老的光明与黑暗之魂已释放 — 地下涌现出秘银与精金矿脉！'
+                  ? '古老的光明与黑暗之魂已释放！神圣之地与地下腐化呈 V 字席卷世界 — 地下涌现出秘银与精金矿脉！'
                   : kingVictory
                     ? '你获得了史莱姆鞍与皇家凝胶，史莱姆雨已停歇'
                     : wormVictory
@@ -3058,6 +3521,7 @@ export class HudOverlay {
     document.removeEventListener('keydown', this.handleDocumentKeyDown, true);
     this.inventory.removeEventListener('click', this.handleInventoryClick);
     this.inventory.removeEventListener('contextmenu', this.handleInventoryContextMenu);
+    this.inventory.removeEventListener('input', this.handleInventoryInput);
     this.checklist.removeEventListener('click', this.handleChecklistClick);
     this.pylonOverlayEl.removeEventListener('click', this.handlePylonClick);
     this.shop.removeEventListener('click', this.handleShopClick);
@@ -3296,10 +3760,21 @@ export class HudOverlay {
         ? parsedCount
         : undefined;
     const hint = el.dataset.ttHint;
-    const key = `${itemId}|${count ?? ''}|${hint ?? ''}`;
+    let prefix: ItemPrefixId | undefined;
+    const rawPrefix = el.dataset.ttPrefix;
+    if (rawPrefix !== undefined && isValidPrefixForItem(itemId, rawPrefix)) {
+      prefix = rawPrefix;
+    }
+    const favorited = el.dataset.ttFav === '1';
+    const key = `${itemId}|${count ?? ''}|${hint ?? ''}|${prefix ?? ''}|${favorited ? '1' : '0'}`;
     if (key !== this.tooltipKey) {
       this.tooltipKey = key;
-      this.tooltipEl.innerHTML = renderItemTooltipHtml(itemId, count, hint);
+      this.tooltipEl.innerHTML = renderItemTooltipHtml(
+        itemId,
+        count,
+        hint,
+        { prefix, favorited },
+      );
     }
     this.tooltipEl.hidden = false;
     this.positionTooltip(clientX, clientY);
@@ -3375,6 +3850,14 @@ export class HudOverlay {
       }
       return;
     }
+    const favoriteSelected = target.closest<HTMLElement>('[data-fav-selected]');
+    if (favoriteSelected) {
+      const index = Number(favoriteSelected.dataset.favSelected);
+      if (Number.isInteger(index) && index >= 0) {
+        this.actions.onToggleFavorite?.(index);
+      }
+      return;
+    }
     const trashSelected = target.closest<HTMLElement>('[data-trash-selected]');
     if (trashSelected) {
       const index = Number(trashSelected.dataset.trashSelected);
@@ -3387,12 +3870,23 @@ export class HudOverlay {
       this.actions.onRestoreTrash();
       return;
     }
+    if (target.closest<HTMLElement>('[data-craft-search-clear]')) {
+      this.craftSearchQuery = '';
+      const searchInput =
+        this.inventoryContent.querySelector<HTMLInputElement>('.tr-craft-search');
+      if (searchInput) {
+        searchInput.value = '';
+        searchInput.focus({ preventScroll: true });
+      }
+      this.refreshCraftPanel();
+      return;
+    }
     const craftTab = target.closest<HTMLElement>('[data-craft-tab]');
     if (craftTab) {
       const tabId = craftTab.dataset.craftTab as CraftFilterTab | undefined;
       if (tabId && CRAFT_FILTER_TABS.some((tab) => tab.id === tabId)) {
         this.activeCraftTab = tabId;
-        this.lastInventorySignature = '';
+        this.refreshCraftPanel();
         this.hideTooltip();
       }
       return;
@@ -3401,7 +3895,9 @@ export class HudOverlay {
     if (slotButton) {
       const index = Number(slotButton.dataset.slot);
       if (Number.isInteger(index) && index >= 0) {
-        if (event.shiftKey) {
+        if (event.altKey) {
+          this.actions.onToggleFavorite?.(index);
+        } else if (event.shiftKey) {
           this.actions.onTrashSlot(index);
         } else {
           this.actions.onSlotClick(index);
@@ -3434,6 +3930,23 @@ export class HudOverlay {
     }
   };
 
+  /**
+   * Live search input handler. It deliberately never rebuilds the whole
+   * inventory panel: only the tab strip and recipe list are replaced so the
+   * focused `<input>` keeps both focus and caret while typing Chinese or pinyin.
+   */
+  private readonly handleInventoryInput = (event: Event): void => {
+    const target = event.target;
+    if (
+      !(target instanceof HTMLInputElement) ||
+      !target.classList.contains('tr-craft-search')
+    ) {
+      return;
+    }
+    this.craftSearchQuery = target.value;
+    this.refreshCraftPanel();
+  };
+
   private readonly handleShopClick = (event: MouseEvent): void => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) {
@@ -3441,6 +3954,24 @@ export class HudOverlay {
     }
     if (target === this.shop) {
       this.actions.onCloseShop();
+      return;
+    }
+    const reforgeSelect = target.closest<HTMLElement>('[data-reforge-select]');
+    if (reforgeSelect) {
+      const slotIndex = Number(reforgeSelect.dataset.reforgeSelect);
+      if (Number.isInteger(slotIndex) && slotIndex >= 0) {
+        this.selectedReforgeSlot = slotIndex;
+        this.refreshShopPanel();
+      }
+      return;
+    }
+    const reforgeExec = target.closest<HTMLElement>('[data-reforge-exec]');
+    if (reforgeExec) {
+      const slotIndex = Number(reforgeExec.dataset.reforgeExec);
+      if (Number.isInteger(slotIndex) && slotIndex >= 0) {
+        this.actions.onReforgeSlot?.(slotIndex);
+        this.refreshShopPanel();
+      }
       return;
     }
     const buyButton = target.closest<HTMLElement>('[data-offer]');
@@ -3478,10 +4009,33 @@ export class HudOverlay {
     }
   };
 
+  private resolveReforgeSlots(player: PlayerState): ReforgeableSlot[] {
+    const slots = listReforgeableSlots(player);
+    const current = this.selectedReforgeSlot;
+    if (current === null || !slots.some((slot) => slot.slotIndex === current)) {
+      const preferred =
+        slots.find((slot) => slot.slotIndex === player.selectedSlot) ??
+        slots[0] ??
+        null;
+      this.selectedReforgeSlot = preferred ? preferred.slotIndex : null;
+    }
+    return slots;
+  }
+
+  private refreshShopPanel(): void {
+    const state = this.lastSyncedState;
+    if (!state || state.shopOpen !== true) {
+      return;
+    }
+    this.shopBody.innerHTML = this.renderShop(state);
+    this.shopCoins.textContent = `金币 ${state.player.coins ?? 0}`;
+    this.lastShopSignature = '';
+  }
+
   private renderShop(state: GameState): string {
     const coins = state.player.coins ?? 0;
     const offers = getShopOffersForNpc(state.activeShopNpc);
-    return offers.map((offer) => {
+    const offersHtml = offers.map((offer) => {
       const item = ITEMS[offer.itemId];
       const affordable = coins >= offer.price;
       const accent = itemAccent(offer.itemId);
@@ -3496,33 +4050,185 @@ export class HudOverlay {
         <button type="button" class="tr-shop-buy" data-offer="${escapeHtml(offer.id)}" ${affordable ? '' : 'disabled'}>购买</button>
       </div>`;
     }).join('');
+    if (state.activeShopNpc === 'goblin_tinkerer') {
+      return `${this.renderReforgePanel(state)}${offersHtml}`;
+    }
+    return offersHtml;
   }
 
-  private inventorySignature(state: GameState, nearWorkbench: boolean): string {
+  private renderReforgePanel(state: GameState): string {
     const player = state.player;
+    const coins = player.coins ?? 0;
+    const slots = this.resolveReforgeSlots(player);
+    const selected =
+      slots.find((slot) => slot.slotIndex === this.selectedReforgeSlot) ?? null;
+    const cards = slots
+      .map((slot) => {
+        const item = ITEMS[slot.itemId];
+        const prefixDef = getPrefixDefForItem(slot.itemId, slot.prefix);
+        const displayName = formatPrefixedItemName(slot.itemId, slot.prefix);
+        const selectedClass =
+          selected?.slotIndex === slot.slotIndex ? ' is-selected' : '';
+        const nameStyle = prefixDef ? ` style="color:${prefixDef.color}"` : '';
+        return `<button type="button" class="tr-reforge-card${selectedClass}" data-reforge-select="${slot.slotIndex}" data-tt-item="${escapeHtml(slot.itemId)}" data-tt-count="1" data-tt-prefix="${escapeHtml(slot.prefix ?? '')}" data-tt-hint="点击选中该装备 · 重铸费用 金币 ${slot.cost}">
+          <span class="tr-reforge-card-swatch" style="background:linear-gradient(145deg, ${item.color}, ${itemAccent(slot.itemId)})">${escapeHtml(SLOT_SHORT_NAMES[slot.itemId])}</span>
+          <span class="tr-reforge-card-main">
+            <span class="tr-reforge-card-name"${nameStyle}>${escapeHtml(displayName)}</span>
+            <span class="tr-reforge-card-cost">金币 ${slot.cost}</span>
+          </span>
+        </button>`;
+      })
+      .join('');
+    const cardsMarkup =
+      cards.length > 0
+        ? `<div class="tr-reforge-grid">${cards}</div>`
+        : '<div class="tr-reforge-empty">背包里暂无可重铸的武器 / 工具 / 饰品。</div>';
+
+    if (selected === null) {
+      return `<section class="tr-reforge-box">
+        <div class="tr-reforge-head">
+          <span class="tr-reforge-title">🔨 哥布林重铸工坊 · REFORGE</span>
+          <span class="tr-reforge-sub">GOBLIN TINKERER</span>
+        </div>
+        ${cardsMarkup}
+      </section>`;
+    }
+
+    const item = ITEMS[selected.itemId];
+    const prefixDef = getPrefixDefForItem(selected.itemId, selected.prefix);
+    const displayName =
+      prefixDef !== null && selected.prefix !== undefined
+        ? formatPrefixedItemName(selected.itemId, selected.prefix)
+        : `${item.name} · 无词缀`;
+    const nameColor = prefixDef?.color ?? '#e2e8f0';
+    const bonuses =
+      prefixDef !== null && selected.prefix !== undefined
+        ? prefixBonusChips(selected.prefix)
+        : '<span class="tr-reforge-chip is-negative">无词缀加成</span>';
+    const affordable = coins >= selected.cost;
+    const disabled = affordable ? '' : 'disabled';
+    const execTitle = affordable
+      ? `花费 ${selected.cost} 金币随机重铸「${item.name}」的词缀`
+      : `金币不足：需要 ${selected.cost}，当前 ${coins}`;
+
+    return `<section class="tr-reforge-box">
+  <div class="tr-reforge-head">
+    <span class="tr-reforge-title">🔨 哥布林重铸工坊 · REFORGE</span>
+    <span class="tr-reforge-sub">金币 ${coins} · 可重铸 ${slots.length} 件</span>
+  </div>
+  ${cardsMarkup}
+  <div class="tr-reforge-detail">
+    <span class="tr-reforge-name" style="color:${nameColor}">${escapeHtml(displayName)}</span>
+    <span class="tr-reforge-bonuses">${bonuses}</span>
+    <span class="tr-reforge-price">金币 ${selected.cost}</span>
+    <button type="button" class="tr-reforge-exec" data-reforge-exec="${selected.slotIndex}" title="${escapeHtml(execTitle)}" ${disabled}>🔨 立即重铸</button>
+  </div>
+</section>`;
+  }
+
+  private inventorySignature(state: GameState): string {
+    const player = state.player;
+    const stations = getNearbyStations(state.world, player);
     const slots = player.inventory
-      .map((slot) => (slot ? `${slot.itemId}:${slot.count}` : '-'))
+      .map((slot) =>
+        slot
+          ? `${slot.itemId}:${slot.count}:${slot.prefix ?? ''}:${slot.favorited === true ? '1' : '0'}`
+          : '-',
+      )
       .join(',');
     const accessories = (player.accessories ?? [])
       .map((itemId) => itemId ?? '-')
       .join(',');
+    const accessoryPrefixes = (player.accessoryPrefixes ?? [])
+      .map((prefix) => prefix ?? '-')
+      .join(',');
     const trash = player.trashSlot
-      ? `${player.trashSlot.itemId}:${player.trashSlot.count}`
+      ? `${player.trashSlot.itemId}:${player.trashSlot.count}:${player.trashSlot.prefix ?? ''}`
       : '-';
     return [
       player.selectedSlot,
       player.equippedArmor ?? 'none',
       accessories,
+      accessoryPrefixes,
       getPlayerDefense(player),
-      nearWorkbench ? 'bench' : 'nobench',
+      getStationSignature(stations),
       slots,
       trash,
-      this.activeCraftTab,
     ].join('|');
   }
 
-  private renderInventory(state: GameState, nearWorkbench: boolean): string {
+  private renderCraftTabsHtml(state: GameState): string {
+    let craftableCount = 0;
+    for (const recipe of RECIPES) {
+      if (canCraft(state.world, state.player, recipe)) {
+        craftableCount += 1;
+      }
+    }
+    return CRAFT_FILTER_TABS.map((tab) => {
+      const label =
+        tab.id === 'craftable' ? `可合成 (${craftableCount})` : tab.label;
+      const active = tab.id === this.activeCraftTab ? ' is-active' : '';
+      return `<button type="button" class="tr-craft-tab${active}" data-craft-tab="${tab.id}">${escapeHtml(label)}</button>`;
+    }).join('');
+  }
+
+  private renderRecipeListHtml(
+    state: GameState,
+    stations: NearbyStations,
+  ): string {
     const player = state.player;
+    const visibleRecipes = RECIPES.filter((recipe) =>
+      matchesCraftFilter(
+        recipe,
+        this.activeCraftTab,
+        canCraft(state.world, player, recipe),
+        this.craftSearchQuery,
+      ),
+    );
+    if (visibleRecipes.length === 0) {
+      const query = this.craftSearchQuery.trim();
+      const emptyText =
+        query.length > 0
+          ? `没有匹配「${escapeHtml(query)}」的配方`
+          : '当前分类暂无可合成配方';
+      return `<div class="tr-craft-empty">${emptyText}</div>`;
+    }
+    return visibleRecipes
+      .map((recipe) => this.renderRecipe(state, recipe, stations))
+      .join('');
+  }
+
+  private renderStationBar(stations: NearbyStations): string {
+    const badges = ORDERED_PLACEABLE_STATIONS.map((kind) => {
+      const meta = STATION_META[kind];
+      const ready = stations[kind];
+      const readyClass = ready ? ' is-ready' : '';
+      const hint = ready ? `${meta.name}已就绪` : `未靠近${meta.name}`;
+      return `<span class="tr-station-badge${readyClass}" data-station="${kind}" title="${escapeHtml(hint)}">${meta.icon} ${escapeHtml(meta.name)}</span>`;
+    }).join('');
+    return `<div class="tr-station-bar">${badges}</div>`;
+  }
+
+  /** Replaces only the tab strip and recipe list while the search stays focused. */
+  private refreshCraftPanel(): void {
+    const state = this.lastSyncedState;
+    if (!state) {
+      return;
+    }
+    const stations = getNearbyStations(state.world, state.player);
+    const tabsEl = this.inventoryContent.querySelector<HTMLElement>('.tr-craft-tabs');
+    if (tabsEl) {
+      tabsEl.innerHTML = this.renderCraftTabsHtml(state);
+    }
+    const listEl = this.inventoryContent.querySelector<HTMLElement>('.tr-recipe-list');
+    if (listEl) {
+      listEl.innerHTML = this.renderRecipeListHtml(state, stations);
+    }
+  }
+
+  private renderInventory(state: GameState): string {
+    const player = state.player;
+    const stations = getNearbyStations(state.world, player);
     const defense = getPlayerDefense(player);
     const armorName = player.equippedArmor ? ITEMS[player.equippedArmor].name : '未穿戴护甲';
     const armorColor = player.equippedArmor
@@ -3543,43 +4249,27 @@ export class HudOverlay {
     for (let index = 0; index < ACCESSORY_SLOTS; index += 1) {
       accessorySlots.push(this.renderAccessory(player, index));
     }
-    let craftableCount = 0;
-    const visibleRecipes: RecipeDef[] = [];
-    for (const recipe of RECIPES) {
-      const craftable = canCraft(state.world, player, recipe);
-      if (craftable) {
-        craftableCount += 1;
-      }
-      if (matchesCraftFilter(recipe, this.activeCraftTab, craftable)) {
-        visibleRecipes.push(recipe);
-      }
-    }
-    const recipes = visibleRecipes
-      .map((recipe) => this.renderRecipe(state, recipe, nearWorkbench))
-      .join('');
-    const recipeListMarkup =
-      recipes.length > 0
-        ? recipes
-        : '<div class="tr-craft-empty">当前分类暂无可合成配方</div>';
-    const craftTabs = CRAFT_FILTER_TABS.map((tab) => {
-      const label =
-        tab.id === 'craftable' ? `可合成 (${craftableCount})` : tab.label;
-      const active = tab.id === this.activeCraftTab ? ' is-active' : '';
-      return `<button type="button" class="tr-craft-tab${active}" data-craft-tab="${tab.id}">${escapeHtml(label)}</button>`;
-    }).join('');
+    const readyStationCount = ORDERED_PLACEABLE_STATIONS.filter(
+      (kind) => stations[kind],
+    ).length;
+    const craftTabs = this.renderCraftTabsHtml(state);
+    const recipeListMarkup = this.renderRecipeListHtml(state, stations);
+    const stationBar = this.renderStationBar(stations);
 
-    const workbenchClass = nearWorkbench ? 'tr-workbench is-ready' : 'tr-workbench';
-    const workbenchText = nearWorkbench ? '工作台就绪' : '需靠近工作台';
     const trash = player.trashSlot ?? null;
     let trashMarkup: string;
     if (trash) {
       const trashItem = ITEMS[trash.itemId];
       const trashShort = SLOT_SHORT_NAMES[trash.itemId];
       const trashAccent = itemAccent(trash.itemId);
-      trashMarkup = `<button type="button" class="tr-trash-slot is-filled" data-trash="1" data-tt-item="${escapeHtml(trash.itemId)}" data-tt-count="${trash.count}" data-tt-hint="垃圾桶暂存 · 点击取回">
+      const trashPrefixDef = getPrefixDefForItem(trash.itemId, trash.prefix);
+      const trashName = trashPrefixDef
+        ? formatPrefixedItemName(trash.itemId, trash.prefix)
+        : trashItem.name;
+      trashMarkup = `<button type="button" class="tr-trash-slot is-filled" data-trash="1" data-tt-item="${escapeHtml(trash.itemId)}" data-tt-count="${trash.count}" data-tt-prefix="${escapeHtml(trash.prefix ?? '')}" data-tt-hint="垃圾桶暂存 · 点击取回">
         <span class="tr-trash-swatch" style="background:linear-gradient(145deg, ${trashItem.color}, ${trashAccent})">${escapeHtml(trashShort)}</span>
         <span class="tr-trash-main">
-          <span class="tr-trash-title">${escapeHtml(trashItem.name)} ×${trash.count}</span>
+          <span class="tr-trash-title">${escapeHtml(trashName)} ×${trash.count}</span>
           <span class="tr-trash-hint">点击取回</span>
         </span>
       </button>`;
@@ -3588,6 +4278,30 @@ export class HudOverlay {
         <span class="tr-trash-empty">🗑 垃圾桶（Shift+点槽秒扔）</span>
       </button>`;
     }
+
+    const selectedSlot = player.inventory[player.selectedSlot] ?? null;
+    const selectedFavorited = selectedSlot?.favorited === true;
+    const selectedTrashDisabled = selectedFavorited ? ' disabled' : '';
+    const selectedTrashTitle = selectedFavorited
+      ? '该快捷栏物品已收藏锁定，取消收藏后才能丢弃'
+      : '把当前选中的快捷栏物品丢进垃圾桶';
+    const favoriteButtonClass = selectedFavorited
+      ? 'tr-fav-btn is-active'
+      : 'tr-fav-btn';
+    const favoriteButtonLabel = selectedFavorited ? '★ 取消收藏' : '★ 收藏选中';
+    const favoriteButtonTitle = selectedSlot
+      ? selectedFavorited
+        ? '解锁当前选中快捷栏物品，允许丢弃/堆叠'
+        : '锁定当前选中快捷栏物品，防止误丢'
+      : '当前快捷栏槽位为空，无法收藏';
+    const searchClearButton =
+      this.craftSearchQuery.length > 0
+        ? '<button type="button" class="tr-craft-search-clear" data-craft-search-clear="1" title="清空搜索">×</button>'
+        : '';
+    const workbenchClass =
+      readyStationCount === ORDERED_PLACEABLE_STATIONS.length
+        ? 'tr-workbench is-ready'
+        : 'tr-workbench';
 
     return `
       <section class="tr-left">
@@ -3607,17 +4321,24 @@ export class HudOverlay {
           ${backpackSlots.join('')}
         </div>
         <div class="tr-trash-row">
-          <button type="button" class="tr-trash-btn" data-trash-selected="${player.selectedSlot}" title="把当前选中的快捷栏物品丢进垃圾桶">🗑 丢弃选中</button>
+          <button type="button" class="tr-trash-btn" data-trash-selected="${player.selectedSlot}" title="${escapeHtml(selectedTrashTitle)}"${selectedTrashDisabled}>🗑 丢弃选中</button>
+          <button type="button" class="${favoriteButtonClass}" data-fav-selected="${player.selectedSlot}" title="${escapeHtml(favoriteButtonTitle)}">${favoriteButtonLabel}</button>
           ${trashMarkup}
         </div>
         <div class="tr-inv-hint">
-          第 1 行为<b>快捷栏 1-9</b>。点击槽位：盔甲直接穿戴，饰品装入上方 3 格饰品栏，回复品直接使用，其余与当前选中快捷栏交换。<b>右键任意槽位</b>可快速装备/使用，<b>Shift + 点击</b>可秒扔进垃圾桶，点击垃圾桶可取回。
+          第 1 行为<b>快捷栏 1-9</b>。点击槽位：盔甲直接穿戴，饰品装入上方 3 格饰品栏，回复品直接使用，其余与当前选中快捷栏交换。<b>右键任意槽位</b>可快速装备/使用，<b>Shift + 点击</b>可秒扔进垃圾桶，<b>Alt+点击可收藏锁定（防误丢）</b>，点击垃圾桶可取回。
         </div>
       </section>
       <section class="tr-right">
         <div class="tr-craft-head">
           <div class="tr-craft-title">合成配方</div>
-          <div class="${workbenchClass}">${workbenchText}</div>
+          <div class="${workbenchClass}">制作站 ${readyStationCount}/${ORDERED_PLACEABLE_STATIONS.length}</div>
+        </div>
+        ${stationBar}
+        <div class="tr-craft-search-row">
+          <span class="tr-craft-search-icon">🔍</span>
+          <input type="search" class="tr-craft-search" value="${escapeHtml(this.craftSearchQuery)}" placeholder="搜索配方 / 材料 / 制作站…" data-craft-search="1" autocomplete="off" spellcheck="false" aria-label="搜索配方" />
+          ${searchClearButton}
         </div>
         <div class="tr-craft-tabs">${craftTabs}</div>
         <div class="tr-recipe-list">${recipeListMarkup}</div>
@@ -3744,10 +4465,12 @@ export class HudOverlay {
   private renderSlot(player: PlayerState, index: number, hotbar: boolean): string {
     const slot = player.inventory[index] ?? null;
     const selected = hotbar && player.selectedSlot === index;
+    const favorited = slot?.favorited === true;
     const classes = [
       'tr-slot',
       hotbar ? 'is-hotbar' : '',
       selected ? 'is-selected' : '',
+      favorited ? 'is-favorited' : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -3756,15 +4479,26 @@ export class HudOverlay {
       return `<button type="button" class="${classes}" data-slot="${index}" title="空槽位">${key}<span class="tr-slot-empty">·</span></button>`;
     }
     const item = ITEMS[slot.itemId];
-    const label = slotLabel(slot);
+    const prefixDef = getPrefixDefForItem(slot.itemId, slot.prefix);
+    const label = prefixDef
+      ? formatPrefixedItemName(slot.itemId, slot.prefix)
+      : slotLabel(slot);
     const color = item.color;
     const accent = itemAccent(slot.itemId);
     const shortName = SLOT_SHORT_NAMES[slot.itemId];
     const iconClass = shortName.length > 2 ? 'tr-slot-icon is-long' : 'tr-slot-icon';
     const count = slot.count > 1 ? `<span class="tr-slot-count">${slot.count}</span>` : '';
-    return `<button type="button" class="${classes}" data-slot="${index}" data-tt-item="${escapeHtml(slot.itemId)}" data-tt-count="${slot.count}" data-tt-hint="左键选中/交换 · 右键快速装备或使用 · Shift+左键丢弃" aria-label="${escapeHtml(label)} ×${slot.count}">
+    const favoriteBadges = favorited
+      ? '<span class="tr-slot-fav is-left">★</span><span class="tr-slot-fav is-right">★</span>'
+      : '';
+    const prefixDot = prefixDef
+      ? `<span class="tr-slot-prefix-dot" style="color:${prefixDef.color};background:${prefixDef.color}" title="${escapeHtml(prefixDef.name)}词缀"></span>`
+      : '';
+    return `<button type="button" class="${classes}" data-slot="${index}" data-tt-item="${escapeHtml(slot.itemId)}" data-tt-count="${slot.count}" data-tt-prefix="${escapeHtml(slot.prefix ?? '')}" data-tt-fav="${favorited ? '1' : ''}" data-tt-hint="左键选中/交换 · 右键快速装备或使用 · Shift+左键丢弃 · Alt+左键收藏锁定" aria-label="${escapeHtml(label)} ×${slot.count}${favorited ? ' · 已收藏锁定' : ''}">
       ${key}
       <span class="${iconClass}" style="background:linear-gradient(145deg, ${color}, ${accent})">${escapeHtml(shortName)}</span>
+      ${favoriteBadges}
+      ${prefixDot}
       ${count}
     </button>`;
   }
@@ -3783,19 +4517,41 @@ export class HudOverlay {
     const item = ITEMS[itemId];
     const shortName = SLOT_SHORT_NAMES[itemId];
     const accent = itemAccent(itemId);
-    return `<button type="button" class="tr-accessory is-filled" data-unequip="${index}" data-tt-item="${escapeHtml(itemId)}" data-tt-hint="点击卸下饰品" aria-label="卸下 ${escapeHtml(item.name)}">
+    const prefix = player.accessoryPrefixes?.[index] ?? undefined;
+    const prefixDef = getPrefixDefForItem(itemId, prefix);
+    const displayName = prefixDef
+      ? formatPrefixedItemName(itemId, prefix)
+      : item.name;
+    const nameStyle = prefixDef ? ` style="color:${prefixDef.color}"` : '';
+    const prefixDot = prefixDef
+      ? `<span class="tr-accessory-prefix-dot" style="color:${prefixDef.color};background:${prefixDef.color}" title="${escapeHtml(prefixDef.name)}词缀"></span>`
+      : '';
+    return `<button type="button" class="tr-accessory is-filled" data-unequip="${index}" data-tt-item="${escapeHtml(itemId)}" data-tt-prefix="${escapeHtml(prefix ?? '')}" data-tt-hint="点击卸下饰品" aria-label="卸下 ${escapeHtml(displayName)}">
       <span class="tr-accessory-icon" style="background:linear-gradient(145deg, ${item.color}, ${accent})">${escapeHtml(shortName)}</span>
       <span class="tr-accessory-main">
         <span class="tr-accessory-label">饰品 ${index + 1} · 点击卸下</span>
-        <span class="tr-accessory-name">${escapeHtml(item.name)}</span>
+        <span class="tr-accessory-name"${nameStyle}>${escapeHtml(displayName)}</span>
       </span>
+      ${prefixDot}
     </button>`;
   }
 
-  private renderRecipe(state: GameState, recipe: RecipeDef, nearWorkbench: boolean): string {
+  private renderRecipe(
+    state: GameState,
+    recipe: RecipeDef,
+    stations: NearbyStations,
+  ): string {
     const player = state.player;
     const craftable = canCraft(state.world, player, recipe);
     const result = ITEMS[recipe.result.itemId];
+    const requiredStation = getRecipeRequiredStation(recipe);
+    const stationMeta = STATION_META[requiredStation];
+    const stationReady =
+      requiredStation === 'none' || stations[requiredStation];
+    const stationBadge =
+      requiredStation === 'none'
+        ? ''
+        : `<span class="tr-recipe-station ${stationReady ? 'is-ready' : 'is-missing'}" data-station="${requiredStation}">${stationMeta.icon} ${escapeHtml(stationMeta.name)}</span>`;
     const ingredients = recipe.ingredients
       .map((ingredient) => {
         const owned = countItem(player, ingredient.itemId);
@@ -3804,11 +4560,12 @@ export class HudOverlay {
         return `<span class="${className}">${escapeHtml(itemLabel(ingredient.itemId))} ${owned}/${ingredient.count}</span>`;
       })
       .join('');
-    const requirement = recipe.requiresWorkbench
-      ? nearWorkbench
-        ? '<span class="tr-recipe-req is-ready">工作台就绪</span>'
-        : '<span class="tr-recipe-req">需靠近工作台</span>'
-      : '<span class="tr-recipe-req is-ready">徒手合成</span>';
+    const requirement =
+      requiredStation === 'none'
+        ? '<span class="tr-recipe-req is-ready">徒手合成</span>'
+        : stationReady
+          ? `<span class="tr-recipe-req is-ready">${escapeHtml(stationMeta.name)}就绪</span>`
+          : `<span class="tr-recipe-req">需靠近 ${escapeHtml(stationMeta.name)}</span>`;
     const recipeClass = craftable ? 'tr-recipe is-craftable' : 'tr-recipe';
     const buttonClass = craftable ? 'tr-craft-button is-craftable' : 'tr-craft-button';
     const disabled = craftable ? '' : 'disabled';
@@ -3820,6 +4577,7 @@ export class HudOverlay {
       </div>
       <div class="tr-ingredients">${ingredients}</div>
       <div class="tr-recipe-foot">
+        ${stationBadge}
         ${requirement}
         <button type="button" class="${buttonClass}" data-craft="${escapeHtml(recipe.id)}" data-tt-item="${escapeHtml(recipe.result.itemId)}" data-tt-count="${recipe.result.count}" data-tt-hint="点击消耗材料合成 ${escapeHtml(result.name)}" ${disabled}>合成</button>
       </div>

@@ -1,4 +1,5 @@
 import { GRAVITY, TILE_SIZE } from '../constants';
+import { getBiomeAtTile } from '../render/parallax';
 import type {
   DukeFishronState,
   EmpressOfLightState,
@@ -116,6 +117,14 @@ function playerCenterX(state: GameState): number {
 
 function playerCenterY(state: GameState): number {
   return state.player.y + state.player.height / 2;
+}
+
+/** True while the player stands in the surface or underground Hallow. */
+function isHallowHome(state: GameState): boolean {
+  const tx = Math.floor(playerCenterX(state) / TILE_SIZE);
+  const ty = Math.floor(playerCenterY(state) / TILE_SIZE);
+  const biome = getBiomeAtTile(state.world, tx, ty);
+  return biome === 'hallow' || biome === 'underground_hallow';
 }
 
 function circleIntersectsRect(
@@ -580,6 +589,8 @@ export function summonExtraBoss(
     }
   }
 
+  const hallowHome = isHallowHome(state);
+
   switch (kind) {
     case 'queen_slime': {
       const queen = state.queenSlime ?? createInitialQueenSlime();
@@ -608,7 +619,11 @@ export function summonExtraBoss(
       shakeScreen(callbacks, 0.8, 9);
       callbacks.onSpawnParticle?.(queen.x, queen.y, '#f9a8d4', 34);
       callbacks.onSpawnParticle?.(queen.x, queen.y, '#fef08a', 20);
-      callbacks.onStatusMessage?.('史莱姆皇后降临！凝胶与圣光交织成灾！');
+      callbacks.onStatusMessage?.(
+        hallowHome
+          ? '史莱姆皇后降临！凝胶与圣光交织成灾！「神圣主场共鸣！」'
+          : '史莱姆皇后降临！凝胶与圣光交织成灾！',
+      );
       break;
     }
     case 'golem': {
@@ -718,10 +733,16 @@ export function summonExtraBoss(
 
       if (daytime) {
         callbacks.onStatusMessage?.(
-          '光之女皇在烈日下苏醒！进入黄金狂暴形态（击败必掉泰拉棱镜）！',
+          hallowHome
+            ? '光之女皇在烈日下苏醒！进入黄金狂暴形态（击败必掉泰拉棱镜）！「神圣主场共鸣！」'
+            : '光之女皇在烈日下苏醒！进入黄金狂暴形态（击败必掉泰拉棱镜）！',
         );
       } else {
-        callbacks.onStatusMessage?.('七彩流光笼罩苍穹，光之女皇已苏醒！');
+        callbacks.onStatusMessage?.(
+          hallowHome
+            ? '七彩流光笼罩苍穹，光之女皇已苏醒！「神圣主场共鸣！」'
+            : '七彩流光笼罩苍穹，光之女皇已苏醒！',
+        );
       }
       break;
     }
@@ -1759,6 +1780,11 @@ function handleExtraBossDefeat(
   boss.defeatedCount += 1;
   boss.invulnTimer = 0;
 
+  const hallowHome = isHallowHome(state);
+  const hallowBonusText = hallowHome
+    ? '（神圣主场馈赠：光明之魂×5、水晶碎片×6！）'
+    : '';
+
   let statusMessage = '';
   let dropX = boss.x;
   let dropY = boss.y;
@@ -1769,11 +1795,15 @@ function handleExtraBossDefeat(
       spawnReward(state, dropX - 24, dropY - 8, 'blade_staff', 1, callbacks);
       spawnReward(state, dropX + 20, dropY - 4, 'gelatinous_pillion', 1, callbacks);
       spawnReward(state, dropX, dropY + 18, 'healing_potion', 5, callbacks);
+      if (hallowHome) {
+        spawnReward(state, dropX - 18, dropY + 26, 'soul_of_light', 5, callbacks);
+        spawnReward(state, dropX + 18, dropY + 26, 'crystal_shard', 6, callbacks);
+      }
 
       callbacks.onSpawnParticle?.(dropX, dropY, '#f9a8d4', 46);
       callbacks.onSpawnParticle?.(dropX, dropY, '#fef08a', 34);
       callbacks.onSpawnParticle?.(dropX, dropY, '#ffffff', 20);
-      statusMessage = '击败史莱姆皇后！获得刃杖、凝胶鞍与治愈药水！';
+      statusMessage = `击败史莱姆皇后！获得刃杖、凝胶鞍与治愈药水！${hallowBonusText}`;
       break;
     }
     case 'golem': {
@@ -1829,13 +1859,17 @@ function handleExtraBossDefeat(
         spawnReward(state, dropX + 24, dropY - 4, 'terraprisma', 1, callbacks);
         terraprismaDropped = true;
       }
+      if (hallowHome) {
+        spawnReward(state, dropX - 20, dropY + 26, 'soul_of_light', 5, callbacks);
+        spawnReward(state, dropX + 20, dropY + 26, 'crystal_shard', 6, callbacks);
+      }
 
       callbacks.onSpawnParticle?.(dropX, dropY, '#e879f9', 46);
       callbacks.onSpawnParticle?.(dropX, dropY, '#fef08a', 36);
       callbacks.onSpawnParticle?.(dropX, dropY, '#67e8f9', 28);
       statusMessage = terraprismaDropped
-        ? '击败光之女皇！获得夜光、泰拉棱镜与治愈药水！'
-        : '击败光之女皇！获得夜光与治愈药水！';
+        ? `击败光之女皇！获得夜光、泰拉棱镜与治愈药水！${hallowBonusText}`
+        : `击败光之女皇！获得夜光与治愈药水！${hallowBonusText}`;
       break;
     }
   }

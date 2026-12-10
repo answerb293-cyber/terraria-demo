@@ -21,6 +21,8 @@ export type BgmTrackId =
   | 'underground_corruption'
   | 'mushroom'
   | 'corruption'
+  | 'hallow'
+  | 'underground_hallow'
   | 'dungeon'
   | 'underworld'
   | 'blood_moon'
@@ -47,6 +49,8 @@ export const BGM_TRACK_LABELS: Record<BgmTrackId, string> = {
   underground_corruption: '深渊腐化',
   mushroom: '荧光蘑菇地',
   corruption: '腐化之地',
+  hallow: '神圣·仙境',
+  underground_hallow: '水晶地窟',
   dungeon: '古老地牢',
   underworld: '烈焰地狱',
   blood_moon: '血月狂想',
@@ -124,6 +128,16 @@ export const BGM_TRACK_META: Record<BgmTrackId, BgmTrackMeta> = {
     accent: '#9333ea',
     mood: '诡谲不安的暗影蔓延进行曲',
   },
+  hallow: {
+    label: '神圣·仙境',
+    accent: '#f472b6',
+    mood: '梦幻明快的彩虹童话八音盒旋律',
+  },
+  underground_hallow: {
+    label: '水晶地窟',
+    accent: '#e879f9',
+    mood: '迷幻闪烁的地下棱镜水晶竖琴',
+  },
   dungeon: {
     label: '古老地牢',
     accent: '#cbd5e1',
@@ -171,7 +185,7 @@ function melody(...steps: BgmStep[]): BgmStep[] {
 }
 
 /**
- * Eighteen hand-written 16-step loops: one lead motif, one harmony/arp voice
+ * Twenty hand-written 16-step loops: one lead motif, one harmony/arp voice
  * and one bass line per theme. Every biome keeps its own scale, tempo and
  * waveform so the soundtrack reads instantly without any audio assets.
  */
@@ -301,6 +315,24 @@ const BGM_PATTERNS: Record<BgmTrackId, BgmPattern> = {
     harmonyWave: 'triangle',
     harmonyGain: 0.14,
     bass: melody(36, 37, 36, 35, 36, 37, 36, 34, 32, 33, 32, 31, 36, 35, 34, 33),
+  },
+  hallow: {
+    bpm: 122,
+    wave: 'triangle',
+    lead: melody(77, 81, 84, 81, 79, 76, 74, 76, 77, 79, 81, 84, 86, 84, 81, 79),
+    harmony: melody(96, null, 100, null, 103, null, 100, null, 98, null, 96, null, 100, null, 103, null),
+    harmonyWave: 'sine',
+    harmonyGain: 0.13,
+    bass: melody(41, null, 48, 41, 45, null, 48, 45, 46, null, 48, 46, 41, null, 48, 43),
+  },
+  underground_hallow: {
+    bpm: 108,
+    wave: 'sine',
+    lead: melody(81, null, 84, 86, 88, null, 86, 84, 79, null, 83, 86, 81, null, 79, 76),
+    harmony: melody(93, 96, 100, 96, 93, 98, 100, 98, 91, 95, 98, 95, 88, 91, 95, 91),
+    harmonyWave: 'triangle',
+    harmonyGain: 0.14,
+    bass: melody(33, 33, null, 45, null, 33, 40, null, 36, 36, null, 48, null, 43, 31, null),
   },
   dungeon: {
     bpm: 96,
@@ -442,6 +474,12 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
   }
   if (biome === 'jungle') {
     return 'jungle';
+  }
+  if (biome === 'hallow') {
+    return 'hallow';
+  }
+  if (biome === 'underground_hallow') {
+    return 'underground_hallow';
   }
   if (biome === 'corruption') {
     return 'corruption';

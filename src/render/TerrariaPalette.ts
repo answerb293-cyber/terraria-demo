@@ -50,6 +50,26 @@ export const TERRARIA_PALETTE = Object.freeze({
       glow_crystal: '#33C6FF',
     }),
   }),
+  hallow: Object.freeze({
+    pearlstone: Object.freeze({
+      highlight: '#F3E8FF',
+      base: '#CBB8E6',
+      shadow: '#8B6BB0',
+      outline: '#4C2D66',
+    } satisfies MaterialColorRamp),
+    pearlsand: Object.freeze({
+      highlight: '#FFF1FA',
+      base: '#F3CFE8',
+      shadow: '#C084FC',
+      outline: '#6B2A52',
+    } satisfies MaterialColorRamp),
+    pearlgrass: Object.freeze({
+      highlight: '#67E8F9',
+      base: '#22D3EE',
+      shadow: '#0E7490',
+      outline: '#083344',
+    } satisfies MaterialColorRamp),
+  }),
 });
 
 export interface UnitRgb {
@@ -105,6 +125,12 @@ export function getTileMaterialRamp(
       return TERRARIA_PALETTE.forest.dirt;
     case TileType.Stone:
       return TERRARIA_PALETTE.cavern.stone;
+    case TileType.Pearlstone:
+      return TERRARIA_PALETTE.hallow.pearlstone;
+    case TileType.Pearlsand:
+      return TERRARIA_PALETTE.hallow.pearlsand;
+    case TileType.Pearlgrass:
+      return TERRARIA_PALETTE.hallow.pearlgrass;
     default:
       return null;
   }
@@ -130,6 +156,12 @@ export function getTileOutlineHex(tile: TileType): string {
     case TileType.GoldOre:
     case TileType.GemOre:
       return '#232530';
+    case TileType.Pearlgrass:
+      return '#083344';
+    case TileType.Pearlstone:
+      return '#4C2D66';
+    case TileType.Pearlsand:
+      return '#6B2A52';
     default:
       return '#1E293B';
   }

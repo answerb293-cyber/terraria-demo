@@ -4,6 +4,7 @@ import type {
   GameState,
   InventorySlot,
   ItemId,
+  ItemPrefixId,
   InvasionKind,
   LunarEventState,
   MinionEntity,
@@ -22,10 +23,12 @@ import type {
   UndergroundBiomeBox,
   UndergroundBiomeZones,
   UndergroundCorruptionZone,
+  UndergroundHallowZone,
   WeatherKind,
   WeatherState,
 } from '../types';
 import { computeAmbientLight } from '../world/Lighting';
+import { PREFIX_DEFS, isValidPrefixForItem } from './ReforgeSystem';
 import { createInitialWeather } from './WeatherSystem';
 import { createInitialKingSlime } from './KingSlimeSystem';
 import { createInitialSkeletron } from './SkeletronSystem';
@@ -296,6 +299,32 @@ function parseTilesBase64(
     : null;
 }
 
+function serializeInventorySlot(slot: InventorySlot | null): InventorySlot | null {
+  if (!slot) {
+    return null;
+  }
+  return {
+    itemId: slot.itemId,
+    count: slot.count,
+    ...(slot.prefix !== undefined ? { prefix: slot.prefix } : {}),
+    ...(slot.favorited === true ? { favorited: true } : {}),
+  };
+}
+
+/** Saves only meaningful prefixes, always in accessory-slot order. */
+function serializeAccessoryPrefixes(
+  prefixes: (ItemPrefixId | null)[] | undefined,
+): (ItemPrefixId | null)[] | undefined {
+  if (!prefixes) {
+    return undefined;
+  }
+  const serialized: (ItemPrefixId | null)[] = [];
+  for (let index = 0; index < ACCESSORY_SLOTS; index += 1) {
+    serialized.push(prefixes[index] ?? null);
+  }
+  return serialized;
+}
+
 export function serializeGameState(state: GameState): string {
   const player = state.player;
   const tileSlopes = state.world.tileSlopes;
@@ -336,6 +365,12 @@ export function serializeGameState(state: GameState): string {
     undergroundCorruptionZone: state.world.undergroundCorruptionZone
       ? { ...state.world.undergroundCorruptionZone }
       : undefined,
+    hardmodeHallowUnlocked: state.world.hardmodeHallowUnlocked ?? false,
+    hallowZone: state.world.hallowZone
+      ? { ...state.world.hallowZone }
+      : undefined,
+    hallowStartX: state.world.hallowStartX,
+    hallowEndX: state.world.hallowEndX,
     undergroundBiomes: state.world.undergroundBiomes
       ? {
           desert: state.world.undergroundBiomes.desert
@@ -368,9 +403,8 @@ export function serializeGameState(state: GameState): string {
       spawnY: player.spawnY,
       equippedArmor: player.equippedArmor,
       accessories: player.accessories,
-      inventory: player.inventory.map((slot) =>
-        slot ? { itemId: slot.itemId, count: slot.count } : null,
-      ),
+      accessoryPrefixes: serializeAccessoryPrefixes(player.accessoryPrefixes),
+      inventory: player.inventory.map((slot) => serializeInventorySlot(slot)),
       trashSlot: player.trashSlot ?? null,
       selectedSlot: player.selectedSlot,
       mountedSlime: player.mountedSlime ?? false,
@@ -547,6 +581,7 @@ export function serializeGameState(state: GameState): string {
       : undefined,
     expertMode: state.expertMode ?? false,
     treasureBagsOpened: state.treasureBagsOpened ?? 0,
+    smartCursorEnabled: state.smartCursorEnabled ?? false,
     skyIslandShrinesOpened: state.world.skyIslands
       ? state.world.skyIslands.map((island) => island.shrineOpened === true)
       : undefined,
@@ -855,6 +890,41 @@ function parseAccessories(value: unknown): (ItemId | null)[] | null {
   return accessories;
 }
 
+/**
+ * Validates the per-accessory prefixes. Entries that no longer match the
+ * equipped accessory (or invalid ids) are dropped to `null` so legacy or
+ * hand-edited saves still load.
+ */
+function parseAccessoryPrefixes(
+  value: unknown,
+  accessories: (ItemId | null)[] | undefined,
+): (ItemPrefixId | null)[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  const entries: unknown[] = value;
+  const prefixes: (ItemPrefixId | null)[] = [];
+  for (let index = 0; index < ACCESSORY_SLOTS; index += 1) {
+    const entry = entries[index];
+    const accessory = accessories?.[index] ?? null;
+    if (accessory !== null && isValidPrefixForItem(accessory, entry)) {
+      prefixes.push(entry);
+    } else if (
+      accessories === undefined &&
+      typeof entry === 'string' &&
+      Object.prototype.hasOwnProperty.call(PREFIX_DEFS, entry) &&
+      PREFIX_DEFS[entry as ItemPrefixId].pools.includes('accessory')
+    ) {
+      // A few legacy payloads stored prefixes without an accessories array.
+      prefixes.push(entry as ItemPrefixId);
+    } else {
+      prefixes.push(null);
+    }
+  }
+  return prefixes;
+}
+
 function parseInventorySlot(
   value: unknown,
 ): InventorySlot | null | undefined {
@@ -873,7 +943,17 @@ function parseInventorySlot(
   ) {
     return undefined;
   }
-  return { itemId, count: count as number };
+
+  const slot: InventorySlot = { itemId, count: count as number };
+  // Old saves omit both fields; malformed modifiers are ignored, never fatal.
+  const rawPrefix = value.prefix;
+  if (isValidPrefixForItem(itemId, rawPrefix)) {
+    slot.prefix = rawPrefix;
+  }
+  if (value.favorited === true) {
+    slot.favorited = true;
+  }
+  return slot;
 }
 
 function parseInventory(value: unknown): (InventorySlot | null)[] | null {
@@ -1101,6 +1181,15 @@ function parseUndergroundCorruptionZone(
     return null;
   }
   return { originTx, topTx, minTy, maxTy, halfWidth };
+}
+
+/** The Hallow uses the same diagonal-stripe shape as underground corruption. */
+function parseUndergroundHallowZone(
+  value: unknown,
+  width: number,
+  height: number,
+): UndergroundHallowZone | undefined | null {
+  return parseUndergroundCorruptionZone(value, width, height);
 }
 
 /** `undefined` = omitted (legacy save), `null` = present but malformed. */
@@ -1564,6 +1653,39 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     undergroundCorruptionZone = parsedZone;
   }
 
+  // v3.x hardmode Hallow metadata is optional so older saves still load.
+  let hardmodeHallowUnlocked: boolean | undefined;
+  if (parsed.hardmodeHallowUnlocked !== undefined) {
+    if (typeof parsed.hardmodeHallowUnlocked !== 'boolean') {
+      return false;
+    }
+    hardmodeHallowUnlocked = parsed.hardmodeHallowUnlocked;
+  }
+
+  const hallowStartX = readOptionalInteger(parsed, 'hallowStartX');
+  const hallowEndX = readOptionalInteger(parsed, 'hallowEndX');
+  if (
+    hallowStartX === null ||
+    hallowEndX === null ||
+    (hallowStartX !== undefined && hallowStartX < 0) ||
+    (hallowEndX !== undefined && hallowEndX < 0)
+  ) {
+    return false;
+  }
+
+  let hallowZone: UndergroundHallowZone | undefined;
+  if (parsed.hallowZone !== undefined) {
+    const parsedHallowZone = parseUndergroundHallowZone(
+      parsed.hallowZone,
+      width,
+      height,
+    );
+    if (!parsedHallowZone) {
+      return false;
+    }
+    hallowZone = parsedHallowZone;
+  }
+
   let undergroundBiomes: UndergroundBiomeZones | undefined;
   if (parsed.undergroundBiomes !== undefined) {
     const parsedBiomes = parseUndergroundBiomes(
@@ -1753,6 +1875,18 @@ export function deserializeGameState(json: string, state: GameState): boolean {
       return false;
     }
     accessories = parsedAccessories;
+  }
+
+  let accessoryPrefixes: (ItemPrefixId | null)[] | undefined;
+  if (playerRaw.accessoryPrefixes !== undefined) {
+    const parsedAccessoryPrefixes = parseAccessoryPrefixes(
+      playerRaw.accessoryPrefixes,
+      accessories,
+    );
+    if (!parsedAccessoryPrefixes) {
+      return false;
+    }
+    accessoryPrefixes = parsedAccessoryPrefixes;
   }
 
   const timeRaw = parsed.time;
@@ -2083,6 +2217,15 @@ export function deserializeGameState(json: string, state: GameState): boolean {
 
   // v1.3.0 expert-mode progress defaults cleanly for legacy saves.
   const expertMode = parsed.expertMode === true;
+
+  let smartCursorEnabled = false;
+  if (parsed.smartCursorEnabled !== undefined) {
+    if (typeof parsed.smartCursorEnabled !== 'boolean') {
+      return false;
+    }
+    smartCursorEnabled = parsed.smartCursorEnabled;
+  }
+
   const treasureBagsRaw = parsed.treasureBagsOpened;
   const treasureBagsOpened =
     isFiniteNumber(treasureBagsRaw) && treasureBagsRaw >= 0
@@ -2130,6 +2273,10 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.underworldStartY = underworldStartY;
   world.hardmodeCorruptionUnlocked = hardmodeCorruptionUnlocked ?? false;
   world.undergroundCorruptionZone = undergroundCorruptionZone;
+  world.hardmodeHallowUnlocked = hardmodeHallowUnlocked ?? false;
+  world.hallowZone = hallowZone;
+  world.hallowStartX = hallowStartX;
+  world.hallowEndX = hallowEndX;
   world.undergroundBiomes = undergroundBiomes;
   world.chests = chests;
   world.storageChests = storageChests;
@@ -2165,6 +2312,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   if (accessories !== undefined) {
     player.accessories = accessories;
   }
+  player.accessoryPrefixes = accessoryPrefixes;
   player.inventory = inventory;
   player.trashSlot = trashSlot;
   player.selectedSlot = selectedSlotRaw;
@@ -2195,6 +2343,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
 
   state.expertMode = expertMode;
   state.treasureBagsOpened = treasureBagsOpened;
+  state.smartCursorEnabled = smartCursorEnabled;
   state.pylons = pylons ?? [];
   state.lunarEvent = lunarEvent;
   if (minionKinds !== undefined) {

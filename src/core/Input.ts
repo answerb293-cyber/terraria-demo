@@ -22,6 +22,20 @@ export class InputManager {
   private readonly keysPressed: Set<string> = new Set();
 
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
+    // Text-entry widgets own their keystrokes: typing W/A/S/D/E/Space/Ctrl in
+    // the crafting search box must never move, jump or open the inventory.
+    // Escape still falls through so the game can close its own overlays.
+    const target = event.target;
+    if (target instanceof HTMLElement) {
+      const isTextEntry =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        target.isContentEditable;
+      if (isTextEntry && event.code !== 'Escape') {
+        return;
+      }
+    }
     if (PREVENT_DEFAULT_CODES.has(event.code)) {
       event.preventDefault();
     }
