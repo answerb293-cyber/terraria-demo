@@ -213,7 +213,28 @@ import {
   updateDoors,
   updateNpcs,
 } from '../systems/TownSystem';
-import { TileType } from '../types';
+import {
+  MAX_PLAYER_BREATH,
+  enqueueLiquidRegion,
+  updateLiquidSimulation,
+  updatePlayerBreath,
+} from '../systems/LiquidSystem';
+import type { LiquidCallbacks } from '../systems/LiquidSystem';
+import {
+  isHammerItem,
+  setTileSlope,
+  triggerSandCollapse,
+  updateFallingSands,
+  useHammerAt,
+} from '../systems/SandAndSlopeSystem';
+import type { SandboxCallbacks } from '../systems/SandAndSlopeSystem';
+import {
+  checkPressurePlates,
+  spawnRollingBoulder,
+  updateRollingBoulders,
+} from '../systems/TrapSystem';
+import type { TrapCallbacks } from '../systems/TrapSystem';
+import { TileSlope, TileType } from '../types';
 import type { GameState, ItemId, PylonBiome } from '../types';
 import { HudOverlay } from '../ui/HudOverlay';
 import { computeAmbientLight, updateLighting } from '../world/Lighting';
@@ -524,6 +545,19 @@ export class GameEngine {
     if (!this.state.player.buffs) {
       this.state.player.buffs = createInitialBuffs();
     }
+    if (!this.state.fallingSands) {
+      this.state.fallingSands = [];
+    }
+    if (!this.state.rollingBoulders) {
+      this.state.rollingBoulders = [];
+    }
+    // Legacy saves predate the breath meter; seed it so the HUD and drowning
+    // logic never read undefined.
+    if (this.state.player.breath === undefined) {
+      this.state.player.breath = MAX_PLAYER_BREATH;
+      this.state.player.maxBreath = MAX_PLAYER_BREATH;
+      this.state.player.drownTimer = 0;
+    }
 
     this.hud = new HudOverlay({
       onToggleInventory: () => this.toggleInventory(),
@@ -636,6 +670,74 @@ export class GameEngine {
     return this.combatCallbacks;
   }
 
+  /**
+   * A tile was cleared, filled or landed on by falling material. Wake the
+   * neighbouring liquid cells and let any sand resting above the edit fall.
+   * `triggerSandCollapse` never calls back into `onTileMutated`, so this stays
+   * a one-way notification instead of a recursive loop.
+   */
+  private handleTileMutated(tx: number, ty: number): void {
+    this.renderer.markTileDirty(tx, ty);
+    this.lightDirty = true;
+    enqueueLiquidRegion(this.state.world, tx, ty, 3);
+    triggerSandCollapse(this.state, tx, ty, this.buildSandboxCallbacks());
+  }
+
+  private buildLiquidCallbacks(): LiquidCallbacks {
+    return {
+      onMarkTileDirty: (tx, ty) => {
+        this.renderer.markTileDirty(tx, ty);
+        this.lightDirty = true;
+      },
+      onPlaySplash: () => this.sound.playSplash(),
+      onPlayerHurt: () => this.sound.playHurt(),
+      onFloatingText: (x, y, text, color) => {
+        this.addFloatingText(x, y, text, color);
+      },
+      onStatusMessage: (message) => this.setStatus(message, 2.2),
+    };
+  }
+
+  private buildSandboxCallbacks(): SandboxCallbacks {
+    return {
+      onMarkTileDirty: (tx, ty) => {
+        this.renderer.markTileDirty(tx, ty);
+        this.lightDirty = true;
+      },
+      onTileMutated: (tx, ty) => this.handleTileMutated(tx, ty),
+      onPlayPlace: () => this.sound.playPlace(),
+      onPlayBreak: () => this.sound.playBreak(),
+      onPlayerHurt: () => this.sound.playHurt(),
+      onDropItem: (x, y, itemId, count) => this.spawnDropAt(x, y, itemId, count),
+      onFloatingText: (x, y, text, color) => {
+        this.addFloatingText(x, y, text, color);
+      },
+      onStatusMessage: (message) => this.setStatus(message, 2.2),
+    };
+  }
+
+  private buildTrapCallbacks(): TrapCallbacks {
+    return {
+      onMarkTileDirty: (tx, ty) => {
+        this.renderer.markTileDirty(tx, ty);
+        this.lightDirty = true;
+      },
+      onTileMutated: (tx, ty) => this.handleTileMutated(tx, ty),
+      onCameraShake: (duration, intensity) => {
+        this.state.camera.shakeTimer = Math.max(0, duration);
+        this.state.camera.shakeIntensity = Math.max(0, intensity);
+      },
+      onPlayHit: () => this.sound.playHit(),
+      onPlayBreak: () => this.sound.playBreak(),
+      onPlayBow: () => this.sound.playBow(),
+      onStatusMessage: (message) => this.setStatus(message, 2.2),
+      onFloatingText: (x, y, text, color) => {
+        this.addFloatingText(x, y, text, color);
+      },
+      onPlayerHurt: () => this.sound.playHurt(),
+    };
+  }
+
   private grantV2Kit(): void {
     const player = this.state.player;
     // Endgame test kit: the v2.11.0 event summons are Hardmode-gated, so make
@@ -695,6 +797,14 @@ export class GameEngine {
     if (countItem(player, 'prismatic_lacewing') <= 0) {
       addItem(player, 'prismatic_lacewing', 1);
     }
+    // v2.15.0 sandbox kit: hammer slopes, pressure-plate wiring and the three
+    // underground hazards are granted before the 36-slot bag starts filling.
+    if (countItem(player, 'pwnhammer') <= 0) {
+      addItem(player, 'pwnhammer', 1);
+    }
+    addItem(player, 'pressure_plate', 3);
+    addItem(player, 'boulder', 3);
+    addItem(player, 'explosives', 2);
     addItem(player, 'solar_tablet', 1);
     addItem(player, 'pirate_map', 1);
     addItem(player, 'pumpkin_medallion', 1);
@@ -872,6 +982,9 @@ export class GameEngine {
       recoilTimer: 0,
       recoilDuration: 0.12,
       aimAngle: 0,
+      breath: MAX_PLAYER_BREATH,
+      maxBreath: MAX_PLAYER_BREATH,
+      drownTimer: 0,
     };
 
     const boss: GameState['boss'] = {
@@ -929,6 +1042,8 @@ export class GameEngine {
       grapple: null,
       projectiles: [],
       particles: [],
+      fallingSands: [],
+      rollingBoulders: [],
       floatingTexts: [],
       slashArcs: [],
       time: {
@@ -1514,6 +1629,11 @@ export class GameEngine {
     const wasDead = this.state.player.dead;
     updateEnemies(this.state, dt, this.combatCallbacks);
     updateProjectiles(this.state, dt, this.combatCallbacks);
+    updatePlayerBreath(this.state, dt, this.buildLiquidCallbacks());
+    updateLiquidSimulation(this.state, dt, this.buildLiquidCallbacks());
+    updateFallingSands(this.state, dt, this.buildSandboxCallbacks());
+    checkPressurePlates(this.state, dt, this.buildTrapCallbacks());
+    updateRollingBoulders(this.state, dt, this.buildTrapCallbacks());
     updateMinions(this.state, dt, this.combatCallbacks);
     updateLavaHazard(this.state, dt, this.combatCallbacks);
     const doorCenterTx = Math.floor(
@@ -1542,6 +1662,7 @@ export class GameEngine {
     if (updateBombs(this.state, dt, this.buildBossCallbacks())) {
       this.lightDirty = true;
       const remainingBombs = new Set(this.state.bombs ?? []);
+      const sandboxCallbacks = this.buildSandboxCallbacks();
       for (const bomb of bombsBefore) {
         if (remainingBombs.has(bomb)) {
           continue;
@@ -1555,6 +1676,20 @@ export class GameEngine {
           centerTx + radius,
           centerTy + radius,
         );
+        enqueueLiquidRegion(this.state.world, centerTx, centerTy, radius + 1);
+        const topTy = Math.max(0, centerTy - radius);
+        const bottomTy = Math.min(this.state.world.height - 1, centerTy + radius);
+        for (let tx = centerTx - radius; tx <= centerTx + radius; tx += 1) {
+          if (tx < 0 || tx >= this.state.world.width) {
+            continue;
+          }
+          for (let ty = topTy; ty <= bottomTy; ty += 1) {
+            setTileSlope(this.state.world, tx, ty, TileSlope.Full);
+          }
+          // Detonations carve a fresh vertical shaft, so every column may now
+          // have unsupported sand waiting directly above the crater.
+          triggerSandCollapse(this.state, tx, topTy, sandboxCallbacks);
+        }
       }
     }
     updateBoss(this.state, dt, this.buildBossCallbacks());
@@ -2260,8 +2395,48 @@ export class GameEngine {
           this.equipAccessoryFromSlot(player.selectedSlot);
         }
         return;
-      case 'tool':
+      case 'tool': {
         player.miningTarget = null;
+        if (
+          selected &&
+          isHammerItem(selected.itemId) &&
+          player.useCooldown <= 0
+        ) {
+          const tx = Math.floor(this.mouseWorldX / TILE_SIZE);
+          const ty = Math.floor(this.mouseWorldY / TILE_SIZE);
+          const centerX = player.x + player.width / 2;
+          const centerY = player.y + player.height / 2;
+          const maxRange = (ITEMS[selected.itemId].range ?? 68) + 20;
+          const reachable =
+            inBounds(state.world, tx, ty) &&
+            Math.hypot(
+              tx * TILE_SIZE + TILE_SIZE / 2 - centerX,
+              ty * TILE_SIZE + TILE_SIZE / 2 - centerY,
+            ) <= maxRange;
+          if (reachable) {
+            const swingDuration = item?.swingDuration ?? 0.24;
+            player.swingDuration = swingDuration;
+            player.swingTimer = swingDuration;
+            player.useCooldown = swingDuration;
+            player.swingAngle = Math.atan2(
+              this.mouseWorldY - (player.y + 11),
+              this.mouseWorldX - centerX,
+            );
+            const hammerResult = useHammerAt(
+              state,
+              tx,
+              ty,
+              this.buildSandboxCallbacks(),
+            );
+            if (
+              hammerResult === 'sloped' ||
+              hammerResult === 'wall_broken'
+            ) {
+              this.lightDirty = true;
+            }
+          }
+          return;
+        }
         if (leftJust) {
           if (selected?.itemId === 'magic_conch' && player.useCooldown <= 0) {
             const destination = teleportWithMagicConch(state);
@@ -2372,6 +2547,7 @@ export class GameEngine {
           }
         }
         return;
+      }
       case 'armor':
         player.miningTarget = null;
         if (leftJust) {
@@ -3017,6 +3193,8 @@ export class GameEngine {
     }
 
     setTile(state.world, tx, ty, tile);
+    setTileSlope(state.world, tx, ty, TileSlope.Full);
+    enqueueLiquidRegion(state.world, tx, ty, 2);
     this.renderer.markTileDirty(tx, ty);
     if (tile === TileType.StorageChest) {
       getOrCreateStorageChest(state.world, tx, ty);
@@ -3134,12 +3312,42 @@ export class GameEngine {
     if (tile === TileType.CavePot) {
       // Cave pots own their smashing loot table and set the tile to air.
       breakCavePot(state, tx, ty, this.combatCallbacks);
+      setTileSlope(world, tx, ty, TileSlope.Full);
+      enqueueLiquidRegion(world, tx, ty, 3);
+      this.renderer.markTileDirty(tx, ty);
+      this.lightDirty = true;
+      triggerSandCollapse(state, tx, ty, this.buildSandboxCallbacks());
+      return;
+    }
+    if (tile === TileType.BoulderBlock) {
+      // Knocking out the boulder itself (or the block under it) releases it as
+      // a rolling hazard and consumes the tile, just like Terraria.
+      spawnRollingBoulder(
+        state,
+        tx,
+        ty,
+        state.player.facing,
+        this.buildTrapCallbacks(),
+      );
       this.renderer.markTileDirty(tx, ty);
       this.lightDirty = true;
       return;
     }
     setTile(world, tx, ty, TileType.Air);
+    setTileSlope(world, tx, ty, TileSlope.Full);
+    enqueueLiquidRegion(world, tx, ty, 3);
     this.renderer.markTileDirty(tx, ty);
+    triggerSandCollapse(state, tx, ty, this.buildSandboxCallbacks());
+    // Removing the support under a suspended boulder must also drop it.
+    if (ty > 0 && getTile(world, tx, ty - 1) === TileType.BoulderBlock) {
+      spawnRollingBoulder(
+        state,
+        tx,
+        ty - 1,
+        state.player.facing,
+        this.buildTrapCallbacks(),
+      );
+    }
     if (tile === TileType.StorageChest) {
       removeStorageChest(world, tx, ty);
     }

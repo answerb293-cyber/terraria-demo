@@ -61,12 +61,24 @@ export const enum TileType {
   Seashell = 49,
   PalmTrunk = 50,
   PalmLeaves = 51,
+  // v2.15.0 Underground Traps & Sandbox Physics
+  PressurePlate = 52,
+  DartTrap = 53,
+  BoulderBlock = 54,
+  Explosives = 55,
 }
 
 export const enum WallType {
   None = 0,
   WoodWall = 1,
   DungeonWall = 2,
+}
+
+export const enum TileSlope {
+  Full = 0,
+  Half = 1,
+  SlopeUpRight = 2,
+  SlopeUpLeft = 3,
 }
 
 export type ItemId =
@@ -262,7 +274,15 @@ export type ItemId =
   | 'razorblade_typhoon'
   | 'fishron_wings'
   | 'nightglow'
-  | 'terraprisma';
+  | 'terraprisma'
+  // v2.15.0 Hammers & Underground Traps
+  | 'wood_hammer'
+  | 'iron_hammer'
+  | 'pwnhammer'
+  | 'pressure_plate'
+  | 'dart_trap'
+  | 'boulder'
+  | 'explosives';
 
 export type ItemCategory =
   | 'block'
@@ -416,12 +436,47 @@ export interface OceanWorldData {
   eastDeepFloorY: number;
 }
 
+export type TrapKind = 'boulder' | 'dart' | 'explosives';
+
+export interface TrapLinkData {
+  plateTx: number;
+  plateTy: number;
+  targetTx: number;
+  targetTy: number;
+  kind: TrapKind;
+  facing: 1 | -1;
+  cooldown: number;
+  triggered: boolean;
+}
+
+export interface FallingSandEntity {
+  id: number;
+  x: number;
+  y: number;
+  vy: number;
+  tileType: TileType;
+}
+
+export interface RollingBoulderEntity {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  rotation: number;
+  life: number;
+  bounces: number;
+}
+
 export interface WorldData {
   width: number;
   height: number;
   seed: number;
   tiles: Uint8Array;
   walls?: Uint8Array;
+  tileSlopes?: Uint8Array;
+  traps?: TrapLinkData[];
   light: Float32Array;
   surfaceHeights: Int16Array;
   corruptionStartX?: number;
@@ -498,6 +553,9 @@ export interface PlayerState {
   recoilTimer?: number;
   recoilDuration?: number;
   aimAngle?: number;
+  breath?: number;
+  maxBreath?: number;
+  drownTimer?: number;
 }
 
 export interface DropEntity {
@@ -1213,7 +1271,9 @@ export type ProjectileKind =
   | 'ethereal_lance'
   | 'typhoon_blade'
   | 'nightglow_bolt'
-  | 'enchanted_dagger';
+  | 'enchanted_dagger'
+  // v2.15.0 Dart trap projectile
+  | 'poison_dart';
 
 export interface ProjectileEntity {
   id: number;
@@ -1467,4 +1527,6 @@ export interface GameState {
   lunarEvent?: LunarEventState;
   chunkStats?: ChunkStreamingStats;
   slashArcs?: SlashArcEffect[];
+  fallingSands?: FallingSandEntity[];
+  rollingBoulders?: RollingBoulderEntity[];
 }

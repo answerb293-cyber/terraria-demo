@@ -7,7 +7,7 @@ import {
   TILE_SIZE,
   UNDERWORLD_START_Y,
 } from '../constants';
-import { TileType, WallType } from '../types';
+import { TileSlope, TileType, WallType } from '../types';
 import { TERRARIA_PALETTE } from './TerrariaPalette';
 import type {
   BombEntity,
@@ -96,6 +96,8 @@ import {
   isAimedWeaponItem,
 } from './WeaponCombatVfx';
 import { drawGrappleHook } from '../systems/GrappleSystem';
+import { drawRollingBoulders } from '../systems/TrapSystem';
+import { drawFallingSands, getTileSlope } from '../systems/SandAndSlopeSystem';
 import { drawDestroyerBoss, drawDestroyerBossBar } from '../systems/DestroyerSystem';
 import {
   drawSkeletronPrime,
@@ -227,6 +229,75 @@ function hash01(value: number): number {
 }
 
 const TAU = Math.PI * 2;
+
+/**
+ * Traces the clip region for a hammered tile. Full blocks never call this:
+ * Half keeps the lower 8px, while the two 45-degree slopes keep a triangle so
+ * the baked sprite and its material detail are cut to the terrain topology.
+ */
+function traceTileSlopePath(
+  ctx: CanvasRenderingContext2D,
+  slope: TileSlope,
+  px: number,
+  py: number,
+): void {
+  if (slope === TileSlope.Half) {
+    ctx.rect(px, py + TILE_SIZE * 0.5, TILE_SIZE, TILE_SIZE * 0.5);
+    return;
+  }
+  if (slope === TileSlope.SlopeUpRight) {
+    ctx.moveTo(px, py + TILE_SIZE);
+    ctx.lineTo(px + TILE_SIZE, py);
+    ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+    ctx.closePath();
+    return;
+  }
+  ctx.moveTo(px, py);
+  ctx.lineTo(px + TILE_SIZE, py + TILE_SIZE);
+  ctx.lineTo(px, py + TILE_SIZE);
+  ctx.closePath();
+}
+
+/**
+ * Crisp 1px dark seam plus a 1px inner highlight along a half block's top edge
+ * or a slope's diagonal, giving hammered tiles the sharp 16-bit silhouette.
+ */
+function strokeTileSlopeEdges(
+  ctx: CanvasRenderingContext2D,
+  slope: TileSlope,
+  px: number,
+  py: number,
+): void {
+  if (slope === TileSlope.Full) {
+    return;
+  }
+  ctx.save();
+  if (slope === TileSlope.Half) {
+    const top = py + TILE_SIZE * 0.5;
+    ctx.fillStyle = 'rgba(18, 20, 28, 0.72)';
+    ctx.fillRect(px, top, TILE_SIZE, 1);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.fillRect(px, top + 1, TILE_SIZE, 1);
+    ctx.restore();
+    return;
+  }
+  const upRight = slope === TileSlope.SlopeUpRight;
+  // Pixel-stepped 1px seam instead of an antialiased stroke keeps the 45-degree
+  // silhouette as crisp as a hand-authored Terraria tile.
+  ctx.fillStyle = 'rgba(18, 20, 28, 0.72)';
+  for (let i = 0; i < TILE_SIZE; i += 1) {
+    const x = px + i;
+    const y = upRight ? py + TILE_SIZE - 1 - i : py + i;
+    ctx.fillRect(x, y, 1, 1);
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+  for (let i = 1; i < TILE_SIZE - 1; i += 1) {
+    const x = upRight ? px + i : px + i - 1;
+    const y = upRight ? py + TILE_SIZE - i : py + i;
+    ctx.fillRect(x, y, 1, 1);
+  }
+  ctx.restore();
+}
 
 /** 7x6 crimson pixel heart: 0 transparent, 1 dark outline, 2 crimson fill. */
 const PIXEL_HEART_ROWS = [
@@ -393,6 +464,10 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [253, 230, 138, 255], // Seashell
   [180, 131, 75, 255], // PalmTrunk
   [34, 197, 94, 255], // PalmLeaves
+  [168, 162, 158, 255], // PressurePlate
+  [100, 116, 139, 255], // DartTrap
+  [120, 113, 108, 255], // BoulderBlock
+  [220, 38, 38, 255], // Explosives
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -585,6 +660,8 @@ export class GameRenderer {
     drawSkyIslandsShrines(this.ctx, state, now);
     drawLunarPillars(this.ctx, state, now);
     this.drawEnemies(state, now);
+    drawFallingSands(this.ctx, state);
+    drawRollingBoulders(this.ctx, state);
     this.drawNpcs(state, now, worldPass.emitters);
     this.drawBombs(state, now);
     this.drawProjectiles(state);
@@ -2385,6 +2462,14 @@ export class GameRenderer {
           tile !== TileType.Campfire &&
           tile !== TileType.TreeLeaves
         ) {
+          const slope = getTileSlope(world, tx, ty);
+          const sloped = slope !== TileSlope.Full;
+          if (sloped) {
+            ctx.save();
+            ctx.beginPath();
+            traceTileSlopePath(ctx, slope, screenX, screenY);
+            ctx.clip();
+          }
           const sprite = this.atlas.getTileSprite(tile);
           if (sprite) {
             ctx.drawImage(sprite, screenX, screenY, TILE_SIZE, TILE_SIZE);
@@ -2400,6 +2485,10 @@ export class GameRenderer {
             screenX,
             screenY,
           );
+          if (sloped) {
+            ctx.restore();
+            strokeTileSlopeEdges(ctx, slope, screenX, screenY);
+          }
         }
       }
     }
@@ -2511,9 +2600,21 @@ export class GameRenderer {
           tile === TileType.Torch ||
           tile === TileType.Campfire
         ) {
+          const slope = getTileSlope(world, tx, ty);
+          const sloped = slope !== TileSlope.Full;
+          if (sloped) {
+            ctx.save();
+            ctx.beginPath();
+            traceTileSlopePath(ctx, slope, screenX, screenY);
+            ctx.clip();
+          }
           const sprite = this.atlas.getTileSprite(tile);
           if (sprite) {
             ctx.drawImage(sprite, screenX, screenY, TILE_SIZE, TILE_SIZE);
+          }
+          if (sloped) {
+            ctx.restore();
+            strokeTileSlopeEdges(ctx, slope, screenX, screenY);
           }
         }
 

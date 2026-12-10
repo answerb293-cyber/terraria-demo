@@ -3423,6 +3423,7 @@ export function updateProjectiles(
       projectile.kind === 'enchanted_dagger' ||
       projectile.kind === 'typhoon_blade' ||
       projectile.kind === 'nightglow_bolt';
+    // Straight trap bolts (poison_dart) fly level and never receive gravity.
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
     } else if (
@@ -3499,6 +3500,13 @@ export function updateProjectiles(
             state.player.height,
           )
         ) {
+          if (projectile.kind === 'poison_dart') {
+            // Trap darts are straight, gravity-free bolts: a clean green burst
+            // plus a status hint reads clearly even in a dark corridor.
+            const hitCenter = playerCenter(state.player);
+            callbacks?.onSpawnParticle?.(hitCenter.x, hitCenter.y, '#22c55e', 6);
+            callbacks?.onStatusMessage?.('被地下毒镖击中！');
+          }
           damagePlayer(
             state,
             projectile.damage,
@@ -3565,6 +3573,12 @@ export function updateProjectiles(
           wallParticleColor,
           isMagicProjectile ? 10 : 5,
         );
+        if (projectile.kind === 'poison_dart') {
+          // Poison darts shatter into stone chips instead of magical sparks.
+          callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#94a3b8', 7);
+          callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#57534e', 3);
+          callbacks?.onHit?.();
+        }
         stoppedByTerrain = true;
         destroyed = true;
         break;

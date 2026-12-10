@@ -324,6 +324,94 @@ const HUD_CSS = `
   max-width: 240px;
   pointer-events: none;
 }
+.tr-status-capsules {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tr-breath-row {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 5px;
+  border: 1px solid rgba(56, 189, 248, 0.46);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(8, 47, 73, 0.94), rgba(3, 15, 28, 0.93));
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(224, 247, 255, 0.14);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.tr-breath-label {
+  color: #7dd3fc;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+}
+.tr-breath-bubbles {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.tr-bubble {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: rgba(8, 22, 40, 0.92);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.72);
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease, opacity 120ms ease;
+}
+.tr-bubble.is-full {
+  border-color: rgba(186, 230, 253, 0.92);
+  background: radial-gradient(circle at 35% 30%, #f0f9ff 0 18%, #7dd3fc 24%, #22d3ee 58%, #0369a1 100%);
+  box-shadow: 0 0 5px rgba(56, 189, 248, 0.75), inset 0 -1px 1px rgba(3, 105, 161, 0.62);
+}
+.tr-bubble.is-half {
+  border-color: rgba(125, 211, 252, 0.66);
+  background: linear-gradient(180deg, rgba(125, 211, 252, 0.88) 0 48%, rgba(8, 22, 40, 0.9) 52% 100%);
+  opacity: 0.78;
+  box-shadow: 0 0 3px rgba(56, 189, 248, 0.38), inset 0 -1px 1px rgba(3, 105, 161, 0.5);
+}
+.tr-bubble.is-empty {
+  border-color: rgba(51, 65, 85, 0.78);
+  background: rgba(4, 10, 20, 0.94);
+  opacity: 0.72;
+}
+.tr-bubble-gloss {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  width: 2px;
+  height: 2px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.96);
+  opacity: 0;
+  pointer-events: none;
+}
+.tr-bubble.is-full .tr-bubble-gloss { opacity: 1; }
+.tr-breath-row.is-critical {
+  animation: trBreathCritical 640ms steps(2, end) infinite;
+}
+.tr-breath-row.is-critical .tr-breath-label { color: #fecaca; }
+.tr-breath-row.is-critical .tr-bubble { border-color: rgba(248, 113, 113, 0.55); }
+.tr-breath-row.is-critical .tr-bubble.is-full {
+  border-color: rgba(254, 202, 202, 0.92);
+  background: radial-gradient(circle at 35% 30%, #fff1f2 0 18%, #fca5a5 24%, #ef4444 58%, #7f1d1d 100%);
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.82), inset 0 -1px 1px rgba(127, 29, 29, 0.7);
+}
+@keyframes trBreathCritical {
+  0%, 100% {
+    border-color: rgba(248, 113, 113, 0.95);
+    box-shadow: 0 0 11px rgba(239, 68, 68, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+  50% {
+    border-color: rgba(125, 211, 252, 0.95);
+    box-shadow: 0 0 13px rgba(56, 189, 248, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  }
+}
 .tr-rain-capsule {
   min-width: 190px;
   padding: 6px 9px 7px;
@@ -1737,6 +1825,13 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   fishron_wings: '鱼龙翼',
   nightglow: '夜光',
   terraprisma: '棱镜',
+  wood_hammer: '木锤',
+  iron_hammer: '铁锤',
+  pwnhammer: '神锤',
+  pressure_plate: '压板',
+  dart_trap: '镖机',
+  boulder: '巨石',
+  explosives: '炸药',
 };
 
 interface InvasionCapsuleTheme {
@@ -1855,6 +1950,9 @@ export class HudOverlay {
   private readonly helpOverlayEl: HTMLDivElement;
   private readonly tooltipEl: HTMLDivElement;
   private readonly statusStack: HTMLDivElement;
+  private readonly statusCapsules: HTMLDivElement;
+  private readonly breathRow: HTMLDivElement;
+  private readonly breathBubbles: HTMLSpanElement[];
   private readonly toast: HTMLDivElement;
   private readonly death: HTMLDivElement;
   private readonly deathSub: HTMLParagraphElement;
@@ -1884,6 +1982,7 @@ export class HudOverlay {
   private lastChecklistSignature = '';
   private lastPylonSignature = '';
   private lastStatusSignature = '';
+  private lastBreathSignature = '';
   private lastMuted: boolean | null = null;
   private lastTrack: BgmTrackId | null | undefined = undefined;
   private lastBgmButtonKey = '';
@@ -2053,6 +2152,31 @@ export class HudOverlay {
     this.statusStack = document.createElement('div');
     this.statusStack.className = 'tr-status-stack';
     this.statusStack.hidden = true;
+
+    this.statusCapsules = document.createElement('div');
+    this.statusCapsules.className = 'tr-status-capsules';
+    this.statusCapsules.hidden = true;
+
+    this.breathRow = document.createElement('div');
+    this.breathRow.className = 'tr-breath-row';
+    this.breathRow.hidden = true;
+    const breathLabel = document.createElement('span');
+    breathLabel.className = 'tr-breath-label';
+    breathLabel.textContent = '氧气';
+    const breathBubbles = document.createElement('div');
+    breathBubbles.className = 'tr-breath-bubbles';
+    this.breathBubbles = [];
+    for (let index = 0; index < 10; index += 1) {
+      const bubble = document.createElement('span');
+      bubble.className = 'tr-bubble is-empty';
+      const gloss = document.createElement('span');
+      gloss.className = 'tr-bubble-gloss';
+      bubble.appendChild(gloss);
+      breathBubbles.appendChild(bubble);
+      this.breathBubbles.push(bubble);
+    }
+    this.breathRow.append(breathLabel, breathBubbles);
+    this.statusStack.append(this.breathRow, this.statusCapsules);
 
     this.death = document.createElement('div');
     this.death.className = 'tr-death';
@@ -2320,6 +2444,7 @@ export class HudOverlay {
     bgmMuted = false,
     currentTrack: BgmTrackId | null = null,
   ): void {
+    const player = state.player;
     if (this.lastMuted !== muted) {
       this.lastMuted = muted;
       this.muteButton.textContent = muted ? '音效 关' : '音效 开';
@@ -2516,8 +2641,37 @@ export class HudOverlay {
           `<div class="tr-mount-badge" style="border-color:rgba(244,63,94,0.68);background:rgba(76,5,25,0.9);color:#fecdd3">❤️ 再生 +3/s (${regenSec}s)</div>`,
         );
       }
-      this.statusStack.innerHTML = capsules.join('');
-      this.statusStack.hidden = capsules.length === 0;
+      this.statusCapsules.innerHTML = capsules.join('');
+      this.statusCapsules.hidden = capsules.length === 0;
+      this.syncStatusStackVisibility();
+    }
+
+    const maxBreath = player.maxBreath ?? 200;
+    const breath = player.breath ?? maxBreath;
+    const breathHidden = breath >= maxBreath;
+    const filledBubbles = breathHidden
+      ? 10
+      : Math.max(0, Math.min(10, breath / (maxBreath / 10)));
+    const fullBubbles = Math.floor(filledBubbles);
+    const hasPartialBubble = !breathHidden && filledBubbles - fullBubbles > 0.001;
+    const remainingBubbles = Math.ceil(filledBubbles);
+    const breathCritical = !breathHidden && remainingBubbles <= 2;
+    const breathSignature = breathHidden
+      ? 'hidden'
+      : `${fullBubbles}|${hasPartialBubble ? 1 : 0}|${breathCritical ? 1 : 0}`;
+    if (breathSignature !== this.lastBreathSignature) {
+      this.lastBreathSignature = breathSignature;
+      this.breathRow.hidden = breathHidden;
+      this.breathRow.classList.toggle('is-critical', breathCritical);
+      for (let index = 0; index < this.breathBubbles.length; index += 1) {
+        const bubble = this.breathBubbles[index];
+        const isFull = index < fullBubbles;
+        const isHalf = !isFull && hasPartialBubble && index === fullBubbles;
+        bubble.classList.toggle('is-full', isFull);
+        bubble.classList.toggle('is-half', isHalf);
+        bubble.classList.toggle('is-empty', !isFull && !isHalf);
+      }
+      this.syncStatusStackVisibility();
     }
 
     if (this.lastInventoryOpen !== state.inventoryOpen) {
@@ -2934,6 +3088,11 @@ export class HudOverlay {
 
   isGraphicsPanelOpen(): boolean {
     return this.graphicsPanel.isOpen();
+  }
+
+  /** The status stack stays mounted while either oxygen or event capsules show. */
+  private syncStatusStackVisibility(): void {
+    this.statusStack.hidden = this.breathRow.hidden && this.statusCapsules.hidden;
   }
 
   /**

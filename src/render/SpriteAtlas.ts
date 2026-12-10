@@ -138,6 +138,17 @@ const EXTRA_BOSS_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'terraprisma',
 ]);
 
+/** v2.15.0 hammers, trap blocks and sandbox props drawn by {@link SpriteAtlas.paintV2150SandboxItemIcon}. */
+const SANDBOX_TRAP_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'wood_hammer',
+  'iron_hammer',
+  'pwnhammer',
+  'pressure_plate',
+  'dart_trap',
+  'boulder',
+  'explosives',
+]);
+
 function createCanvas(size = SPRITE_SIZE, height = size): CanvasPair {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -616,6 +627,10 @@ export class SpriteAtlas {
       TileType.Seashell,
       TileType.PalmTrunk,
       TileType.PalmLeaves,
+      TileType.PressurePlate,
+      TileType.DartTrap,
+      TileType.BoulderBlock,
+      TileType.Explosives,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -659,6 +674,12 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    if (SANDBOX_TRAP_ITEM_ICONS.has(itemId)) {
+      const { canvas, ctx } = createCanvas();
+      this.paintV2150SandboxItemIcon(ctx, itemId);
+      this.itemIcons.set(itemId, canvas);
+      return canvas;
     }
     if (EXTRA_BOSS_ITEM_ICONS.has(itemId)) {
       const { canvas, ctx } = createCanvas();
@@ -4797,6 +4818,211 @@ export class SpriteAtlas {
       px(ctx, 9, 13, '#8b5a2b');
       return canvas;
     }
+    if (tile === TileType.PressurePlate) {
+      // Flat stone pressure plate hugging the floor: rows 13..15 only, so the
+      // empty space above stays transparent for the player to stand on.
+      ctx.fillStyle = '#2b1c19';
+      ctx.fillRect(1, 15, 14, 1);
+      ctx.fillStyle = '#5a332b';
+      ctx.fillRect(1, 14, 14, 1);
+      ctx.fillStyle = '#7c4a3f';
+      ctx.fillRect(1, 13, 14, 1);
+      ctx.fillStyle = '#a86a55';
+      ctx.fillRect(2, 13, 12, 1);
+      ctx.fillStyle = '#4a2b24';
+      ctx.fillRect(1, 13, 1, 2);
+      ctx.fillRect(14, 13, 1, 2);
+      // Rust-red raised sensor pad with a hot warning core.
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(5, 13, 6, 2);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(6, 13, 4, 1);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(6, 14, 4, 1);
+      px(ctx, 7, 13, '#fecaca');
+      px(ctx, 8, 13, '#f87171');
+      // Worn rivets at both ends.
+      ctx.fillStyle = '#3b241f';
+      px(ctx, 3, 13, '#3b241f');
+      px(ctx, 12, 13, '#3b241f');
+      ctx.fillStyle = '#cbd5e1';
+      px(ctx, 2, 14, '#cbd5e1');
+      px(ctx, 13, 14, '#cbd5e1');
+      return canvas;
+    }
+    if (tile === TileType.DartTrap) {
+      // Grey-teal Lihzahrd temple stone with a carved, venom-fanged firing slot.
+      ctx.fillStyle = '#4b6470';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      ctx.fillStyle = '#5b7580';
+      ctx.fillRect(2, 2, 4, 2);
+      ctx.fillRect(9, 8, 4, 3);
+      ctx.fillRect(6, 12, 5, 2);
+      ctx.fillStyle = '#3b505a';
+      ctx.fillRect(1, 9, 3, 3);
+      ctx.fillRect(11, 2, 3, 2);
+      ctx.fillRect(7, 5, 2, 1);
+      // Dark temple masonry frame with a lit top-left bevel.
+      ctx.fillStyle = '#2f3f47';
+      ctx.fillRect(0, 0, SPRITE_SIZE, 1);
+      ctx.fillRect(0, 15, SPRITE_SIZE, 1);
+      ctx.fillRect(0, 0, 1, SPRITE_SIZE);
+      ctx.fillRect(15, 0, 1, SPRITE_SIZE);
+      ctx.fillStyle = '#7f99a3';
+      ctx.fillRect(1, 1, 14, 1);
+      ctx.fillRect(1, 1, 1, 14);
+      ctx.fillStyle = '#26333a';
+      ctx.fillRect(1, 14, 14, 1);
+      ctx.fillRect(14, 1, 1, 14);
+      // Carved firing recess.
+      ctx.fillStyle = '#243137';
+      ctx.fillRect(3, 3, 10, 10);
+      ctx.fillStyle = '#162126';
+      ctx.fillRect(4, 4, 8, 8);
+      // Venom fangs biting inward from all four sides.
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(4, 3, 2, 2);
+      ctx.fillRect(10, 3, 2, 2);
+      ctx.fillRect(3, 5, 2, 3);
+      ctx.fillRect(11, 5, 2, 3);
+      ctx.fillRect(4, 10, 2, 2);
+      ctx.fillRect(10, 10, 2, 2);
+      ctx.fillStyle = '#4ade80';
+      px(ctx, 4, 3, '#4ade80');
+      px(ctx, 11, 3, '#4ade80');
+      px(ctx, 3, 5, '#4ade80');
+      px(ctx, 12, 7, '#4ade80');
+      px(ctx, 4, 11, '#4ade80');
+      px(ctx, 11, 11, '#4ade80');
+      // Central bore glowing with poison green.
+      ctx.fillStyle = '#052e16';
+      ctx.fillRect(6, 5, 4, 6);
+      ctx.fillRect(7, 4, 2, 8);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(7, 6, 2, 4);
+      ctx.fillStyle = '#bbf7d0';
+      ctx.fillRect(8, 7, 1, 2);
+      // A couple of venom drips below the slot.
+      ctx.fillStyle = '#22c55e';
+      px(ctx, 5, 13, '#22c55e');
+      px(ctx, 10, 12, '#22c55e');
+      return canvas;
+    }
+    if (tile === TileType.BoulderBlock) {
+      // Round, heavy granite boulder with 1px transparent rounded corners and a
+      // stepped top-left light / bottom-right shadow for a rolling 3D read.
+      const rows: ReadonlyArray<readonly [number, number, number]> = [
+        [0, 5, 10],
+        [1, 3, 12],
+        [2, 2, 13],
+        [3, 1, 14],
+        [4, 0, 15],
+        [5, 0, 15],
+        [6, 0, 15],
+        [7, 0, 15],
+        [8, 0, 15],
+        [9, 0, 15],
+        [10, 0, 15],
+        [11, 1, 14],
+        [12, 1, 14],
+        [13, 2, 13],
+        [14, 3, 12],
+        [15, 5, 10],
+      ];
+      for (const [y, start, end] of rows) {
+        ctx.fillStyle = '#27272a';
+        ctx.fillRect(start, y, end - start + 1, 1);
+        if (end - start > 2) {
+          ctx.fillStyle = '#57534e';
+          ctx.fillRect(start + 1, y, end - start - 1, 1);
+        }
+      }
+      // Broad sunlit crown.
+      ctx.fillStyle = '#78716c';
+      ctx.fillRect(5, 2, 4, 1);
+      ctx.fillRect(4, 3, 3, 1);
+      ctx.fillRect(3, 4, 3, 2);
+      ctx.fillRect(2, 6, 2, 4);
+      ctx.fillRect(4, 5, 2, 1);
+      ctx.fillStyle = '#a8a29e';
+      ctx.fillRect(5, 2, 2, 1);
+      px(ctx, 4, 3, '#a8a29e');
+      px(ctx, 3, 5, '#a8a29e');
+      // Deep bottom-right weight.
+      ctx.fillStyle = '#3f3f46';
+      ctx.fillRect(10, 10, 4, 2);
+      ctx.fillRect(11, 7, 3, 4);
+      ctx.fillRect(7, 13, 5, 1);
+      ctx.fillStyle = '#292524';
+      ctx.fillRect(12, 9, 2, 4);
+      ctx.fillRect(9, 12, 4, 2);
+      // Jagged granite cracks.
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(7, 1, 1, 2);
+      ctx.fillRect(6, 3, 1, 3);
+      ctx.fillRect(7, 6, 2, 1);
+      ctx.fillRect(9, 7, 1, 3);
+      ctx.fillRect(8, 10, 1, 2);
+      ctx.fillRect(5, 8, 1, 2);
+      ctx.fillRect(6, 10, 1, 1);
+      ctx.fillRect(10, 5, 1, 2);
+      ctx.fillStyle = '#44403c';
+      px(ctx, 10, 4, '#44403c');
+      px(ctx, 12, 6, '#44403c');
+      px(ctx, 4, 11, '#44403c');
+      return canvas;
+    }
+    if (tile === TileType.Explosives) {
+      // Bundled red dynamite barrel with brass hoops, hazard band and lit fuse.
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(2, 4, 12, 12);
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(3, 5, 10, 10);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(4, 5, 8, 10);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(4, 5, 2, 10);
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(11, 5, 2, 10);
+      // Rounded lid and dark base.
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(2, 3, 12, 2);
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(2, 15, 12, 1);
+      // Brass hoops.
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(2, 7, 12, 2);
+      ctx.fillRect(2, 12, 12, 2);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(3, 7, 10, 1);
+      ctx.fillRect(3, 12, 10, 1);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(3, 7, 7, 1);
+      ctx.fillRect(3, 12, 7, 1);
+      // Yellow powder warning band with black hazard ticks.
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(3, 9, 10, 3);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(3, 9, 10, 1);
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(4, 10, 1, 2);
+      ctx.fillRect(7, 9, 1, 3);
+      ctx.fillRect(10, 10, 1, 2);
+      // Fuse curling off the lid with a burning spark.
+      ctx.fillStyle = '#292524';
+      px(ctx, 12, 3, '#292524');
+      px(ctx, 13, 2, '#292524');
+      px(ctx, 13, 1, '#292524');
+      px(ctx, 14, 0, '#292524');
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(13, 0, 2, 1);
+      ctx.fillRect(14, 1, 1, 1);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 14, 0, '#ffffff');
+      ctx.fillStyle = '#fde047';
+      px(ctx, 12, 1, '#fde047');
+      return canvas;
+    }
     // MushroomTile
     ctx.fillStyle = '#e8d3a9';
     ctx.fillRect(6, 9, 4, 6);
@@ -6986,6 +7212,272 @@ export class SpriteAtlas {
         ctx.fillStyle = '#ecfeff';
         px(ctx, 13, 3, '#ecfeff');
         px(ctx, 2, 3, '#ecfeff');
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  /**
+   * v2.15.0 16x16 crisp pixel icons for the three hammers and the four sandbox
+   * trap props. Drawn straight into the supplied 16x16 context so getItemIcon
+   * can cache one canvas per item id.
+   */
+  private paintV2150SandboxItemIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId,
+  ): void {
+    switch (itemId) {
+      case 'wood_hammer': {
+        // Warm lacquered wood handle running bottom-left to upper-right.
+        for (let i = 0; i < 7; i += 1) {
+          const x = 3 + i;
+          const y = 13 - i;
+          ctx.fillStyle = '#3f2a16';
+          ctx.fillRect(x, y, 3, 3);
+          ctx.fillStyle = i % 2 === 0 ? '#a16207' : '#854d0e';
+          ctx.fillRect(x + 1, y + 1, 2, 2);
+          if (i % 3 === 0) {
+            ctx.fillStyle = '#eab308';
+            px(ctx, x + 1, y + 1, '#eab308');
+          }
+        }
+        // Squared wooden mallet head with a lit crown and dark grain.
+        ctx.fillStyle = '#3f2a16';
+        ctx.fillRect(7, 1, 8, 7);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(8, 2, 6, 5);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(8, 2, 6, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(9, 2, 3, 1);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(8, 6, 6, 1);
+        px(ctx, 10, 4, '#78350f');
+        px(ctx, 12, 5, '#78350f');
+        return;
+      }
+      case 'iron_hammer': {
+        // Dark wrapped grip and a cold forged-steel head.
+        for (let i = 0; i < 7; i += 1) {
+          const x = 3 + i;
+          const y = 13 - i;
+          ctx.fillStyle = '#27272a';
+          ctx.fillRect(x, y, 3, 3);
+          ctx.fillStyle = i % 2 === 0 ? '#57534e' : '#44403c';
+          ctx.fillRect(x + 1, y + 1, 2, 2);
+          if (i === 2 || i === 5) {
+            ctx.fillStyle = '#78716c';
+            ctx.fillRect(x + 1, y + 1, 2, 1);
+          }
+        }
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(7, 1, 8, 7);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(8, 2, 6, 5);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(8, 2, 6, 1);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(9, 2, 3, 1);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(8, 6, 6, 1);
+        ctx.fillStyle = '#94a3b8';
+        px(ctx, 9, 4, '#94a3b8');
+        px(ctx, 12, 4, '#94a3b8');
+        ctx.fillStyle = '#e2e8f0';
+        px(ctx, 11, 3, '#e2e8f0');
+        return;
+      }
+      case 'pwnhammer': {
+        // Radiant golden haft.
+        for (let i = 0; i < 7; i += 1) {
+          const x = 3 + i;
+          const y = 13 - i;
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(x, y, 3, 3);
+          ctx.fillStyle = i % 2 === 0 ? '#facc15' : '#eab308';
+          ctx.fillRect(x + 1, y + 1, 2, 2);
+          ctx.fillStyle = '#fef08a';
+          px(ctx, x + 1, y + 1, '#fef08a');
+        }
+        // Ornate hallowed hammer head with a pink diamond heart.
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(7, 1, 8, 7);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(8, 2, 6, 5);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(8, 2, 6, 1);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(8, 6, 6, 1);
+        ctx.fillStyle = '#fcd34d';
+        ctx.fillRect(6, 3, 1, 3);
+        ctx.fillRect(15, 3, 1, 3);
+        ctx.fillStyle = '#831843';
+        ctx.fillRect(10, 3, 3, 3);
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(10, 3, 3, 2);
+        ctx.fillStyle = '#ffffff';
+        px(ctx, 10, 3, '#ffffff');
+        // Holy sparkles orbiting the head.
+        drawPixelSparkle(ctx, 2, 4, '#ffffff', '#f472b6');
+        drawPixelSparkle(ctx, 13, 11, '#fef08a', '#fbbf24');
+        ctx.fillStyle = '#fdf2f8';
+        px(ctx, 13, 2, '#fdf2f8');
+        return;
+      }
+      case 'pressure_plate': {
+        // Low stone slab with a raised rust-red sensor pad.
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.28)';
+        ctx.fillRect(1, 14, 14, 1);
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(1, 9, 14, 5);
+        ctx.fillStyle = '#57534e';
+        ctx.fillRect(2, 10, 12, 3);
+        ctx.fillStyle = '#78716c';
+        ctx.fillRect(2, 10, 12, 1);
+        ctx.fillStyle = '#3f3f46';
+        ctx.fillRect(2, 13, 12, 1);
+        ctx.fillStyle = '#cbd5e1';
+        px(ctx, 3, 11, '#cbd5e1');
+        px(ctx, 12, 11, '#cbd5e1');
+        ctx.fillStyle = '#a8a29e';
+        px(ctx, 6, 12, '#a8a29e');
+        px(ctx, 10, 12, '#a8a29e');
+        // Raised sensor pad sits on top of the slab.
+        ctx.fillStyle = '#450a0a';
+        ctx.fillRect(4, 6, 8, 5);
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(5, 7, 6, 3);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(5, 7, 6, 2);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(6, 7, 4, 1);
+        ctx.fillStyle = '#fca5a5';
+        px(ctx, 7, 7, '#fca5a5');
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(4, 10, 8, 1);
+        return;
+      }
+      case 'dart_trap': {
+        // Compact grey-teal temple block with green venom fangs and a bore.
+        ctx.fillStyle = '#2f3f47';
+        ctx.fillRect(1, 1, 14, 14);
+        ctx.fillStyle = '#4b6470';
+        ctx.fillRect(2, 2, 12, 12);
+        ctx.fillStyle = '#5b7580';
+        ctx.fillRect(3, 3, 4, 2);
+        ctx.fillRect(9, 9, 4, 2);
+        ctx.fillStyle = '#3b505a';
+        ctx.fillRect(3, 9, 3, 2);
+        ctx.fillRect(9, 3, 3, 2);
+        ctx.fillStyle = '#7f99a3';
+        ctx.fillRect(2, 2, 12, 1);
+        ctx.fillStyle = '#162126';
+        ctx.fillRect(4, 4, 8, 8);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(4, 4, 2, 2);
+        ctx.fillRect(10, 4, 2, 2);
+        ctx.fillRect(4, 10, 2, 2);
+        ctx.fillRect(10, 10, 2, 2);
+        ctx.fillStyle = '#4ade80';
+        px(ctx, 4, 4, '#4ade80');
+        px(ctx, 11, 4, '#4ade80');
+        px(ctx, 4, 11, '#4ade80');
+        px(ctx, 11, 11, '#4ade80');
+        ctx.fillStyle = '#052e16';
+        ctx.fillRect(6, 6, 4, 4);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(7, 7, 2, 2);
+        ctx.fillStyle = '#bbf7d0';
+        px(ctx, 8, 7, '#bbf7d0');
+        ctx.fillStyle = '#22c55e';
+        px(ctx, 3, 7, '#22c55e');
+        px(ctx, 12, 8, '#22c55e');
+        return;
+      }
+      case 'boulder': {
+        // Rounded cracked granite ball with transparent corners.
+        const rows: ReadonlyArray<readonly [number, number, number]> = [
+          [1, 4, 11],
+          [2, 2, 13],
+          [3, 1, 14],
+          [4, 1, 14],
+          [5, 1, 14],
+          [6, 1, 14],
+          [7, 1, 14],
+          [8, 1, 14],
+          [9, 1, 14],
+          [10, 2, 13],
+          [11, 3, 12],
+          [12, 4, 11],
+          [13, 5, 10],
+        ];
+        for (const [y, start, end] of rows) {
+          ctx.fillStyle = '#27272a';
+          ctx.fillRect(start, y, end - start + 1, 1);
+          if (end - start > 2) {
+            ctx.fillStyle = '#57534e';
+            ctx.fillRect(start + 1, y, end - start - 1, 1);
+          }
+        }
+        ctx.fillStyle = '#78716c';
+        ctx.fillRect(5, 3, 4, 1);
+        ctx.fillRect(3, 5, 3, 2);
+        ctx.fillRect(2, 7, 2, 3);
+        ctx.fillStyle = '#a8a29e';
+        ctx.fillRect(5, 3, 2, 1);
+        px(ctx, 4, 4, '#a8a29e');
+        ctx.fillStyle = '#3f3f46';
+        ctx.fillRect(9, 8, 4, 2);
+        ctx.fillRect(8, 11, 4, 1);
+        ctx.fillStyle = '#1c1917';
+        ctx.fillRect(7, 2, 1, 2);
+        ctx.fillRect(6, 4, 1, 3);
+        ctx.fillRect(7, 7, 2, 1);
+        ctx.fillRect(9, 8, 1, 2);
+        ctx.fillRect(6, 9, 1, 2);
+        return;
+      }
+      case 'explosives': {
+        // Red dynamite barrel with brass bands and a burning fuse.
+        ctx.fillStyle = '#450a0a';
+        ctx.fillRect(2, 3, 12, 12);
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(3, 4, 10, 10);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(4, 4, 8, 10);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(4, 4, 2, 10);
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(2, 2, 12, 2);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(2, 6, 12, 2);
+        ctx.fillRect(2, 11, 12, 2);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(3, 6, 10, 1);
+        ctx.fillRect(3, 11, 10, 1);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(3, 6, 7, 1);
+        ctx.fillRect(3, 11, 7, 1);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(3, 8, 10, 3);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(3, 8, 10, 1);
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(5, 9, 1, 2);
+        ctx.fillRect(8, 8, 1, 3);
+        ctx.fillRect(11, 9, 1, 2);
+        ctx.fillStyle = '#292524';
+        px(ctx, 12, 2, '#292524');
+        px(ctx, 13, 1, '#292524');
+        px(ctx, 14, 0, '#292524');
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(13, 0, 2, 1);
+        ctx.fillStyle = '#ffffff';
+        px(ctx, 14, 0, '#ffffff');
+        ctx.fillStyle = '#fde047';
+        px(ctx, 11, 1, '#fde047');
         return;
       }
       default:

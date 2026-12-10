@@ -5424,6 +5424,128 @@ function drawEnchantedDaggerProjectile(
   ctx.restore();
 }
 
+/** v2.15.0 underground Dart Trap projectile: a sharp stone bolt with a venom tip. */
+function drawPoisonDartProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 0.94 + 0.1 * Math.sin(t * 22 + projectile.id * 1.7);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+
+  // Soft emerald poison mist bleeding off the trailing end.
+  ctx.globalCompositeOperation = 'lighter';
+  drawRadialGlow(
+    ctx,
+    -3,
+    0,
+    13 * pulse,
+    'rgba(220, 252, 231, 0.72)',
+    'rgba(34, 197, 94, 0.38)',
+    'rgba(20, 83, 45, 0)',
+    0.45,
+  );
+  for (let i = 0; i < 5; i += 1) {
+    const phase = (t * 5.5 + i * 0.2 + projectile.id * 0.13) % 1;
+    const tx = -6 - phase * 13;
+    const ty = Math.sin(phase * 9 + i * 2.2 + projectile.id) * (1 + phase * 2.2);
+    ctx.globalAlpha = (1 - phase) * 0.7;
+    ctx.fillStyle = i % 2 === 0 ? '#22c55e' : '#4ade80';
+    const size = Math.max(1, 2.4 - phase * 1.5);
+    ctx.fillRect(Math.round(tx), Math.round(ty - size * 0.5), size, size);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+  // Shadowed stone shaft with a faceted, sunlit upper ridge.
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.moveTo(9.5, 0);
+  ctx.lineTo(2, -2.6);
+  ctx.lineTo(-4, -1.8);
+  ctx.lineTo(-5.5, 0);
+  ctx.lineTo(-4, 1.8);
+  ctx.lineTo(2, 2.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#475569';
+  ctx.beginPath();
+  ctx.moveTo(8.5, 0);
+  ctx.lineTo(2, -1.8);
+  ctx.lineTo(-3, -1.2);
+  ctx.lineTo(-4, 0);
+  ctx.lineTo(-3, 1.2);
+  ctx.lineTo(2, 1.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#94a3b8';
+  ctx.beginPath();
+  ctx.moveTo(8.5, 0);
+  ctx.lineTo(2, -1.8);
+  ctx.lineTo(-2, -1.2);
+  ctx.lineTo(2, -0.3);
+  ctx.closePath();
+  ctx.fill();
+
+  // Chipped stone veins across the shaft.
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(-2, -0.6, 3, 1);
+  ctx.fillRect(2, 0.6, 2, 1);
+
+  // Bright emerald venom head and needle point.
+  ctx.fillStyle = '#14532d';
+  ctx.beginPath();
+  ctx.moveTo(11, 0);
+  ctx.lineTo(6, -2.2);
+  ctx.lineTo(4.5, 0);
+  ctx.lineTo(6, 2.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#22c55e';
+  ctx.beginPath();
+  ctx.moveTo(10.5, 0);
+  ctx.lineTo(6.5, -1.6);
+  ctx.lineTo(5.5, 0);
+  ctx.lineTo(6.5, 1.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#bbf7d0';
+  ctx.beginPath();
+  ctx.moveTo(10.5, 0);
+  ctx.lineTo(6.5, -1.4);
+  ctx.lineTo(6.5, -0.2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Venom bead at the very tip.
+  ctx.fillStyle = '#dcfce7';
+  ctx.fillRect(9, -1, 2, 2);
+  ctx.fillStyle = '#4ade80';
+  ctx.fillRect(10, -1, 1, 1);
+
+  // Small dark stone fletching fins at the tail.
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(-5.5, 0);
+  ctx.lineTo(-2.5, -2.6);
+  ctx.lineTo(-3.5, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-5.5, 0);
+  ctx.lineTo(-2.5, 2.6);
+  ctx.lineTo(-3.5, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
 export function drawEnhancedProjectile(
   ctx: CanvasRenderingContext2D,
   projectile: ProjectileEntity,
@@ -5650,6 +5772,9 @@ export function drawEnhancedProjectile(
       return;
     case 'enchanted_dagger':
       drawEnchantedDaggerProjectile(ctx, projectile, now);
+      return;
+    case 'poison_dart':
+      drawPoisonDartProjectile(ctx, projectile, now);
       return;
     case 'arrow':
     default:

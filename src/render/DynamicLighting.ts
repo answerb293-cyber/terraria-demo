@@ -113,6 +113,7 @@ type GlowSpriteKey =
   | 'muramasa'
   | 'laser_red'
   | 'cursed_flame'
+  | 'poison_dart'
   | 'angel_wings'
   | 'solar_wings'
   | 'zenith'
@@ -219,6 +220,12 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
     { offset: 0.38, color: 'rgba(34, 197, 94, 0.42)' },
     { offset: 0.74, color: 'rgba(21, 128, 61, 0.12)' },
     { offset: 1, color: 'rgba(21, 128, 61, 0)' },
+  ],
+  poison_dart: [
+    { offset: 0, color: 'rgba(220, 252, 231, 0.74)' },
+    { offset: 0.36, color: 'rgba(34, 197, 94, 0.4)' },
+    { offset: 0.72, color: 'rgba(21, 128, 61, 0.12)' },
+    { offset: 1, color: 'rgba(20, 83, 45, 0)' },
   ],
   angel_wings: [
     { offset: 0, color: 'rgba(255, 253, 240, 0.70)' },
@@ -787,6 +794,9 @@ function getProjectileLightRgb(kind: ProjectileKind | undefined): RgbTriplet {
   switch (kind) {
     case 'cursed_flame':
       return [0.45, 1.0, 0.4];
+    case 'poison_dart':
+      // Vivid emerald poison (#22c55e).
+      return [0.133, 0.773, 0.369];
     case 'cursed_fireball':
       // Vivid cursed-green (132, 204, 22).
       return [0.518, 0.8, 0.086];
@@ -1440,6 +1450,13 @@ const PROJ_SPEC_ENCHANTED_DAGGER: DynamicLightBloomSpec = {
   bloomRadius: 46,
   bloomAlpha: 0.68,
 };
+const PROJ_SPEC_POISON_DART: DynamicLightBloomSpec = {
+  radius: 5.2,
+  strength: 0.8,
+  sprite: 'poison_dart',
+  bloomRadius: 42,
+  bloomAlpha: 0.62,
+};
 
 /** Lunar pillar glow tint keyed by celestial pillar kind. */
 const PILLAR_GLOW_KEYS: Record<PillarKind, GlowSpriteKey> = {
@@ -1545,6 +1562,8 @@ function getProjectileLightSpec(
       return PROJ_SPEC_NIGHTGLOW_BOLT;
     case 'enchanted_dagger':
       return PROJ_SPEC_ENCHANTED_DAGGER;
+    case 'poison_dart':
+      return PROJ_SPEC_POISON_DART;
     default:
       return null;
   }

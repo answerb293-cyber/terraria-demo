@@ -61,6 +61,7 @@ export function resolveWeaponSlashElement(itemId: ItemId): SlashElement {
     case 'excalibur':
     case 'starfury':
     case 'zenith':
+    case 'pwnhammer':
     case 'gold_sword':
     case 'iron_sword':
     case 'copper_sword':
@@ -226,6 +227,15 @@ export function getTileDebrisColor(tile: TileType): string {
       return '#D97706';
     case TileType.CursedEbonstone:
       return '#84CC16';
+    // v2.15.0 underground trap & sandbox debris.
+    case TileType.PressurePlate:
+      return '#8a4b3c';
+    case TileType.DartTrap:
+      return '#5b7580';
+    case TileType.BoulderBlock:
+      return '#57534e';
+    case TileType.Explosives:
+      return '#dc2626';
     default:
       return TERRARIA_PALETTE.cavern.stone.base;
   }

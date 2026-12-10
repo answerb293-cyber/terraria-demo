@@ -1,5 +1,5 @@
 import { TILE_DEFS, TILE_SIZE } from '../constants';
-import { type WorldData } from '../types';
+import { TileSlope, type WorldData } from '../types';
 import { getTile } from '../world/WorldGen';
 
 export interface PhysicsBody {
@@ -38,6 +38,132 @@ function isSolid(world: WorldData, tx: number, ty: number): boolean {
 
 function isPlatform(world: WorldData, tx: number, ty: number): boolean {
   return TILE_DEFS[getTile(world, tx, ty)].platform;
+}
+
+function getSlopeAt(world: WorldData, tx: number, ty: number): TileSlope {
+  if (!world.tileSlopes) {
+    return TileSlope.Full;
+  }
+  return world.tileSlopes[ty * world.width + tx] as TileSlope;
+}
+
+/**
+ * Exact top surface of a solid tile at a given world x.
+ *
+ * Full blocks stay at the tile top, half blocks sit 8px lower and the two
+ * 45-degree slopes interpolate linearly across the tile width. Returns null
+ * for non-solid tiles so callers can keep their regular collision handling.
+ */
+export function getTileSurfaceY(
+  world: WorldData,
+  tx: number,
+  ty: number,
+  worldX: number,
+): number | null {
+  if (
+    tx < 0 ||
+    ty < 0 ||
+    tx >= world.width ||
+    ty >= world.height ||
+    !isSolid(world, tx, ty)
+  ) {
+    return null;
+  }
+
+  const tileTop = ty * TILE_SIZE;
+  const slope = getSlopeAt(world, tx, ty);
+  const localX = Math.max(
+    0,
+    Math.min(TILE_SIZE, worldX - tx * TILE_SIZE),
+  );
+
+  switch (slope) {
+    case TileSlope.Half:
+      return tileTop + TILE_SIZE * 0.5;
+    case TileSlope.SlopeUpRight:
+      // Left edge low, right edge high.
+      return tileTop + (TILE_SIZE - localX);
+    case TileSlope.SlopeUpLeft:
+      // Left edge high, right edge low.
+      return tileTop + localX;
+    case TileSlope.Full:
+    default:
+      return tileTop;
+  }
+}
+
+/**
+ * Highest (smallest y) surface under the overlapped span of a slope tile.
+ * Sampling the overlap rather than the raw body edges keeps contact accurate
+ * when the body only clips a corner of the tile.
+ */
+function getSlopeSupportY(
+  world: WorldData,
+  body: PhysicsBody,
+  tx: number,
+  ty: number,
+): number | null {
+  const tileLeft = tx * TILE_SIZE;
+  const tileRight = tileLeft + TILE_SIZE;
+  const spanLeft = Math.max(body.x, tileLeft);
+  const spanRight = Math.min(body.x + body.width, tileRight);
+  if (spanRight <= spanLeft) {
+    return null;
+  }
+
+  const spanCenter = (spanLeft + spanRight) * 0.5;
+  const left = getTileSurfaceY(world, tx, ty, spanLeft);
+  const center = getTileSurfaceY(world, tx, ty, spanCenter);
+  const right = getTileSurfaceY(world, tx, ty, spanRight);
+
+  let support = Number.POSITIVE_INFINITY;
+  if (left !== null) {
+    support = Math.min(support, left);
+  }
+  if (center !== null) {
+    support = Math.min(support, center);
+  }
+  if (right !== null) {
+    support = Math.min(support, right);
+  }
+  return Number.isFinite(support) ? support : null;
+}
+
+/**
+ * When auto-stepping onto a slope, everything in the raised AABB must be open
+ * except the slope tile we are climbing.
+ */
+function hasStepClearance(
+  world: WorldData,
+  body: PhysicsBody,
+  newY: number,
+  ignoreTx: number,
+  ignoreTy: number,
+): boolean {
+  const [minTx, maxTx] = horizontalTileRange(body);
+  const minTy = Math.floor(newY / TILE_SIZE);
+  const maxTy = Math.floor((newY + body.height - EDGE_EPSILON) / TILE_SIZE);
+
+  for (let ty = minTy; ty <= maxTy; ty++) {
+    for (let tx = minTx; tx <= maxTx; tx++) {
+      if (tx === ignoreTx && ty === ignoreTy) {
+        continue;
+      }
+      if (!isSolid(world, tx, ty)) {
+        continue;
+      }
+      // Other slope tiles on a continuous ramp are walkable, not walls.
+      if (getSlopeAt(world, tx, ty) !== TileSlope.Full) {
+        continue;
+      }
+      if (
+        tileIntersectsRect(tx, ty, body.x, newY, body.width, body.height)
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 function horizontalTileRange(body: PhysicsBody): [number, number] {
@@ -87,6 +213,51 @@ function moveX(world: WorldData, body: PhysicsBody, dt: number): void {
         continue;
       }
 
+      // Smoothly ride up half blocks and 45-degree slopes without jumping.
+      // The horizontal velocity is intentionally preserved; only the body's
+      // vertical position snaps to the sampled slope surface.
+      if (world.tileSlopes) {
+        const slope = getSlopeAt(world, tx, ty);
+        if (slope !== TileSlope.Full) {
+          const tileLeft = tx * TILE_SIZE;
+          const tileRight = tileLeft + TILE_SIZE;
+          const sampleX =
+            body.vx > 0
+              ? Math.min(body.x + body.width, tileRight)
+              : Math.max(body.x, tileLeft);
+          const surfaceY = getTileSurfaceY(world, tx, ty, sampleX);
+          if (surfaceY !== null) {
+            const bottom = body.y + body.height;
+            const lift = bottom - surfaceY;
+            if (
+              bottom >= surfaceY - 1 &&
+              lift <= TILE_SIZE + 2
+            ) {
+              const newY = surfaceY - body.height;
+              if (hasStepClearance(world, body, newY, tx, ty)) {
+                body.y = newY;
+                body.vy = 0;
+                body.onGround = true;
+                continue;
+              }
+            } else if (
+              // Walking downhill: allow the body to follow the ramp down
+              // within one tile instead of treating the slope as a wall.
+              surfaceY > bottom &&
+              surfaceY - bottom <= TILE_SIZE + 2
+            ) {
+              const newY = surfaceY - body.height;
+              if (hasStepClearance(world, body, newY, tx, ty)) {
+                body.y = newY;
+                body.vy = 0;
+                body.onGround = true;
+                continue;
+              }
+            }
+          }
+        }
+      }
+
       if (body.vx > 0) {
         body.x = tx * TILE_SIZE - body.width;
       } else {
@@ -118,32 +289,90 @@ function moveY(world: WorldData, body: PhysicsBody, dt: number, dropThroughPlatf
   const [minTy, maxTy] = verticalTileRange(body);
 
   if (body.vy > 0) {
-    // Falling: find the topmost solid/platform tile we overlap.
-    let landingTy = Number.POSITIVE_INFINITY;
-    for (let ty = minTy; ty <= maxTy; ty++) {
-      for (let tx = minTx; tx <= maxTx; tx++) {
-        const solid = isSolid(world, tx, ty);
-        let blocks = solid;
-        if (!blocks && !dropThroughPlatforms && isPlatform(world, tx, ty)) {
-          const platformTop = ty * TILE_SIZE;
-          blocks = prevBottom <= platformTop + 2 && newBottom >= platformTop;
-        }
-        if (!blocks) {
-          continue;
-        }
-        if (!tileIntersectsRect(tx, ty, body.x, body.y, body.width, body.height)) {
-          continue;
-        }
-        if (ty < landingTy) {
-          landingTy = ty;
+    if (world.tileSlopes) {
+      // Slope-aware landing: sample each slope tile under the body and land on
+      // the highest support surface (half blocks and 45-degree ramps included).
+      let landingSurfaceY = Number.POSITIVE_INFINITY;
+      for (let ty = minTy; ty <= maxTy; ty++) {
+        for (let tx = minTx; tx <= maxTx; tx++) {
+          const solid = isSolid(world, tx, ty);
+          let surfaceY: number | null = null;
+
+          if (solid) {
+            const slope = getSlopeAt(world, tx, ty);
+            if (slope === TileSlope.Full) {
+              if (
+                tileIntersectsRect(
+                  tx,
+                  ty,
+                  body.x,
+                  body.y,
+                  body.width,
+                  body.height,
+                )
+              ) {
+                surfaceY = ty * TILE_SIZE;
+              }
+            } else {
+              surfaceY = getSlopeSupportY(world, body, tx, ty);
+            }
+          } else if (!dropThroughPlatforms && isPlatform(world, tx, ty)) {
+            const platformTop = ty * TILE_SIZE;
+            if (
+              prevBottom <= platformTop + 2 &&
+              newBottom >= platformTop &&
+              tileIntersectsRect(
+                tx,
+                ty,
+                body.x,
+                body.y,
+                body.width,
+                body.height,
+              )
+            ) {
+              surfaceY = platformTop;
+            }
+          }
+
+          if (surfaceY !== null) {
+            landingSurfaceY = Math.min(landingSurfaceY, surfaceY);
+          }
         }
       }
-    }
 
-    if (landingTy !== Number.POSITIVE_INFINITY) {
-      body.y = landingTy * TILE_SIZE - body.height;
-      body.vy = 0;
-      body.onGround = true;
+      if (landingSurfaceY !== Number.POSITIVE_INFINITY) {
+        body.y = landingSurfaceY - body.height;
+        body.vy = 0;
+        body.onGround = true;
+      }
+    } else {
+      // Falling: find the topmost solid/platform tile we overlap.
+      let landingTy = Number.POSITIVE_INFINITY;
+      for (let ty = minTy; ty <= maxTy; ty++) {
+        for (let tx = minTx; tx <= maxTx; tx++) {
+          const solid = isSolid(world, tx, ty);
+          let blocks = solid;
+          if (!blocks && !dropThroughPlatforms && isPlatform(world, tx, ty)) {
+            const platformTop = ty * TILE_SIZE;
+            blocks = prevBottom <= platformTop + 2 && newBottom >= platformTop;
+          }
+          if (!blocks) {
+            continue;
+          }
+          if (!tileIntersectsRect(tx, ty, body.x, body.y, body.width, body.height)) {
+            continue;
+          }
+          if (ty < landingTy) {
+            landingTy = ty;
+          }
+        }
+      }
+
+      if (landingTy !== Number.POSITIVE_INFINITY) {
+        body.y = landingTy * TILE_SIZE - body.height;
+        body.vy = 0;
+        body.onGround = true;
+      }
     }
   } else {
     // Rising: platforms are one-way and are ignored, solids stop the jump.
@@ -181,6 +410,38 @@ function isStandingOnGround(
   }
 
   const [minTx, maxTx] = horizontalTileRange(body);
+  if (world.tileSlopes) {
+    // Probe both feet and the center so slopes/half blocks support the body at
+    // their exact surface height instead of the tile's rectangular top.
+    const sampleXs = [
+      body.x + EDGE_EPSILON,
+      body.x + body.width * 0.5,
+      body.x + body.width - EDGE_EPSILON,
+    ];
+    for (const sampleX of sampleXs) {
+      const tx = Math.floor(sampleX / TILE_SIZE);
+      if (isSolid(world, tx, probeTy)) {
+        const surfaceY = getTileSurfaceY(world, tx, probeTy, sampleX);
+        if (
+          surfaceY !== null &&
+          bottom >= surfaceY - 2 &&
+          bottom <= surfaceY + 2
+        ) {
+          return true;
+        }
+      }
+      if (
+        !dropThroughPlatforms &&
+        isPlatform(world, tx, probeTy) &&
+        bottom <= probeTy * TILE_SIZE + 2 &&
+        bottom + 0.5 >= probeTy * TILE_SIZE
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   for (let tx = minTx; tx <= maxTx; tx++) {
     if (isSolid(world, tx, probeTy)) {
       return bottom <= probeTy * TILE_SIZE + 2;

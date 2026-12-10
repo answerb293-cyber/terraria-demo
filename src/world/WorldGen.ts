@@ -18,6 +18,7 @@ import {
 } from '../types';
 import { generateUndergroundFeatures } from './UndergroundGen';
 import { generateUndergroundBiomes } from './UndergroundBiomesGen';
+import { generateUndergroundTraps } from './TrapGen';
 import {
   EAST_OCEAN_START_X,
   OCEAN_WIDTH,
@@ -30,6 +31,7 @@ export {
   OCEAN_WIDTH,
   WEST_OCEAN_END_X,
   generateOceanBiomes,
+  generateUndergroundTraps,
 };
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
@@ -1458,6 +1460,11 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   // v2.12.0 Ocean Biomes: both coasts are carved with an independent PRNG after
   // all inland passes, so every pre-existing ore, chest, cave and pool is kept.
   generateOceanBiomes(world, actualSeed);
+
+  // v2.15.0 Underground trap pairs are carved after every terrain, ocean and
+  // chest pass. They use their own exclusive PRNG, so all existing layouts stay
+  // byte-for-byte deterministic.
+  generateUndergroundTraps(world, actualSeed);
 
   // Floating sky islands are written last, far above the surface, so they never
   // disturb the established ground, tree, pool, dungeon or chest layout.

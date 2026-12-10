@@ -65,6 +65,8 @@ const FRAMABLE_TILES: ReadonlySet<TileType> = new Set<TileType>([
   TileType.FrozenIceBrick,
   TileType.HiveBlock,
   TileType.CursedEbonstone,
+  // v2.15.0 DartTrap / BoulderBlock / Explosives are deliberately absent: their
+  // baked 16x16 sprites carry their own temple-slot, round-rock and barrel rims.
 ]);
 
 /**
@@ -81,6 +83,19 @@ const OCEAN_DECOR_TILES: ReadonlySet<TileType> = new Set<TileType>([
 
 export function isOceanDecorationTile(tile: TileType): boolean {
   return OCEAN_DECOR_TILES.has(tile);
+}
+
+/**
+ * v2.15.0 non-solid trap decorations (pressure plates) are baked as complete
+ * 16x16 sprites. They must never receive the solid-brick framing/bevel pass,
+ * which would turn their flat floor silhouette into a fake full tile.
+ */
+const NON_SOLID_TRAP_DECOR_TILES: ReadonlySet<TileType> = new Set<TileType>([
+  TileType.PressurePlate,
+]);
+
+export function isNonSolidTrapDecorationTile(tile: TileType): boolean {
+  return NON_SOLID_TRAP_DECOR_TILES.has(tile);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -904,6 +919,11 @@ export function drawTerrariaTileFraming(
   screenY: number,
 ): void {
   const tile = tileAt(world, tx, ty);
+  if (isNonSolidTrapDecorationTile(tile)) {
+    // Flat trap decorations keep their transparent upper half and hand-pixelled
+    // plate edges; the solid framing pass must not outline them as bricks.
+    return;
+  }
   if (isOceanDecorationTile(tile)) {
     // Non-solid ocean decorations keep their transparent sprite silhouette:
     // never outline them like a solid brick, only add biome highlights.

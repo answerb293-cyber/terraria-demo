@@ -17,6 +17,8 @@ import type {
   PylonBiome,
   PylonNode,
   StorageChestData,
+  TrapKind,
+  TrapLinkData,
   UndergroundBiomeBox,
   UndergroundBiomeZones,
   UndergroundCorruptionZone,
@@ -296,6 +298,9 @@ function parseTilesBase64(
 
 export function serializeGameState(state: GameState): string {
   const player = state.player;
+  const tileSlopes = state.world.tileSlopes;
+  const hasTileSlopes =
+    tileSlopes !== undefined && tileSlopes.some((slope) => slope !== 0);
   return JSON.stringify({
     version: SAVE_VERSION,
     seed: state.world.seed,
@@ -304,6 +309,13 @@ export function serializeGameState(state: GameState): string {
     tilesB64: encodeTilesRLEBase64(state.world.tiles),
     wallsB64: state.world.walls
       ? encodeTilesRLEBase64(state.world.walls)
+      : undefined,
+    tileSlopesB64:
+      hasTileSlopes && tileSlopes
+        ? encodeTilesRLEBase64(tileSlopes)
+        : undefined,
+    traps: state.world.traps
+      ? state.world.traps.map((trap) => ({ ...trap }))
       : undefined,
     surfaceHeights: Array.from(state.world.surfaceHeights),
     corruptionStartX: state.world.corruptionStartX,
@@ -634,6 +646,71 @@ function parseStorageChests(value: unknown): StorageChestData[] | null {
     chests.push({ tx, ty, slots });
   }
   return chests;
+}
+
+const VALID_TRAP_KINDS: ReadonlySet<string> = new Set<TrapKind>([
+  'boulder',
+  'dart',
+  'explosives',
+]);
+
+function isTrapKind(value: unknown): value is TrapKind {
+  return typeof value === 'string' && VALID_TRAP_KINDS.has(value);
+}
+
+/** `null` only when the saved trap links are malformed. */
+function parseTraps(value: unknown): TrapLinkData[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  const traps: TrapLinkData[] = [];
+  const entries: unknown[] = value;
+  for (const entry of entries) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    const plateTx = readNumber(entry, 'plateTx');
+    const plateTy = readNumber(entry, 'plateTy');
+    const targetTx = readNumber(entry, 'targetTx');
+    const targetTy = readNumber(entry, 'targetTy');
+    const kind = entry.kind;
+    const facing = readNumber(entry, 'facing');
+    const cooldown = readNumber(entry, 'cooldown');
+    const triggered = entry.triggered;
+    if (
+      plateTx === null ||
+      plateTy === null ||
+      targetTx === null ||
+      targetTy === null ||
+      !Number.isInteger(plateTx) ||
+      !Number.isInteger(plateTy) ||
+      !Number.isInteger(targetTx) ||
+      !Number.isInteger(targetTy) ||
+      plateTx < 0 ||
+      plateTy < 0 ||
+      targetTx < 0 ||
+      targetTy < 0 ||
+      !isTrapKind(kind) ||
+      (facing !== 1 && facing !== -1) ||
+      cooldown === null ||
+      cooldown < 0 ||
+      typeof triggered !== 'boolean'
+    ) {
+      return null;
+    }
+    traps.push({
+      plateTx,
+      plateTy,
+      targetTx,
+      targetTy,
+      kind,
+      facing,
+      cooldown,
+      triggered,
+    });
+  }
+  return traps;
 }
 
 const VALID_NPC_KINDS: ReadonlySet<string> = new Set<NpcKind>([
@@ -1385,6 +1462,21 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     walls = restoredWalls;
   }
 
+  let tileSlopes: Uint8Array | undefined;
+  if (parsed.tileSlopesB64 !== undefined) {
+    if (typeof parsed.tileSlopesB64 !== 'string') {
+      return false;
+    }
+    const restoredSlopes = parseTilesBase64(
+      parsed.tileSlopesB64,
+      expectedLength,
+    );
+    if (!restoredSlopes) {
+      return false;
+    }
+    tileSlopes = restoredSlopes;
+  }
+
   const surfaceRaw = parsed.surfaceHeights;
   if (!Array.isArray(surfaceRaw) || surfaceRaw.length !== width) {
     return false;
@@ -1529,6 +1621,15 @@ export function deserializeGameState(json: string, state: GameState): boolean {
       return false;
     }
     storageChests = parsedStorageChests;
+  }
+
+  let traps: TrapLinkData[] | undefined;
+  if (parsed.traps !== undefined) {
+    const parsedTraps = parseTraps(parsed.traps);
+    if (!parsedTraps) {
+      return false;
+    }
+    traps = parsedTraps;
   }
 
   const playerRaw = parsed.player;
@@ -2012,6 +2113,8 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.height = height;
   world.tiles = tiles;
   world.walls = walls;
+  world.tileSlopes = tileSlopes;
+  world.traps = traps;
   world.light = new Float32Array(expectedLength);
   world.surfaceHeights = surfaceHeights;
   world.corruptionStartX = corruptionStartX;
@@ -2085,6 +2188,10 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   player.useCooldown = 0;
   player.miningTarget = null;
   player.onGround = false;
+  player.breath = player.maxBreath ?? 200;
+  player.drownTimer = 0;
+  state.fallingSands = [];
+  state.rollingBoulders = [];
 
   state.expertMode = expertMode;
   state.treasureBagsOpened = treasureBagsOpened;
