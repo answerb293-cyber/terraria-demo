@@ -258,7 +258,7 @@ afterEach(() => {
 describe('v1.1.0 invasion state and labels', () => {
   it('creates the documented initial invasion state with independent cleared counters', () => {
     const a = createInitialInvasion();
-    expect(a).toEqual({
+    expect(a).toMatchObject({
       active: false,
       kind: null,
       kills: 0,

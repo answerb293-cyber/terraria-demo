@@ -4,6 +4,7 @@ import type {
   GameState,
   InventorySlot,
   ItemId,
+  InvasionKind,
   LunarEventState,
   MinionEntity,
   MinionKind,
@@ -444,7 +445,15 @@ export function serializeGameState(state: GameState): string {
     hardmodeUnlocked: state.hardmodeUnlocked ?? false,
     hardmodeOresBlessed: state.hardmodeOresBlessed ?? false,
     invasionCleared: state.invasion
-      ? { ...state.invasion.clearedCounts }
+      ? {
+          blood_moon: state.invasion.clearedCounts.blood_moon ?? 0,
+          goblin_army: state.invasion.clearedCounts.goblin_army ?? 0,
+          martian_madness: state.invasion.clearedCounts.martian_madness ?? 0,
+          solar_eclipse: state.invasion.clearedCounts.solar_eclipse ?? 0,
+          pirate_invasion: state.invasion.clearedCounts.pirate_invasion ?? 0,
+          pumpkin_moon: state.invasion.clearedCounts.pumpkin_moon ?? 0,
+          frost_moon: state.invasion.clearedCounts.frost_moon ?? 0,
+        }
       : undefined,
     weather: state.weather
       ? {
@@ -1750,26 +1759,29 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   }
 
   // Legacy saves predate invasions: missing counts default to zero.
-  let invasionCleared:
-    | Record<'blood_moon' | 'goblin_army' | 'martian_madness', number>
-    | undefined;
+  let invasionCleared: Record<InvasionKind, number> | undefined;
   if (parsed.invasionCleared !== undefined) {
     const raw = parsed.invasionCleared;
     if (!isRecord(raw)) {
       return false;
     }
-    const counts: Record<
-      'blood_moon' | 'goblin_army' | 'martian_madness',
-      number
-    > = {
+    const counts: Record<InvasionKind, number> = {
       blood_moon: 0,
       goblin_army: 0,
       martian_madness: 0,
+      solar_eclipse: 0,
+      pirate_invasion: 0,
+      pumpkin_moon: 0,
+      frost_moon: 0,
     };
     for (const kind of [
       'blood_moon',
       'goblin_army',
       'martian_madness',
+      'solar_eclipse',
+      'pirate_invasion',
+      'pumpkin_moon',
+      'frost_moon',
     ] as const) {
       const value = raw[kind];
       if (value === undefined) {

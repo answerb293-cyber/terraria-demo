@@ -8,6 +8,7 @@ import {
 } from '../constants';
 import type {
   GameState,
+  InvasionKind,
   InventorySlot,
   ItemId,
   PlayerState,
@@ -1692,7 +1693,92 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   soul_of_night: '暗魂',
   cursed_flame: '咒焰',
   cursed_flames_tome: '咒书',
+  solar_tablet: '日耀',
+  pirate_map: '海图',
+  pumpkin_medallion: '南瓜',
+  naughty_present: '礼物',
+  broken_hero_sword: '断剑',
+  death_sickle: '死镰',
+  cutlass: '弯刀',
+  horseman_blade: '骑剑',
+  blizzard_staff: '暴雪',
 };
+
+interface InvasionCapsuleTheme {
+  border: string;
+  background: string;
+  title: string;
+  fill: string;
+  glow: string;
+}
+
+function getInvasionCapsuleTheme(kind: InvasionKind): InvasionCapsuleTheme {
+  switch (kind) {
+    case 'blood_moon':
+      return {
+        border: 'rgba(239,68,68,0.68)',
+        background:
+          'linear-gradient(180deg, rgba(69,10,10,0.95), rgba(15,8,12,0.94))',
+        title: '#fecaca',
+        fill: 'linear-gradient(90deg, #7f1d1d, #ef4444, #fca5a5)',
+        glow: 'rgba(239,68,68,0.65)',
+      };
+    case 'goblin_army':
+      return {
+        border: 'rgba(168,85,247,0.68)',
+        background:
+          'linear-gradient(180deg, rgba(36,20,54,0.95), rgba(6,24,18,0.94))',
+        title: '#e9d5ff',
+        fill: 'linear-gradient(90deg, #065f46, #10b981, #a855f7)',
+        glow: 'rgba(168,85,247,0.6)',
+      };
+    case 'solar_eclipse':
+      return {
+        border: 'rgba(251,146,60,0.75)',
+        background:
+          'linear-gradient(180deg, rgba(28,25,23,0.96), rgba(67,20,7,0.94))',
+        title: '#fed7aa',
+        fill: 'linear-gradient(90deg, #431407, #ea580c, #fde047)',
+        glow: 'rgba(251,146,60,0.68)',
+      };
+    case 'pirate_invasion':
+      return {
+        border: 'rgba(245,158,11,0.72)',
+        background:
+          'linear-gradient(180deg, rgba(69,26,3,0.95), rgba(69,10,10,0.94))',
+        title: '#fef08a',
+        fill: 'linear-gradient(90deg, #78350f, #d97706, #ef4444)',
+        glow: 'rgba(245,158,11,0.62)',
+      };
+    case 'pumpkin_moon':
+      return {
+        border: 'rgba(249,115,22,0.75)',
+        background:
+          'linear-gradient(180deg, rgba(59,7,100,0.95), rgba(67,20,7,0.94))',
+        title: '#fdba74',
+        fill: 'linear-gradient(90deg, #581c87, #ea580c, #facc15)',
+        glow: 'rgba(249,115,22,0.65)',
+      };
+    case 'frost_moon':
+      return {
+        border: 'rgba(56,189,248,0.75)',
+        background:
+          'linear-gradient(180deg, rgba(8,47,73,0.95), rgba(12,74,110,0.94))',
+        title: '#bae6fd',
+        fill: 'linear-gradient(90deg, #0c4a6e, #0284c7, #e0f2fe)',
+        glow: 'rgba(56,189,248,0.68)',
+      };
+    default:
+      return {
+        border: 'rgba(6,182,212,0.68)',
+        background:
+          'linear-gradient(180deg, rgba(8,47,73,0.95), rgba(28,25,10,0.94))',
+        title: '#a5f3fc',
+        fill: 'linear-gradient(90deg, #0e7490, #06b6d4, #facc15)',
+        glow: 'rgba(6,182,212,0.65)',
+      };
+  }
+}
 
 function itemLabel(itemId: ItemId): string {
   return ITEMS[itemId].name;
@@ -2307,30 +2393,7 @@ export class HudOverlay {
         const target = Math.max(1, invasion.targetKills);
         const kills = Math.max(0, Math.min(invasion.kills, target));
         const percent = Math.max(0, Math.min(100, Math.round((kills / target) * 100)));
-        const theme =
-          invasion.kind === 'blood_moon'
-            ? {
-                border: 'rgba(239,68,68,0.68)',
-                background: 'linear-gradient(180deg, rgba(69,10,10,0.95), rgba(15,8,12,0.94))',
-                title: '#fecaca',
-                fill: 'linear-gradient(90deg, #7f1d1d, #ef4444, #fca5a5)',
-                glow: 'rgba(239,68,68,0.65)',
-              }
-            : invasion.kind === 'goblin_army'
-              ? {
-                  border: 'rgba(168,85,247,0.68)',
-                  background: 'linear-gradient(180deg, rgba(36,20,54,0.95), rgba(6,24,18,0.94))',
-                  title: '#e9d5ff',
-                  fill: 'linear-gradient(90deg, #065f46, #10b981, #a855f7)',
-                  glow: 'rgba(168,85,247,0.6)',
-                }
-              : {
-                  border: 'rgba(6,182,212,0.68)',
-                  background: 'linear-gradient(180deg, rgba(8,47,73,0.95), rgba(28,25,10,0.94))',
-                  title: '#a5f3fc',
-                  fill: 'linear-gradient(90deg, #0e7490, #06b6d4, #facc15)',
-                  glow: 'rgba(6,182,212,0.65)',
-                };
+        const theme = getInvasionCapsuleTheme(invasion.kind);
         capsules.push(`
           <div class="tr-rain-capsule" style="border-color:${theme.border};background:${theme.background}">
             <div class="tr-rain-head">

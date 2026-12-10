@@ -2121,6 +2121,8 @@ export function renderSmoothDynamicLightmap(
   const tSec = now * 0.001;
 
   const weights = computeParallaxWeights(state);
+  const invasionKind =
+    state.invasion?.active === true ? state.invasion.kind : null;
   const bloodMoonMix =
     state.invasion?.active === true && state.invasion?.kind === 'blood_moon' ? 0.55 : 0;
 
@@ -2166,6 +2168,24 @@ export function renderSmoothDynamicLightmap(
   sunR = lerp(sunR, FOREST_DUSK_KEY_RGB.r, duskSunMix);
   sunG = lerp(sunG, FOREST_DUSK_KEY_RGB.g, duskSunMix);
   sunB = lerp(sunB, FOREST_DUSK_KEY_RGB.b, duskSunMix);
+
+  // Event atmosphere: recurring invasions recolor the key light so the whole
+  // surface reads instantly. The Solar Eclipse devours daylight into burnt
+  // amber/charcoal, the Pumpkin Moon smears amber-violet dusk, and the Frost
+  // Moon washes everything in glacial aurora cyan.
+  if (invasionKind === 'solar_eclipse') {
+    sunR = lerp(sunR, 0.4, 0.66);
+    sunG = lerp(sunG, 0.2, 0.66);
+    sunB = lerp(sunB, 0.05, 0.66);
+  } else if (invasionKind === 'pumpkin_moon') {
+    sunR = lerp(sunR, 0.52, 0.5);
+    sunG = lerp(sunG, 0.22, 0.5);
+    sunB = lerp(sunB, 0.4, 0.5);
+  } else if (invasionKind === 'frost_moon') {
+    sunR = lerp(sunR, 0.2, 0.5);
+    sunG = lerp(sunG, 0.5, 0.5);
+    sunB = lerp(sunB, 0.72, 0.5);
+  }
 
   const baseHellMix = weights.underworldWeight * 0.92;
   const dynCount = collectDynamicLights(state, startTx, endTx, startTy, endTy, tSec);
@@ -2863,6 +2883,8 @@ export function renderAtmosphericPostLighting(
 
   const tSec = now * 0.001;
   const weights = computeParallaxWeights(state);
+  const invasionKind =
+    state.invasion?.active === true ? state.invasion.kind : null;
   const daylight = clamp01((state.time.ambientLight - 0.24) / 0.76);
   const rayStrength =
     weights.surfaceVisibility *
@@ -2957,8 +2979,31 @@ export function renderAtmosphericPostLighting(
   // 3. Restrained cinematic biome / time-of-day color grade (soft-light wash).
   // One lightweight screen-space gradient keeps pixel-art colors rich and cohesive.
   const caveFactor = 1 - weights.surfaceVisibility;
+
+  // Event eclipses physically dim the scene first, then the grade tints it.
+  if (invasionKind === 'solar_eclipse') {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(22, 16, 10, 0.16)';
+    ctx.fillRect(0, 0, width, height);
+  }
+
   const gradeGrad = ctx.createLinearGradient(0, 0, 0, height);
-  if (weights.underworldWeight > 0.3) {
+  if (invasionKind === 'solar_eclipse') {
+    // Burnt-amber eclipse: scorched orange sky bleeding into charcoal earth.
+    gradeGrad.addColorStop(0, 'rgba(180, 72, 12, 0.24)');
+    gradeGrad.addColorStop(0.55, 'rgba(92, 44, 16, 0.18)');
+    gradeGrad.addColorStop(1, 'rgba(26, 20, 16, 0.2)');
+  } else if (invasionKind === 'pumpkin_moon') {
+    // Spooky Halloween amber-violet night.
+    gradeGrad.addColorStop(0, 'rgba(249, 115, 22, 0.17)');
+    gradeGrad.addColorStop(0.55, 'rgba(146, 64, 14, 0.14)');
+    gradeGrad.addColorStop(1, 'rgba(88, 28, 135, 0.15)');
+  } else if (invasionKind === 'frost_moon') {
+    // Crisp arctic glacial-cyan aurora.
+    gradeGrad.addColorStop(0, 'rgba(125, 211, 252, 0.17)');
+    gradeGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.13)');
+    gradeGrad.addColorStop(1, 'rgba(12, 74, 110, 0.15)');
+  } else if (weights.underworldWeight > 0.3) {
     gradeGrad.addColorStop(0, 'rgba(234, 88, 12, 0.11)');
     gradeGrad.addColorStop(1, 'rgba(140, 30, 10, 0.07)');
   } else if (underground && biome === 'underground_desert') {

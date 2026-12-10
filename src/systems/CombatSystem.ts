@@ -232,6 +232,16 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   world_feeder: biomeEnemyStats('world_feeder'),
   cursed_hammer: biomeEnemyStats('cursed_hammer'),
   dark_caster: biomeEnemyStats('dark_caster'),
+  // v2.11.0 world-event invaders (AI lives in updateEnemies).
+  vampire: { hp: 165, damage: 34, width: 18, height: 24 },
+  reaper: { hp: 210, damage: 42, width: 20, height: 28 },
+  mothron: { hp: 340, damage: 48, width: 32, height: 24 },
+  pirate_corsair: { hp: 145, damage: 30, width: 14, height: 26 },
+  pirate_captain: { hp: 240, damage: 38, width: 18, height: 28 },
+  scarecrow: { hp: 170, damage: 36, width: 16, height: 28 },
+  pumpking: { hp: 380, damage: 52, width: 32, height: 32 },
+  gingerbread_man: { hp: 160, damage: 34, width: 14, height: 24 },
+  ice_queen: { hp: 390, damage: 54, width: 30, height: 32 },
 };
 
 export const ENEMY_COINS: Record<EnemyKind, number> = {
@@ -286,6 +296,16 @@ export const ENEMY_COINS: Record<EnemyKind, number> = {
   world_feeder: 0,
   cursed_hammer: 0,
   dark_caster: 0,
+  // v2.11.0 world-event invaders.
+  vampire: 24,
+  reaper: 30,
+  mothron: 55,
+  pirate_corsair: 22,
+  pirate_captain: 45,
+  scarecrow: 26,
+  pumpking: 65,
+  gingerbread_man: 24,
+  ice_queen: 68,
 };
 
 /** Celestial guard fragments, with a healing potion as the consolation drop. */
@@ -690,7 +710,12 @@ type FlyingEnemyKind =
   | 'desert_spirit'
   | 'snatcher'
   | 'moss_hornet'
-  | 'cursed_hammer';
+  | 'cursed_hammer'
+  | 'vampire'
+  | 'reaper'
+  | 'mothron'
+  | 'pumpking'
+  | 'ice_queen';
 
 function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
   switch (kind) {
@@ -711,6 +736,11 @@ function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
     case 'snatcher':
     case 'moss_hornet':
     case 'cursed_hammer':
+    case 'vampire':
+    case 'reaper':
+    case 'mothron':
+    case 'pumpking':
+    case 'ice_queen':
       return true;
     default:
       return false;
@@ -1569,6 +1599,169 @@ export function updateEnemies(
       }
       enemy.x += enemy.vx * dt;
       enemy.y += enemy.vy * dt;
+    } else if (enemy.kind === 'vampire') {
+      // Vampire: swift swooping flyer that weaves in on leathery wings.
+      enemy.aiTimer += dt;
+      const vampDx = center.x - enemyPos.x;
+      const vampDy = center.y - enemyPos.y;
+      const vampDistance = Math.hypot(vampDx, vampDy);
+      if (vampDistance > 1e-6) {
+        const swoop = Math.sin(enemy.aiTimer * 5.4) * 0.55;
+        const towardX = vampDx / vampDistance;
+        const towardY = vampDy / vampDistance;
+        let targetX = towardX - towardY * swoop;
+        let targetY = towardY + towardX * swoop;
+        const targetLength = Math.hypot(targetX, targetY);
+        if (targetLength > 1e-6) {
+          targetX /= targetLength;
+          targetY /= targetLength;
+        }
+        enemy.vx = targetX * 138;
+        enemy.vy = targetY * 138;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+    } else if (enemy.kind === 'reaper') {
+      // Reaper: spectral flyer that glides through terrain and hurls dark scythes.
+      enemy.aiTimer += dt;
+      const reaperDx = center.x - enemyPos.x;
+      const reaperDy = center.y - enemyPos.y;
+      const reaperDistance = Math.hypot(reaperDx, reaperDy);
+      if (reaperDistance > 1e-6) {
+        enemy.vx = (reaperDx / reaperDistance) * 96;
+        enemy.vy = (reaperDy / reaperDistance) * 96;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+      if (enemy.aiTimer >= 2.3) {
+        enemy.aiTimer -= 2.3;
+        const scytheAngle = Math.atan2(
+          center.y - enemyPos.y,
+          center.x - enemyPos.x,
+        );
+        state.projectiles.push({
+          id: state.nextEntityId,
+          x: enemyPos.x,
+          y: enemyPos.y,
+          vx: Math.cos(scytheAngle) * 280,
+          vy: Math.sin(scytheAngle) * 280,
+          damage: 28,
+          fromPlayer: false,
+          life: 3.0,
+          kind: 'fireball',
+          color: '#a855f7',
+        });
+        state.nextEntityId += 1;
+        callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#a855f7', 7);
+      }
+    } else if (enemy.kind === 'mothron') {
+      // Mothron: boss-tier flyer that mixes fast pursuit with diving swoop dashes.
+      enemy.aiTimer += dt;
+      const mothronDx = center.x - enemyPos.x;
+      const mothronDy = center.y - enemyPos.y;
+      const mothronDistance = Math.hypot(mothronDx, mothronDy);
+      const mothronSwoop = Math.sin(enemy.aiTimer * 3.2);
+      const mothronSpeed = mothronSwoop > 0.35 ? 235 : 155;
+      if (mothronDistance > 1e-6) {
+        const mothronWeave = mothronSwoop * 0.4;
+        const towardX = mothronDx / mothronDistance;
+        const towardY = mothronDy / mothronDistance;
+        let targetX = towardX - towardY * mothronWeave;
+        let targetY = towardY + towardX * mothronWeave;
+        const targetLength = Math.hypot(targetX, targetY);
+        if (targetLength > 1e-6) {
+          targetX /= targetLength;
+          targetY /= targetLength;
+        }
+        enemy.vx = targetX * mothronSpeed;
+        enemy.vy = targetY * mothronSpeed;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+    } else if (enemy.kind === 'pumpking') {
+      // Pumpking: soaring Halloween lord raining blazing orange flame bolts.
+      enemy.aiTimer += dt;
+      const pumpkingDx = center.x - enemyPos.x;
+      const pumpkingDy = center.y - enemyPos.y;
+      const pumpkingDistance = Math.hypot(pumpkingDx, pumpkingDy);
+      if (pumpkingDistance > 1e-6) {
+        enemy.vx = (pumpkingDx / pumpkingDistance) * 122;
+        enemy.vy = (pumpkingDy / pumpkingDistance) * 122;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+      if (enemy.aiTimer >= 1.8) {
+        enemy.aiTimer -= 1.8;
+        const flameAngle = Math.atan2(
+          center.y - enemyPos.y,
+          center.x - enemyPos.x,
+        );
+        state.projectiles.push({
+          id: state.nextEntityId,
+          x: enemyPos.x,
+          y: enemyPos.y,
+          vx: Math.cos(flameAngle) * 300,
+          vy: Math.sin(flameAngle) * 300,
+          damage: 30,
+          fromPlayer: false,
+          life: 3.0,
+          kind: 'fireball',
+          color: '#f97316',
+        });
+        state.nextEntityId += 1;
+        callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#f97316', 8);
+      }
+    } else if (enemy.kind === 'ice_queen') {
+      // Ice Queen: soaring frost empress firing three-way cyan ice shards.
+      enemy.aiTimer += dt;
+      const queenDx = center.x - enemyPos.x;
+      const queenDy = center.y - enemyPos.y;
+      const queenDistance = Math.hypot(queenDx, queenDy);
+      if (queenDistance > 1e-6) {
+        enemy.vx = (queenDx / queenDistance) * 128;
+        enemy.vy = (queenDy / queenDistance) * 128;
+      } else {
+        enemy.vx = 0;
+        enemy.vy = 0;
+      }
+      enemy.x += enemy.vx * dt;
+      enemy.y += enemy.vy * dt;
+      if (enemy.aiTimer >= 2.0) {
+        enemy.aiTimer -= 2.0;
+        const shardAngle = Math.atan2(
+          center.y - enemyPos.y,
+          center.x - enemyPos.x,
+        );
+        for (const offset of [-0.22, 0, 0.22]) {
+          const spreadAngle = shardAngle + offset;
+          state.projectiles.push({
+            id: state.nextEntityId,
+            x: enemyPos.x,
+            y: enemyPos.y,
+            vx: Math.cos(spreadAngle) * 340,
+            vy: Math.sin(spreadAngle) * 340,
+            damage: 26,
+            fromPlayer: false,
+            life: 3.0,
+            kind: 'ice_bolt',
+            color: '#7dd3fc',
+          });
+          state.nextEntityId += 1;
+        }
+        callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#7dd3fc', 8);
+      }
     } else if (enemy.kind === 'eater' || enemy.kind === 'hornet') {
       // Eater / hornet: fly through everything and weave towards the player.
       const isHornet = enemy.kind === 'hornet';
@@ -1703,6 +1896,45 @@ export function updateEnemies(
       } else if (enemy.kind === 'goblin_warrior') {
         // Goblin warrior: fast charging melee attacker.
         enemy.vx = dirX * 112;
+      } else if (enemy.kind === 'pirate_corsair') {
+        // Pirate corsair: aggressive cutlass-wielding boarder.
+        enemy.vx = dirX * 96;
+      } else if (enemy.kind === 'scarecrow') {
+        // Scarecrow: relentless straw-stuffed stalker.
+        enemy.vx = dirX * 92;
+      } else if (enemy.kind === 'gingerbread_man') {
+        // Gingerbread man: brisk, sugar-fueled charger.
+        enemy.vx = dirX * 114;
+      } else if (enemy.kind === 'pirate_captain') {
+        // Pirate captain: slow bruiser who fires musket/cannon shots.
+        enemy.vx = dirX * 72;
+        if (enemy.aiTimer <= 0) {
+          enemy.aiTimer = 2.2;
+          let shotDx = center.x - enemyPos.x;
+          let shotDy = center.y - enemyPos.y;
+          const shotDistance = Math.hypot(shotDx, shotDy);
+          if (shotDistance > 1e-6) {
+            shotDx /= shotDistance;
+            shotDy /= shotDistance;
+          } else {
+            shotDx = enemy.facing;
+            shotDy = 0;
+          }
+          state.projectiles.push({
+            id: state.nextEntityId,
+            x: enemyPos.x,
+            y: enemyPos.y,
+            vx: shotDx * 340,
+            vy: shotDy * 340,
+            damage: 26,
+            fromPlayer: false,
+            life: 3.0,
+            kind: 'fireball',
+            color: '#f59e0b',
+          });
+          state.nextEntityId += 1;
+          callbacks?.onSpawnParticle?.(enemyPos.x, enemyPos.y, '#f59e0b', 7);
+        }
       } else {
         // Zombie: walk towards the player and hop when a wall blocks the way.
         enemy.vx = dirX * 68;
@@ -1718,7 +1950,11 @@ export function updateEnemies(
         enemy.kind === 'zombie' ||
         enemy.kind === 'blood_zombie' ||
         enemy.kind === 'goblin_warrior' ||
-        enemy.kind === 'goblin_sorcerer';
+        enemy.kind === 'goblin_sorcerer' ||
+        enemy.kind === 'pirate_corsair' ||
+        enemy.kind === 'pirate_captain' ||
+        enemy.kind === 'scarecrow' ||
+        enemy.kind === 'gingerbread_man';
       if (
         hopsObstacles &&
         intendedVx !== 0 &&
@@ -2059,6 +2295,49 @@ export function performMeleeAttack(
       life: 1.3,
       kind: 'shadowflame_dagger',
       color: '#a855f7',
+    });
+    state.nextEntityId += 1;
+  } else if (item.id === 'death_sickle') {
+    // Death Sickle: the melee arc also releases a piercing purple scythe wave.
+    for (const step of [-0.55, -0.18, 0.18, 0.55]) {
+      const px = center.x + player.facing * (20 + Math.cos(step) * 22);
+      const py = center.y + Math.sin(step) * 22;
+      callbacks?.onSpawnParticle?.(px, py, '#c084fc', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#e9d5ff', 2);
+    }
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 16,
+      y: center.y - 2,
+      vx: Math.cos(aimAngle) * 520,
+      vy: Math.sin(aimAngle) * 520,
+      damage: 64,
+      fromPlayer: true,
+      life: 1.5,
+      kind: 'shadowflame_dagger',
+      color: '#c084fc',
+    });
+    state.nextEntityId += 1;
+  } else if (item.id === 'horseman_blade') {
+    // Horseman's Blade: the swing also hurls a homing fiery pumpkin head.
+    for (const step of [-0.55, -0.15, 0.2, 0.55]) {
+      const px = center.x + player.facing * (22 + Math.cos(step) * 22);
+      const py = center.y + Math.sin(step) * 22;
+      callbacks?.onSpawnParticle?.(px, py, '#f97316', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#fde047', 2);
+    }
+    state.projectiles.push({
+      id: state.nextEntityId,
+      x: center.x + player.facing * 16,
+      y: center.y - 2,
+      vx: Math.cos(aimAngle) * 420,
+      vy: Math.sin(aimAngle) * 420,
+      damage: 76,
+      fromPlayer: true,
+      life: 2.0,
+      kind: 'fireball',
+      homing: true,
+      color: '#f97316',
     });
     state.nextEntityId += 1;
   } else if (item.id === 'influx_waver') {
@@ -2664,6 +2943,40 @@ export function castMagicWeapon(
     state.projectiles.push(fireball);
     spawnCursedFlameDust(state, spawnX, spawnY, 10);
     callbacks?.onSpawnParticle?.(spawnX, spawnY, '#bef264', 6);
+    callbacks?.onBow?.();
+    return true;
+  }
+
+  if (item.id === 'blizzard_staff') {
+    // Blizzard Staff: three rapid frost shards rain down from high above.
+    player.mana = mana - cost;
+    const swingDuration = item.swingDuration ?? 0.2;
+    player.swingDuration = swingDuration;
+    player.swingTimer = swingDuration;
+    player.useCooldown = swingDuration;
+    player.swingAngle = Math.atan2(dy, dx);
+    if (Math.abs(dx) > 0.01) {
+      player.facing = dx < 0 ? -1 : 1;
+    }
+    for (let index = 0; index < 3; index += 1) {
+      const spawnX = targetWorldX + (index - 1) * 28;
+      const spawnY = targetWorldY - 260;
+      state.projectiles.push({
+        id: state.nextEntityId,
+        x: spawnX,
+        y: spawnY,
+        vx: 0,
+        vy: 440,
+        damage: 62,
+        fromPlayer: true,
+        life: 1.2,
+        kind: 'ice_bolt',
+        color: '#7dd3fc',
+      });
+      state.nextEntityId += 1;
+      callbacks?.onSpawnParticle?.(spawnX, spawnY, '#7dd3fc', 5);
+    }
+    callbacks?.onSpawnParticle?.(targetWorldX, targetWorldY, '#e0f2fe', 8);
     callbacks?.onBow?.();
     return true;
   }

@@ -38,6 +38,7 @@ export function resolveWeaponSlashElement(itemId: ItemId): SlashElement {
     case 'molten_sword':
     case 'solar_eruption':
     case 'molten_bow':
+    case 'horseman_blade':
       return 'fire';
     case 'demonite_sword':
     case 'muramasa':
@@ -45,6 +46,7 @@ export function resolveWeaponSlashElement(itemId: ItemId): SlashElement {
     case 'nebula_arcanum':
     case 'vampire_knives':
     case 'demonite_bow':
+    case 'death_sickle':
       return 'shadow';
     case 'terra_blade':
     case 'blade_of_grass':
@@ -67,6 +69,8 @@ export function resolveWeaponSlashElement(itemId: ItemId): SlashElement {
     case 'star_staff':
     case 'gem_staff':
     case 'phantasm':
+    case 'cutlass':
+    case 'blizzard_staff':
       return 'hallowed';
     default:
       return 'hallowed';
@@ -95,6 +99,7 @@ export function isAimedWeaponItem(itemId: ItemId): boolean {
     case 'slime_staff':
     case 'optic_staff':
     case 'stardust_dragon_staff':
+    case 'blizzard_staff':
       return true;
     default:
       return false;

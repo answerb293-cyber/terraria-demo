@@ -103,12 +103,16 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
   const playerTy = Math.floor(player.y / TILE_SIZE);
   const world = state.world;
 
-  // Major invasions (goblin army / martian madness) escalate to the epic
-  // battle theme, matching the urgency of a boss encounter.
+  // Major invasions (goblin army / martian madness / hardmode world events)
+  // escalate to the epic battle theme, matching the urgency of a boss encounter.
   if (
     state.invasion?.active &&
     (state.invasion.kind === 'goblin_army' ||
-      state.invasion.kind === 'martian_madness')
+      state.invasion.kind === 'martian_madness' ||
+      state.invasion.kind === 'solar_eclipse' ||
+      state.invasion.kind === 'pirate_invasion' ||
+      state.invasion.kind === 'pumpkin_moon' ||
+      state.invasion.kind === 'frost_moon')
   ) {
     return 'boss_epic';
   }

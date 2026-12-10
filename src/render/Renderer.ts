@@ -1027,15 +1027,22 @@ export class GameRenderer {
       ctx.globalAlpha = 1;
     }
 
+    const activeInvasionKind = state.invasion?.active ? state.invasion.kind : null;
     const dayPhase = state.time.dayTime / 0.6;
     const sunClear = clamp01(1 - overcast * 1.45);
-    if (dayPhase <= 1 && sunClear > 0.02) {
+    if (dayPhase <= 1 && sunClear > 0.02 && activeInvasionKind !== 'solar_eclipse') {
       const x = width * (0.1 + dayPhase * 0.8);
       const y = height * 0.62 - Math.sin(dayPhase * Math.PI) * height * 0.5;
       this.drawSun(x, y, 17, (1 - night * 0.2) * sunClear, dusk, now);
     }
     const nightPhase = (state.time.dayTime - 0.6) / 0.4;
-    if (nightPhase >= 0 && nightPhase <= 1) {
+    if (
+      nightPhase >= 0 &&
+      nightPhase <= 1 &&
+      activeInvasionKind !== 'blood_moon' &&
+      activeInvasionKind !== 'pumpkin_moon' &&
+      activeInvasionKind !== 'frost_moon'
+    ) {
       const x = width * (0.1 + nightPhase * 0.8);
       const y = height * 0.62 - Math.sin(nightPhase * Math.PI) * height * 0.5;
       this.drawMoon(x, y, 14, night);

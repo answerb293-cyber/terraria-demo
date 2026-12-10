@@ -147,6 +147,7 @@ import { getMaxWingFlightTime } from '../render/ZenithVfx';
 import {
   createInitialInvasion,
   startInvasion,
+  triggerNaturalWorldEvent,
   updateInvasion,
 } from '../systems/InvasionSystem';
 import {
@@ -556,6 +557,9 @@ export class GameEngine {
 
   private grantV2Kit(): void {
     const player = this.state.player;
+    // Endgame test kit: the v2.11.0 event summons are Hardmode-gated, so make
+    // sure testers can actually fire them right after receiving the kit.
+    this.state.hardmodeUnlocked = true;
     player.equippedArmor = 'hallowed_armor';
     player.accessories = ['solar_wings', 'pygmy_necklace', 'lucky_horseshoe'];
     player.maxHp = 200;
@@ -601,6 +605,10 @@ export class GameEngine {
     addItem(player, 'blood_tear', 2);
     addItem(player, 'goblin_standard', 2);
     addItem(player, 'martian_beacon', 2);
+    addItem(player, 'solar_tablet', 1);
+    addItem(player, 'pirate_map', 1);
+    addItem(player, 'pumpkin_medallion', 1);
+    addItem(player, 'naughty_present', 1);
     addItem(player, 'celestial_sigil', 2);
     addItem(player, 'plantera_bulb', 2);
     addItem(player, 'abeemination', 2);
@@ -1361,11 +1369,16 @@ export class GameEngine {
 
   private update(dt: number): void {
     const time = this.state.time;
+    const prevDayTime = time.dayTime;
     time.dayTime += dt / DAY_LENGTH_SECONDS;
+    if (prevDayTime < 0.6 && time.dayTime >= 0.6) {
+      triggerNaturalWorldEvent(this.state, 'dusk', this.buildBossCallbacks());
+    }
     if (time.dayTime >= 1) {
       time.dayTime -= 1;
       time.dayCount += 1;
       this.setStatus(`第 ${time.dayCount} 天开始了`, 2.5);
+      triggerNaturalWorldEvent(this.state, 'dawn', this.buildBossCallbacks());
     }
     time.ambientLight = computeAmbientLight(time.dayTime);
     updateWeather(this.state, dt, {
@@ -2089,7 +2102,8 @@ export class GameEngine {
               this.combatCallbacks,
             ) &&
             selected &&
-            isAimedWeaponItem(selected.itemId)
+            (isAimedWeaponItem(selected.itemId) ||
+              selected.itemId === 'blizzard_staff')
           ) {
             this.kickWeaponRecoil();
           }
@@ -2280,6 +2294,22 @@ export class GameEngine {
             });
           } else if (selected?.itemId === 'martian_beacon') {
             startInvasion(state, 'martian_madness', this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'solar_tablet') {
+            startInvasion(state, 'solar_eclipse', this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'pirate_map') {
+            startInvasion(state, 'pirate_invasion', this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'pumpkin_medallion') {
+            startInvasion(state, 'pumpkin_moon', this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'naughty_present') {
+            startInvasion(state, 'frost_moon', this.buildBossCallbacks(), {
               consumeItem: true,
             });
           }

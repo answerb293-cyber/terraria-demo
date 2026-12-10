@@ -141,6 +141,10 @@ function activeInvasion(): NonNullable<GameState['invasion']> {
       blood_moon: 0,
       goblin_army: 0,
       martian_madness: 0,
+      solar_eclipse: 0,
+      pirate_invasion: 0,
+      pumpkin_moon: 0,
+      frost_moon: 0,
     },
   };
 }

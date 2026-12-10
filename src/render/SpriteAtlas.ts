@@ -625,6 +625,11 @@ export class SpriteAtlas {
       this.itemIcons.set(itemId, v290Icon);
       return v290Icon;
     }
+    const eventDropIcon = this.paintV2110EventItemIcon(itemId);
+    if (eventDropIcon) {
+      this.itemIcons.set(itemId, eventDropIcon);
+      return eventDropIcon;
+    }
     const v140Icon = this.paintV140ItemIcon(itemId);
     if (v140Icon) {
       this.itemIcons.set(itemId, v140Icon);
@@ -7675,6 +7680,459 @@ export class SpriteAtlas {
     px(ctx, 10, 6, '#bef264');
     ctx.fillStyle = 'rgba(132, 204, 22, 0.12)';
     ctx.fillRect(4, 4, 10, 9);
+    return canvas;
+  }
+
+  /**
+   * Crisp 16x16 pixel-art icons for the nine v2.11.0 event drops: the Solar
+   * Tablet, Pirate Map, Pumpkin Medallion, Naughty Present and the five event
+   * weapons. Each icon is hand-placed on the 16x16 grid so it stays razor sharp
+   * when the HUD blits it without smoothing.
+   */
+  private paintV2110EventItemIcon(itemId: ItemId): HTMLCanvasElement | null {
+    if (
+      itemId !== 'solar_tablet' &&
+      itemId !== 'pirate_map' &&
+      itemId !== 'pumpkin_medallion' &&
+      itemId !== 'naughty_present' &&
+      itemId !== 'broken_hero_sword' &&
+      itemId !== 'death_sickle' &&
+      itemId !== 'cutlass' &&
+      itemId !== 'horseman_blade' &&
+      itemId !== 'blizzard_staff'
+    ) {
+      return null;
+    }
+    const { canvas, ctx } = createCanvas();
+
+    if (itemId === 'solar_tablet') {
+      // Carved warm-brown stone tablet with a beveled frame.
+      ctx.fillStyle = '#3b2412';
+      ctx.fillRect(2, 1, 12, 14);
+      ctx.fillStyle = '#6b4423';
+      ctx.fillRect(3, 2, 10, 12);
+      ctx.fillStyle = '#8b5a2b';
+      ctx.fillRect(3, 2, 10, 1);
+      ctx.fillRect(3, 2, 1, 12);
+      ctx.fillStyle = '#4a2c14';
+      ctx.fillRect(4, 13, 9, 1);
+      ctx.fillRect(12, 3, 1, 11);
+      px(ctx, 3, 1, '#8b5a2b');
+      px(ctx, 14, 1, '#3b2412');
+      px(ctx, 14, 14, '#2a1608');
+      px(ctx, 2, 14, '#2a1608');
+
+      // Engraved eclipse socket: dark carbon disk inside a gold corona ring.
+      ctx.fillStyle = '#2a1608';
+      ctx.fillRect(5, 4, 6, 8);
+      ctx.fillRect(4, 5, 8, 6);
+      const corona: ReadonlyArray<readonly [number, number]> = [
+        [8, 2], [8, 3], [3, 8], [2, 8], [13, 8], [12, 8],
+        [5, 3], [4, 4], [11, 3], [12, 4],
+        [4, 12], [5, 13], [12, 12], [11, 13],
+      ];
+      for (const [sx, sy] of corona) {
+        px(ctx, sx, sy, '#f59e0b');
+      }
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(5, 5, 6, 6);
+      ctx.fillRect(4, 6, 8, 4);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(5, 5, 5, 1);
+      ctx.fillRect(5, 5, 1, 5);
+      // Eclipsed core with a thin glowing crescent on the right limb.
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(6, 6, 5, 5);
+      ctx.fillRect(5, 7, 6, 3);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(10, 6, 1, 5);
+      px(ctx, 11, 8, '#fde68a');
+      px(ctx, 9, 5, '#fbbf24');
+      px(ctx, 8, 6, '#7c2d12');
+      px(ctx, 7, 8, '#0c0a09');
+      return canvas;
+    }
+
+    if (itemId === 'pirate_map') {
+      // Vertical parchment scroll with chipped, curled roll ends.
+      ctx.fillStyle = '#a87b4a';
+      ctx.fillRect(2, 1, 2, 2);
+      ctx.fillRect(12, 1, 2, 2);
+      ctx.fillRect(2, 13, 2, 2);
+      ctx.fillRect(12, 13, 2, 2);
+      ctx.fillStyle = '#d6b87a';
+      ctx.fillRect(3, 1, 10, 2);
+      ctx.fillRect(2, 3, 12, 10);
+      ctx.fillRect(3, 12, 10, 2);
+      ctx.fillStyle = '#f5e3b3';
+      ctx.fillRect(3, 3, 10, 10);
+      ctx.fillStyle = '#b08a55';
+      ctx.fillRect(3, 3, 1, 10);
+      ctx.fillRect(12, 3, 1, 10);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(4, 1, 7, 1);
+      ctx.fillRect(4, 12, 7, 1);
+
+      // Dotted route and a bold crimson X over the treasure spot.
+      const trail: ReadonlyArray<readonly [number, number]> = [
+        [5, 5], [6, 6], [7, 6], [8, 6], [9, 7], [10, 8],
+      ];
+      for (const [tx, ty] of trail) {
+        px(ctx, tx, ty, '#8b5e34');
+      }
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(8, 5, 1, 1);
+      ctx.fillRect(10, 5, 1, 1);
+      ctx.fillRect(7, 6, 1, 1);
+      ctx.fillRect(11, 6, 1, 1);
+      ctx.fillRect(6, 7, 1, 1);
+      ctx.fillRect(12, 7, 1, 1);
+      ctx.fillRect(7, 8, 1, 1);
+      ctx.fillRect(11, 8, 1, 1);
+      ctx.fillRect(8, 9, 1, 1);
+      ctx.fillRect(10, 9, 1, 1);
+      ctx.fillRect(9, 7, 1, 1);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(8, 5, 1, 1);
+      ctx.fillRect(9, 6, 1, 1);
+      ctx.fillRect(10, 7, 1, 1);
+      ctx.fillRect(11, 8, 1, 1);
+      ctx.fillRect(10, 5, 1, 1);
+      ctx.fillRect(9, 6, 1, 1);
+      ctx.fillRect(8, 7, 1, 1);
+      ctx.fillRect(7, 8, 1, 1);
+      // Gold compass seal anchoring the chart's lower-left corner.
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(3, 9, 4, 4);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(3, 9, 3, 3);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(3, 9, 2, 1);
+      ctx.fillStyle = '#7c2d12';
+      px(ctx, 4, 10, '#7c2d12');
+      px(ctx, 5, 11, '#7c2d12');
+      ctx.fillStyle = '#f8fafc';
+      px(ctx, 5, 10, '#f8fafc');
+      px(ctx, 6, 12, '#f59e0b');
+      return canvas;
+    }
+
+    if (itemId === 'pumpkin_medallion') {
+      // Gold chain loop, then the ornate medallion disc.
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(7, 0, 2, 2);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(7, 0, 1, 1);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(5, 2, 6, 1);
+      ctx.fillRect(3, 3, 10, 1);
+      ctx.fillRect(2, 4, 12, 1);
+      ctx.fillRect(2, 5, 12, 7);
+      ctx.fillRect(3, 12, 10, 1);
+      ctx.fillRect(4, 13, 8, 1);
+      ctx.fillRect(5, 14, 6, 1);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(4, 3, 8, 1);
+      ctx.fillRect(3, 4, 10, 1);
+      ctx.fillRect(3, 5, 10, 6);
+      ctx.fillRect(4, 11, 8, 1);
+      ctx.fillRect(5, 12, 6, 1);
+      ctx.fillRect(6, 13, 4, 1);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(6, 5, 4, 1);
+      ctx.fillRect(5, 6, 6, 1);
+      ctx.fillRect(4, 7, 8, 3);
+      ctx.fillRect(5, 10, 6, 1);
+      ctx.fillRect(6, 11, 4, 1);
+      // Glowing pumpkin inset.
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(6, 6, 4, 5);
+      ctx.fillRect(5, 7, 6, 3);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(6, 6, 4, 2);
+      ctx.fillStyle = '#7c2d12';
+      px(ctx, 6, 8, '#7c2d12');
+      px(ctx, 9, 8, '#7c2d12');
+      px(ctx, 7, 10, '#7c2d12');
+      px(ctx, 8, 10, '#7c2d12');
+      px(ctx, 7, 9, '#7c2d12');
+      px(ctx, 9, 9, '#7c2d12');
+      px(ctx, 8, 7, '#fde68a');
+      px(ctx, 5, 11, '#fde68a');
+      px(ctx, 10, 11, '#fbbf24');
+      return canvas;
+    }
+
+    if (itemId === 'naughty_present') {
+      // Vivid ice-blue wrapped gift with a bright silver-red ribbon.
+      ctx.fillStyle = '#0369a1';
+      ctx.fillRect(1, 5, 14, 10);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(2, 6, 12, 8);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(2, 6, 12, 1);
+      ctx.fillRect(2, 6, 1, 8);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(12, 7, 1, 7);
+      // Lid and ribbon.
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(1, 3, 14, 3);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(2, 3, 12, 1);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(7, 3, 2, 11);
+      ctx.fillRect(2, 8, 12, 2);
+      ctx.fillStyle = '#f87171';
+      ctx.fillRect(7, 3, 1, 11);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(8, 3, 1, 11);
+      ctx.fillRect(2, 8, 12, 1);
+      // Silver-red bow loops with an icy glint.
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(4, 1, 3, 3);
+      ctx.fillRect(9, 1, 3, 3);
+      ctx.fillRect(7, 2, 2, 2);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(4, 1, 2, 1);
+      ctx.fillRect(9, 1, 2, 1);
+      ctx.fillStyle = '#e2e8f0';
+      px(ctx, 5, 2, '#e2e8f0');
+      px(ctx, 10, 2, '#e2e8f0');
+      px(ctx, 7, 3, '#e2e8f0');
+      px(ctx, 13, 4, '#f0f9ff');
+      px(ctx, 3, 14, '#bae6fd');
+      return canvas;
+    }
+
+    if (itemId === 'broken_hero_sword') {
+      // Vertical ancient broadsword: cracked dark steel blade, bronze guard.
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(6, 2, 5, 8);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(7, 2, 2, 8);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(7, 2, 1, 7);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(9, 3, 1, 6);
+      // Jagged broken crown.
+      px(ctx, 7, 1, '#94a3b8');
+      px(ctx, 8, 0, '#cbd5e1');
+      px(ctx, 9, 1, '#475569');
+      px(ctx, 6, 2, '#1e293b');
+      px(ctx, 10, 2, '#334155');
+      // Emerald fracture glowing through the snapped blade.
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+      ctx.fillRect(5, 4, 7, 3);
+      ctx.fillStyle = '#10b981';
+      ctx.fillRect(6, 5, 5, 1);
+      px(ctx, 7, 4, '#6ee7b7');
+      px(ctx, 9, 6, '#34d399');
+      ctx.fillStyle = '#a7f3d0';
+      px(ctx, 8, 5, '#a7f3d0');
+      px(ctx, 7, 6, '#6ee7b7');
+      // Bronze crossguard, leather grip and pommel.
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(4, 10, 9, 2);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(4, 10, 9, 1);
+      px(ctx, 3, 10, '#f59e0b');
+      px(ctx, 13, 10, '#f59e0b');
+      px(ctx, 4, 11, '#92400e');
+      px(ctx, 12, 11, '#92400e');
+      ctx.fillStyle = '#3f2a1a';
+      ctx.fillRect(7, 12, 2, 3);
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(7, 12, 2, 1);
+      ctx.fillRect(7, 13, 2, 1);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(6, 15, 4, 1);
+      return canvas;
+    }
+
+    if (itemId === 'death_sickle') {
+      // Wicked violet crescent blade sweeping down to the left.
+      ctx.fillStyle = '#3b0764';
+      ctx.fillRect(7, 2, 3, 1);
+      ctx.fillRect(5, 3, 5, 1);
+      ctx.fillRect(3, 4, 6, 1);
+      ctx.fillRect(2, 5, 4, 1);
+      ctx.fillRect(1, 6, 3, 1);
+      ctx.fillStyle = '#6d28d9';
+      ctx.fillRect(8, 2, 1, 1);
+      ctx.fillRect(6, 3, 2, 1);
+      ctx.fillRect(4, 4, 2, 1);
+      ctx.fillRect(3, 5, 1, 1);
+      // Glowing lilac cutting edge.
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(1, 6, 3, 1);
+      ctx.fillRect(2, 5, 2, 1);
+      ctx.fillRect(4, 4, 2, 1);
+      ctx.fillRect(6, 3, 2, 1);
+      ctx.fillRect(8, 2, 1, 1);
+      ctx.fillStyle = '#e9d5ff';
+      px(ctx, 2, 6, '#e9d5ff');
+      px(ctx, 5, 4, '#e9d5ff');
+      px(ctx, 8, 2, '#e9d5ff');
+      // Curved dark handle with violet wraps and a ring pommel.
+      ctx.fillStyle = '#2e1065';
+      ctx.fillRect(9, 3, 2, 2);
+      ctx.fillRect(10, 5, 2, 2);
+      ctx.fillRect(11, 7, 2, 2);
+      ctx.fillRect(12, 9, 2, 2);
+      ctx.fillRect(12, 11, 2, 3);
+      ctx.fillStyle = '#7c3aed';
+      px(ctx, 10, 4, '#7c3aed');
+      px(ctx, 11, 6, '#7c3aed');
+      px(ctx, 12, 8, '#7c3aed');
+      px(ctx, 13, 10, '#7c3aed');
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(12, 13, 3, 2);
+      ctx.fillStyle = '#1e1b4b';
+      px(ctx, 13, 13, '#1e1b4b');
+      px(ctx, 12, 14, '#1e1b4b');
+      return canvas;
+    }
+
+    if (itemId === 'cutlass') {
+      // Gleaming curved silver saber rising to the upper right.
+      for (let i = 0; i < 7; i += 1) {
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(5 + i, 12 - i, 2, 2);
+      }
+      for (let i = 0; i < 6; i += 1) {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(6 + i, 12 - i, 1, 1);
+      }
+      ctx.fillStyle = '#f1f5f9';
+      for (let i = 0; i < 5; i += 1) {
+        ctx.fillRect(6 + i, 11 - i, 1, 1);
+      }
+      // Upward hooked tip.
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(12, 5, 2, 2);
+      ctx.fillRect(13, 3, 2, 2);
+      ctx.fillRect(12, 2, 2, 2);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(13, 4, 1, 1);
+      px(ctx, 11, 6, '#64748b');
+      px(ctx, 14, 2, '#f8fafc');
+      // Ornate golden crossguard and knuckle bow.
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(4, 10, 4, 2);
+      ctx.fillRect(3, 11, 2, 2);
+      ctx.fillRect(4, 12, 2, 2);
+      ctx.fillRect(5, 13, 2, 2);
+      ctx.fillRect(6, 14, 2, 1);
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(4, 10, 3, 1);
+      ctx.fillRect(3, 11, 1, 1);
+      ctx.fillRect(4, 12, 1, 1);
+      ctx.fillRect(5, 13, 1, 1);
+      ctx.fillStyle = '#fbbf24';
+      px(ctx, 4, 10, '#fbbf24');
+      px(ctx, 3, 11, '#fbbf24');
+      px(ctx, 5, 13, '#fbbf24');
+      px(ctx, 6, 14, '#fbbf24');
+      // Dark leather grip and pommel.
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(2, 13, 3, 2);
+      ctx.fillRect(1, 14, 3, 2);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(2, 13, 1, 1);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(0, 15, 2, 1);
+      return canvas;
+    }
+
+    if (itemId === 'horseman_blade') {
+      // Blazing black broadsword with a fiery edge and jack-o'-lantern pommel.
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(6, 2, 5, 9);
+      ctx.fillRect(7, 1, 3, 1);
+      ctx.fillStyle = '#292524';
+      ctx.fillRect(7, 2, 3, 8);
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(5, 3, 1, 7);
+      ctx.fillRect(11, 3, 1, 7);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(4, 4, 1, 5);
+      ctx.fillRect(12, 4, 1, 5);
+      // Licking flame tongues.
+      const flames: ReadonlyArray<readonly [number, number]> = [
+        [4, 3], [4, 9], [5, 2], [11, 2], [12, 3], [12, 9], [7, 0], [9, 0],
+      ];
+      for (const [fx, fy] of flames) {
+        px(ctx, fx, fy, '#fbbf24');
+      }
+      px(ctx, 6, 1, '#fde047');
+      px(ctx, 10, 1, '#fde047');
+      px(ctx, 5, 5, '#fde047');
+      px(ctx, 11, 6, '#fde047');
+      // Blackened crossguard with molten tips.
+      ctx.fillStyle = '#44403c';
+      ctx.fillRect(3, 11, 11, 2);
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(3, 11, 2, 1);
+      ctx.fillRect(12, 11, 2, 1);
+      ctx.fillStyle = '#f97316';
+      px(ctx, 2, 11, '#f97316');
+      px(ctx, 13, 11, '#f97316');
+      // Grip and glowing pumpkin pommel.
+      ctx.fillStyle = '#292524';
+      ctx.fillRect(7, 13, 3, 2);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(6, 15, 5, 1);
+      ctx.fillRect(7, 14, 3, 1);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(7, 14, 1, 1);
+      ctx.fillStyle = '#1c1917';
+      px(ctx, 7, 15, '#1c1917');
+      px(ctx, 9, 15, '#1c1917');
+      return canvas;
+    }
+
+    // Blizzard Staff: crystal-blue shaft crowned with a snowflake diamond.
+    ctx.fillStyle = '#0369a1';
+    ctx.fillRect(7, 6, 3, 9);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(7, 6, 2, 8);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillRect(7, 6, 1, 8);
+    ctx.fillStyle = '#bae6fd';
+    px(ctx, 8, 8, '#bae6fd');
+    px(ctx, 7, 11, '#bae6fd');
+    // Icy ferrule at the base.
+    ctx.fillStyle = '#0c4a6e';
+    ctx.fillRect(6, 14, 4, 2);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(7, 14, 2, 1);
+    // Snowflake diamond head.
+    ctx.fillStyle = 'rgba(125, 211, 252, 0.20)';
+    ctx.fillRect(3, 0, 11, 7);
+    ctx.fillStyle = '#0ea5e9';
+    ctx.fillRect(8, 1, 1, 1);
+    ctx.fillRect(6, 2, 5, 1);
+    ctx.fillRect(5, 3, 7, 1);
+    ctx.fillRect(6, 4, 5, 1);
+    ctx.fillRect(7, 5, 3, 1);
+    ctx.fillStyle = '#7dd3fc';
+    ctx.fillRect(7, 2, 3, 1);
+    ctx.fillRect(6, 3, 5, 1);
+    ctx.fillRect(7, 4, 3, 1);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fillRect(8, 2, 1, 3);
+    px(ctx, 6, 2, '#bae6fd');
+    px(ctx, 5, 3, '#bae6fd');
+    px(ctx, 10, 4, '#bae6fd');
+    // Six-armed snowflake glints.
+    const arms: ReadonlyArray<readonly [number, number]> = [
+      [8, 0], [3, 2], [4, 2], [12, 2], [13, 2],
+      [3, 4], [13, 4], [5, 5], [11, 5], [8, 6],
+    ];
+    for (const [ax, ay] of arms) {
+      px(ctx, ax, ay, '#f0f9ff');
+    }
+    px(ctx, 8, 3, '#ffffff');
     return canvas;
   }
 

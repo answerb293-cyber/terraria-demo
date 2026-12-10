@@ -226,7 +226,17 @@ export type ItemId =
   | 'cursed_ebonstone'
   | 'soul_of_night'
   | 'cursed_flame'
-  | 'cursed_flames_tome';
+  | 'cursed_flames_tome'
+  // v2.11.0 world event summons, materials & legendary rewards
+  | 'solar_tablet'
+  | 'pirate_map'
+  | 'pumpkin_medallion'
+  | 'naughty_present'
+  | 'broken_hero_sword'
+  | 'death_sickle'
+  | 'cutlass'
+  | 'horseman_blade'
+  | 'blizzard_staff';
 
 export type ItemCategory =
   | 'block'
@@ -513,7 +523,17 @@ export type EnemyKind =
   | 'giant_tortoise'
   | 'world_feeder'
   | 'cursed_hammer'
-  | 'dark_caster';
+  | 'dark_caster'
+  // v2.11.0 world events (Solar Eclipse, Pirate Invasion, Pumpkin Moon, Frost Moon)
+  | 'vampire'
+  | 'reaper'
+  | 'mothron'
+  | 'pirate_corsair'
+  | 'pirate_captain'
+  | 'scarecrow'
+  | 'pumpking'
+  | 'gingerbread_man'
+  | 'ice_queen';
 
 export interface EnemyEntity {
   id: number;
@@ -1111,7 +1131,14 @@ export interface WeatherState {
   lightningFlash: number; // 0..1 brief flash during heavy rain
 }
 
-export type InvasionKind = 'blood_moon' | 'goblin_army' | 'martian_madness';
+export type InvasionKind =
+  | 'blood_moon'
+  | 'goblin_army'
+  | 'martian_madness'
+  | 'solar_eclipse'
+  | 'pirate_invasion'
+  | 'pumpkin_moon'
+  | 'frost_moon';
 
 export interface InvasionState {
   active: boolean;
