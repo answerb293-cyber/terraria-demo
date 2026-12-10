@@ -120,6 +120,76 @@ export function setTile(world: WorldData, tx: number, ty: number, tile: TileType
   world.tiles[ty * world.width + tx] = tile;
 }
 
+/**
+ * Removes tree trunks that are not anchored to solid ground and every leaf
+ * cluster that has no trunk inside the same local neighbourhood used by the
+ * canopy renderer (`dx ∈ [-2, 2], dy ∈ [0, 3]`).
+ *
+ * The sweep is a pure, RNG-free post-pass, so running it after the final world
+ * generation feature cannot change any pre-existing layout or seed result.
+ */
+export function sweepOrphanTreeLeaves(world: WorldData): number {
+  const { width, height, tiles } = world;
+  let cleared = 0;
+
+  // Bottom-up per column: any remaining trunk below has already been proven
+  // grounded, so a trunk is anchored when the tile underneath is either such a
+  // trunk or a solid terrain block. Otherwise the whole floating stack (and its
+  // canopy in the second pass) is removed.
+  for (let tx = 0; tx < width; tx += 1) {
+    for (let ty = height - 1; ty >= 0; ty -= 1) {
+      const index = ty * width + tx;
+      if (tiles[index] !== TileType.TreeTrunk) {
+        continue;
+      }
+      const below =
+        ty + 1 < height
+          ? (tiles[(ty + 1) * width + tx] as TileType)
+          : TileType.Stone;
+      const groundedTrunkBelow = below === TileType.TreeTrunk;
+      const solidBelow = TILE_DEFS[below].solid === true;
+      if (!groundedTrunkBelow && !solidBelow) {
+        tiles[index] = TileType.Air;
+        cleared += 1;
+      }
+    }
+  }
+
+  // Any leaf that has no trunk within the canopy support neighbourhood is a
+  // leftover from a removed / carved tree and must not render as floating dots.
+  for (let ty = 0; ty < height; ty += 1) {
+    for (let tx = 0; tx < width; tx += 1) {
+      const index = ty * width + tx;
+      if (tiles[index] !== TileType.TreeLeaves) {
+        continue;
+      }
+      let supported = false;
+      for (let dy = 0; dy <= 3 && !supported; dy += 1) {
+        const sy = ty + dy;
+        if (sy >= height) {
+          break;
+        }
+        for (let dx = -2; dx <= 2; dx += 1) {
+          const sx = tx + dx;
+          if (sx < 0 || sx >= width) {
+            continue;
+          }
+          if (tiles[sy * width + sx] === TileType.TreeTrunk) {
+            supported = true;
+            break;
+          }
+        }
+      }
+      if (!supported) {
+        tiles[index] = TileType.Air;
+        cleared += 1;
+      }
+    }
+  }
+
+  return cleared;
+}
+
 interface ChestSupply {
   itemId: ItemId;
   count: number;
@@ -1476,6 +1546,11 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   // Floating sky islands are written last, far above the surface, so they never
   // disturb the established ground, tree, pool, dungeon or chest layout.
   world.skyIslands = generateSkyIslands(tiles, WORLD_WIDTH, WORLD_HEIGHT);
+
+  // Final RNG-free cleanup: caves, beaches, pools and ocean carves can leave
+  // disembodied canopies or a floating trunk stack behind. Sweep them before the
+  // world is handed to the simulation so no seed renders orphan tree pixels.
+  sweepOrphanTreeLeaves(world);
 
   return world;
 }

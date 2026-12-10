@@ -1,7 +1,9 @@
 import { TILE_SIZE } from '../constants';
 import type { GameState, WorldData } from '../types';
+import { computeRainOvercastFactor } from '../systems/WeatherSystem';
 import {
   computeParallaxWeights,
+  getBiomeAtTile,
   type ParallaxWeights,
 } from './parallax';
 import type { GraphicsSettings } from './GraphicsSettings';
@@ -202,6 +204,7 @@ function rgbaString(rgb: GradedRgb, alpha: number): string {
 function resolveSurfaceFogTint(
   weights: ParallaxWeights,
   sunWarmth: number,
+  overcast = 0,
 ): GradedRgb {
   let tint = mixRgb(
     hexToRgb(SURFACE_DAY),
@@ -250,6 +253,20 @@ function resolveSurfaceFogTint(
     );
   }
 
+  // Rain/blizzard overcast: damp slate-blue haze instead of the bright sunny
+  // white fog that used to wash over half of the screen.
+  if (overcast > 0.01) {
+    tint = mixRgb(
+      tint,
+      mixRgb(
+        hexToRgb('#4f657d'),
+        hexToRgb('#17243b'),
+        weights.nightFactor * 0.78,
+      ),
+      overcast * 0.88,
+    );
+  }
+
   return warmRgb(tint, sunWarmth);
 }
 
@@ -285,25 +302,29 @@ function drawSurfaceHeightFog(
   weights: ParallaxWeights,
   sunWarmth: number,
   nowMs: number,
+  overcast = 0,
 ): void {
   const visibility = weights.surfaceVisibility;
   if (visibility <= 0.04) {
     return;
   }
 
-  const tint = resolveSurfaceFogTint(weights, sunWarmth);
+  const tint = resolveSurfaceFogTint(weights, sunWarmth, overcast);
   const topY = horizonY - fogBandH * 0.72;
   const bottomY = horizonY + fogBandH * 0.35;
-  const peakAlpha = 0.32 * density * visibility;
+  const peakAlpha =
+    0.18 * density * visibility * (1 - overcast * 0.5);
 
   // Five-stop exponential-feel band: crisp sky above, dense haze at the
-  // horizon, then a quick fall-off into the terrain below.
+  // horizon, then a quick fall-off into the terrain below. The bottom stop is
+  // fully transparent so the fog never leaves a hard horizontal seam on the
+  // ground.
   const gradient = ctx.createLinearGradient(0, topY, 0, bottomY);
   gradient.addColorStop(0, rgbaString(tint, 0));
   gradient.addColorStop(0.3, rgbaString(tint, peakAlpha * 0.18));
   gradient.addColorStop(0.55, rgbaString(tint, peakAlpha * 0.55));
   gradient.addColorStop(0.72, rgbaString(tint, peakAlpha));
-  gradient.addColorStop(1, rgbaString(tint, peakAlpha * 0.16));
+  gradient.addColorStop(1, rgbaString(tint, 0));
 
   ctx.fillStyle = gradient;
   ctx.fillRect(0, topY, width, bottomY - topY);
@@ -319,7 +340,11 @@ function drawSurfaceHeightFog(
     const ribbonTop = ribbonCenterY - ribbonH * 0.5;
     const drift = wave * width * 0.09;
     const ribbonAlpha =
-      0.055 * density * visibility * (0.72 + 0.28 * Math.sin(i * 1.7 + 0.6));
+      0.035 *
+      density *
+      visibility *
+      (1 - overcast * 0.65) *
+      (0.72 + 0.28 * Math.sin(i * 1.7 + 0.6));
 
     const ribbon = ctx.createLinearGradient(
       0,
@@ -415,6 +440,22 @@ export function renderHeightFogLayer(
   const density = clamp01(settings.fogDensity / 1.5);
   const fogBandH = Math.max(48, height * settings.fogHeight);
 
+  // Match Renderer.drawParallaxBackground exactly: sample the biome / depth at
+  // the player's centre tile so every surface layer shares one overcast value.
+  const world = state.world;
+  const weatherTx = Math.floor(
+    (state.player.x + state.player.width / 2) / TILE_SIZE,
+  );
+  const weatherTy = Math.floor(
+    (state.player.y + state.player.height / 2) / TILE_SIZE,
+  );
+  const weatherSurfaceY = world.surfaceHeights[weatherTx] ?? world.height;
+  const overcast = computeRainOvercastFactor(
+    state.weather,
+    getBiomeAtTile(world, weatherTx, weatherTy),
+    weatherTy > weatherSurfaceY + 8,
+  );
+
   ctx.save();
   drawSurfaceHeightFog(
     ctx,
@@ -425,6 +466,7 @@ export function renderHeightFogLayer(
     weights,
     settings.sunWarmth,
     nowMs,
+    overcast,
   );
   drawCavernDepthFog(
     ctx,

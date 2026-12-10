@@ -262,13 +262,19 @@ export function drawWeatherOverlay(
 
   if (effective === 'rain') {
     // Cool slate-blue atmospheric wash, clipped to the visible sky/surface band so
-    // deep dirt and rock are never muddied by a full-screen rain tint.
-    const washBottom = Math.max(1, Math.min(viewHeight, avgSurfaceScreenY + 24));
+    // deep dirt and rock are never muddied by a full-screen rain tint. The lower
+    // edge fades fully to transparent, so there is no hard horizontal seam where
+    // the wash meets the ground.
+    const washBottom = Math.max(
+      1,
+      Math.min(viewHeight, avgSurfaceScreenY + 48),
+    );
     const wash = ctx.createLinearGradient(0, 0, 0, washBottom);
-    wash.addColorStop(0, 'rgba(22, 42, 72, 0.62)');
-    wash.addColorStop(0.55, 'rgba(38, 64, 96, 0.34)');
-    wash.addColorStop(1, 'rgba(14, 26, 46, 0.56)');
-    ctx.globalAlpha = 0.62 * intensity;
+    wash.addColorStop(0, 'rgba(22, 42, 72, 0.52)');
+    wash.addColorStop(0.55, 'rgba(34, 58, 88, 0.24)');
+    wash.addColorStop(0.82, 'rgba(16, 30, 52, 0.08)');
+    wash.addColorStop(1, 'rgba(14, 26, 46, 0)');
+    ctx.globalAlpha = 0.34 * intensity;
     ctx.fillStyle = wash;
     ctx.fillRect(0, 0, viewWidth, washBottom);
 
@@ -315,15 +321,22 @@ export function drawWeatherOverlay(
     }
 
     // Surface-anchored mist band, softly hugging the horizon instead of washing
-    // over underground caves.
-    const mistTop = Math.max(0, Math.min(viewHeight, avgSurfaceScreenY - 56));
-    const mistBottom = Math.max(mistTop, Math.min(viewHeight, avgSurfaceScreenY + 14));
+    // over underground caves. Both ends feather to transparent so the band never
+    // reads as a bright white wall above the terrain.
+    const mistTop = Math.max(
+      0,
+      Math.min(viewHeight, avgSurfaceScreenY - 48),
+    );
+    const mistBottom = Math.max(
+      mistTop,
+      Math.min(viewHeight, avgSurfaceScreenY + 24),
+    );
     if (mistBottom - mistTop > 0.5) {
       const mist = ctx.createLinearGradient(0, mistTop, 0, mistBottom);
-      mist.addColorStop(0, 'rgba(166, 198, 224, 0)');
-      mist.addColorStop(0.6, 'rgba(176, 208, 232, 0.22)');
-      mist.addColorStop(1, 'rgba(184, 214, 236, 0.55)');
-      ctx.globalAlpha = 0.38 * intensity;
+      mist.addColorStop(0, 'rgba(116, 146, 174, 0)');
+      mist.addColorStop(0.5, 'rgba(116, 146, 174, 0.22)');
+      mist.addColorStop(1, 'rgba(116, 146, 174, 0)');
+      ctx.globalAlpha = 0.24 * intensity;
       ctx.fillStyle = mist;
       ctx.fillRect(0, mistTop, viewWidth, mistBottom - mistTop);
     }

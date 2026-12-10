@@ -1465,7 +1465,7 @@ export function drawTerrariaTreeTrunkTile(
   // Occasional bark knot.
   if (tileHash(tx, ty, 691) > 0.68) {
     const kx = x0 + 3 + Math.floor(tileHash(tx, ty, 692) * 4);
-    const ky = 3 + Math.floor(tileHash(tx, ty, 693) * 9);
+    const ky = screenY + 3 + Math.floor(tileHash(tx, ty, 693) * 9);
     paint(ctx, palette.outline, kx, ky, 2, 2);
     paint(ctx, palette.light, kx + 1, ky, 1, 1);
   }
@@ -1901,7 +1901,9 @@ function drawPuffCanopy(
 
   // Soft scalloped leaf clusters tucked flush against the lower canopy edge,
   // so the underside reads as lush Terraria foliage rather than thin drips.
-  const bottomY = topY + height;
+  // `PUFF_SHAPE` bottoms out around 0.86..0.90 * height, so anchoring the
+  // scallops to the canvas bottom would leave them floating in mid-air. Find
+  // the lowest solid canopy row that actually covers each scallop instead.
   const spread = width * 0.74;
   const scallopCount = 6;
   for (let i = 0; i < scallopCount; i += 1) {
@@ -1913,7 +1915,33 @@ function drawPuffCanopy(
       Math.round(spread / 2) +
       Math.round(progress * spread) +
       Math.round((tileHash(seed, i, 91) - 0.5) * 2);
-    const py = bottomY - 1 + Math.floor(tileHash(seed, i, 94) * 2);
+    const centerPx = px + bumpWidth * 0.5;
+    let anchorRow = -1;
+    for (let row = height - 1; row >= 0; row -= 1) {
+      const left = lefts[row];
+      const right = rights[row];
+      if (
+        Number.isFinite(left) &&
+        Number.isFinite(right) &&
+        left <= centerPx &&
+        centerPx <= right
+      ) {
+        anchorRow = row;
+        break;
+      }
+    }
+    if (anchorRow < 0) {
+      for (let row = height - 1; row >= 0; row -= 1) {
+        if (Number.isFinite(lefts[row]) && Number.isFinite(rights[row])) {
+          anchorRow = row;
+          break;
+        }
+      }
+    }
+    if (anchorRow < 0) {
+      anchorRow = Math.round(height * 0.84);
+    }
+    const py = topY + Math.max(0, anchorRow - 1);
 
     // Clean dark silhouette, then the shaded interior leaf body.
     paint(ctx, palette.outline, px, py, bumpWidth, bumpHeight);

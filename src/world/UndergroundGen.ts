@@ -387,6 +387,41 @@ function carveEntrance(
     }
   }
 
+  // The mouth cleanup can clip only part of a neighbouring canopy. Check the two
+  // edge columns just outside the 7-tile cut: when neither they nor their
+  // immediate neighbours still hold a trunk, their leftover leaves are orphans
+  // that would visibly float over the cave opening.
+  const trunkInColumn = (tx: number): boolean => {
+    if (tx < 0 || tx >= world.width) {
+      return false;
+    }
+    const limit = Math.min(world.height - 1, surface + 3);
+    for (let y = 0; y <= limit; y += 1) {
+      if (tileAt(world, tx, y) === TileType.TreeTrunk) {
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const edgeX of [anchorX - 4, anchorX + 4]) {
+    if (edgeX < 0 || edgeX >= world.width) {
+      continue;
+    }
+    if (
+      trunkInColumn(edgeX) ||
+      trunkInColumn(edgeX - 1) ||
+      trunkInColumn(edgeX + 1)
+    ) {
+      continue;
+    }
+    const limit = Math.min(world.height - 1, surface + 3);
+    for (let y = 0; y <= limit; y += 1) {
+      if (tileAt(world, edgeX, y) === TileType.TreeLeaves) {
+        assignTile(world, edgeX, y, TileType.Air, shield);
+      }
+    }
+  }
+
   // Large worlds get dramatic shafts that reach the Cavern layer.
   const depth =
     world.height >= 600

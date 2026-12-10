@@ -405,6 +405,39 @@ function generateOceanSide(
   generateSeashells(world, rng, side, oceanWidth, shoreDist, seaLevelY);
   generateCorals(world, rng, coralCandidates);
 
+  // The beach carve clears every trunk above the new sand, which can strand a
+  // strip of old canopy on the first inland boundary column (d = oceanWidth).
+  // Drop only the leaves there that have no trunk left in their local support
+  // neighbourhood, so genuine trees just outside the beach keep their crown.
+  const inlandBoundaryX = toX(oceanWidth);
+  if (inlandBoundaryX >= 0 && inlandBoundaryX < world.width) {
+    for (let y = 0; y < world.height; y += 1) {
+      if (tileAt(world, inlandBoundaryX, y) !== TileType.TreeLeaves) {
+        continue;
+      }
+      let supported = false;
+      for (let dy = 0; dy <= 3 && !supported; dy += 1) {
+        const sy = y + dy;
+        if (sy >= world.height) {
+          break;
+        }
+        for (let dx = -2; dx <= 2; dx += 1) {
+          const sx = inlandBoundaryX + dx;
+          if (sx < 0 || sx >= world.width) {
+            continue;
+          }
+          if (tileAt(world, sx, sy) === TileType.TreeTrunk) {
+            supported = true;
+            break;
+          }
+        }
+      }
+      if (!supported) {
+        setTile(world, inlandBoundaryX, y, TileType.Air);
+      }
+    }
+  }
+
   return {
     shoreX: seawallX,
     seaLevelY,

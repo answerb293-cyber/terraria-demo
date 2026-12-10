@@ -17,6 +17,8 @@ import type { LightEmitterTile } from './DynamicLighting';
 import { getGraphicsSettings } from './GraphicsSettings';
 import { isFramableTerrainTile } from './TerrariaVisuals';
 import { sampleCombinedTileLight } from './WaterVisuals';
+import { getBiomeAtTile } from './parallax';
+import { computeRainOvercastFactor } from '../systems/WeatherSystem';
 
 /** Narrow structural view of the Wave 1A settings, all fields optional. */
 export interface SurfaceShaderSettingsView {
@@ -1059,8 +1061,22 @@ export function drawEntityRimLight(
   const packed = parseHexColor(profile.color);
   const intensity = clamp01(profile.intensity);
 
-  const outerAlpha = 0.16 + 0.06 * intensity;
-  const innerAlpha = Math.min(0.38, 0.22 + 0.16 * intensity);
+  // Rain / blizzard overcast: damp the additive rim so characters and slimes do
+  // not wear a bright white halo against the darkened storm sky.
+  const world = state.world;
+  const rimTx = Math.floor(centerX / TILE_SIZE);
+  const rimTy = Math.floor(centerY / TILE_SIZE);
+  const clampedRimTx = Math.max(0, Math.min(world.width - 1, rimTx));
+  const rimSurfaceY = world.surfaceHeights[clampedRimTx] ?? world.height;
+  const overcast = computeRainOvercastFactor(
+    state.weather,
+    getBiomeAtTile(world, clampedRimTx, rimTy),
+    rimTy > rimSurfaceY + 8,
+  );
+  const overcastRimScale = 1 - overcast * 0.68;
+
+  const outerAlpha = (0.16 + 0.06 * intensity) * overcastRimScale;
+  const innerAlpha = Math.min(0.38, 0.22 + 0.16 * intensity) * overcastRimScale;
 
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';

@@ -1704,10 +1704,33 @@ export class GameRenderer {
         );
         this.drawParallaxClouds(weights, width, height, now, camX, overcast);
         this.drawHallowRainbow(weights, width, height, horizon, camX, now);
-        this.drawFarMountains(weights, width, height, horizon, camX, now);
+        this.drawFarMountains(
+          weights,
+          width,
+          height,
+          horizon,
+          camX,
+          now,
+          overcast,
+        );
         this.drawHallowCrystalPeaks(weights, width, height, horizon, camX, now);
-        this.drawMidgroundForest(weights, width, height, horizon, camX);
-        this.drawNearMist(weights, width, height, horizon, camX, now);
+        this.drawMidgroundForest(
+          weights,
+          width,
+          height,
+          horizon,
+          camX,
+          overcast,
+        );
+        this.drawNearMist(
+          weights,
+          width,
+          height,
+          horizon,
+          camX,
+          now,
+          overcast,
+        );
         this.drawHallowSkyDust(weights, width, height, horizon, camX, now);
         this.drawOceanParallax(weights, width, height, horizon, camX, now);
         this.lastHorizonY = horizon;
@@ -1836,6 +1859,7 @@ export class GameRenderer {
     horizon: number,
     camX: number,
     now: number,
+    overcast = 0,
   ): void {
     const ctx = this.ctx;
     const period = 780;
@@ -1852,11 +1876,27 @@ export class GameRenderer {
     ridgeFoot = mixColor(ridgeFoot, '#222f4d', weights.nightFactor * 0.78);
     ridgeFoot = mixColor(ridgeFoot, '#f5b384', weights.duskFactor * 0.35);
 
-    const rimLight = mixColor(
+    let rimLight = mixColor(
       mixColor('#e0f4ff', '#ffd5a6', weights.duskFactor * 0.85),
       '#647da8',
       weights.nightFactor * 0.75,
     );
+
+    // Rainy overcast must sink the ridges *below* the darkened sky, never let
+    // pale sunlight paint a bright "white mountain" in front of a stormy sky.
+    if (overcast > 0.01) {
+      ridgeTop = mixColor(
+        ridgeTop,
+        mixColor('#243347', '#0d1526', weights.nightFactor * 0.78),
+        overcast * 0.88,
+      );
+      ridgeFoot = mixColor(
+        ridgeFoot,
+        mixColor('#394c63', '#141f34', weights.nightFactor * 0.78),
+        overcast * 0.9,
+      );
+      rimLight = mixColor(rimLight, '#5a708a', overcast * 0.85);
+    }
 
     ctx.save();
     ctx.globalAlpha = weights.surfaceVisibility * 0.78;
@@ -1877,7 +1917,12 @@ export class GameRenderer {
     ctx.fill();
 
     // Subtle sunlit ridge highlight along peaks
-    ctx.strokeStyle = rgba(rimLight, weights.surfaceVisibility * (0.34 - weights.nightFactor * 0.14));
+    ctx.strokeStyle = rgba(
+      rimLight,
+      weights.surfaceVisibility *
+        (0.34 - weights.nightFactor * 0.14) *
+        (1 - overcast * 0.78),
+    );
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     for (let x = -40; x <= width + 40; x += 12) {
@@ -1890,7 +1935,9 @@ export class GameRenderer {
     ctx.stroke();
 
     // Snow-dusted alpine summits in pure forest regions
-    const snowPresence = clamp01(1 - Math.max(corruption, weights.dungeonWeight) * 1.1);
+    const snowPresence = clamp01(
+      1 - Math.max(corruption, weights.dungeonWeight) * 1.1,
+    ) * (1 - overcast * 0.92);
     if (snowPresence > 0.05) {
       ctx.fillStyle = rgba(rimLight, weights.surfaceVisibility * snowPresence * 0.42);
       ctx.beginPath();
@@ -2198,6 +2245,7 @@ export class GameRenderer {
     height: number,
     horizon: number,
     camX: number,
+    overcast = 0,
   ): void {
     const ctx = this.ctx;
     const period = 640;
@@ -2209,6 +2257,13 @@ export class GameRenderer {
     let hillColor = mixColor('#2e5b55', '#171f36', weights.nightFactor * 0.78);
     hillColor = mixColor(hillColor, '#3b2348', corruption * 0.85);
     hillColor = mixColor(hillColor, '#e0a06f', weights.duskFactor * 0.14);
+    if (overcast > 0.01) {
+      hillColor = mixColor(
+        hillColor,
+        mixColor('#24383b', '#101828', weights.nightFactor * 0.78),
+        overcast * 0.62,
+      );
+    }
     const treeColor = mixColor(hillColor, '#0f1a22', 0.28);
     const deadColor = mixColor('#4b2b5e', '#241a35', weights.nightFactor * 0.3);
     const ruinColor = mixColor('#3a4150', '#151b26', weights.nightFactor * 0.4);
@@ -2388,6 +2443,7 @@ export class GameRenderer {
     horizon: number,
     camX: number,
     now: number,
+    overcast = 0,
   ): void {
     const ctx = this.ctx;
     const period = 520;
@@ -2418,13 +2474,24 @@ export class GameRenderer {
     let mistColor = mixColor('#e0f4ff', '#ffc187', weights.duskFactor * 0.85);
     mistColor = mixColor(mistColor, '#7a90bd', weights.nightFactor * 0.5);
     mistColor = mixColor(mistColor, '#a882c8', weights.corruptionWeight * 0.65);
+    if (overcast > 0.01) {
+      mistColor = mixColor(
+        mistColor,
+        mixColor('#4c6278', '#141f33', weights.nightFactor * 0.78),
+        overcast * 0.88,
+      );
+    }
     const fogTop = horizon - height * 0.12;
     const fogBottom = horizon + height * 0.08;
     const fog = ctx.createLinearGradient(0, fogTop, 0, fogBottom);
     const mistAlpha = weights.surfaceVisibility;
+    const overcastMistScale = 1 - overcast * 0.55;
     fog.addColorStop(0, rgba(mistColor, 0));
-    fog.addColorStop(0.38, rgba(mistColor, 0.15 * mistAlpha));
-    fog.addColorStop(0.72, rgba(mistColor, 0.09 * mistAlpha));
+    fog.addColorStop(0.38, rgba(mistColor, 0.1 * mistAlpha * overcastMistScale));
+    fog.addColorStop(
+      0.72,
+      rgba(mistColor, 0.055 * mistAlpha * overcastMistScale),
+    );
     fog.addColorStop(1, rgba(mistColor, 0));
     ctx.fillStyle = fog;
     ctx.fillRect(0, fogTop, width, fogBottom - fogTop);
