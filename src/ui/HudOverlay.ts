@@ -17,7 +17,11 @@ import type {
   StorageChestData,
   WeatherKind,
 } from '../types';
-import { BGM_TRACK_LABELS, type BgmTrackId } from '../audio/SoundEngine';
+import {
+  BGM_TRACK_LABELS,
+  BGM_TRACK_META,
+  type BgmTrackId,
+} from '../audio/SoundEngine';
 import {
   canCraft,
   countItem,
@@ -164,6 +168,18 @@ const HUD_CSS = `
   white-space: nowrap;
 }
 .tr-toolbar .tr-muted { color: #94a3b8; }
+.tr-toolbar button.tr-bgm-theme {
+  padding-left: 6px;
+  border-left: 2px solid var(--tr-bgm-accent, #93c5fd);
+  color: var(--tr-bgm-accent, #e2ecff);
+  text-shadow:
+    0 0 7px var(--tr-bgm-accent, rgba(147, 197, 253, 0.55)),
+    1px 1px 0 rgba(5, 8, 18, 0.85);
+}
+.tr-toolbar button.tr-bgm-theme:hover {
+  border-left-color: var(--tr-bgm-accent, #fef08a);
+  color: #fef08a;
+}
 .tr-now-playing {
   position: absolute;
   top: 90px;
@@ -1869,8 +1885,8 @@ export class HudOverlay {
   private lastPylonSignature = '';
   private lastStatusSignature = '';
   private lastMuted: boolean | null = null;
-  private lastBgmMuted: boolean | null = null;
   private lastTrack: BgmTrackId | null | undefined = undefined;
+  private lastBgmButtonKey = '';
   private lastWeatherKind: WeatherKind | null = null;
   private lastExpertMode: boolean | null = null;
   private lastInventoryOpen: boolean | null = null;
@@ -2311,13 +2327,6 @@ export class HudOverlay {
       this.muteButton.title = muted ? '当前静音，点击开启音效' : '点击静音';
     }
 
-    if (this.lastBgmMuted !== bgmMuted) {
-      this.lastBgmMuted = bgmMuted;
-      this.bgmButton.textContent = bgmMuted ? '音乐 关' : '音乐 开';
-      this.bgmButton.classList.toggle('tr-muted', bgmMuted);
-      this.bgmButton.title = bgmMuted ? '当前音乐关闭，点击开启' : '点击关闭背景音乐';
-    }
-
     if (this.lastTrack !== currentTrack) {
       this.lastTrack = currentTrack;
       this.nowPlaying.textContent = currentTrack
@@ -2325,6 +2334,7 @@ export class HudOverlay {
         : '♪ 静默';
     }
     this.nowPlaying.classList.toggle('is-muted', bgmMuted || muted);
+    this.syncBgmButton(currentTrack, bgmMuted, muted);
 
     const weatherKind = state.weather?.kind ?? 'clear';
     if (this.lastWeatherKind !== weatherKind) {
@@ -2924,6 +2934,51 @@ export class HudOverlay {
 
   isGraphicsPanelOpen(): boolean {
     return this.graphicsPanel.isOpen();
+  }
+
+  /**
+   * Keeps the BGM toolbar button in sync with the live track. While music is
+   * audible the button borrows the theme's accent colour and advertises the
+   * current mood; muting falls back to the soft neutral toolbar style.
+   */
+  private syncBgmButton(
+    currentTrack: BgmTrackId | null,
+    bgmMuted: boolean,
+    muted: boolean,
+  ): void {
+    const silenced = bgmMuted || muted;
+    const key = `${currentTrack ?? 'none'}|${bgmMuted ? 1 : 0}|${muted ? 1 : 0}`;
+    if (key === this.lastBgmButtonKey) {
+      return;
+    }
+    this.lastBgmButtonKey = key;
+
+    const meta = currentTrack === null ? null : BGM_TRACK_META[currentTrack];
+    this.bgmButton.classList.toggle('tr-muted', silenced);
+    if (currentTrack !== null && meta !== null && !silenced) {
+      this.bgmButton.textContent = `♪ ${BGM_TRACK_LABELS[currentTrack]}`;
+      this.bgmButton.classList.add('tr-bgm-theme');
+      this.bgmButton.style.setProperty('--tr-bgm-accent', meta.accent);
+      this.bgmButton.title =
+        `正在播放：${meta.label} — ${meta.mood}（点击静音/开启）`;
+      return;
+    }
+
+    this.bgmButton.classList.remove('tr-bgm-theme');
+    this.bgmButton.style.removeProperty('--tr-bgm-accent');
+    if (bgmMuted) {
+      this.bgmButton.textContent = '音乐 关';
+      this.bgmButton.title = '当前音乐关闭，点击开启';
+    } else if (muted) {
+      this.bgmButton.textContent = '音乐 开';
+      this.bgmButton.title = '当前静音，点击开启音乐';
+    } else if (currentTrack !== null) {
+      this.bgmButton.textContent = `♪ ${BGM_TRACK_LABELS[currentTrack]}`;
+      this.bgmButton.title = `正在播放：${BGM_TRACK_LABELS[currentTrack]}（点击关闭背景音乐）`;
+    } else {
+      this.bgmButton.textContent = '音乐 开';
+      this.bgmButton.title = '点击关闭背景音乐';
+    }
   }
 
   private syncGraphicsButton(): void {
