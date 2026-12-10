@@ -133,6 +133,14 @@ import {
   updatePlantera,
 } from '../systems/PlanteraSystem';
 import {
+  createInitialDukeFishron,
+  createInitialEmpressOfLight,
+  createInitialGolem,
+  createInitialQueenSlime,
+  summonExtraBoss,
+  updateExtraBosses,
+} from '../systems/ExtraBossesSystem';
+import {
   spawnAllTownNpcsForKit,
   updateDryadBlessing,
 } from '../systems/TownNpcExtras';
@@ -673,6 +681,20 @@ export class GameEngine {
     if (countItem(player, 'fishing_rod') <= 0) {
       addItem(player, 'fishing_rod', 1);
     }
+    // v2.13.0 extra-boss summons go before the older kit items so they always
+    // fit in the 36-slot inventory.
+    if (countItem(player, 'gelatin_crystal') <= 0) {
+      addItem(player, 'gelatin_crystal', 1);
+    }
+    if (countItem(player, 'lihzahrd_power_cell') <= 0) {
+      addItem(player, 'lihzahrd_power_cell', 1);
+    }
+    if (countItem(player, 'truffle_worm') <= 0) {
+      addItem(player, 'truffle_worm', 1);
+    }
+    if (countItem(player, 'prismatic_lacewing') <= 0) {
+      addItem(player, 'prismatic_lacewing', 1);
+    }
     addItem(player, 'solar_tablet', 1);
     addItem(player, 'pirate_map', 1);
     addItem(player, 'pumpkin_medallion', 1);
@@ -898,6 +920,10 @@ export class GameEngine {
       moonLord: createInitialMoonLord(),
       queenBee: createInitialQueenBee(),
       plantera: createInitialPlantera(),
+      queenSlime: createInitialQueenSlime(),
+      golem: createInitialGolem(),
+      dukeFishron: createInitialDukeFishron(),
+      empressOfLight: createInitialEmpressOfLight(),
       invasion: createInitialInvasion(),
       lunarEvent: createInitialLunarEvent(),
       grapple: null,
@@ -1571,6 +1597,7 @@ export class GameEngine {
     updateSkeletronPrime(this.state, dt, this.buildBossCallbacks());
     updateQueenBee(this.state, dt, this.buildBossCallbacks());
     updatePlantera(this.state, dt, this.buildBossCallbacks());
+    updateExtraBosses(this.state, dt, this.buildBossCallbacks());
     updateMoonLord(this.state, dt, this.buildBossCallbacks());
     updateDryadBlessing(this.state, dt);
     updatePlayerBuffs(this.state, dt, this.combatCallbacks);
@@ -1819,9 +1846,12 @@ export class GameEngine {
       this.input.wasPressed('ArrowUp');
     const mountedSlime = player.mountedSlime === true;
     if (jumpPressed && player.onGround) {
-      const jumpSpeed = mountedSlime
-        ? PLAYER_JUMP_SPEED * 1.38
-        : PLAYER_JUMP_SPEED;
+      const pillionBonus = hasAccessory(player, 'gelatinous_pillion')
+        ? 1.12
+        : 1;
+      const jumpSpeed =
+        (mountedSlime ? PLAYER_JUMP_SPEED * 1.38 : PLAYER_JUMP_SPEED) *
+        pillionBonus;
       player.vy = -jumpSpeed;
       player.onGround = false;
       this.sound.playJump();
@@ -2017,8 +2047,13 @@ export class GameEngine {
       this.hermesParticleTimer = Math.max(0, this.hermesParticleTimer - dt);
     }
 
-    if (hasAccessory(player, 'regen_band') && !player.dead && player.hp < player.maxHp) {
-      player.regenAccumulator = (player.regenAccumulator ?? 0) + dt * 1.5;
+    const regenRate =
+      (hasAccessory(player, 'regen_band') ? 1.5 : 0) +
+      (hasAccessory(player, 'sun_stone') && this.state.time.dayTime < 0.6
+        ? 2.5
+        : 0);
+    if (regenRate > 0 && !player.dead && player.hp < player.maxHp) {
+      player.regenAccumulator = (player.regenAccumulator ?? 0) + dt * regenRate;
       while ((player.regenAccumulator ?? 0) >= 1 && player.hp < player.maxHp) {
         player.hp = Math.min(player.maxHp, player.hp + 1);
         player.regenAccumulator = (player.regenAccumulator ?? 0) - 1;
@@ -2186,7 +2221,10 @@ export class GameEngine {
             ) &&
             selected &&
             (isAimedWeaponItem(selected.itemId) ||
-              selected.itemId === 'blizzard_staff')
+              selected.itemId === 'blizzard_staff' ||
+              selected.itemId === 'blade_staff' ||
+              selected.itemId === 'razorblade_typhoon' ||
+              selected.itemId === 'nightglow')
           ) {
             this.kickWeaponRecoil();
           }
@@ -2377,6 +2415,22 @@ export class GameEngine {
             });
           } else if (selected?.itemId === 'plantera_bulb') {
             summonPlantera(state, this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'gelatin_crystal') {
+            summonExtraBoss(state, 'queen_slime', this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'lihzahrd_power_cell') {
+            summonExtraBoss(state, 'golem', this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'truffle_worm') {
+            summonExtraBoss(state, 'duke_fishron', this.buildBossCallbacks(), {
+              consumeItem: true,
+            });
+          } else if (selected?.itemId === 'prismatic_lacewing') {
+            summonExtraBoss(state, 'empress_of_light', this.buildBossCallbacks(), {
               consumeItem: true,
             });
           } else if (selected?.itemId === 'cultist_medallion') {

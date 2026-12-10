@@ -36,6 +36,10 @@ import { damageMoonLordPart } from './MoonLordSystem';
 import { damageQueenBee } from './QueenBeeSystem';
 import { damagePlantera, damagePlanteraTentacle } from './PlanteraSystem';
 import {
+  damageExtraBossesAtCircle,
+  findNearestActiveExtraBoss,
+} from './ExtraBossesSystem';
+import {
   getMaxWingFlightTime,
   hasAnyWings,
   spawnZenithVolley,
@@ -166,6 +170,11 @@ interface BouncingFireballProjectile extends ProjectileEntity {
   pierce?: number;
   gravity?: number;
   bounces?: number;
+}
+
+/** Prismatic bolts only begin tracking once their 0.35s unfold animation ends. */
+interface AgingProjectile extends ProjectileEntity {
+  age?: number;
 }
 
 /** Projects a v1.9.0 biome mob definition onto the combat stat shape. */
@@ -517,6 +526,17 @@ function findHomingTarget(
     }
   }
 
+  const extraBoss = findNearestActiveExtraBoss(
+    state,
+    projectile.x,
+    projectile.y,
+    Math.sqrt(nearestDistanceSquared),
+  );
+  if (extraBoss) {
+    nearest = { x: extraBoss.x, y: extraBoss.y };
+    nearestDistanceSquared = extraBoss.dist * extraBoss.dist;
+  }
+
   const ml = state.moonLord;
   if (ml?.active) {
     for (const part of [ml.leftHand, ml.rightHand, ml.forehead, ml.core] as const) {
@@ -606,6 +626,35 @@ function steerHomingProjectile(
   }
 
   const maxTurn = HOMING_TURN_RATE * dt;
+  const turn = Math.max(-maxTurn, Math.min(maxTurn, angleDelta));
+  const angle = currentAngle + turn;
+  projectile.vx = Math.cos(angle) * speed;
+  projectile.vy = Math.sin(angle) * speed;
+}
+
+/** Gentler steering used by drifting bubbles and expanding prismatic bolts. */
+function steerProjectileSlowly(
+  projectile: ProjectileEntity,
+  target: PointLike,
+  dt: number,
+  turnRate: number,
+): void {
+  const speed = Math.hypot(projectile.vx, projectile.vy);
+  if (speed <= 1e-6) {
+    return;
+  }
+
+  const desiredAngle = Math.atan2(target.y - projectile.y, target.x - projectile.x);
+  const currentAngle = Math.atan2(projectile.vy, projectile.vx);
+  let angleDelta = desiredAngle - currentAngle;
+  while (angleDelta > Math.PI) {
+    angleDelta -= Math.PI * 2;
+  }
+  while (angleDelta < -Math.PI) {
+    angleDelta += Math.PI * 2;
+  }
+
+  const maxTurn = turnRate * dt;
   const turn = Math.max(-maxTurn, Math.min(maxTurn, angleDelta));
   const angle = currentAngle + turn;
   projectile.vx = Math.cos(angle) * speed;
@@ -2361,6 +2410,33 @@ export function performMeleeAttack(
       color: '#34d399',
     });
     state.nextEntityId += 1;
+  } else if (item.id === 'terraprisma') {
+    // Terraprisma: each swing releases twin piercing rainbow aether lances.
+    for (const step of [-0.6, -0.2, 0.2, 0.55]) {
+      const px = center.x + player.facing * (24 + Math.cos(step) * 26);
+      const py = center.y + Math.sin(step) * 26;
+      callbacks?.onSpawnParticle?.(px, py, '#fef08a', 3);
+      callbacks?.onSpawnParticle?.(px, py, '#f472b6', 2);
+      callbacks?.onSpawnParticle?.(px, py, '#a5f3fc', 1);
+    }
+    for (const offset of [-0.05, 0.05]) {
+      const lanceAngle = aimAngle + offset;
+      const lance: PiercingProjectile = {
+        id: state.nextEntityId,
+        x: center.x + player.facing * 18,
+        y: center.y - 2,
+        vx: Math.cos(lanceAngle) * 620,
+        vy: Math.sin(lanceAngle) * 620,
+        damage: 118,
+        fromPlayer: true,
+        life: 1.4,
+        kind: 'ethereal_lance',
+        pierce: 4,
+        color: '#fef08a',
+      };
+      state.projectiles.push(lance);
+      state.nextEntityId += 1;
+    }
   } else if (item.id === 'zenith') {
     for (const step of [-0.7, -0.3, 0.1, 0.5]) {
       const px = center.x + player.facing * (26 + Math.cos(step) * 28);
@@ -2862,6 +2938,19 @@ export function performMeleeAttack(
     }
   }
 
+  // v2.13.0 boss weapons: a melee arc reaches every extra boss inside its swing.
+  const attackCenterX = (minX + maxX) / 2;
+  const attackCenterY = (minY + maxY) / 2;
+  const hitRadius = Math.max((maxX - minX) / 2, (maxY - minY) / 2);
+  damageExtraBossesAtCircle(
+    state,
+    attackCenterX,
+    attackCenterY,
+    hitRadius,
+    damage,
+    callbacks ?? {},
+  );
+
   const worm = state.wormBoss;
   if (worm?.active) {
     let segmentHits = 0;
@@ -3121,6 +3210,117 @@ export function castMagicWeapon(
     return true;
   }
 
+  if (item.id === 'blade_staff') {
+    // Blade Staff: a fanned volley of three fast, armour-piercing daggers.
+    player.mana = mana - cost;
+    const swingDuration = item.swingDuration ?? 0.24;
+    player.swingDuration = swingDuration;
+    player.swingTimer = swingDuration;
+    player.useCooldown = swingDuration;
+    const baseAngle = Math.atan2(dy, dx);
+    player.swingAngle = baseAngle;
+    if (Math.abs(dx) > 0.01) {
+      player.facing = dx < 0 ? -1 : 1;
+    }
+    for (const spread of [-0.16, 0, 0.16]) {
+      const daggerAngle = baseAngle + spread;
+      const dagger: PiercingProjectile = {
+        id: state.nextEntityId,
+        x: center.x + player.facing * 14,
+        y: center.y - 2,
+        vx: Math.cos(daggerAngle) * 540,
+        vy: Math.sin(daggerAngle) * 540,
+        damage: item.damage ?? 42,
+        fromPlayer: true,
+        life: 1.5,
+        kind: 'enchanted_dagger',
+        pierce: 3,
+        color: '#f472b6',
+      };
+      state.projectiles.push(dagger);
+      state.nextEntityId += 1;
+    }
+    callbacks?.onSpawnParticle?.(center.x + player.facing * 14, center.y - 2, '#f472b6', 10);
+    callbacks?.onSpawnParticle?.(center.x + player.facing * 14, center.y - 2, '#fce7f3', 5);
+    callbacks?.onBow?.();
+    return true;
+  }
+
+  if (item.id === 'razorblade_typhoon') {
+    // Razorblade Typhoon: twin homing water-blade cyclones.
+    player.mana = mana - cost;
+    const swingDuration = item.swingDuration ?? 0.26;
+    player.swingDuration = swingDuration;
+    player.swingTimer = swingDuration;
+    player.useCooldown = swingDuration;
+    const baseAngle = Math.atan2(dy, dx);
+    player.swingAngle = baseAngle;
+    if (Math.abs(dx) > 0.01) {
+      player.facing = dx < 0 ? -1 : 1;
+    }
+    for (const spread of [-0.12, 0.12]) {
+      const bladeAngle = baseAngle + spread;
+      const blade: PiercingProjectile = {
+        id: state.nextEntityId,
+        x: center.x + player.facing * 14,
+        y: center.y - 2,
+        vx: Math.cos(bladeAngle) * 380,
+        vy: Math.sin(bladeAngle) * 380,
+        damage: item.damage ?? 74,
+        fromPlayer: true,
+        life: 2.4,
+        kind: 'typhoon_blade',
+        pierce: 4,
+        homing: true,
+        color: '#22d3ee',
+      };
+      state.projectiles.push(blade);
+      state.nextEntityId += 1;
+    }
+    callbacks?.onSpawnParticle?.(center.x + player.facing * 14, center.y - 2, '#22d3ee', 10);
+    callbacks?.onSpawnParticle?.(center.x + player.facing * 14, center.y - 2, '#a5f3fc', 6);
+    callbacks?.onBow?.();
+    return true;
+  }
+
+  if (item.id === 'nightglow') {
+    // Nightglow: four rainbow star bolts that curve toward nearby foes.
+    player.mana = mana - cost;
+    const swingDuration = item.swingDuration ?? 0.28;
+    player.swingDuration = swingDuration;
+    player.swingTimer = swingDuration;
+    player.useCooldown = swingDuration;
+    const baseAngle = Math.atan2(dy, dx);
+    player.swingAngle = baseAngle;
+    if (Math.abs(dx) > 0.01) {
+      player.facing = dx < 0 ? -1 : 1;
+    }
+    for (const spread of [-0.24, -0.08, 0.08, 0.24]) {
+      const boltAngle = baseAngle + spread;
+      const bolt: PiercingProjectile = {
+        id: state.nextEntityId,
+        x: center.x + player.facing * 12,
+        y: center.y - 2,
+        vx: Math.cos(boltAngle) * 350,
+        vy: Math.sin(boltAngle) * 350,
+        damage: item.damage ?? 68,
+        fromPlayer: true,
+        life: 2.4,
+        kind: 'nightglow_bolt',
+        pierce: 2,
+        homing: true,
+        color: '#c084fc',
+      };
+      state.projectiles.push(bolt);
+      state.nextEntityId += 1;
+    }
+    for (const tint of ['#c084fc', '#22d3ee', '#fef08a', '#f472b6']) {
+      callbacks?.onSpawnParticle?.(center.x + player.facing * 12, center.y - 2, tint, 3);
+    }
+    callbacks?.onBow?.();
+    return true;
+  }
+
   if (item.id === 'gem_staff') {
     // Gem Staff owns its mana deduction, cooldown and piercing crystal bolt.
     return fireGemStaff(state, targetWorldX, targetWorldY, callbacks);
@@ -3202,7 +3402,11 @@ export function updateProjectiles(
       projectile.kind === 'nebula_orb' ||
       projectile.kind === 'celestial_bolt' ||
       projectile.kind === 'gem_bolt' ||
-      projectile.kind === 'cursed_fireball';
+      projectile.kind === 'cursed_fireball' ||
+      projectile.kind === 'ethereal_lance' ||
+      projectile.kind === 'enchanted_dagger' ||
+      projectile.kind === 'typhoon_blade' ||
+      projectile.kind === 'nightglow_bolt';
     const isPiercing = projectile.kind === 'zenith_blade';
     // Solar flares burn straight through solid terrain and enemy ranks.
     const piercesTerrain = projectile.kind === 'solar_flare';
@@ -3211,13 +3415,43 @@ export function updateProjectiles(
       projectile.kind === 'solar_flare' ||
       projectile.kind === 'nebula_orb' ||
       projectile.kind === 'shadowflame_dagger';
+    // These bolts spend a pierce charge instead of vanishing on contact.
+    const hasPierceCharge =
+      projectile.kind === 'gem_bolt' ||
+      projectile.kind === 'cursed_fireball' ||
+      projectile.kind === 'ethereal_lance' ||
+      projectile.kind === 'enchanted_dagger' ||
+      projectile.kind === 'typhoon_blade' ||
+      projectile.kind === 'nightglow_bolt';
     if (projectile.fromPlayer && !isMagicProjectile) {
       projectile.vy += GRAVITY * 0.35 * dt;
     } else if (
       !projectile.fromPlayer &&
-      (projectile.kind === 'prime_bomb' || projectile.kind === 'thorn_ball')
+      (projectile.kind === 'prime_bomb' ||
+        projectile.kind === 'thorn_ball' ||
+        projectile.kind === 'queen_gel' ||
+        projectile.kind === 'sharkron')
     ) {
-      projectile.vy += GRAVITY * 0.55 * dt;
+      const gravityScale =
+        projectile.kind === 'queen_gel' || projectile.kind === 'sharkron' ? 0.45 : 0.55;
+      projectile.vy += GRAVITY * gravityScale * dt;
+    }
+
+    if (!projectile.fromPlayer && projectile.kind === 'fishron_bubble') {
+      // Bubbles drift slowly with drag, gently curving toward the player.
+      const drag = Math.max(0, 1 - 1.1 * dt);
+      projectile.vx *= drag;
+      projectile.vy *= drag;
+      steerProjectileSlowly(projectile, playerCenter(state.player), dt, 1.2);
+    }
+
+    if (projectile.kind === 'prismatic_bolt') {
+      // The prismatic bolt unfolds for 0.35s before it begins light tracking.
+      const prismatic = projectile as AgingProjectile;
+      prismatic.age = (prismatic.age ?? 0) + dt;
+      if (!projectile.fromPlayer && prismatic.age > 0.35) {
+        steerProjectileSlowly(projectile, playerCenter(state.player), dt, 1.6);
+      }
     }
 
     if (
@@ -3609,6 +3843,25 @@ export function updateProjectiles(
         if (destroyed) break;
       }
 
+      // v2.13.0 extra bosses: bullets check a compact 10px circle, then either
+      // spend a pierce charge or are destroyed exactly like other boss hits.
+      if (
+        damageExtraBossesAtCircle(
+          state,
+          projectile.x,
+          projectile.y,
+          10,
+          projectile.damage,
+          callbacks ?? {},
+        )
+      ) {
+        applyVampireLifesteal(state, projectile, callbacks);
+        if (!isPiercing && !piercesEnemies) {
+          destroyed = true;
+          break;
+        }
+      }
+
       const worm = state.wormBoss;
       if (worm?.active) {
         for (
@@ -3702,11 +3955,7 @@ export function updateProjectiles(
     }
 
     // Piercing bolts spend one charge instead of vanishing on a target hit.
-    if (
-      destroyed &&
-      (projectile.kind === 'gem_bolt' || projectile.kind === 'cursed_fireball') &&
-      !stoppedByTerrain
-    ) {
+    if (destroyed && hasPierceCharge && !stoppedByTerrain) {
       const piercing = projectile as PiercingProjectile;
       const remaining = piercing.pierce ?? 0;
       if (remaining > 1) {

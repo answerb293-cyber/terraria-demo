@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { INVENTORY_SIZE } from '../src/constants';
 import type { GameState, PlayerState } from '../src/types';
+import {
+  createInitialDukeFishron,
+  createInitialEmpressOfLight,
+  createInitialGolem,
+  createInitialQueenSlime,
+} from '../src/systems/ExtraBossesSystem';
 import { computeBossProgress, renderBossChecklistHtml } from '../src/ui/BossChecklist';
 
 function makeMinimalGameState(): GameState {
@@ -377,6 +383,10 @@ function makeMinimalGameState(): GameState {
       defeated: false,
       defeatedCount: 0,
     },
+    queenSlime: createInitialQueenSlime(),
+    golem: createInitialGolem(),
+    dukeFishron: createInitialDukeFishron(),
+    empressOfLight: createInitialEmpressOfLight(),
     projectiles: [],
     particles: [],
     floatingTexts: [],
@@ -390,16 +400,18 @@ function makeMinimalGameState(): GameState {
   };
 }
 
-describe('Boss Checklist (11 Bosses progression panel)', () => {
-  it('returns all 11 bosses in classic progression order at 0/11 (0%) with King Slime recommended first', () => {
+describe('Boss Checklist (15 Bosses progression panel)', () => {
+  it('returns all 15 bosses in classic progression order at 0/15 (0%) with King Slime recommended first', () => {
     const state = makeMinimalGameState();
     const summary = computeBossProgress(state);
 
-    expect(summary.total).toBe(11);
+    expect(summary.total).toBe(15);
     expect(summary.defeated).toBe(0);
     expect(summary.percent).toBe(0);
-    expect(summary.entries).toHaveLength(11);
-    expect(summary.entries.map((e) => e.order)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(summary.entries).toHaveLength(15);
+    expect(summary.entries.map((e) => e.order)).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+    ]);
     expect(summary.entries.map((e) => e.name)).toEqual([
       '史莱姆王',
       '暗夜之眼',
@@ -407,10 +419,14 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
       '蜂后',
       '骷髅王',
       '血肉之墙',
+      '史莱姆皇后',
       '双子魔眼',
       '毁灭者',
       '机械骷髅王',
       '世纪之花',
+      '石巨人',
+      '猪龙鱼公爵',
+      '光之女皇',
       '月亮领主',
     ]);
     expect(summary.entries.map((e) => e.stage)).toEqual([
@@ -423,6 +439,10 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
       '机械三王',
       '机械三王',
       '机械三王',
+      '机械三王',
+      '终局',
+      '终局',
+      '终局',
       '终局',
       '终局',
     ]);
@@ -440,7 +460,7 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
 
     const firstPass = computeBossProgress(state);
     expect(firstPass.defeated).toBe(2);
-    expect(firstPass.percent).toBe(Math.round((2 / 11) * 100)); // 18
+    expect(firstPass.percent).toBe(Math.round((2 / 15) * 100)); // 13
     expect(firstPass.entries[0].defeated).toBe(true);
     expect(firstPass.entries[0].defeatedCount).toBe(3);
     expect(firstPass.entries[1].defeated).toBe(true);
@@ -452,10 +472,10 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
     state.wallBoss!.defeatedCount = 1;
     const secondPass = computeBossProgress(state);
     expect(secondPass.defeated).toBe(3);
-    expect(secondPass.percent).toBe(27);
+    expect(secondPass.percent).toBe(20);
     expect(secondPass.nextRecommended?.name).toBe('噬地巨虫');
 
-    // Defeating Eater of Worlds, Queen Bee, and Skeletron advances nextRecommended past Wall of Flesh to The Twins
+    // Defeating Eater of Worlds, Queen Bee, and Skeletron advances nextRecommended past Wall of Flesh to Queen Slime
     state.wormBoss!.defeated = true;
     state.wormBoss!.defeatedCount = 1;
     state.queenBee!.defeated = true;
@@ -464,11 +484,11 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
     state.skeletron!.defeatedCount = 1;
     const thirdPass = computeBossProgress(state);
     expect(thirdPass.defeated).toBe(6);
-    expect(thirdPass.percent).toBe(55);
-    expect(thirdPass.nextRecommended?.name).toBe('双子魔眼');
+    expect(thirdPass.percent).toBe(40);
+    expect(thirdPass.nextRecommended?.name).toBe('史莱姆皇后');
   });
 
-  it('returns 11/11 (100%) and nextRecommended === null once all 11 bosses are defeated', () => {
+  it('returns 15/15 (100%) and nextRecommended === null once all 15 bosses are defeated', () => {
     const state = makeMinimalGameState();
     state.kingSlime!.defeated = true;
     state.kingSlime!.defeatedCount = 1;
@@ -482,6 +502,8 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
     state.skeletron!.defeatedCount = 1;
     state.wallBoss!.defeated = true;
     state.wallBoss!.defeatedCount = 1;
+    state.queenSlime!.defeated = true;
+    state.queenSlime!.defeatedCount = 1;
     state.twinsBoss!.defeated = true;
     state.twinsBoss!.defeatedCount = 2;
     state.destroyerBoss!.defeated = true;
@@ -490,31 +512,45 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
     state.skeletronPrime!.defeatedCount = 1;
     state.plantera!.defeated = true;
     state.plantera!.defeatedCount = 2;
+    state.golem!.defeated = true;
+    state.golem!.defeatedCount = 1;
+    state.dukeFishron!.defeated = true;
+    state.dukeFishron!.defeatedCount = 1;
+    state.empressOfLight!.defeated = true;
+    state.empressOfLight!.defeatedCount = 1;
     state.moonLord!.defeated = true;
     state.moonLord!.defeatedCount = 4;
 
     const summary = computeBossProgress(state);
-    expect(summary.total).toBe(11);
-    expect(summary.defeated).toBe(11);
+    expect(summary.total).toBe(15);
+    expect(summary.defeated).toBe(15);
     expect(summary.percent).toBe(100);
     expect(summary.nextRecommended).toBeNull();
     expect(summary.entries.every((e) => e.defeated)).toBe(true);
-    expect(summary.entries[10].defeatedCount).toBe(4);
+    expect(summary.entries[14].defeatedCount).toBe(4);
   });
 
   it('marks entry.active === true when the corresponding boss is currently active', () => {
     const state = makeMinimalGameState();
     state.twinsBoss!.active = true;
     state.moonLord!.active = true;
+    state.queenSlime!.active = true;
+    state.golem!.active = true;
+    state.dukeFishron!.active = true;
+    state.empressOfLight!.active = true;
 
     const summary = computeBossProgress(state);
     const twins = summary.entries.find((e) => e.name === '双子魔眼');
     const moonLord = summary.entries.find((e) => e.name === '月亮领主');
     const eye = summary.entries.find((e) => e.name === '暗夜之眼');
+    const extraBossNames = ['史莱姆皇后', '石巨人', '猪龙鱼公爵', '光之女皇'];
 
     expect(twins?.active).toBe(true);
     expect(moonLord?.active).toBe(true);
     expect(eye?.active).toBe(false);
+    for (const name of extraBossNames) {
+      expect(summary.entries.find((e) => e.name === name)?.active).toBe(true);
+    }
   });
 
   it('gracefully handles missing optional boss states on minimal or legacy GameState objects', () => {
@@ -529,18 +565,22 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
     delete state.skeletronPrime;
     delete state.plantera;
     delete state.moonLord;
+    delete state.queenSlime;
+    delete state.golem;
+    delete state.dukeFishron;
+    delete state.empressOfLight;
 
     state.boss.defeated = true;
     state.boss.defeatedCount = 1;
 
     const summary = computeBossProgress(state);
-    expect(summary.total).toBe(11);
+    expect(summary.total).toBe(15);
     expect(summary.defeated).toBe(1);
-    expect(summary.percent).toBe(9);
+    expect(summary.percent).toBe(7);
     expect(summary.nextRecommended?.name).toBe('史莱姆王');
   });
 
-  it('renders checklist HTML containing all 11 boss names, progress percentage, summon hints, and loot summaries', () => {
+  it('renders checklist HTML containing all 15 boss names, progress percentage, summon hints, and loot summaries', () => {
     const state = makeMinimalGameState();
     state.kingSlime!.defeated = true;
     state.kingSlime!.defeatedCount = 2;
@@ -555,19 +595,27 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
       '蜂后',
       '骷髅王',
       '血肉之墙',
+      '史莱姆皇后',
       '双子魔眼',
       '毁灭者',
       '机械骷髅王',
       '世纪之花',
+      '石巨人',
+      '猪龙鱼公爵',
+      '光之女皇',
       '月亮领主',
     ]) {
       expect(html).toContain(bossName);
     }
 
-    expect(html).toContain('已征服 1 / 11 · 9%');
-    expect(html).toContain('width:9%');
+    expect(html).toContain('已征服 1 / 15 · 7%');
+    expect(html).toContain('width:7%');
     expect(html).toContain('凝胶皇冠');
     expect(html).toContain('憎恶之蜂');
+    expect(html).toContain('明胶水晶');
+    expect(html).toContain('丛林蜥蜴电池');
+    expect(html).toContain('松露虫');
+    expect(html).toContain('七彩草蛉');
     expect(html).toContain('世纪之花球茎');
     expect(html).toContain('天界符');
     expect(html).toContain('已征服 ×2');
@@ -576,7 +624,7 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
     expect(html).toContain('下一目标');
   });
 
-  it('renders the 100% completion banner in HTML when all 11 bosses are defeated', () => {
+  it('renders the 100% completion banner in HTML when all 15 bosses are defeated', () => {
     const state = makeMinimalGameState();
     state.kingSlime!.defeated = true;
     state.boss.defeated = true;
@@ -584,14 +632,18 @@ describe('Boss Checklist (11 Bosses progression panel)', () => {
     state.queenBee!.defeated = true;
     state.skeletron!.defeated = true;
     state.wallBoss!.defeated = true;
+    state.queenSlime!.defeated = true;
     state.twinsBoss!.defeated = true;
     state.destroyerBoss!.defeated = true;
     state.skeletronPrime!.defeated = true;
     state.plantera!.defeated = true;
+    state.golem!.defeated = true;
+    state.dukeFishron!.defeated = true;
+    state.empressOfLight!.defeated = true;
     state.moonLord!.defeated = true;
 
     const html = renderBossChecklistHtml(state);
-    expect(html).toContain('已征服 11 / 11 · 100%');
+    expect(html).toContain('已征服 15 / 15 · 100%');
     expect(html).toContain('全图鉴制霸');
     expect(html).not.toContain('待挑战');
   });

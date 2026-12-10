@@ -4,6 +4,7 @@ import type { GameState, PlayerState, ProjectileEntity } from '../types';
 const TAU = Math.PI * 2;
 
 export const SOLAR_WING_FLIGHT_TIME = 3.2;
+const FISHRON_WING_FLIGHT_TIME = 3.2;
 const ANGEL_WING_FLIGHT_TIME = 1.8;
 
 /**
@@ -149,11 +150,14 @@ function createArcTrailGradient(
 
 /**
  * Returns the maximum continuous wing flight duration in seconds:
- * Solar Wings (3.2s) > Angel Wings (1.8s) > no wings (0).
+ * Solar Wings / Fishron Wings (3.2s) > Angel Wings (1.8s) > no wings (0).
  */
 export function getMaxWingFlightTime(player: PlayerState): number {
   if (hasAccessory(player, 'solar_wings')) {
     return SOLAR_WING_FLIGHT_TIME;
+  }
+  if (hasAccessory(player, 'fishron_wings')) {
+    return FISHRON_WING_FLIGHT_TIME;
   }
   if (hasAccessory(player, 'angel_wings')) {
     return ANGEL_WING_FLIGHT_TIME;
@@ -162,7 +166,11 @@ export function getMaxWingFlightTime(player: PlayerState): number {
 }
 
 export function hasAnyWings(player: PlayerState): boolean {
-  return hasAccessory(player, 'solar_wings') || hasAccessory(player, 'angel_wings');
+  return (
+    hasAccessory(player, 'solar_wings') ||
+    hasAccessory(player, 'fishron_wings') ||
+    hasAccessory(player, 'angel_wings')
+  );
 }
 
 // ============================================================================
@@ -248,6 +256,16 @@ export function drawSolarWings(
   player: PlayerState,
   now: number,
 ): void {
+  // Fishron Wings share this wing entry point but get a dedicated sea-green
+  // dragon-fin treatment. Solar Wings keep priority when both are equipped.
+  if (
+    hasAccessory(player, 'fishron_wings') &&
+    !hasAccessory(player, 'solar_wings')
+  ) {
+    drawFishronWings(ctx, cx, cy, player, now);
+    return;
+  }
+
   const t = now * 0.001;
   const flying = player.isGliding === true && !player.onGround;
   const airborne = !player.onGround;
@@ -387,6 +405,180 @@ export function drawSolarWings(
         barGrad.addColorStop(0, '#f97316');
         barGrad.addColorStop(0.55, '#facc15');
         barGrad.addColorStop(1, '#fef08a');
+        ctx.fillStyle = barGrad;
+      } else {
+        ctx.fillStyle = '#ef4444';
+      }
+      ctx.fillRect(bx, by, fillW, 2);
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Draws Duke Fishron's sea-green dragon-fin wings. Used in place of the solar
+ * wing art when the player has `fishron_wings` equipped (Solar Wings win when
+ * both accessories are present). Mirrors the flapping and energy-bar language
+ * of {@link drawSolarWings} with a cold abyssal palette.
+ */
+export function drawFishronWings(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  player: PlayerState,
+  now: number,
+): void {
+  const t = now * 0.001;
+  const flying = player.isGliding === true && !player.onGround;
+  const airborne = !player.onGround;
+  const flap = flying
+    ? Math.sin(now * 0.034) * 0.62
+    : airborne
+      ? 0.2 + Math.sin(now * 0.011) * 0.08
+      : -0.28 + Math.sin(now * 0.006) * 0.05;
+  const spread = flying ? 1.3 : airborne ? 1.04 : 0.78;
+  const pulse = 0.9 + 0.14 * Math.sin(t * 12);
+
+  ctx.save();
+
+  // Abyssal teal corona while actively flying, plus trailing sea bubbles.
+  if (flying) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    drawRadialGlow(
+      ctx,
+      cx,
+      cy,
+      30 * pulse,
+      'rgba(165, 243, 252, 0.48)',
+      'rgba(20, 184, 166, 0.32)',
+      'rgba(6, 78, 59, 0)',
+      0.44,
+    );
+    ctx.strokeStyle = `rgba(103, 232, 249, ${(0.34 + 0.2 * Math.sin(t * 16)).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 19 + 4 * Math.sin(t * 14), 0, TAU);
+    ctx.stroke();
+    for (let i = 0; i < 5; i += 1) {
+      const phase = (t * 2.8 + i * 0.21) % 1;
+      const bx = cx + Math.sin(t * 7 + i * 2.3) * 15;
+      const by = cy + 5 + phase * 19;
+      const alpha = Math.sin(phase * Math.PI);
+      ctx.strokeStyle = `rgba(186, 230, 253, ${(alpha * 0.8).toFixed(3)})`;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(bx, by, Math.max(0.6, 2.1 * (1 - phase * 0.6)), 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(cx - player.facing * 2, cy);
+    ctx.scale(side, 1);
+    ctx.rotate(flap);
+
+    // Layer 1: additive cold halo around the membranes.
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const halo = ctx.createLinearGradient(0, -14 * spread, 22 * spread, 8 * spread);
+    halo.addColorStop(0, 'rgba(165, 243, 252, 0.48)');
+    halo.addColorStop(0.5, 'rgba(20, 184, 166, 0.36)');
+    halo.addColorStop(1, 'rgba(6, 78, 59, 0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.moveTo(0, -1);
+    ctx.quadraticCurveTo(12 * spread, -18 * spread * pulse, 24 * spread, -10 * spread);
+    ctx.quadraticCurveTo(17 * spread, 8 * spread, 2, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Layer 2: dark abyssal fin outline with scalloped trailing edge.
+    ctx.fillStyle = '#064e3b';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(8 * spread, -16 * spread, 22 * spread, -10 * spread);
+    ctx.lineTo(18 * spread, -3 * spread);
+    ctx.lineTo(21.5 * spread, 0);
+    ctx.lineTo(16 * spread, 2 * spread);
+    ctx.lineTo(18 * spread, 5 * spread);
+    ctx.lineTo(11 * spread, 5 * spread);
+    ctx.lineTo(12 * spread, 8 * spread);
+    ctx.quadraticCurveTo(5 * spread, 4.5 * spread, 0, 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Layer 3: teal membrane panes.
+    const membrane = ctx.createLinearGradient(2, -9 * spread, 18 * spread, 5 * spread);
+    membrane.addColorStop(0, '#0f766e');
+    membrane.addColorStop(0.55, '#14b8a6');
+    membrane.addColorStop(1, '#0e7490');
+    ctx.fillStyle = membrane;
+    ctx.beginPath();
+    ctx.moveTo(1, 0.5);
+    ctx.quadraticCurveTo(8 * spread, -13.5 * spread, 19 * spread, -8.5 * spread);
+    ctx.lineTo(16 * spread, -2.5 * spread);
+    ctx.lineTo(19 * spread, 0);
+    ctx.lineTo(14 * spread, 2 * spread);
+    ctx.lineTo(15.5 * spread, 4.6 * spread);
+    ctx.lineTo(9.5 * spread, 4.4 * spread);
+    ctx.quadraticCurveTo(4 * spread, 3 * spread, 1, 3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Layer 4: emerald leading edge and pale cyan dragon-fin rays.
+    ctx.fillStyle = '#34d399';
+    ctx.beginPath();
+    ctx.moveTo(1, 0);
+    ctx.quadraticCurveTo(9 * spread, -13 * spread, 19 * spread, -8.5 * spread);
+    ctx.lineTo(18 * spread, -6.5 * spread);
+    ctx.quadraticCurveTo(9 * spread, -9.5 * spread, 2, 1.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(167, 243, 208, 0.82)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(1, 0.5);
+    ctx.lineTo(17 * spread, -8 * spread);
+    ctx.moveTo(2, 2);
+    ctx.lineTo(16 * spread, -2.5 * spread);
+    ctx.moveTo(3, 3.2);
+    ctx.lineTo(14 * spread, 2 * spread);
+    ctx.stroke();
+
+    // Layer 5: cyan bioluminescent glints along the rim.
+    ctx.fillStyle = '#67e8f9';
+    ctx.fillRect(6 * spread, -7.5 * spread, 1.4, 1.4);
+    ctx.fillRect(11 * spread, -5.4 * spread, 1.4, 1.4);
+    ctx.fillRect(15 * spread, -3 * spread, 1.2, 1.2);
+    ctx.fillStyle = '#ecfeff';
+    ctx.fillRect(19 * spread, -8.6 * spread, 1.2, 1.2);
+    ctx.fillRect(2, 0, 1.2, 1.2);
+
+    ctx.restore();
+  }
+
+  // 3.2s sea-green flight energy bar beneath the player's feet while draining.
+  const remaining = player.wingFlightTime ?? FISHRON_WING_FLIGHT_TIME;
+  if (airborne && remaining < FISHRON_WING_FLIGHT_TIME - 0.01) {
+    const ratio = clamp01(remaining / FISHRON_WING_FLIGHT_TIME);
+    const bw = 28;
+    const bx = Math.round(cx - bw / 2);
+    const by = Math.round(cy + 20);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 4);
+
+    const fillW = Math.max(0, Math.round(bw * ratio));
+    if (fillW > 0) {
+      if (ratio > 0.25) {
+        const barGrad = ctx.createLinearGradient(bx, by, bx + bw, by);
+        barGrad.addColorStop(0, '#0f766e');
+        barGrad.addColorStop(0.55, '#14b8a6');
+        barGrad.addColorStop(1, '#a5f3fc');
         ctx.fillStyle = barGrad;
       } else {
         ctx.fillStyle = '#ef4444';

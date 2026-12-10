@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import { getTile } from '../world/WorldGen';
 import { countItem } from './InventorySystem';
+import { isAnyExtraBossDefeated } from './ExtraBossesSystem';
 
 /**
  * Self-contained housing & NPC arrival rules.
@@ -434,7 +435,8 @@ export function anyBossDefeatedLocal(state: GameState): boolean {
     isBossDefeatedLocal(state.skeletronPrime) ||
     isBossDefeatedLocal(state.moonLord) ||
     isBossDefeatedLocal(state.queenBee) ||
-    isBossDefeatedLocal(state.plantera)
+    isBossDefeatedLocal(state.plantera) ||
+    isAnyExtraBossDefeated(state)
   );
 }
 

@@ -1,6 +1,7 @@
 import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
 import { getBiomeAtTile } from '../render/parallax';
 import type { GameState } from '../types';
+import { isAnyExtraBossActive } from '../systems/ExtraBossesSystem';
 
 type OscillatorKind = OscillatorType;
 
@@ -136,7 +137,8 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
     state.skeletronPrime?.active ||
     state.moonLord?.active ||
     state.queenBee?.active ||
-    state.plantera?.active
+    state.plantera?.active ||
+    isAnyExtraBossActive(state)
   ) {
     return 'boss_epic';
   }

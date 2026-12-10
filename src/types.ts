@@ -249,7 +249,20 @@ export type ItemId =
   | 'shark_fin'
   | 'magic_conch'
   | 'ocean_crate'
-  | 'reaver_shark';
+  | 'reaver_shark'
+  // v2.13.0 Extra Bosses summons, weapons, tools & accessories
+  | 'gelatin_crystal'
+  | 'lihzahrd_power_cell'
+  | 'truffle_worm'
+  | 'prismatic_lacewing'
+  | 'blade_staff'
+  | 'gelatinous_pillion'
+  | 'sun_stone'
+  | 'picksaw'
+  | 'razorblade_typhoon'
+  | 'fishron_wings'
+  | 'nightglow'
+  | 'terraprisma';
 
 export type ItemCategory =
   | 'block'
@@ -1031,6 +1044,127 @@ export interface PlanteraState {
   defeatedCount: number;
 }
 
+export type ExtraBossKind =
+  | 'queen_slime'
+  | 'golem'
+  | 'duke_fishron'
+  | 'empress_of_light';
+
+export interface QueenSlimeState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  phase: 1 | 2;
+  aiState: 'bounce' | 'slam' | 'hover' | 'dive';
+  aiTimer: number;
+  attackTimer: number;
+  wingPhase: number;
+  squashX: number;
+  squashY: number;
+  invulnTimer: number;
+  defeated: boolean;
+  defeatedCount: number;
+}
+
+export interface GolemFistState {
+  side: -1 | 1;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  punching: boolean;
+  punchTimer: number;
+}
+
+export interface GolemState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  phase: 1 | 2;
+  headDetached: boolean;
+  headX: number;
+  headY: number;
+  headVx: number;
+  headVy: number;
+  fists: [GolemFistState, GolemFistState];
+  aiTimer: number;
+  laserTimer: number;
+  jumpTimer: number;
+  invulnTimer: number;
+  defeated: boolean;
+  defeatedCount: number;
+}
+
+export interface SharknadoState {
+  x: number;
+  y: number;
+  life: number;
+  spawnTimer: number;
+}
+
+export interface DukeFishronState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  phase: 1 | 2 | 3;
+  aiState: 'dash' | 'bubbles' | 'tornado' | 'teleport';
+  aiTimer: number;
+  dashCount: number;
+  facing: 1 | -1;
+  wingPhase: number;
+  invulnTimer: number;
+  trail: Array<{ x: number; y: number; alpha: number }>;
+  sharknadoes: SharknadoState[];
+  defeated: boolean;
+  defeatedCount: number;
+}
+
+export interface EmpressOfLightState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  phase: 1 | 2;
+  daytimeEnraged: boolean;
+  aiState: 'bolts' | 'dash' | 'rainbow' | 'lance';
+  aiTimer: number;
+  attackStep: number;
+  wingPhase: number;
+  huePhase: number;
+  invulnTimer: number;
+  trail: Array<{ x: number; y: number; alpha: number; hue: number }>;
+  defeated: boolean;
+  defeatedCount: number;
+}
+
 export type ProjectileKind =
   | 'arrow'
   | 'fireball'
@@ -1069,7 +1203,17 @@ export type ProjectileKind =
   | 'celestial_bolt'
   | 'gem_bolt'
   // v2.9.0 Cursed Flames Tome projectile
-  | 'cursed_fireball';
+  | 'cursed_fireball'
+  // v2.13.0 Extra Bosses & weapon projectiles
+  | 'queen_gel'
+  | 'golem_laser'
+  | 'fishron_bubble'
+  | 'sharkron'
+  | 'prismatic_bolt'
+  | 'ethereal_lance'
+  | 'typhoon_blade'
+  | 'nightglow_bolt'
+  | 'enchanted_dagger';
 
 export interface ProjectileEntity {
   id: number;
@@ -1279,6 +1423,10 @@ export interface GameState {
   moonLord?: MoonLordState;
   queenBee?: QueenBeeState;
   plantera?: PlanteraState;
+  queenSlime?: QueenSlimeState;
+  golem?: GolemState;
+  dukeFishron?: DukeFishronState;
+  empressOfLight?: EmpressOfLightState;
   grapple?: GrappleHookState | null;
   projectiles: ProjectileEntity[];
   particles: Particle[];

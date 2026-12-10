@@ -15,6 +15,10 @@ import { damageBoss } from './BossSystem';
 import { damageKingSlime } from './KingSlimeSystem';
 import { damageQueenBee } from './QueenBeeSystem';
 import { damagePlantera } from './PlanteraSystem';
+import {
+  damageExtraBossesAtCircle,
+  findNearestActiveExtraBoss,
+} from './ExtraBossesSystem';
 import { damageMoonLordPart } from './MoonLordSystem';
 import { damageSkeletronPart } from './SkeletronSystem';
 import { damageTwinEye } from './TwinsBossSystem';
@@ -215,6 +219,9 @@ function nearestTarget(
 
 function collectBossTargets(
   state: GameState,
+  x: number,
+  y: number,
+  range: number,
   callbacks?: CombatCallbacks,
 ): MinionTarget[] {
   const targets: MinionTarget[] = [];
@@ -259,6 +266,26 @@ function collectBossTargets(
       y: plantera.y,
       hit: (damage, _knockback) => {
         damagePlantera(state, damage, callbacks);
+      },
+    });
+  }
+
+  // v2.13.0 extra bosses: minions chase the closest active one and their
+  // contact/projectile strikes share the circle damage helper.
+  const extraBoss = findNearestActiveExtraBoss(state, x, y, range);
+  if (extraBoss) {
+    targets.push({
+      x: extraBoss.x,
+      y: extraBoss.y,
+      hit: (damage, _knockback) => {
+        damageExtraBossesAtCircle(
+          state,
+          extraBoss.x,
+          extraBoss.y,
+          28,
+          damage,
+          callbacks ?? {},
+        );
       },
     });
   }
@@ -423,7 +450,7 @@ function findNearestTarget(
     return enemyTarget;
   }
 
-  return nearestTarget(collectBossTargets(state, callbacks), x, y, range);
+  return nearestTarget(collectBossTargets(state, x, y, range, callbacks), x, y, range);
 }
 
 function moveTowardPoint(

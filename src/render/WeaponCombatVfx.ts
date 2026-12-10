@@ -39,6 +39,7 @@ export function resolveWeaponSlashElement(itemId: ItemId): SlashElement {
     case 'solar_eruption':
     case 'molten_bow':
     case 'horseman_blade':
+    case 'picksaw':
       return 'fire';
     case 'demonite_sword':
     case 'muramasa':
@@ -72,6 +73,7 @@ export function resolveWeaponSlashElement(itemId: ItemId): SlashElement {
     case 'cutlass':
     case 'blizzard_staff':
     case 'reaver_shark':
+    case 'terraprisma':
       return 'hallowed';
     default:
       return 'hallowed';
@@ -101,6 +103,9 @@ export function isAimedWeaponItem(itemId: ItemId): boolean {
     case 'optic_staff':
     case 'stardust_dragon_staff':
     case 'blizzard_staff':
+    case 'blade_staff':
+    case 'razorblade_typhoon':
+    case 'nightglow':
       return true;
     default:
       return false;
@@ -230,11 +235,13 @@ function getWeaponSlashRadius(itemId: ItemId): number {
   switch (itemId) {
     case 'terra_blade':
     case 'zenith':
+    case 'terraprisma':
       return 48;
     case 'solar_eruption':
     case 'influx_waver':
       return 46;
     case 'excalibur':
+    case 'picksaw':
       return 44;
     case 'vortex_beater':
       return 40;
@@ -268,10 +275,12 @@ function getWeaponSlashMaxAge(itemId: ItemId): number {
   switch (itemId) {
     case 'terra_blade':
     case 'zenith':
+    case 'terraprisma':
       return 0.23;
     case 'solar_eruption':
     case 'influx_waver':
     case 'excalibur':
+    case 'picksaw':
       return 0.22;
     case 'vortex_beater':
     case 'molten_sword':

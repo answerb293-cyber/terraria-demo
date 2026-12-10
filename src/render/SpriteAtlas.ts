@@ -122,6 +122,22 @@ const OCEAN_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'reaver_shark',
 ]);
 
+/** v2.13.0 boss drops & weapons drawn by {@link SpriteAtlas.paintV2130ExtraBossItemIcon}. */
+const EXTRA_BOSS_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'gelatin_crystal',
+  'lihzahrd_power_cell',
+  'truffle_worm',
+  'prismatic_lacewing',
+  'blade_staff',
+  'gelatinous_pillion',
+  'sun_stone',
+  'picksaw',
+  'razorblade_typhoon',
+  'fishron_wings',
+  'nightglow',
+  'terraprisma',
+]);
+
 function createCanvas(size = SPRITE_SIZE, height = size): CanvasPair {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -148,6 +164,20 @@ function mulberry32(seed: number): () => number {
 function px(ctx: CanvasRenderingContext2D, x: number, y: number, color: string): void {
   ctx.fillStyle = color;
   ctx.fillRect(x, y, 1, 1);
+}
+
+/** Crisp 1x1-core, 3px-arm sparkle used by the v2.13.0 boss item icons. */
+function drawPixelSparkle(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  core: string,
+  outer: string,
+): void {
+  ctx.fillStyle = outer;
+  ctx.fillRect(x - 1, y, 3, 1);
+  ctx.fillRect(x, y - 1, 1, 3);
+  px(ctx, x, y, core);
 }
 
 /** Crisp 4-point sparkle used by the v1.3.0 HD item icons. */
@@ -629,6 +659,12 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    if (EXTRA_BOSS_ITEM_ICONS.has(itemId)) {
+      const { canvas, ctx } = createCanvas();
+      this.paintV2130ExtraBossItemIcon(ctx, itemId);
+      this.itemIcons.set(itemId, canvas);
+      return canvas;
     }
     if (OCEAN_ITEM_ICONS.has(itemId)) {
       const { canvas, ctx } = createCanvas();
@@ -5710,6 +5746,960 @@ export class SpriteAtlas {
       ctx.fillRect(nx, ny, 1, 1);
     }
     return canvas;
+  }
+
+  /**
+   * v2.13.0 16x16 pixel icons for the four classic boss drops (Queen Slime,
+   * Golem, Duke Fishron and Empress of Light) plus their signature weapons.
+   * Drawn directly into the supplied 16x16 context so the atlas can cache one
+   * canvas per item id.
+   */
+  private paintV2130ExtraBossItemIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId,
+  ): void {
+    switch (itemId) {
+      case 'gelatin_crystal': {
+        // Pink-violet octahedral gelatin crystal with a soft inner glow.
+        const glow = ctx.createRadialGradient(8, 8, 1, 8, 8, 7.5);
+        glow.addColorStop(0, 'rgba(253, 244, 255, 0.75)');
+        glow.addColorStop(0.4, 'rgba(244, 114, 182, 0.4)');
+        glow.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Dark purple silhouette of the crystal.
+        ctx.fillStyle = '#581c87';
+        ctx.beginPath();
+        ctx.moveTo(8, 1);
+        ctx.lineTo(13, 6);
+        ctx.lineTo(11, 12);
+        ctx.lineTo(8, 14);
+        ctx.lineTo(4, 12);
+        ctx.lineTo(2, 6);
+        ctx.closePath();
+        ctx.fill();
+
+        // Saturated magenta body.
+        ctx.fillStyle = '#d946ef';
+        ctx.beginPath();
+        ctx.moveTo(8, 3);
+        ctx.lineTo(11, 6);
+        ctx.lineTo(10, 11);
+        ctx.lineTo(8, 12);
+        ctx.lineTo(6, 11);
+        ctx.lineTo(5, 6);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bright left facet and shadowed right facet.
+        ctx.fillStyle = '#f0abfc';
+        ctx.beginPath();
+        ctx.moveTo(8, 3);
+        ctx.lineTo(5, 6);
+        ctx.lineTo(6, 11);
+        ctx.lineTo(8, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#a21caf';
+        ctx.beginPath();
+        ctx.moveTo(8, 3);
+        ctx.lineTo(11, 6);
+        ctx.lineTo(10, 11);
+        ctx.lineTo(8, 12);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crisp top facet and central incandescent core.
+        ctx.fillStyle = '#fdf4ff';
+        ctx.beginPath();
+        ctx.moveTo(8, 3);
+        ctx.lineTo(9, 5);
+        ctx.lineTo(8, 6);
+        ctx.lineTo(7, 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fbcfe8';
+        ctx.fillRect(7, 8, 2, 2);
+        ctx.fillStyle = '#ffffff';
+        px(ctx, 7, 8, '#ffffff');
+        // Trapped air bubbles and outer sparkles.
+        ctx.fillStyle = '#f9a8d4';
+        px(ctx, 9, 9, '#f9a8d4');
+        px(ctx, 6, 10, '#f9a8d4');
+        drawPixelSparkle(ctx, 4, 3, '#fdf4ff', '#f472b6');
+        drawPixelSparkle(ctx, 12, 4, '#fdf4ff', '#c084fc');
+        return;
+      }
+      case 'lihzahrd_power_cell': {
+        // Golden-orange Solar Temple energy cell with a blazing sun sigil.
+        const glow = ctx.createRadialGradient(8, 8, 1, 8, 8, 7);
+        glow.addColorStop(0, 'rgba(254, 240, 138, 0.7)');
+        glow.addColorStop(0.45, 'rgba(251, 146, 60, 0.34)');
+        glow.addColorStop(1, 'rgba(194, 65, 12, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Dark bronze casing.
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(4, 1, 8, 14);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(5, 2, 6, 12);
+        // Top and bottom gold terminals.
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(3, 2, 10, 2);
+        ctx.fillRect(3, 12, 10, 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(4, 2, 8, 1);
+        ctx.fillRect(4, 12, 8, 1);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(5, 3, 5, 1);
+        // Inner orange energy column.
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(6, 4, 4, 8);
+        ctx.fillStyle = '#fdba74';
+        ctx.fillRect(6, 5, 1, 6);
+        // Sun emblem: core, corona and four cardinal rays.
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(5, 6, 6, 6);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(6, 7, 4, 4);
+        ctx.fillRect(7, 6, 2, 6);
+        ctx.fillRect(5, 8, 6, 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(7, 7, 2, 2);
+        ctx.fillStyle = '#fff7ed';
+        px(ctx, 7, 7, '#fff7ed');
+        // Alternating hot rays beyond the plate.
+        ctx.fillStyle = '#fbbf24';
+        px(ctx, 8, 4, '#fbbf24');
+        px(ctx, 8, 11, '#fbbf24');
+        px(ctx, 4, 8, '#fbbf24');
+        px(ctx, 11, 8, '#fbbf24');
+        ctx.fillStyle = '#f59e0b';
+        px(ctx, 3, 5, '#f59e0b');
+        px(ctx, 12, 5, '#f59e0b');
+        px(ctx, 3, 10, '#f59e0b');
+        px(ctx, 12, 10, '#f59e0b');
+        // Crackling energy escaping the glass.
+        ctx.fillStyle = '#fef3c7';
+        px(ctx, 12, 3, '#fef3c7');
+        px(ctx, 2, 12, '#fef3c7');
+        return;
+      }
+      case 'truffle_worm': {
+        // Electric cyan truffle worm with a glowing segmented body.
+        const glow = ctx.createRadialGradient(8, 8, 1, 8, 8, 7.5);
+        glow.addColorStop(0, 'rgba(165, 243, 252, 0.66)');
+        glow.addColorStop(0.5, 'rgba(34, 211, 238, 0.32)');
+        glow.addColorStop(1, 'rgba(8, 145, 178, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Curved segmented body: dark outline then cyan flesh per segment.
+        const segments: readonly (readonly [number, number])[] = [
+          [3, 11],
+          [4, 9],
+          [6, 8],
+          [7, 6],
+          [9, 5],
+          [10, 3],
+        ];
+        ctx.fillStyle = '#082f49';
+        for (const [sx, sy] of segments) {
+          ctx.fillRect(sx, sy, 4, 4);
+        }
+        ctx.fillRect(3, 9, 3, 3);
+        ctx.fillStyle = '#0891b2';
+        for (const [sx, sy] of segments) {
+          ctx.fillRect(sx + 1, sy + 1, 3, 3);
+        }
+        ctx.fillStyle = '#22d3ee';
+        for (const [sx, sy] of segments) {
+          ctx.fillRect(sx + 1, sy + 1, 2, 2);
+        }
+        ctx.fillStyle = '#a5f3fc';
+        for (const [sx, sy] of segments) {
+          ctx.fillRect(sx + 1, sy + 1, 1, 1);
+        }
+        // Head with a bright eye and sensory antennae.
+        ctx.fillStyle = '#082f49';
+        ctx.fillRect(10, 3, 4, 4);
+        ctx.fillStyle = '#67e8f9';
+        ctx.fillRect(11, 4, 3, 3);
+        ctx.fillStyle = '#f8fafc';
+        px(ctx, 12, 4, '#f8fafc');
+        ctx.fillStyle = '#0f172a';
+        px(ctx, 12, 4, '#0f172a');
+        ctx.strokeStyle = '#a5f3fc';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(11, 4);
+        ctx.lineTo(9, 1);
+        ctx.moveTo(13, 4);
+        ctx.lineTo(15, 1);
+        ctx.stroke();
+        ctx.fillStyle = '#ecfeff';
+        px(ctx, 9, 1, '#ecfeff');
+        px(ctx, 15, 1, '#ecfeff');
+        // Dripping spore glow beneath the tail.
+        ctx.fillStyle = '#38bdf8';
+        px(ctx, 3, 13, '#38bdf8');
+        px(ctx, 5, 14, '#38bdf8');
+        ctx.fillStyle = '#a5f3fc';
+        px(ctx, 2, 14, '#a5f3fc');
+        return;
+      }
+      case 'prismatic_lacewing': {
+        // Prismatic spirit butterfly with rainbow wing panes.
+        const glow = ctx.createRadialGradient(8, 7, 1, 8, 7, 8);
+        glow.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+        glow.addColorStop(0.45, 'rgba(192, 132, 252, 0.3)');
+        glow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Upper left wing: pink -> amber panes.
+        ctx.fillStyle = '#831843';
+        ctx.beginPath();
+        ctx.moveTo(7, 7);
+        ctx.lineTo(3, 2);
+        ctx.lineTo(0, 4);
+        ctx.lineTo(2, 8);
+        ctx.lineTo(6, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.moveTo(7, 7);
+        ctx.lineTo(3, 3);
+        ctx.lineTo(1, 5);
+        ctx.lineTo(4, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(4, 8);
+        ctx.lineTo(1, 5);
+        ctx.lineTo(1, 7);
+        ctx.lineTo(5, 9);
+        ctx.closePath();
+        ctx.fill();
+        // Lower left wing: cyan -> violet.
+        ctx.fillStyle = '#164e63';
+        ctx.beginPath();
+        ctx.moveTo(6, 9);
+        ctx.lineTo(2, 10);
+        ctx.lineTo(1, 14);
+        ctx.lineTo(6, 12);
+        ctx.lineTo(7, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(6, 9);
+        ctx.lineTo(3, 10);
+        ctx.lineTo(2, 13);
+        ctx.lineTo(6, 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#a855f7';
+        ctx.fillRect(2, 12, 3, 2);
+
+        // Upper right wing: violet -> emerald panes.
+        ctx.fillStyle = '#3b0764';
+        ctx.beginPath();
+        ctx.moveTo(8, 7);
+        ctx.lineTo(12, 2);
+        ctx.lineTo(15, 4);
+        ctx.lineTo(13, 8);
+        ctx.lineTo(9, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#c084fc';
+        ctx.beginPath();
+        ctx.moveTo(8, 7);
+        ctx.lineTo(12, 3);
+        ctx.lineTo(14, 5);
+        ctx.lineTo(11, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#34d399';
+        ctx.beginPath();
+        ctx.moveTo(11, 8);
+        ctx.lineTo(14, 5);
+        ctx.lineTo(14, 7);
+        ctx.lineTo(10, 9);
+        ctx.closePath();
+        ctx.fill();
+        // Lower right wing: rose -> gold.
+        ctx.fillStyle = '#4c0519';
+        ctx.beginPath();
+        ctx.moveTo(9, 9);
+        ctx.lineTo(13, 10);
+        ctx.lineTo(14, 14);
+        ctx.lineTo(9, 12);
+        ctx.lineTo(8, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath();
+        ctx.moveTo(9, 9);
+        ctx.lineTo(12, 10);
+        ctx.lineTo(13, 13);
+        ctx.lineTo(9, 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(11, 12, 3, 2);
+
+        // Pearly body and curled antennae.
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(7, 6, 2, 7);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(7, 6, 1, 6);
+        ctx.fillStyle = '#fef9c3';
+        px(ctx, 8, 5, '#fef9c3');
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(7, 6);
+        ctx.lineTo(5, 1);
+        ctx.moveTo(8, 6);
+        ctx.lineTo(10, 1);
+        ctx.stroke();
+        drawPixelSparkle(ctx, 13, 1, '#ffffff', '#f472b6');
+        drawPixelSparkle(ctx, 1, 2, '#ffffff', '#38bdf8');
+        return;
+      }
+      case 'blade_staff': {
+        // Silver-pink crystal staff with a levitating enchanted dagger.
+        const glow = ctx.createRadialGradient(11, 3, 1, 11, 3, 6);
+        glow.addColorStop(0, 'rgba(255, 255, 255, 0.7)');
+        glow.addColorStop(0.5, 'rgba(244, 114, 182, 0.32)');
+        glow.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Leaning silver shaft with a pink spiral wrap.
+        for (let i = 0; i < 9; i += 1) {
+          const sx = 2 + i;
+          const sy = 14 - i;
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(sx, sy, 2, 2);
+          ctx.fillStyle = i % 2 === 0 ? '#cbd5e1' : '#f9a8d4';
+          ctx.fillRect(sx, sy, 1, 2);
+        }
+        ctx.fillStyle = '#7e22ce';
+        ctx.fillRect(2, 14, 2, 1);
+        ctx.fillStyle = '#fbcfe8';
+        px(ctx, 3, 13, '#fbcfe8');
+
+        // Pronged silver head cradling a pink crystal.
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(9, 2, 2, 5);
+        ctx.fillRect(13, 2, 2, 5);
+        ctx.fillRect(10, 1, 4, 1);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(9, 2, 1, 4);
+        ctx.fillRect(14, 2, 1, 4);
+        ctx.fillStyle = '#831843';
+        ctx.beginPath();
+        ctx.moveTo(12, 2);
+        ctx.lineTo(14, 4);
+        ctx.lineTo(12, 7);
+        ctx.lineTo(10, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.moveTo(12, 2);
+        ctx.lineTo(13, 4);
+        ctx.lineTo(12, 6);
+        ctx.lineTo(11, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fdf2f8';
+        px(ctx, 12, 3, '#fdf2f8');
+        px(ctx, 11, 4, '#fbcfe8');
+
+        // Miniature floating throwing dagger (top-left).
+        ctx.fillStyle = '#64748b';
+        ctx.beginPath();
+        ctx.moveTo(1, 1);
+        ctx.lineTo(5, 3);
+        ctx.lineTo(3, 6);
+        ctx.lineTo(2, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(1, 1);
+        ctx.lineTo(4, 3);
+        ctx.lineTo(3, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(3, 5, 2, 1);
+        ctx.fillStyle = '#a855f7';
+        px(ctx, 5, 6, '#a855f7');
+        drawPixelSparkle(ctx, 5, 1, '#ffffff', '#f9a8d4');
+        drawPixelSparkle(ctx, 14, 8, '#ffffff', '#c084fc');
+        return;
+      }
+      case 'gelatinous_pillion': {
+        // Royal pink-violet gelatin saddle with ornate gold trim.
+        const glow = ctx.createRadialGradient(8, 8, 2, 8, 8, 8);
+        glow.addColorStop(0, 'rgba(251, 207, 232, 0.42)');
+        glow.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Dark violet underside / shadow.
+        ctx.fillStyle = '#3b0764';
+        ctx.fillRect(2, 11, 12, 3);
+        ctx.fillRect(2, 4, 12, 8);
+        // Royal pink seat cushion.
+        ctx.fillStyle = '#db2777';
+        ctx.fillRect(3, 5, 10, 6);
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(3, 5, 10, 4);
+        ctx.fillRect(4, 4, 8, 1);
+        ctx.fillStyle = '#fbcfe8';
+        ctx.fillRect(4, 5, 7, 1);
+        // High back cantle and front pommel.
+        ctx.fillStyle = '#9d174d';
+        ctx.fillRect(10, 2, 4, 5);
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(11, 2, 3, 4);
+        ctx.fillStyle = '#fbcfe8';
+        ctx.fillRect(11, 2, 2, 1);
+        ctx.fillStyle = '#9d174d';
+        ctx.fillRect(2, 3, 3, 5);
+        ctx.fillStyle = '#f9a8d4';
+        ctx.fillRect(2, 3, 2, 4);
+        // Gold border trim around the whole saddle.
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(2, 4, 1, 7);
+        ctx.fillRect(13, 4, 1, 7);
+        ctx.fillRect(2, 10, 12, 1);
+        ctx.fillRect(3, 13, 10, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(2, 4, 1, 6);
+        ctx.fillRect(13, 4, 1, 6);
+        ctx.fillRect(3, 10, 10, 1);
+        ctx.fillRect(3, 14, 10, 1);
+        ctx.fillStyle = '#fde68a';
+        px(ctx, 4, 4, '#fde68a');
+        px(ctx, 11, 4, '#fde68a');
+        // Central royal gem and gold rivets.
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(7, 7, 3, 3);
+        ctx.fillStyle = '#fdf4ff';
+        ctx.fillRect(7, 7, 1, 1);
+        ctx.fillStyle = '#c084fc';
+        ctx.fillRect(9, 8, 1, 1);
+        ctx.fillStyle = '#fde68a';
+        px(ctx, 4, 12, '#fde68a');
+        px(ctx, 8, 12, '#fde68a');
+        px(ctx, 12, 12, '#fde68a');
+        // Hanging gold tassels and a stirrup.
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(1, 11, 1, 3);
+        ctx.fillRect(14, 11, 1, 3);
+        ctx.fillStyle = '#f59e0b';
+        px(ctx, 1, 14, '#f59e0b');
+        px(ctx, 14, 14, '#f59e0b');
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(6, 14, 4, 1);
+        ctx.fillStyle = '#fde68a';
+        px(ctx, 7, 15, '#fde68a');
+        return;
+      }
+      case 'sun_stone': {
+        // Blazing Solar pendant: golden chain, corona and molten core.
+        const glow = ctx.createRadialGradient(8, 9, 1, 8, 9, 7);
+        glow.addColorStop(0, 'rgba(254, 249, 195, 0.8)');
+        glow.addColorStop(0.45, 'rgba(251, 146, 60, 0.36)');
+        glow.addColorStop(1, 'rgba(194, 65, 12, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Neck cord.
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(4, 0, 1, 2);
+        ctx.fillRect(10, 0, 1, 2);
+        ctx.fillRect(5, 2, 1, 1);
+        ctx.fillRect(9, 2, 1, 1);
+        ctx.fillRect(6, 3, 1, 1);
+        ctx.fillRect(8, 3, 1, 1);
+        ctx.fillStyle = '#fbbf24';
+        px(ctx, 7, 3, '#fbbf24');
+        px(ctx, 8, 3, '#fbbf24');
+        // Dark bronze sun disc.
+        ctx.fillStyle = '#7c2d12';
+        ctx.beginPath();
+        ctx.arc(8, 9, 5, 0, Math.PI * 2);
+        ctx.fill();
+        // Molten orange corona rays.
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(7, 2, 2, 2);
+        ctx.fillRect(7, 14, 2, 2);
+        ctx.fillRect(1, 8, 2, 2);
+        ctx.fillRect(13, 8, 2, 2);
+        ctx.fillRect(3, 4, 2, 2);
+        ctx.fillRect(11, 4, 2, 2);
+        ctx.fillRect(3, 12, 2, 2);
+        ctx.fillRect(11, 12, 2, 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(7, 3, 2, 1);
+        ctx.fillRect(7, 14, 2, 1);
+        ctx.fillRect(2, 8, 1, 2);
+        ctx.fillRect(13, 8, 1, 2);
+        // Golden disc and incandescent core.
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(8, 9, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(8, 9, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(7, 8, 2, 2);
+        ctx.fillStyle = '#fef08a';
+        px(ctx, 6, 10, '#fef08a');
+        px(ctx, 9, 10, '#fef08a');
+        // Hanging gold clasp.
+        ctx.fillStyle = '#fbbf24';
+        px(ctx, 8, 4, '#fbbf24');
+        ctx.fillStyle = '#fff7ed';
+        px(ctx, 7, 7, '#fff7ed');
+        return;
+      }
+      case 'picksaw': {
+        // Golem's brown-gold temple picksaw: serrated twin blades + sun sigil.
+        const glow = ctx.createRadialGradient(8, 6, 1, 8, 6, 7);
+        glow.addColorStop(0, 'rgba(254, 240, 138, 0.52)');
+        glow.addColorStop(0.5, 'rgba(245, 158, 11, 0.26)');
+        glow.addColorStop(1, 'rgba(120, 53, 15, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Diagonal temple-wood haft.
+        for (let i = 0; i < 9; i += 1) {
+          const sx = 2 + i;
+          const sy = 14 - i;
+          ctx.fillStyle = '#451a03';
+          ctx.fillRect(sx, sy, 3, 3);
+          ctx.fillStyle = i % 3 === 0 ? '#d97706' : '#92400e';
+          ctx.fillRect(sx + 1, sy + 1, 2, 2);
+          ctx.fillStyle = '#fde68a';
+          px(ctx, sx + 1, sy + 1, '#fde68a');
+        }
+        // Broad arched head with ferocious down-facing saw teeth.
+        ctx.fillStyle = '#451a03';
+        ctx.beginPath();
+        ctx.moveTo(1, 2);
+        ctx.lineTo(7, 4);
+        ctx.lineTo(9, 4);
+        ctx.lineTo(15, 2);
+        ctx.lineTo(14, 7);
+        ctx.lineTo(11, 8);
+        ctx.lineTo(11, 10);
+        ctx.lineTo(9, 8);
+        ctx.lineTo(7, 8);
+        ctx.lineTo(7, 10);
+        ctx.lineTo(5, 8);
+        ctx.lineTo(2, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.moveTo(2, 3);
+        ctx.lineTo(7, 5);
+        ctx.lineTo(9, 5);
+        ctx.lineTo(14, 3);
+        ctx.lineTo(13, 6);
+        ctx.lineTo(3, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(2, 3, 12, 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(2, 3, 11, 1);
+        // Saw teeth along the underside.
+        ctx.fillStyle = '#fde68a';
+        px(ctx, 3, 6, '#fde68a');
+        px(ctx, 5, 6, '#fde68a');
+        px(ctx, 7, 7, '#fde68a');
+        px(ctx, 9, 7, '#fde68a');
+        px(ctx, 11, 6, '#fde68a');
+        px(ctx, 13, 6, '#fde68a');
+        // Blazing sun emblem at the center of the head.
+        ctx.fillStyle = '#7c2d12';
+        ctx.fillRect(6, 4, 5, 5);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(7, 5, 3, 3);
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(8, 5, 1, 1);
+        ctx.fillStyle = '#f97316';
+        px(ctx, 8, 3, '#f97316');
+        px(ctx, 6, 8, '#f97316');
+        px(ctx, 10, 8, '#f97316');
+        // Gold binding at the base of the haft.
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(2, 13, 3, 2);
+        ctx.fillStyle = '#fde68a';
+        px(ctx, 2, 13, '#fde68a');
+        return;
+      }
+      case 'razorblade_typhoon': {
+        // Ancient azure spellbook wreathed in a razor water vortex.
+        const glow = ctx.createRadialGradient(9, 5, 1, 9, 5, 7);
+        glow.addColorStop(0, 'rgba(207, 250, 254, 0.66)');
+        glow.addColorStop(0.5, 'rgba(34, 211, 238, 0.3)');
+        glow.addColorStop(1, 'rgba(8, 145, 178, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Water vortex: layered arcs and spray above the book.
+        ctx.strokeStyle = '#0369a1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(10, 5, 4.5, 0.4, Math.PI * 1.75);
+        ctx.stroke();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(10, 5, 3.2, 1.1, Math.PI * 1.9);
+        ctx.stroke();
+        ctx.strokeStyle = '#bae6fd';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(10, 5, 2, 1.8, Math.PI * 2.1);
+        ctx.stroke();
+        ctx.fillStyle = '#ecfeff';
+        px(ctx, 13, 2, '#ecfeff');
+        px(ctx, 15, 4, '#ecfeff');
+        px(ctx, 7, 1, '#ecfeff');
+        ctx.fillStyle = '#7dd3fc';
+        px(ctx, 14, 6, '#7dd3fc');
+        px(ctx, 6, 2, '#7dd3fc');
+
+        // Tilted tome: dark cover, pale page block and gilded corners.
+        ctx.fillStyle = '#082f49';
+        ctx.beginPath();
+        ctx.moveTo(2, 9);
+        ctx.lineTo(10, 7);
+        ctx.lineTo(14, 9);
+        ctx.lineTo(10, 15);
+        ctx.lineTo(2, 13);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#0e7490';
+        ctx.beginPath();
+        ctx.moveTo(3, 10);
+        ctx.lineTo(10, 8);
+        ctx.lineTo(13, 9);
+        ctx.lineTo(10, 14);
+        ctx.lineTo(3, 12);
+        ctx.closePath();
+        ctx.fill();
+        // Ivory page block along the top edge.
+        ctx.fillStyle = '#f0fdfa';
+        ctx.beginPath();
+        ctx.moveTo(3, 9);
+        ctx.lineTo(10, 7);
+        ctx.lineTo(13, 8.5);
+        ctx.lineTo(10, 10);
+        ctx.lineTo(3, 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#bae6fd';
+        px(ctx, 5, 9, '#bae6fd');
+        px(ctx, 8, 8, '#bae6fd');
+        ctx.fillStyle = '#67e8f9';
+        px(ctx, 11, 8, '#67e8f9');
+        // Gilded spine and corner caps.
+        ctx.fillStyle = '#d6a84a';
+        ctx.fillRect(2, 9, 1, 4);
+        ctx.fillRect(10, 8, 1, 1);
+        ctx.fillRect(12, 10, 1, 2);
+        ctx.fillStyle = '#fde68a';
+        px(ctx, 3, 12, '#fde68a');
+        px(ctx, 11, 13, '#fde68a');
+        // Foaming wave sigil on the cover.
+        ctx.strokeStyle = '#a5f3fc';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(5, 12);
+        ctx.lineTo(6, 10.5);
+        ctx.lineTo(8, 11.5);
+        ctx.lineTo(9, 10);
+        ctx.stroke();
+        ctx.fillStyle = '#ecfeff';
+        px(ctx, 4, 10, '#ecfeff');
+        return;
+      }
+      case 'fishron_wings': {
+        // Duke Fishron's sea-green dragon-fin wings.
+        const glow = ctx.createRadialGradient(8, 8, 1, 8, 8, 8);
+        glow.addColorStop(0, 'rgba(153, 246, 228, 0.62)');
+        glow.addColorStop(0.5, 'rgba(20, 184, 166, 0.3)');
+        glow.addColorStop(1, 'rgba(6, 78, 59, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Left wing membrane / right wing membrane (dark green outline).
+        ctx.fillStyle = '#064e3b';
+        ctx.beginPath();
+        ctx.moveTo(8, 8);
+        ctx.quadraticCurveTo(3, 2, 0, 4);
+        ctx.lineTo(2, 8);
+        ctx.lineTo(0, 10);
+        ctx.quadraticCurveTo(4, 12, 7, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(8, 8);
+        ctx.quadraticCurveTo(13, 2, 16, 4);
+        ctx.lineTo(14, 8);
+        ctx.lineTo(16, 10);
+        ctx.quadraticCurveTo(12, 12, 9, 10);
+        ctx.closePath();
+        ctx.fill();
+        // Teal inner membranes.
+        ctx.fillStyle = '#14b8a6';
+        ctx.beginPath();
+        ctx.moveTo(7, 8);
+        ctx.quadraticCurveTo(3, 4, 1, 5);
+        ctx.lineTo(3, 8);
+        ctx.lineTo(1, 10);
+        ctx.quadraticCurveTo(4, 11, 7, 9);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(9, 8);
+        ctx.quadraticCurveTo(13, 4, 15, 5);
+        ctx.lineTo(13, 8);
+        ctx.lineTo(15, 10);
+        ctx.quadraticCurveTo(12, 11, 9, 9);
+        ctx.closePath();
+        ctx.fill();
+        // Emerald leading edge scales.
+        ctx.fillStyle = '#34d399';
+        ctx.beginPath();
+        ctx.moveTo(7, 8);
+        ctx.quadraticCurveTo(3, 4, 1, 5);
+        ctx.lineTo(2, 7);
+        ctx.quadraticCurveTo(4, 7, 7, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(9, 8);
+        ctx.quadraticCurveTo(13, 4, 15, 5);
+        ctx.lineTo(14, 7);
+        ctx.quadraticCurveTo(12, 7, 9, 8);
+        ctx.closePath();
+        ctx.fill();
+        // Pale fin rays and cyan highlights.
+        ctx.strokeStyle = '#a7f3d0';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(7, 8);
+        ctx.lineTo(1, 6);
+        ctx.moveTo(7, 8);
+        ctx.lineTo(2, 10);
+        ctx.moveTo(9, 8);
+        ctx.lineTo(15, 6);
+        ctx.moveTo(9, 8);
+        ctx.lineTo(14, 10);
+        ctx.stroke();
+        ctx.fillStyle = '#67e8f9';
+        px(ctx, 2, 5, '#67e8f9');
+        px(ctx, 3, 8, '#67e8f9');
+        px(ctx, 13, 5, '#67e8f9');
+        px(ctx, 12, 8, '#67e8f9');
+        // Central dorsal spine and fin.
+        ctx.fillStyle = '#065f46';
+        ctx.fillRect(7, 5, 2, 9);
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(8, 6, 1, 7);
+        ctx.fillStyle = '#a7f3d0';
+        ctx.beginPath();
+        ctx.moveTo(8, 3);
+        ctx.lineTo(6, 6);
+        ctx.lineTo(10, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ecfeff';
+        px(ctx, 8, 4, '#ecfeff');
+        return;
+      }
+      case 'nightglow': {
+        // Purple-gold star lantern with a prismatic rainbow core.
+        const glow = ctx.createRadialGradient(8, 8, 1, 8, 8, 8);
+        glow.addColorStop(0, 'rgba(245, 208, 254, 0.66)');
+        glow.addColorStop(0.45, 'rgba(192, 132, 252, 0.34)');
+        glow.addColorStop(1, 'rgba(88, 28, 135, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // Hanging chain and gold crown cap.
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(7, 0, 2, 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(5, 2, 6, 1);
+        ctx.fillRect(6, 1, 4, 1);
+        ctx.fillStyle = '#fde68a';
+        px(ctx, 7, 1, '#fde68a');
+        px(ctx, 9, 2, '#fde68a');
+        // Lantern frame.
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(3, 3, 10, 9);
+        ctx.fillRect(4, 12, 8, 2);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(4, 4, 8, 7);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(3, 3, 1, 9);
+        ctx.fillRect(12, 3, 1, 9);
+        ctx.fillRect(4, 3, 8, 1);
+        ctx.fillRect(4, 11, 8, 1);
+        ctx.fillStyle = '#fde68a';
+        px(ctx, 3, 3, '#fde68a');
+        px(ctx, 12, 3, '#fde68a');
+        // Purple glass panes.
+        ctx.fillStyle = '#581c87';
+        ctx.fillRect(5, 5, 6, 6);
+        ctx.fillStyle = '#7e22ce';
+        ctx.fillRect(5, 5, 3, 6);
+        ctx.fillStyle = '#a855f7';
+        ctx.fillRect(5, 5, 2, 3);
+        // Rainbow core orb: pink, gold, cyan, white.
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(7, 5, 3, 5);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(7, 6, 2, 3);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(9, 6, 1, 3);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(7, 6, 1, 1);
+        ctx.fillStyle = '#c084fc';
+        px(ctx, 9, 5, '#c084fc');
+        px(ctx, 9, 9, '#c084fc');
+        // Bottom gold finial and star glints.
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(6, 14, 4, 1);
+        ctx.fillRect(7, 13, 2, 1);
+        ctx.fillStyle = '#fde68a';
+        px(ctx, 7, 15, '#fde68a');
+        drawPixelSparkle(ctx, 2, 2, '#ffffff', '#c084fc');
+        drawPixelSparkle(ctx, 14, 6, '#ffffff', '#f472b6');
+        return;
+      }
+      case 'terraprisma': {
+        // Empress of Light's Terraprisma: radiant white prism sword with
+        // rainbow wing-guard and a shower of holy sparkles.
+        const glow = ctx.createRadialGradient(8, 7, 1, 8, 7, 8);
+        glow.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+        glow.addColorStop(0.45, 'rgba(254, 240, 138, 0.32)');
+        glow.addColorStop(1, 'rgba(244, 114, 182, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 16, 16);
+
+        // White blade angled from bottom-right guard to top-left tip.
+        ctx.fillStyle = '#831843';
+        ctx.beginPath();
+        ctx.moveTo(2, 1);
+        ctx.lineTo(11, 8);
+        ctx.lineTo(9, 10);
+        ctx.lineTo(1, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(2, 2);
+        ctx.lineTo(10, 8);
+        ctx.lineTo(9, 9);
+        ctx.lineTo(2, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.moveTo(3, 2);
+        ctx.lineTo(10, 8);
+        ctx.lineTo(9, 8);
+        ctx.lineTo(3, 3);
+        ctx.closePath();
+        ctx.fill();
+        // Prismatic refraction along the blade spine.
+        ctx.fillStyle = '#f472b6';
+        px(ctx, 4, 3, '#f472b6');
+        ctx.fillStyle = '#fde047';
+        px(ctx, 5, 4, '#fde047');
+        ctx.fillStyle = '#34d399';
+        px(ctx, 6, 5, '#34d399');
+        ctx.fillStyle = '#38bdf8';
+        px(ctx, 7, 6, '#38bdf8');
+        ctx.fillStyle = '#c084fc';
+        px(ctx, 8, 7, '#c084fc');
+        // Radiant white edge highlight.
+        ctx.fillStyle = '#ffffff';
+        px(ctx, 2, 2, '#ffffff');
+        px(ctx, 3, 2, '#ffffff');
+        px(ctx, 2, 3, '#ffffff');
+
+        // Rainbow prismatic wing-guard at the hilt.
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(9, 8);
+        ctx.lineTo(14, 5);
+        ctx.lineTo(13, 9);
+        ctx.lineTo(10, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.moveTo(9, 9);
+        ctx.lineTo(13, 7);
+        ctx.lineTo(12, 10);
+        ctx.lineTo(9, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.moveTo(8, 9);
+        ctx.lineTo(5, 12);
+        ctx.lineTo(4, 9);
+        ctx.lineTo(7, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#a7f3d0';
+        ctx.beginPath();
+        ctx.moveTo(8, 9);
+        ctx.lineTo(6, 11);
+        ctx.lineTo(6, 9);
+        ctx.closePath();
+        ctx.fill();
+        // Hilt and pommel.
+        ctx.fillStyle = '#4c1d95';
+        ctx.fillRect(7, 10, 2, 4);
+        ctx.fillStyle = '#c084fc';
+        ctx.fillRect(8, 10, 1, 3);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(6, 13, 4, 1);
+        ctx.fillStyle = '#fbbf24';
+        px(ctx, 8, 15, '#fbbf24');
+        // Holy star shower.
+        drawPixelSparkle(ctx, 12, 2, '#ffffff', '#fde047');
+        drawPixelSparkle(ctx, 2, 12, '#ffffff', '#38bdf8');
+        drawPixelSparkle(ctx, 14, 12, '#ffffff', '#f472b6');
+        return;
+      }
+      default:
+        return;
+    }
   }
 
   /**

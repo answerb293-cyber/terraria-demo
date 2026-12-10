@@ -4629,6 +4629,801 @@ function drawCelestialBoltProjectile(
   ctx.restore();
 }
 
+/** v2.13.0 Queen Slime: lustrous pink gelatin crystal droplet with inner facets. */
+function drawQueenGelProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 1 + 0.12 * Math.sin(t * 16 + projectile.id * 1.7);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+
+  // Saturated pink bloom with a cool violet rim.
+  ctx.globalCompositeOperation = 'lighter';
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    17 * pulse,
+    'rgba(253, 242, 248, 0.9)',
+    'rgba(244, 114, 182, 0.5)',
+    'rgba(147, 51, 234, 0)',
+    0.44,
+  );
+
+  // Wobbling gel droplet body.
+  ctx.fillStyle = 'rgba(219, 39, 119, 0.92)';
+  ctx.beginPath();
+  ctx.moveTo(9, 0);
+  ctx.quadraticCurveTo(4, -6.4 * pulse, -3, -4.2);
+  ctx.quadraticCurveTo(-8, -2, -7, 0);
+  ctx.quadraticCurveTo(-8, 2, -3, 4.2);
+  ctx.quadraticCurveTo(4, 6.4 * pulse, 9, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Translucent magenta core and glassy highlight.
+  ctx.fillStyle = 'rgba(244, 114, 182, 0.95)';
+  ctx.beginPath();
+  ctx.ellipse(-1, 0, 5.8, 3.6, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(251, 207, 232, 0.95)';
+  ctx.beginPath();
+  ctx.ellipse(-2.8, -1.6, 2.2, 1.1, -0.4, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-3, -2, 1.6, 1.2);
+
+  // Hard pixel facets inside the jelly.
+  ctx.fillStyle = 'rgba(168, 85, 247, 0.75)';
+  ctx.beginPath();
+  ctx.moveTo(1, -3.4);
+  ctx.lineTo(4, 0);
+  ctx.lineTo(1, 3.4);
+  ctx.lineTo(-1, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+  ctx.fillRect(0, -1, 1.4, 1);
+  ctx.fillRect(2.2, 1.4, 1.1, 1);
+
+  // Dripping gel beads trailing behind.
+  for (let i = 0; i < 4; i += 1) {
+    const phase = (t * 4.6 + i * 0.27 + projectile.id * 0.13) % 1;
+    const bx = -6 - phase * 16;
+    const by = Math.sin(phase * 9 + i * 2.2) * (1.4 + phase * 2.4);
+    ctx.fillStyle = i % 2 === 0 ? '#f472b6' : '#fbcfe8';
+    ctx.beginPath();
+    ctx.arc(bx, by, Math.max(0.5, 1.7 - phase * 1.1), 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** v2.13.0 Golem: thin white-hot solar laser with a molten gold sheath. */
+function drawGolemLaserProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const speed = Math.hypot(projectile.vx, projectile.vy);
+  const length = Math.min(56, Math.max(28, speed * 0.065));
+  const pulse = 0.9 + 0.12 * Math.sin(now * 0.03 + projectile.id);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Sun-gold heat halo.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    18 * pulse,
+    'rgba(254, 249, 195, 0.72)',
+    'rgba(251, 146, 60, 0.4)',
+    'rgba(194, 65, 12, 0)',
+    0.4,
+  );
+
+  ctx.lineCap = 'round';
+  // Broad translucent outer beam.
+  const outer = ctx.createLinearGradient(-length, 0, 10, 0);
+  outer.addColorStop(0, 'rgba(194, 65, 12, 0)');
+  outer.addColorStop(0.45, 'rgba(249, 115, 22, 0.45)');
+  outer.addColorStop(1, 'rgba(251, 191, 36, 0.82)');
+  ctx.strokeStyle = outer;
+  ctx.lineWidth = 8.4 * pulse;
+  ctx.beginPath();
+  ctx.moveTo(-length, 0);
+  ctx.lineTo(10, 0);
+  ctx.stroke();
+
+  // Intense gold-orange main column.
+  const mid = ctx.createLinearGradient(-length, 0, 10, 0);
+  mid.addColorStop(0, 'rgba(245, 158, 11, 0.12)');
+  mid.addColorStop(0.5, 'rgba(251, 191, 36, 0.95)');
+  mid.addColorStop(1, '#fef08a');
+  ctx.strokeStyle = mid;
+  ctx.lineWidth = 3.6;
+  ctx.beginPath();
+  ctx.moveTo(-length * 0.94, 0);
+  ctx.lineTo(10, 0);
+  ctx.stroke();
+
+  // Incandescent white core.
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(-length * 0.76, 0);
+  ctx.lineTo(9.4, 0);
+  ctx.stroke();
+  ctx.lineCap = 'butt';
+
+  // Blazing leading tip.
+  drawRadialGlow(
+    ctx,
+    10,
+    0,
+    8 * pulse,
+    'rgba(255, 255, 255, 0.98)',
+    'rgba(251, 191, 36, 0.68)',
+    'rgba(234, 88, 12, 0)',
+    0.42,
+  );
+  drawCrossStar(ctx, 10, 0, 5.4 * pulse, 0.9, 0, '#ffffff');
+
+  // Sun-gold sparks falling away from the beam.
+  for (let i = 0; i < 4; i += 1) {
+    const phase = (now * 0.0032 + i * 0.25 + projectile.id * 0.11) % 1;
+    const sx = -phase * length * 0.85;
+    const sy = Math.sin(phase * 7 + i * 1.9) * 2.6;
+    ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#fb923c';
+    ctx.fillRect(sx, sy, 1.6, 1.6);
+  }
+  ctx.restore();
+}
+
+/** v2.13.0 Duke Fishron: crystalline sea-blue bubble with white glints. */
+function drawFishronBubbleProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const t = now * 0.001;
+  const pulse = 1 + 0.08 * Math.sin(t * 7 + projectile.id * 1.3);
+  const radius = 6 * pulse;
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+
+  // Cool outer bloom.
+  ctx.globalCompositeOperation = 'lighter';
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    15 * pulse,
+    'rgba(224, 242, 254, 0.66)',
+    'rgba(56, 189, 248, 0.34)',
+    'rgba(3, 105, 161, 0)',
+    0.46,
+  );
+
+  // Glassy bubble body with a transparent heart.
+  const body = ctx.createRadialGradient(-1.6, -2, 0.4, 0, 0, radius);
+  body.addColorStop(0, 'rgba(240, 249, 255, 0.22)');
+  body.addColorStop(0.62, 'rgba(56, 189, 248, 0.18)');
+  body.addColorStop(0.88, 'rgba(14, 165, 233, 0.55)');
+  body.addColorStop(1, 'rgba(186, 230, 253, 0.95)');
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, TAU);
+  ctx.fill();
+
+  // Crisp rim and inner caustic ring.
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.92)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius - 0.4, 0, TAU);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.arc(1.4, 1.2, radius * 0.62, 0.5, 2.5);
+  ctx.stroke();
+
+  // White specular highlights (large upper-left, small lower-right).
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.ellipse(-2.4, -2.6, 2.3, 1.35, -0.55, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(2.6, 2.2, 0.85, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.fillRect(-3.4, -3.4, 1.2, 1.2);
+
+  // Tiny satellite bubbles drifting in the wake.
+  for (let i = 0; i < 3; i += 1) {
+    const phase = (t * 3.2 + i * 0.31 + projectile.id * 0.19) % 1;
+    const bx = -phase * 16;
+    const by = Math.sin(phase * 8 + i * 2.1) * (2 + phase * 2);
+    ctx.strokeStyle = `rgba(186, 230, 253, ${(0.85 - phase * 0.6).toFixed(3)})`;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(bx, by, Math.max(0.6, 2 - phase * 1.3), 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** v2.13.0 Duke Fishron: leaping cyan shark silhouette with a splash wake. */
+function drawSharkronProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const wiggle = Math.sin(t * 18 + projectile.id * 2.1);
+  const pulse = 1 + 0.08 * Math.sin(t * 22 + projectile.id);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+
+  // Sea-cyan wake glow.
+  ctx.globalCompositeOperation = 'lighter';
+  drawRadialGlow(
+    ctx,
+    -2,
+    0,
+    15 * pulse,
+    'rgba(165, 243, 252, 0.7)',
+    'rgba(6, 182, 212, 0.38)',
+    'rgba(8, 51, 68, 0)',
+    0.44,
+  );
+
+  // Foaming splash trail behind the shark.
+  ctx.fillStyle = 'rgba(224, 242, 254, 0.74)';
+  for (let i = 0; i < 4; i += 1) {
+    const phase = (t * 4 + i * 0.24 + projectile.id * 0.13) % 1;
+    const bx = -8 - phase * 18;
+    const by = Math.sin(phase * 10 + i * 2.4) * (1.4 + phase * 2.8);
+    ctx.beginPath();
+    ctx.arc(bx, by, Math.max(0.4, 1.8 - phase * 1.2), 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(103, 232, 249, 0.55)';
+  ctx.beginPath();
+  ctx.moveTo(-20, 0);
+  ctx.lineTo(-4, -5.4 * pulse);
+  ctx.lineTo(-2, 0);
+  ctx.lineTo(-4, 5.4 * pulse);
+  ctx.closePath();
+  ctx.fill();
+
+  // Shark body silhouette.
+  ctx.fillStyle = '#0e7490';
+  ctx.beginPath();
+  ctx.moveTo(10, 0);
+  ctx.quadraticCurveTo(6, -5.4, 0, -4.2);
+  ctx.lineTo(-6, -2.2 + wiggle * 1.2);
+  ctx.lineTo(-11, -4 + wiggle * 1.8);
+  ctx.lineTo(-9, 0);
+  ctx.lineTo(-11, 4 + wiggle * 1.8);
+  ctx.lineTo(-6, 2.2 + wiggle * 1.2);
+  ctx.lineTo(0, 4.2);
+  ctx.quadraticCurveTo(6, 5.4, 10, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Lighter belly and back.
+  ctx.fillStyle = '#22d3ee';
+  ctx.beginPath();
+  ctx.moveTo(8.5, 0);
+  ctx.quadraticCurveTo(4, -3.1, -1, -2.4);
+  ctx.lineTo(-6, 0);
+  ctx.lineTo(-1, 2.4);
+  ctx.quadraticCurveTo(4, 3.1, 8.5, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#a5f3fc';
+  ctx.beginPath();
+  ctx.moveTo(7, 0.6);
+  ctx.quadraticCurveTo(3, 2.2, -2, 1.6);
+  ctx.lineTo(-5, 0.4);
+  ctx.quadraticCurveTo(1, 0.2, 7, 0.6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Dorsal fin, pectoral fin and tail flukes.
+  ctx.fillStyle = '#155e75';
+  ctx.beginPath();
+  ctx.moveTo(1, -4.1);
+  ctx.lineTo(-1, -8.6);
+  ctx.lineTo(-4, -3.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(1, 3.6);
+  ctx.lineTo(-2, 7.4);
+  ctx.lineTo(-4, 3);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-9, 0);
+  ctx.lineTo(-14, -4.4);
+  ctx.lineTo(-12, 0);
+  ctx.lineTo(-14, 4.4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Predatory eye, gill and needle teeth.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(5, -1.8, 2, 1.6);
+  ctx.fillStyle = '#082f49';
+  ctx.fillRect(6, -1.5, 1, 1.1);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(3, -1.4, 1, 3.4);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(8.2, 0.9, 1.6, 0.8);
+  ctx.fillRect(6.6, 1.3, 1.2, 0.7);
+  drawCrossStar(ctx, 9.4, 0, 3.4 * pulse, 0.6, angle, '#ffffff');
+  ctx.restore();
+}
+
+/** v2.13.0 Empress of Light: phase-shifting prismatic diamond star bolt. */
+function drawPrismaticBoltProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 1 + 0.14 * Math.sin(t * 20 + projectile.id * 1.9);
+  const hue = (t * 130 + projectile.id * 47) % 360;
+  const hue2 = (hue + 70) % 360;
+  const hue3 = (hue + 155) % 360;
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Rainbow bloom halo.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    18 * pulse,
+    'rgba(255, 255, 255, 0.86)',
+    `hsla(${hue.toFixed(0)}, 92%, 70%, 0.5)`,
+    `hsla(${hue2.toFixed(0)}, 92%, 55%, 0)`,
+    0.44,
+  );
+
+  // Iridescent flowing tail.
+  for (let i = 0; i < 7; i += 1) {
+    const phase = i / 7;
+    const tx = -3 - phase * 21;
+    const ty = Math.sin(phase * 7 + t * 12 + projectile.id) * (0.6 + phase * 2.3);
+    const tailHue = (hue + phase * 170) % 360;
+    ctx.fillStyle = `hsla(${tailHue.toFixed(0)}, 95%, 68%, ${(0.92 - phase * 0.8).toFixed(3)})`;
+    const size = Math.max(0.7, 2.8 - phase * 1.9);
+    ctx.fillRect(tx - size * 0.5, ty - size * 0.5, size, size);
+  }
+
+  // Diamond star core with two chromatic facets.
+  ctx.fillStyle = `hsl(${hue.toFixed(0)}, 96%, 72%)`;
+  ctx.beginPath();
+  ctx.moveTo(10 * pulse, 0);
+  ctx.lineTo(2, -5.2 * pulse);
+  ctx.lineTo(-7, 0);
+  ctx.lineTo(2, 5.2 * pulse);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = `hsl(${hue3.toFixed(0)}, 96%, 62%)`;
+  ctx.beginPath();
+  ctx.moveTo(10 * pulse, 0);
+  ctx.lineTo(2, 5.2 * pulse);
+  ctx.lineTo(-7, 0);
+  ctx.lineTo(2, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = `hsl(${hue2.toFixed(0)}, 100%, 86%)`;
+  ctx.beginPath();
+  ctx.moveTo(10 * pulse, 0);
+  ctx.lineTo(2, -5.2 * pulse);
+  ctx.lineTo(2, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // White-hot center and orbiting sparkles.
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(6, 0);
+  ctx.lineTo(2, -2.1);
+  ctx.lineTo(-1, 0);
+  ctx.lineTo(2, 2.1);
+  ctx.closePath();
+  ctx.fill();
+  for (let i = 0; i < 4; i += 1) {
+    const orbit = t * 5 + i * (TAU / 4) + projectile.id;
+    const ox = Math.cos(orbit) * 8;
+    const oy = Math.sin(orbit) * 5.5;
+    ctx.fillStyle = `hsl(${((hue + i * 90) % 360).toFixed(0)}, 100%, 78%)`;
+    ctx.fillRect(ox, oy, 1.4, 1.4);
+  }
+  drawCrossStar(ctx, 8.4, 0, 5 * pulse, 0.8, angle + t, '#ffffff');
+  ctx.restore();
+}
+
+/** v2.13.0 Empress of Light: needle-thin rainbow / white-gold light lance. */
+function drawEtherealLanceProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const pulse = 0.92 + 0.1 * Math.sin(t * 26 + projectile.id);
+  const hue = (t * 90 + projectile.id * 61) % 360;
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Sacred halo.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    20 * pulse,
+    'rgba(255, 255, 255, 0.8)',
+    'rgba(254, 240, 138, 0.42)',
+    'rgba(244, 114, 182, 0)',
+    0.42,
+  );
+
+  // Long rainbow sheath.
+  const sheath = ctx.createLinearGradient(-38, 0, 14, 0);
+  sheath.addColorStop(0, `hsla(${hue.toFixed(0)}, 95%, 65%, 0)`);
+  sheath.addColorStop(0.35, `hsla(${hue.toFixed(0)}, 95%, 65%, 0.5)`);
+  sheath.addColorStop(0.72, `hsla(${((hue + 90) % 360).toFixed(0)}, 95%, 72%, 0.85)`);
+  sheath.addColorStop(1, '#ffffff');
+  ctx.fillStyle = sheath;
+  ctx.beginPath();
+  ctx.moveTo(-38 * pulse, 0);
+  ctx.lineTo(-4, -3.8);
+  ctx.lineTo(14, 0);
+  ctx.lineTo(-4, 3.8);
+  ctx.closePath();
+  ctx.fill();
+
+  // Pure gold-white central ray.
+  const core = ctx.createLinearGradient(-34, 0, 14, 0);
+  core.addColorStop(0, 'rgba(254, 240, 138, 0)');
+  core.addColorStop(0.5, 'rgba(254, 240, 138, 0.92)');
+  core.addColorStop(1, '#ffffff');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.moveTo(-34 * pulse, 0);
+  ctx.lineTo(14, 0);
+  ctx.lineTo(-4, 1.7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(-28 * pulse, 0);
+  ctx.lineTo(13, 0);
+  ctx.stroke();
+
+  // Prismatic refraction ticks along the shaft.
+  for (let i = 0; i < 5; i += 1) {
+    const phase = i / 5;
+    const sx = 6 - phase * 34;
+    ctx.fillStyle = `hsla(${((hue + phase * 220) % 360).toFixed(0)}, 100%, 80%, 0.9)`;
+    ctx.fillRect(sx, (i % 2 === 0 ? -2.2 : 1.6), 2.4, 0.8);
+  }
+
+  // Piercing tip glint and trailing motes.
+  drawCrossStar(ctx, 13, 0, 6.4 * pulse, 1, 0, '#ffffff');
+  for (let i = 0; i < 5; i += 1) {
+    const phase = (t * 3.4 + i * 0.21 + projectile.id * 0.17) % 1;
+    const mx = -4 - phase * 32;
+    const my = Math.sin(phase * 9 + i * 2.3) * (1.2 + phase * 2.2);
+    ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(mx, my, Math.max(0.4, 1.4 - phase * 0.9), 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** v2.13.0 Razorblade Typhoon: spinning saw-toothed azure water disc. */
+function drawTyphoonBladeProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const t = now * 0.001;
+  const spin = now * 0.032 + projectile.id * 1.3;
+  const pulse = 1 + 0.1 * Math.sin(t * 18 + projectile.id);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+
+  // Cold electric-azure bloom.
+  ctx.globalCompositeOperation = 'lighter';
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    22 * pulse,
+    'rgba(207, 250, 254, 0.72)',
+    'rgba(34, 211, 238, 0.42)',
+    'rgba(8, 51, 68, 0)',
+    0.44,
+  );
+
+  // Expanding water ripple rings.
+  ctx.strokeStyle = 'rgba(103, 232, 249, 0.5)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i += 1) {
+    const phase = (t * 2.4 + i * 0.33 + projectile.id * 0.12) % 1;
+    ctx.globalAlpha = 0.55 * (1 - phase);
+    ctx.beginPath();
+    ctx.arc(0, 0, 7 + phase * 15, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.rotate(spin);
+
+  // Outer saw ring with alternating long / short water fangs.
+  ctx.fillStyle = '#0891b2';
+  ctx.beginPath();
+  for (let i = 0; i < 16; i += 1) {
+    const a = (i * TAU) / 16;
+    const r = (i & 1) === 0 ? 13 * pulse : 8.6;
+    const x = Math.cos(a) * r;
+    const y = Math.sin(a) * r;
+    if (i === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // Inner disc.
+  ctx.fillStyle = '#22d3ee';
+  ctx.beginPath();
+  ctx.arc(0, 0, 8.4, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#67e8f9';
+  ctx.beginPath();
+  ctx.arc(-1, -1, 6.2, 0, TAU);
+  ctx.fill();
+
+  // Spiral water-blade arms.
+  ctx.strokeStyle = '#ecfeff';
+  ctx.lineWidth = 1.2;
+  for (let arm = 0; arm < 4; arm += 1) {
+    const base = (arm * TAU) / 4;
+    ctx.beginPath();
+    for (let s = 0; s <= 8; s += 1) {
+      const u = s / 8;
+      const a = base + u * 1.7;
+      const r = 1.4 + u * 7.6;
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      if (s === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+  }
+
+  // White hub with a sharp glint.
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(0, 0, 2.2, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#a5f3fc';
+  ctx.strokeStyle = '#a5f3fc';
+  ctx.beginPath();
+  ctx.arc(0, 0, 3.6, 0.3, 4.2);
+  ctx.stroke();
+  drawCrossStar(ctx, 0, 0, 4.2 * pulse, 0.7, spin, '#ffffff');
+  ctx.restore();
+}
+
+/** v2.13.0 Empress of Light: soft prismatic star-lantern light cluster. */
+function drawNightglowBoltProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const t = now * 0.001;
+  const pulse = 1 + 0.1 * Math.sin(t * 6 + projectile.id * 1.4);
+  const bob = Math.sin(t * 4 + projectile.id) * 1.6;
+  const hue = (t * 80 + projectile.id * 53) % 360;
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y + bob);
+  ctx.rotate(Math.sin(t * 2.2 + projectile.id) * 0.12);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // Layered violet / gold halo.
+  drawRadialGlow(
+    ctx,
+    0,
+    0,
+    20 * pulse,
+    'rgba(250, 245, 255, 0.78)',
+    'rgba(192, 132, 252, 0.4)',
+    'rgba(88, 28, 135, 0)',
+    0.46,
+  );
+
+  // Soft diamond lantern body.
+  ctx.fillStyle = 'rgba(168, 85, 247, 0.8)';
+  ctx.beginPath();
+  ctx.moveTo(0, -8.6 * pulse);
+  ctx.lineTo(6.4, 0);
+  ctx.lineTo(0, 8.6 * pulse);
+  ctx.lineTo(-6.4, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(233, 213, 255, 0.92)';
+  ctx.beginPath();
+  ctx.moveTo(0, -6.4 * pulse);
+  ctx.lineTo(4.4, 0);
+  ctx.lineTo(0, 6.4 * pulse);
+  ctx.lineTo(-4.4, 0);
+  ctx.closePath();
+  ctx.fill();
+
+  // Tiny colored lantern facets: pink, gold, cyan, white.
+  ctx.fillStyle = '#f472b6';
+  ctx.fillRect(-3.4, -2.8, 2.2, 2.2);
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(1.2, -3.2, 2, 2);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(-2.8, 1.4, 2, 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0.8, 1, 2.2, 2.2);
+
+  // Rainbow core orb with a slow wandering hue.
+  const core = ctx.createRadialGradient(0, 0, 0.4, 0, 0, 5.2);
+  core.addColorStop(0, '#ffffff');
+  core.addColorStop(0.38, `hsl(${hue.toFixed(0)}, 100%, 78%)`);
+  core.addColorStop(0.74, `hsla(${((hue + 110) % 360).toFixed(0)}, 100%, 68%, 0.65)`);
+  core.addColorStop(1, 'rgba(192, 132, 252, 0)');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(0, 0, 5.2 * pulse, 0, TAU);
+  ctx.fill();
+
+  // Six-point star filigree and drifting holy motes.
+  drawCrossStar(ctx, 0, 0, 7.4 * pulse, 1.4, t * 0.6, 'rgba(255, 255, 255, 0.92)');
+  drawCrossStar(ctx, 0, 0, 4.2 * pulse, 0.8, t * 0.6 + Math.PI / 4, 'rgba(254, 240, 138, 0.9)');
+  for (let i = 0; i < 5; i += 1) {
+    const a = t * 1.8 + i * (TAU / 5) + projectile.id;
+    const r = 7 + Math.sin(t * 3 + i) * 2;
+    ctx.fillStyle = i % 2 === 0 ? '#fbcfe8' : '#fef08a';
+    ctx.fillRect(Math.cos(a) * r, Math.sin(a) * r, 1.6, 1.6);
+  }
+  ctx.restore();
+}
+
+/** v2.13.0 Empress of Light: sleek silver-pink enchanted throwing dagger. */
+function drawEnchantedDaggerProjectile(
+  ctx: CanvasRenderingContext2D,
+  projectile: ProjectileEntity,
+  now: number,
+): void {
+  const angle = Math.atan2(projectile.vy, projectile.vx);
+  const t = now * 0.001;
+  const spin = Math.sin(t * 14 + projectile.id) * 0.18;
+  const pulse = 1 + 0.1 * Math.sin(t * 18 + projectile.id * 1.5);
+
+  ctx.save();
+  ctx.translate(projectile.x, projectile.y);
+  ctx.rotate(angle + spin);
+
+  // Pink-silver magic trail.
+  ctx.globalCompositeOperation = 'lighter';
+  drawRadialGlow(
+    ctx,
+    -2,
+    0,
+    14 * pulse,
+    'rgba(253, 242, 248, 0.85)',
+    'rgba(249, 168, 212, 0.44)',
+    'rgba(168, 85, 247, 0)',
+    0.44,
+  );
+  for (let i = 0; i < 5; i += 1) {
+    const phase = (t * 4 + i * 0.22 + projectile.id * 0.15) % 1;
+    const tx = -7 - phase * 16;
+    const ty = Math.sin(phase * 8 + i * 2.1) * (0.8 + phase * 1.9);
+    ctx.fillStyle = i % 2 === 0 ? '#f9a8d4' : '#fdf2f8';
+    ctx.fillRect(tx, ty, Math.max(0.7, 2 - phase * 1.2), Math.max(0.7, 2 - phase * 1.2));
+  }
+
+  // Long, sharp silver blade.
+  ctx.fillStyle = '#831843';
+  ctx.beginPath();
+  ctx.moveTo(12, 0);
+  ctx.lineTo(2, -3.6);
+  ctx.lineTo(-3, -1.8);
+  ctx.lineTo(-3, 1.8);
+  ctx.lineTo(2, 3.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f1f5f9';
+  ctx.beginPath();
+  ctx.moveTo(11, 0);
+  ctx.lineTo(2, -2.4);
+  ctx.lineTo(-2, -1);
+  ctx.lineTo(-2, 1);
+  ctx.lineTo(2, 2.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(11, 0);
+  ctx.lineTo(2, -2.4);
+  ctx.lineTo(1, -0.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#f472b6';
+  ctx.beginPath();
+  ctx.moveTo(2, 2.4);
+  ctx.lineTo(-2, 1);
+  ctx.lineTo(1, 0.4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Ornate pink guard and wrapped hilt.
+  ctx.fillStyle = '#be185d';
+  ctx.fillRect(-3.6, -3.6, 2, 7.2);
+  ctx.fillStyle = '#f9a8d4';
+  ctx.fillRect(-3.4, -3, 1, 6);
+  ctx.fillStyle = '#a855f7';
+  ctx.fillRect(-8, -1.2, 5, 2.4);
+  ctx.fillStyle = '#fbcfe8';
+  ctx.fillRect(-7, -0.6, 3, 1.2);
+  ctx.fillStyle = '#fde68a';
+  ctx.beginPath();
+  ctx.moveTo(-8, -1.4);
+  ctx.lineTo(-10.4, 0);
+  ctx.lineTo(-8, 1.4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Arcane glint at the tip.
+  drawCrossStar(ctx, 11, 0, 4.2 * pulse, 0.7, now * 0.001, '#ffffff');
+  ctx.restore();
+}
+
 export function drawEnhancedProjectile(
   ctx: CanvasRenderingContext2D,
   projectile: ProjectileEntity,
@@ -4828,6 +5623,33 @@ export function drawEnhancedProjectile(
       return;
     case 'celestial_bolt':
       drawCelestialBoltProjectile(ctx, projectile, now);
+      return;
+    case 'queen_gel':
+      drawQueenGelProjectile(ctx, projectile, now);
+      return;
+    case 'golem_laser':
+      drawGolemLaserProjectile(ctx, projectile, now);
+      return;
+    case 'fishron_bubble':
+      drawFishronBubbleProjectile(ctx, projectile, now);
+      return;
+    case 'sharkron':
+      drawSharkronProjectile(ctx, projectile, now);
+      return;
+    case 'prismatic_bolt':
+      drawPrismaticBoltProjectile(ctx, projectile, now);
+      return;
+    case 'ethereal_lance':
+      drawEtherealLanceProjectile(ctx, projectile, now);
+      return;
+    case 'typhoon_blade':
+      drawTyphoonBladeProjectile(ctx, projectile, now);
+      return;
+    case 'nightglow_bolt':
+      drawNightglowBoltProjectile(ctx, projectile, now);
+      return;
+    case 'enchanted_dagger':
+      drawEnchantedDaggerProjectile(ctx, projectile, now);
       return;
     case 'arrow':
     default:

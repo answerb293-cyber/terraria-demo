@@ -1709,6 +1709,18 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   magic_conch: '海螺',
   ocean_crate: '海匣',
   reaver_shark: '鲨镐',
+  gelatin_crystal: '胶晶',
+  lihzahrd_power_cell: '蜥电池',
+  truffle_worm: '松露虫',
+  prismatic_lacewing: '草蛉',
+  blade_staff: '刃杖',
+  gelatinous_pillion: '明胶鞍',
+  sun_stone: '太阳石',
+  picksaw: '锯刃镐',
+  razorblade_typhoon: '台风',
+  fishron_wings: '鱼龙翼',
+  nightglow: '夜光',
+  terraprisma: '棱镜',
 };
 
 interface InvasionCapsuleTheme {
@@ -2204,7 +2216,7 @@ export class HudOverlay {
     checklistHead.className = 'tr-checklist-head';
     const checklistTitle = document.createElement('div');
     checklistTitle.className = 'tr-checklist-title';
-    checklistTitle.innerHTML = '冒险进度图鉴 · 11 大 BOSS & 16 城镇居民<small>CHECKLIST & DIRECTORY (B)</small>';
+    checklistTitle.innerHTML = '冒险进度图鉴 · 15 大 BOSS & 16 城镇居民<small>CHECKLIST & DIRECTORY (B)</small>';
     const checklistClose = document.createElement('button');
     checklistClose.type = 'button';
     checklistClose.className = 'tr-close';

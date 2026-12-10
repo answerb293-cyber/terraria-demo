@@ -11,6 +11,7 @@ import type {
 import { getTile } from '../world/WorldGen';
 import type { BossCallbacks } from './BossSystem';
 import { removeItem } from './InventorySystem';
+import { isAnyExtraBossActive } from './ExtraBossesSystem';
 
 const INVASION_LABELS: Record<InvasionKind, string> = {
   blood_moon: '血月降临',
@@ -388,7 +389,8 @@ export function rollNaturalWorldEvent(
     state.skeletronPrime?.active ||
     state.moonLord?.active ||
     state.queenBee?.active ||
-    state.plantera?.active
+    state.plantera?.active ||
+    isAnyExtraBossActive(state)
   ) {
     return null;
   }

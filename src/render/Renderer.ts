@@ -114,6 +114,11 @@ import {
   drawPlanteraBossBar,
 } from '../systems/PlanteraSystem';
 import {
+  drawExtraBossBars,
+  drawExtraBosses,
+} from './ExtraBossesVisuals';
+import { isAnyExtraBossActive } from '../systems/ExtraBossesSystem';
+import {
   drawDryadBlessingAura,
   drawExtraNpc,
 } from '../systems/TownNpcExtras';
@@ -595,6 +600,7 @@ export class GameRenderer {
     drawSkeletronPrime(this.ctx, state, now);
     drawQueenBee(this.ctx, state, now);
     drawPlantera(this.ctx, state, now);
+    drawExtraBosses(this.ctx, state, now);
     drawMoonLord(this.ctx, state, now);
     this.drawWormBoss(state);
     this.drawWallBoss(state);
@@ -6582,6 +6588,7 @@ export class GameRenderer {
     const queenBeeActive = queenBee !== undefined && queenBee.active;
     const plantera = state.plantera;
     const planteraActive = plantera !== undefined && plantera.active;
+    const extraBossActive = isAnyExtraBossActive(state);
     if (
       !eyeActive &&
       !wormActive &&
@@ -6593,7 +6600,8 @@ export class GameRenderer {
       !primeActive &&
       !moonLordActive &&
       !queenBeeActive &&
-      !planteraActive
+      !planteraActive &&
+      !extraBossActive
     ) {
       return;
     }
@@ -6641,6 +6649,7 @@ export class GameRenderer {
       drawPlanteraBossBar(this.ctx, plantera, viewWidth, barWidth, baseY - stackIndex * 54);
       stackIndex += 1;
     }
+    stackIndex = drawExtraBossBars(this.ctx, state, viewWidth, barWidth, baseY, stackIndex);
     if (moonLordActive && moonLord) {
       drawMoonLordBossBar(this.ctx, moonLord, viewWidth, barWidth, baseY - 18 - stackIndex * 54);
       stackIndex += 1;

@@ -33,6 +33,12 @@ import { createInitialSkeletronPrime } from './SkeletronPrimeSystem';
 import { createInitialMoonLord } from './MoonLordSystem';
 import { createInitialQueenBee } from './QueenBeeSystem';
 import { createInitialPlantera } from './PlanteraSystem';
+import {
+  createInitialDukeFishron,
+  createInitialEmpressOfLight,
+  createInitialGolem,
+  createInitialQueenSlime,
+} from './ExtraBossesSystem';
 import { createInitialInvasion } from './InvasionSystem';
 import { createInitialBuffs } from './BuffAndExpertSystem';
 
@@ -446,6 +452,30 @@ export function serializeGameState(state: GameState): string {
       ? {
           defeated: state.plantera.defeated,
           defeatedCount: state.plantera.defeatedCount,
+        }
+      : undefined,
+    queenSlime: state.queenSlime
+      ? {
+          defeated: state.queenSlime.defeated,
+          defeatedCount: state.queenSlime.defeatedCount,
+        }
+      : undefined,
+    golem: state.golem
+      ? {
+          defeated: state.golem.defeated,
+          defeatedCount: state.golem.defeatedCount,
+        }
+      : undefined,
+    dukeFishron: state.dukeFishron
+      ? {
+          defeated: state.dukeFishron.defeated,
+          defeatedCount: state.dukeFishron.defeatedCount,
+        }
+      : undefined,
+    empressOfLight: state.empressOfLight
+      ? {
+          defeated: state.empressOfLight.defeated,
+          defeatedCount: state.empressOfLight.defeatedCount,
         }
       : undefined,
     hardmodeUnlocked: state.hardmodeUnlocked ?? false,
@@ -1806,6 +1836,54 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     planteraDefeatedCount = Math.floor(cnt);
   }
 
+  let queenSlimeDefeated: boolean | undefined;
+  let queenSlimeDefeatedCount: number | undefined;
+  if (parsed.queenSlime !== undefined) {
+    const raw = parsed.queenSlime;
+    if (!isRecord(raw)) return false;
+    const def = raw.defeated;
+    const cnt = readNumber(raw, 'defeatedCount');
+    if (typeof def !== 'boolean' || cnt === null || cnt < 0) return false;
+    queenSlimeDefeated = def;
+    queenSlimeDefeatedCount = Math.floor(cnt);
+  }
+
+  let golemDefeated: boolean | undefined;
+  let golemDefeatedCount: number | undefined;
+  if (parsed.golem !== undefined) {
+    const raw = parsed.golem;
+    if (!isRecord(raw)) return false;
+    const def = raw.defeated;
+    const cnt = readNumber(raw, 'defeatedCount');
+    if (typeof def !== 'boolean' || cnt === null || cnt < 0) return false;
+    golemDefeated = def;
+    golemDefeatedCount = Math.floor(cnt);
+  }
+
+  let dukeFishronDefeated: boolean | undefined;
+  let dukeFishronDefeatedCount: number | undefined;
+  if (parsed.dukeFishron !== undefined) {
+    const raw = parsed.dukeFishron;
+    if (!isRecord(raw)) return false;
+    const def = raw.defeated;
+    const cnt = readNumber(raw, 'defeatedCount');
+    if (typeof def !== 'boolean' || cnt === null || cnt < 0) return false;
+    dukeFishronDefeated = def;
+    dukeFishronDefeatedCount = Math.floor(cnt);
+  }
+
+  let empressOfLightDefeated: boolean | undefined;
+  let empressOfLightDefeatedCount: number | undefined;
+  if (parsed.empressOfLight !== undefined) {
+    const raw = parsed.empressOfLight;
+    if (!isRecord(raw)) return false;
+    const def = raw.defeated;
+    const cnt = readNumber(raw, 'defeatedCount');
+    if (typeof def !== 'boolean' || cnt === null || cnt < 0) return false;
+    empressOfLightDefeated = def;
+    empressOfLightDefeatedCount = Math.floor(cnt);
+  }
+
   let hardmodeUnlocked: boolean | undefined;
   if (parsed.hardmodeUnlocked !== undefined) {
     if (typeof parsed.hardmodeUnlocked !== 'boolean') {
@@ -2122,6 +2200,26 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   restoredPlantera.defeatedCount = planteraDefeatedCount ?? 0;
   state.plantera = restoredPlantera;
   state.planteraVictoryShown = false;
+
+  const restoredQueenSlime = createInitialQueenSlime();
+  restoredQueenSlime.defeated = queenSlimeDefeated ?? false;
+  restoredQueenSlime.defeatedCount = queenSlimeDefeatedCount ?? 0;
+  state.queenSlime = restoredQueenSlime;
+
+  const restoredGolem = createInitialGolem();
+  restoredGolem.defeated = golemDefeated ?? false;
+  restoredGolem.defeatedCount = golemDefeatedCount ?? 0;
+  state.golem = restoredGolem;
+
+  const restoredDukeFishron = createInitialDukeFishron();
+  restoredDukeFishron.defeated = dukeFishronDefeated ?? false;
+  restoredDukeFishron.defeatedCount = dukeFishronDefeatedCount ?? 0;
+  state.dukeFishron = restoredDukeFishron;
+
+  const restoredEmpressOfLight = createInitialEmpressOfLight();
+  restoredEmpressOfLight.defeated = empressOfLightDefeated ?? false;
+  restoredEmpressOfLight.defeatedCount = empressOfLightDefeatedCount ?? 0;
+  state.empressOfLight = restoredEmpressOfLight;
 
   const restoredInvasion = createInitialInvasion();
   if (invasionCleared) {

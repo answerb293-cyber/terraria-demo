@@ -838,6 +838,33 @@ function getProjectileLightRgb(kind: ProjectileKind | undefined): RgbTriplet {
     case 'homing_bee':
     case 'bee_stinger':
       return [1.0, 0.9, 0.35];
+    case 'queen_gel':
+      // Vivid Queen Slime pink-violet (#f472b6).
+      return [0.957, 0.447, 0.714];
+    case 'golem_laser':
+      // Blazing Solar gold-orange (#fbbf24).
+      return [0.984, 0.749, 0.141];
+    case 'fishron_bubble':
+      // Clear sea-cyan (#38bdf8).
+      return [0.22, 0.741, 0.973];
+    case 'sharkron':
+      // Deep ocean cyan (#06b6d4).
+      return [0.024, 0.714, 0.831];
+    case 'prismatic_bolt':
+      // Empress prismatic pink (#f472b6); the VFX cycles its HSL phase.
+      return [0.957, 0.447, 0.714];
+    case 'ethereal_lance':
+      // Holy rainbow white-gold (#fef08a).
+      return [0.996, 0.941, 0.541];
+    case 'typhoon_blade':
+      // Electric azure (#22d3ee).
+      return [0.133, 0.827, 0.933];
+    case 'nightglow_bolt':
+      // Starlit violet-gold (#c084fc).
+      return [0.753, 0.518, 0.988];
+    case 'enchanted_dagger':
+      // Bright silver-pink (#f9a8d4).
+      return [0.976, 0.659, 0.831];
     case 'star':
       return [1.0, 0.94, 0.7];
     case 'fireball':
@@ -1348,6 +1375,71 @@ const PROJ_SPEC_GEM_BOLT: DynamicLightBloomSpec = {
   bloomRadius: 52,
   bloomAlpha: 0.76,
 };
+// v2.13.0 classic-boss projectile glows. Each reuses the closest existing
+// signed-distance glow palette and tunes radius/bloom for its silhouette.
+const PROJ_SPEC_QUEEN_GEL: DynamicLightBloomSpec = {
+  radius: 6.6,
+  strength: 0.9,
+  sprite: 'life_crystal',
+  bloomRadius: 54,
+  bloomAlpha: 0.78,
+};
+const PROJ_SPEC_GOLEM_LASER: DynamicLightBloomSpec = {
+  radius: 7.0,
+  strength: 0.96,
+  sprite: 'excalibur',
+  bloomRadius: 58,
+  bloomAlpha: 0.82,
+};
+const PROJ_SPEC_FISHRON_BUBBLE: DynamicLightBloomSpec = {
+  radius: 5.2,
+  strength: 0.8,
+  sprite: 'muramasa',
+  bloomRadius: 44,
+  bloomAlpha: 0.62,
+};
+const PROJ_SPEC_SHARKRON: DynamicLightBloomSpec = {
+  radius: 5.8,
+  strength: 0.86,
+  sprite: 'muramasa',
+  bloomRadius: 48,
+  bloomAlpha: 0.68,
+};
+const PROJ_SPEC_PRISMATIC_BOLT: DynamicLightBloomSpec = {
+  radius: 7.4,
+  strength: 0.94,
+  sprite: 'star',
+  bloomRadius: 62,
+  bloomAlpha: 0.82,
+};
+const PROJ_SPEC_ETHEREAL_LANCE: DynamicLightBloomSpec = {
+  radius: 8.0,
+  strength: 1.0,
+  sprite: 'excalibur',
+  bloomRadius: 70,
+  bloomAlpha: 0.86,
+};
+const PROJ_SPEC_TYPHOON_BLADE: DynamicLightBloomSpec = {
+  radius: 7.2,
+  strength: 0.94,
+  sprite: 'muramasa',
+  bloomRadius: 60,
+  bloomAlpha: 0.78,
+};
+const PROJ_SPEC_NIGHTGLOW_BOLT: DynamicLightBloomSpec = {
+  radius: 7.0,
+  strength: 0.92,
+  sprite: 'star',
+  bloomRadius: 58,
+  bloomAlpha: 0.8,
+};
+const PROJ_SPEC_ENCHANTED_DAGGER: DynamicLightBloomSpec = {
+  radius: 5.4,
+  strength: 0.82,
+  sprite: 'life_crystal',
+  bloomRadius: 46,
+  bloomAlpha: 0.68,
+};
 
 /** Lunar pillar glow tint keyed by celestial pillar kind. */
 const PILLAR_GLOW_KEYS: Record<PillarKind, GlowSpriteKey> = {
@@ -1435,6 +1527,24 @@ function getProjectileLightSpec(
       return PROJ_SPEC_CELESTIAL_BOLT;
     case 'gem_bolt':
       return PROJ_SPEC_GEM_BOLT;
+    case 'queen_gel':
+      return PROJ_SPEC_QUEEN_GEL;
+    case 'golem_laser':
+      return PROJ_SPEC_GOLEM_LASER;
+    case 'fishron_bubble':
+      return PROJ_SPEC_FISHRON_BUBBLE;
+    case 'sharkron':
+      return PROJ_SPEC_SHARKRON;
+    case 'prismatic_bolt':
+      return PROJ_SPEC_PRISMATIC_BOLT;
+    case 'ethereal_lance':
+      return PROJ_SPEC_ETHEREAL_LANCE;
+    case 'typhoon_blade':
+      return PROJ_SPEC_TYPHOON_BLADE;
+    case 'nightglow_bolt':
+      return PROJ_SPEC_NIGHTGLOW_BOLT;
+    case 'enchanted_dagger':
+      return PROJ_SPEC_ENCHANTED_DAGGER;
     default:
       return null;
   }
@@ -2730,7 +2840,14 @@ function paintColoredLightBlooms(
       spec.bloomRadius * pulse,
       spec.bloomAlpha,
     );
-    if (proj.kind === 'excalibur_beam' || proj.kind === 'star') {
+    if (
+      proj.kind === 'excalibur_beam' ||
+      proj.kind === 'star' ||
+      proj.kind === 'ethereal_lance' ||
+      proj.kind === 'prismatic_bolt' ||
+      proj.kind === 'golem_laser' ||
+      proj.kind === 'nightglow_bolt'
+    ) {
       drawGlowStamp(ctx, 'torch_core', proj.x, proj.y, spec.bloomRadius * 0.36, 0.55);
     }
   }
