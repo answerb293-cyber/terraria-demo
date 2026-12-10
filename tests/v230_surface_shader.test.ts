@@ -618,6 +618,6 @@ describe('v2.3.0 Art Director Fix #1 — smooth subsurface occlusion', () => {
 
 describe('v2.3.0 package version', () => {
   it('reports a version at or above 2.3.0', () => {
-    expect(readPackageManifest().version).toMatch(/^2\.[3-9]\d*\.\d+$/);
+    expect(readPackageManifest().version).toMatch(/^2\.(?:[3-9]|\d{2,})\.\d+$/);
   });
 });

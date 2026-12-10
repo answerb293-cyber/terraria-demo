@@ -514,6 +514,6 @@ describe('v2.2.0 wind-swaying and entity-brushing foliage', () => {
 
 describe('v2.2.0 package version', () => {
   it('reports a version at or above 2.2.0', () => {
-    expect(readPackageManifest().version).toMatch(/^2\.[2-9]\d*\.\d+$/);
+    expect(readPackageManifest().version).toMatch(/^2\.(?:[2-9]|\d{2,})\.\d+$/);
   });
 });

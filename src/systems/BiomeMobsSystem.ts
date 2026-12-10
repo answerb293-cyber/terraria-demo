@@ -30,7 +30,19 @@ export type BiomeMobKind =
   | 'jungle_bat'
   | 'spiked_jungle_slime'
   | 'corruptor'
-  | 'clinger';
+  | 'clinger'
+  | 'antlion_swarmer'
+  | 'tomb_crawler'
+  | 'desert_spirit'
+  | 'spiked_ice_slime'
+  | 'undead_viking'
+  | 'ice_tortoise'
+  | 'snatcher'
+  | 'moss_hornet'
+  | 'giant_tortoise'
+  | 'world_feeder'
+  | 'cursed_hammer'
+  | 'dark_caster';
 
 export interface BiomeMobStatDef {
   readonly name: string;
@@ -196,6 +208,114 @@ export const BIOME_MOB_STATS: Record<BiomeMobKind, BiomeMobStatDef> = {
     coins: [22, 38],
     flying: true,
   },
+  antlion_swarmer: {
+    name: '蚁狮蜂',
+    width: 20,
+    height: 14,
+    hp: 64,
+    damage: 20,
+    coins: [8, 15],
+    flying: true,
+  },
+  tomb_crawler: {
+    name: '墓穴爬虫',
+    width: 24,
+    height: 14,
+    hp: 78,
+    damage: 22,
+    coins: [9, 17],
+    flying: false,
+  },
+  desert_spirit: {
+    name: '沙漠幽魂',
+    width: 18,
+    height: 24,
+    hp: 185,
+    damage: 42,
+    coins: [24, 40],
+    flying: true,
+  },
+  spiked_ice_slime: {
+    name: '尖刺冰雪史莱姆',
+    width: 18,
+    height: 14,
+    hp: 66,
+    damage: 18,
+    coins: [7, 14],
+    flying: false,
+  },
+  undead_viking: {
+    name: '亡灵维京海盗',
+    width: 16,
+    height: 28,
+    hp: 92,
+    damage: 24,
+    coins: [11, 20],
+    flying: false,
+  },
+  ice_tortoise: {
+    name: '冰雪陆龟',
+    width: 26,
+    height: 18,
+    hp: 220,
+    damage: 46,
+    coins: [26, 44],
+    flying: false,
+  },
+  snatcher: {
+    name: '抓人草',
+    width: 18,
+    height: 18,
+    hp: 72,
+    damage: 20,
+    coins: [8, 15],
+    flying: true,
+  },
+  moss_hornet: {
+    name: '苔藓黄蜂',
+    width: 20,
+    height: 16,
+    hp: 175,
+    damage: 40,
+    coins: [20, 36],
+    flying: true,
+  },
+  giant_tortoise: {
+    name: '巨型陆龟',
+    width: 28,
+    height: 20,
+    hp: 260,
+    damage: 52,
+    coins: [28, 48],
+    flying: false,
+  },
+  world_feeder: {
+    name: '吞世怪',
+    width: 28,
+    height: 14,
+    hp: 210,
+    damage: 44,
+    coins: [24, 42],
+    flying: false,
+  },
+  cursed_hammer: {
+    name: '诅咒锤',
+    width: 20,
+    height: 24,
+    hp: 170,
+    damage: 46,
+    coins: [22, 38],
+    flying: true,
+  },
+  dark_caster: {
+    name: '暗黑法师',
+    width: 16,
+    height: 28,
+    hp: 80,
+    damage: 22,
+    coins: [12, 22],
+    flying: false,
+  },
 };
 
 const ICE_BAT_SPEED = 108;
@@ -222,6 +342,43 @@ const JUNGLE_BAT_SPEED = 96;
 const SPIKED_JUNGLE_SLIME_HOP_SPEED = 112;
 const SPIKED_JUNGLE_SLIME_HOP_VY = -300;
 const CORRUPTOR_SPEED = 84;
+
+// v2.10.0 expanded biome roster
+const ANTLION_SWARMER_SPEED = 134;
+const ANTLION_SWARMER_DIVE_SPEED = 196;
+const TOMB_CRAWLER_SPEED = 122;
+const WORLD_FEEDER_SPEED = 152;
+const DESERT_SPIRIT_SPEED = 68;
+const DESERT_SPIRIT_FIRE_INTERVAL = 2.5;
+const DESERT_SPIRIT_FIRE_RANGE = 340;
+const DESERT_SPIRIT_BOLT_SPEED = 205;
+const DESERT_SPIRIT_BOLT_DAMAGE = 34;
+const SPIKED_ICE_SLIME_FIRE_INTERVAL = 2.6;
+const SPIKED_ICE_SLIME_FIRE_RANGE = 280;
+const SPIKED_ICE_SLIME_SPIKE_SPEED = 230;
+const SPIKED_ICE_SLIME_SPIKE_DAMAGE = 18;
+const UNDEAD_VIKING_SPEED = 88;
+const TORTOISE_PATROL_SPEED = 42;
+const TORTOISE_LEAP_INTERVAL = 2.4;
+const TORTOISE_LEAP_VY = -340;
+const TORTOISE_SLAM_SPEED = 420;
+const MOSS_HORNET_SPEED = 104;
+const MOSS_HORNET_FIRE_INTERVAL = 1.9;
+const MOSS_HORNET_FIRE_RANGE = 340;
+const MOSS_HORNET_STINGER_SPEED = 280;
+const MOSS_HORNET_STINGER_DAMAGE = 30;
+const CURSED_HAMMER_HOVER_SPEED = 86;
+const CURSED_HAMMER_HOVER_INTERVAL = 2.0;
+const CURSED_HAMMER_DASH_DURATION = 0.42;
+const CURSED_HAMMER_DASH_SPEED = 245;
+const DARK_CASTER_PACE_SPEED = 30;
+const DARK_CASTER_FIRE_INTERVAL = 2.4;
+const DARK_CASTER_FIRE_RANGE = 360;
+const DARK_CASTER_BOLT_SPEED = 215;
+const DARK_CASTER_BOLT_DAMAGE = 22;
+
+/** Per-enemy timers that cannot live on the shared EnemyEntity contract. */
+const mobFireCooldowns = new WeakMap<EnemyEntity, number>();
 
 function randomRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -409,13 +566,18 @@ function updateManEaterAI(state: GameState, enemy: EnemyEntity, dt: number): voi
 }
 
 /** Swift undulating corruption charger that hops low steps toward the player. */
-function updateDevourerAI(state: GameState, enemy: EnemyEntity, dt: number): void {
+function updateDevourerAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  speed = DEVOURER_SPEED,
+): void {
   const playerPos = playerCenter(state.player);
   const position = enemyCenter(enemy);
   const dirX = playerPos.x < position.x ? -1 : 1;
   enemy.aiTimer += dt;
 
-  enemy.vx = dirX * DEVOURER_SPEED;
+  enemy.vx = dirX * speed;
   enemy.facing = dirX;
   if (enemy.onGround && Math.sin(enemy.aiTimer * 8) > 0.75) {
     enemy.vy = -210;
@@ -547,6 +709,297 @@ function updateIceElementalAI(
   }
 }
 
+/**
+ * Antlion swarmer: erratic bat-like harassment layered with straight dive
+ * bursts so the swarm feels noticeably faster than a plain desert flyer.
+ */
+function updateAntlionSwarmerAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+): void {
+  updateBatAI(state, enemy, dt, ANTLION_SWARMER_SPEED);
+
+  if (Math.sin(enemy.aiTimer * 4.6) > 0.82) {
+    const playerPos = playerCenter(state.player);
+    const position = enemyCenter(enemy);
+    const dx = playerPos.x - position.x;
+    const dy = playerPos.y - position.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > 1e-6) {
+      enemy.vx = (dx / distance) * ANTLION_SWARMER_DIVE_SPEED;
+      enemy.vy = (dy / distance) * ANTLION_SWARMER_DIVE_SPEED;
+      enemy.facing = enemy.vx < 0 ? -1 : 1;
+      moveFlyingBody(state, enemy, dt);
+    }
+  }
+}
+
+/** Hovering occult phantom that lobs glowing purple shadow bolts at range. */
+function updateDesertSpiritAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const playerPos = playerCenter(state.player);
+
+  updateBatAI(state, enemy, dt, DESERT_SPIRIT_SPEED);
+
+  const origin = enemyCenter(enemy);
+  const distance = Math.hypot(
+    playerPos.x - origin.x,
+    playerPos.y - origin.y,
+  );
+  if (enemy.aiTimer >= DESERT_SPIRIT_FIRE_INTERVAL) {
+    enemy.aiTimer -= DESERT_SPIRIT_FIRE_INTERVAL;
+    if (distance <= DESERT_SPIRIT_FIRE_RANGE) {
+      const aimX = playerPos.x - origin.x;
+      const aimY = playerPos.y - origin.y;
+      const aimDistance = Math.hypot(aimX, aimY);
+      if (aimDistance > 1e-6) {
+        state.projectiles.push({
+          id: state.nextEntityId,
+          x: origin.x,
+          y: origin.y,
+          vx: (aimX / aimDistance) * DESERT_SPIRIT_BOLT_SPEED,
+          vy: (aimY / aimDistance) * DESERT_SPIRIT_BOLT_SPEED,
+          damage: DESERT_SPIRIT_BOLT_DAMAGE,
+          fromPlayer: false,
+          life: 3.2,
+          kind: 'fireball',
+          color: '#a855f7',
+        });
+        state.nextEntityId += 1;
+      }
+      callbacks?.onSpawnParticle?.(origin.x, origin.y, '#a855f7', 7);
+    }
+  }
+}
+
+/** Hopping spiked slime that launches cyan ice spikes at close range. */
+function updateSpikedIceSlimeAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  updateHopperAI(
+    state,
+    enemy,
+    dt,
+    SPIKED_JUNGLE_SLIME_HOP_SPEED,
+    SPIKED_JUNGLE_SLIME_HOP_VY,
+  );
+
+  const playerPos = playerCenter(state.player);
+  const origin = enemyCenter(enemy);
+  const distance = Math.hypot(playerPos.x - origin.x, playerPos.y - origin.y);
+  let cooldown =
+    mobFireCooldowns.get(enemy) ?? SPIKED_ICE_SLIME_FIRE_INTERVAL;
+  cooldown -= dt;
+
+  if (cooldown <= 0 && distance <= SPIKED_ICE_SLIME_FIRE_RANGE) {
+    cooldown = SPIKED_ICE_SLIME_FIRE_INTERVAL;
+    const aimX = playerPos.x - origin.x;
+    const aimY = playerPos.y - origin.y;
+    const aimDistance = Math.hypot(aimX, aimY);
+    if (aimDistance > 1e-6) {
+      state.projectiles.push({
+        id: state.nextEntityId,
+        x: origin.x,
+        y: origin.y,
+        vx: (aimX / aimDistance) * SPIKED_ICE_SLIME_SPIKE_SPEED,
+        vy: (aimY / aimDistance) * SPIKED_ICE_SLIME_SPIKE_SPEED,
+        damage: SPIKED_ICE_SLIME_SPIKE_DAMAGE,
+        fromPlayer: false,
+        life: 2.6,
+        kind: 'ice_bolt',
+        color: '#7dd3fc',
+      });
+      state.nextEntityId += 1;
+    }
+    callbacks?.onSpawnParticle?.(origin.x, origin.y, '#bae6fd', 5);
+  }
+  mobFireCooldowns.set(enemy, cooldown);
+}
+
+/**
+ * Iconic tortoise shell slam: patrols the ground, then periodically curls up
+ * and launches high at the player before accelerating into a heavy slam.
+ */
+function updateTortoiseAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  leapSpeed: number,
+  slamSpeed: number,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  const dirX = playerPos.x < position.x ? -1 : 1;
+
+  if (enemy.onGround) {
+    enemy.aiTimer += dt;
+    if (enemy.aiTimer >= TORTOISE_LEAP_INTERVAL) {
+      enemy.aiTimer = 0;
+      enemy.vx = dirX * leapSpeed;
+      enemy.vy = TORTOISE_LEAP_VY;
+      enemy.onGround = false;
+    } else {
+      enemy.vx = dirX * TORTOISE_PATROL_SPEED;
+      enemy.facing = dirX;
+    }
+  } else {
+    enemy.facing = dirX;
+    enemy.vx = dirX * leapSpeed;
+    enemy.vy = Math.min(MAX_FALL_SPEED, enemy.vy + GRAVITY * dt);
+    if (enemy.vy > 0) {
+      enemy.vy = Math.max(enemy.vy, slamSpeed);
+    }
+  }
+
+  moveWithCollision(state.world, enemy, dt);
+}
+
+/** Agile Hardmode hornet whose emerald stingers track at mid range. */
+function updateMossHornetAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const playerPos = playerCenter(state.player);
+
+  updateBatAI(state, enemy, dt, MOSS_HORNET_SPEED);
+
+  const origin = enemyCenter(enemy);
+  const distance = Math.hypot(playerPos.x - origin.x, playerPos.y - origin.y);
+  if (enemy.aiTimer >= MOSS_HORNET_FIRE_INTERVAL) {
+    enemy.aiTimer -= MOSS_HORNET_FIRE_INTERVAL;
+    if (distance <= MOSS_HORNET_FIRE_RANGE) {
+      const aimX = playerPos.x - origin.x;
+      const aimY = playerPos.y - origin.y;
+      const aimDistance = Math.hypot(aimX, aimY);
+      if (aimDistance > 1e-6) {
+        state.projectiles.push({
+          id: state.nextEntityId,
+          x: origin.x,
+          y: origin.y,
+          vx: (aimX / aimDistance) * MOSS_HORNET_STINGER_SPEED,
+          vy: (aimY / aimDistance) * MOSS_HORNET_STINGER_SPEED,
+          damage: MOSS_HORNET_STINGER_DAMAGE,
+          fromPlayer: false,
+          life: 2.4,
+          kind: 'bee_stinger',
+          color: '#34d399',
+        });
+        state.nextEntityId += 1;
+      }
+      callbacks?.onSpawnParticle?.(origin.x, origin.y, '#a7f3d0', 6);
+    }
+  }
+}
+
+/**
+ * Cursed hammer: a spectral weapon that circles the player before snapping
+ * into a high-speed straight-line dash trailing violet and green sparks.
+ */
+function updateCursedHammerAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  const cycle = CURSED_HAMMER_HOVER_INTERVAL + CURSED_HAMMER_DASH_DURATION;
+  const previousPhase = enemy.aiTimer % cycle;
+  enemy.aiTimer += dt;
+  const phase = enemy.aiTimer % cycle;
+
+  if (phase < CURSED_HAMMER_HOVER_INTERVAL) {
+    const hoverSide = Math.sin(enemy.aiTimer * 1.4);
+    const targetX = playerPos.x + hoverSide * 96;
+    const targetY = playerPos.y - 74 + Math.cos(enemy.aiTimer * 2.1) * 24;
+    const dx = targetX - position.x;
+    const dy = targetY - position.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > 1e-6) {
+      enemy.vx = (dx / distance) * CURSED_HAMMER_HOVER_SPEED;
+      enemy.vy = (dy / distance) * CURSED_HAMMER_HOVER_SPEED;
+    } else {
+      enemy.vx = 0;
+      enemy.vy = 0;
+    }
+  } else {
+    const dx = playerPos.x - position.x;
+    const dy = playerPos.y - position.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > 1e-6) {
+      enemy.vx = (dx / distance) * CURSED_HAMMER_DASH_SPEED;
+      enemy.vy = (dy / distance) * CURSED_HAMMER_DASH_SPEED;
+    }
+    if (previousPhase < CURSED_HAMMER_HOVER_INTERVAL) {
+      callbacks?.onSpawnParticle?.(position.x, position.y, '#a855f7', 8);
+      callbacks?.onSpawnParticle?.(position.x, position.y, '#4ade80', 5);
+    }
+  }
+  if (Math.abs(enemy.vx) > 0.01) {
+    enemy.facing = enemy.vx < 0 ? -1 : 1;
+  }
+
+  moveFlyingBody(state, enemy, dt);
+}
+
+/** Dungeon skeleton mage: paces slowly and casts blue water bolts. */
+function updateDarkCasterAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  const dirX = playerPos.x < position.x ? -1 : 1;
+  const distance = Math.hypot(
+    playerPos.x - position.x,
+    playerPos.y - position.y,
+  );
+  enemy.aiTimer += dt;
+
+  enemy.vx = distance > 220 ? dirX * DARK_CASTER_PACE_SPEED : 0;
+  enemy.facing = dirX;
+  enemy.vy = Math.min(MAX_FALL_SPEED, enemy.vy + GRAVITY * dt);
+  moveWithCollision(state.world, enemy, dt);
+
+  if (enemy.aiTimer >= DARK_CASTER_FIRE_INTERVAL) {
+    enemy.aiTimer -= DARK_CASTER_FIRE_INTERVAL;
+    if (distance <= DARK_CASTER_FIRE_RANGE) {
+      const origin = enemyCenter(enemy);
+      const aimX = playerPos.x - origin.x;
+      const aimY = playerPos.y - origin.y;
+      const aimDistance = Math.hypot(aimX, aimY);
+      if (aimDistance > 1e-6) {
+        state.projectiles.push({
+          id: state.nextEntityId,
+          x: origin.x,
+          y: origin.y,
+          vx: (aimX / aimDistance) * DARK_CASTER_BOLT_SPEED,
+          vy: (aimY / aimDistance) * DARK_CASTER_BOLT_SPEED,
+          damage: DARK_CASTER_BOLT_DAMAGE,
+          fromPlayer: false,
+          life: 3.0,
+          kind: 'ice_bolt',
+          color: '#38bdf8',
+        });
+        state.nextEntityId += 1;
+      }
+      callbacks?.onSpawnParticle?.(origin.x, origin.y, '#38bdf8', 6);
+    }
+  }
+}
+
 export function isBiomeMobKind(kind: EnemyKind): kind is BiomeMobKind {
   switch (kind) {
     case 'ice_bat':
@@ -566,6 +1019,18 @@ export function isBiomeMobKind(kind: EnemyKind): kind is BiomeMobKind {
     case 'spiked_jungle_slime':
     case 'corruptor':
     case 'clinger':
+    case 'antlion_swarmer':
+    case 'tomb_crawler':
+    case 'desert_spirit':
+    case 'spiked_ice_slime':
+    case 'undead_viking':
+    case 'ice_tortoise':
+    case 'snatcher':
+    case 'moss_hornet':
+    case 'giant_tortoise':
+    case 'world_feeder':
+    case 'cursed_hammer':
+    case 'dark_caster':
       return true;
     default:
       return false;
@@ -595,33 +1060,76 @@ export function pickBiomeMobForLocation(
   const dungeonWall =
     state.world.walls?.[ty * state.world.width + tx] === WallType.DungeonWall;
   if (biome === 'dungeon' || dungeonWall) {
-    return 'angry_bones';
+    return roll < 0.65 ? 'angry_bones' : 'dark_caster';
   }
 
   if (biome === 'underground_desert') {
-    return roll < 0.45
+    if (state.hardmodeUnlocked === true) {
+      return roll < 0.24
+        ? 'antlion_charger'
+        : roll < 0.42
+          ? 'antlion_swarmer'
+          : roll < 0.6
+            ? 'dune_splicer'
+            : roll < 0.78
+              ? 'tomb_crawler'
+              : 'desert_spirit';
+    }
+    return roll < 0.28
       ? 'antlion_charger'
-      : roll < 0.78
-        ? 'dune_splicer'
-        : 'antlion';
+      : roll < 0.48
+        ? 'antlion_swarmer'
+        : roll < 0.68
+          ? 'dune_splicer'
+          : roll < 0.86
+            ? 'tomb_crawler'
+            : 'antlion';
   }
 
   if (biome === 'underground_snow') {
-    return roll < 0.36
+    if (state.hardmodeUnlocked === true) {
+      return roll < 0.22
+        ? 'ice_elemental'
+        : roll < 0.42
+          ? 'spiked_ice_slime'
+          : roll < 0.62
+            ? 'undead_viking'
+            : roll < 0.82
+              ? 'ice_tortoise'
+              : 'ice_bat';
+    }
+    return roll < 0.24
       ? 'ice_elemental'
-      : roll < 0.7
-        ? 'ice_bat'
-        : 'snow_flinx';
+      : roll < 0.46
+        ? 'spiked_ice_slime'
+        : roll < 0.68
+          ? 'undead_viking'
+          : roll < 0.85
+            ? 'ice_bat'
+            : 'snow_flinx';
   }
 
   if (biome === 'underground_jungle') {
-    return roll < 0.34
+    if (state.hardmodeUnlocked === true) {
+      return roll < 0.2
+        ? 'jungle_bat'
+        : roll < 0.4
+          ? 'moss_hornet'
+          : roll < 0.58
+            ? 'spiked_jungle_slime'
+            : roll < 0.78
+              ? 'giant_tortoise'
+              : 'man_eater';
+    }
+    return roll < 0.25
       ? 'jungle_bat'
-      : roll < 0.64
-        ? 'spiked_jungle_slime'
-        : roll < 0.84
-          ? 'man_eater'
-          : 'hornet';
+      : roll < 0.46
+        ? 'snatcher'
+        : roll < 0.66
+          ? 'spiked_jungle_slime'
+          : roll < 0.84
+            ? 'man_eater'
+            : 'hornet';
   }
 
   if (biome === 'underground_corruption') {
@@ -632,7 +1140,13 @@ export function pickBiomeMobForLocation(
     ) {
       return roll < 0.56 ? 'eater' : 'devourer';
     }
-    return roll < 0.54 ? 'corruptor' : 'clinger';
+    return roll < 0.28
+      ? 'corruptor'
+      : roll < 0.54
+        ? 'world_feeder'
+        : roll < 0.78
+          ? 'cursed_hammer'
+          : 'clinger';
   }
 
   if (biome === 'snow') {
@@ -665,7 +1179,8 @@ export function pickBiomeMobForLocation(
 
 /**
  * Runs biome-native AI. Returns false for every mob that is not part of the
- * v1.9.0 biome roster so CombatSystem can fall through to legacy behaviour.
+ * biome roster (v1.9.0 core + v2.9.0 underground + v2.10.0 expansion) so
+ * CombatSystem can fall through to legacy behaviour.
  */
 export function updateBiomeMobAI(
   state: GameState,
@@ -747,6 +1262,42 @@ export function updateBiomeMobAI(
       return true;
     case 'clinger':
       updateManEaterAI(state, enemy, dt);
+      return true;
+    case 'antlion_swarmer':
+      updateAntlionSwarmerAI(state, enemy, dt);
+      return true;
+    case 'tomb_crawler':
+      updateDevourerAI(state, enemy, dt, TOMB_CRAWLER_SPEED);
+      return true;
+    case 'desert_spirit':
+      updateDesertSpiritAI(state, enemy, dt, callbacks);
+      return true;
+    case 'spiked_ice_slime':
+      updateSpikedIceSlimeAI(state, enemy, dt, callbacks);
+      return true;
+    case 'undead_viking':
+      updateGroundChaserAI(state, enemy, dt, UNDEAD_VIKING_SPEED);
+      return true;
+    case 'ice_tortoise':
+      updateTortoiseAI(state, enemy, dt, 150, TORTOISE_SLAM_SPEED);
+      return true;
+    case 'snatcher':
+      updateManEaterAI(state, enemy, dt);
+      return true;
+    case 'moss_hornet':
+      updateMossHornetAI(state, enemy, dt, callbacks);
+      return true;
+    case 'giant_tortoise':
+      updateTortoiseAI(state, enemy, dt, 185, TORTOISE_SLAM_SPEED + 40);
+      return true;
+    case 'world_feeder':
+      updateDevourerAI(state, enemy, dt, WORLD_FEEDER_SPEED);
+      return true;
+    case 'cursed_hammer':
+      updateCursedHammerAI(state, enemy, dt, callbacks);
+      return true;
+    case 'dark_caster':
+      updateDarkCasterAI(state, enemy, dt, callbacks);
       return true;
   }
 }
@@ -955,6 +1506,113 @@ export function dropBiomeMobLoot(
       }
       break;
     }
+    case 'antlion_swarmer':
+    case 'tomb_crawler':
+      if (Math.random() < 0.6) {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          'hardened_sandstone',
+          randomInt(1, 3),
+          callbacks,
+        );
+      } else {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          'sandstone_block',
+          randomInt(1, 3),
+          callbacks,
+        );
+      }
+      break;
+    case 'desert_spirit':
+      if (Math.random() < 0.65) {
+        spawnBiomeDrop(state, center.x, center.y, 'soul_of_night', 1, callbacks);
+        soulOfNightDropped = true;
+      }
+      spawnBiomeDrop(
+        state,
+        center.x,
+        center.y,
+        'hardened_sandstone',
+        randomInt(2, 3),
+        callbacks,
+      );
+      break;
+    case 'spiked_ice_slime':
+    case 'undead_viking':
+      if (Math.random() < 0.6) {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          'frozen_ice_brick',
+          randomInt(1, 3),
+          callbacks,
+        );
+      } else {
+        spawnBiomeDrop(state, center.x, center.y, 'ice_block', randomInt(1, 3), callbacks);
+      }
+      break;
+    case 'ice_tortoise':
+      if (Math.random() < 0.55) {
+        spawnBiomeDrop(state, center.x, center.y, 'frost_core', 1, callbacks);
+      }
+      spawnBiomeDrop(
+        state,
+        center.x,
+        center.y,
+        'frozen_ice_brick',
+        randomInt(2, 4),
+        callbacks,
+      );
+      break;
+    case 'snatcher':
+    case 'moss_hornet':
+    case 'giant_tortoise':
+      if (Math.random() < 0.6) {
+        spawnBiomeDrop(state, center.x, center.y, 'hive_block', randomInt(1, 3), callbacks);
+      } else {
+        spawnBiomeDrop(state, center.x, center.y, 'mud_block', randomInt(1, 3), callbacks);
+      }
+      if (kind === 'giant_tortoise' && Math.random() < 0.3) {
+        spawnBiomeDrop(state, center.x, center.y, 'healing_potion', 1, callbacks);
+      }
+      break;
+    case 'world_feeder':
+      spawnBiomeDrop(
+        state,
+        center.x,
+        center.y,
+        'cursed_flame',
+        randomInt(1, 3),
+        callbacks,
+      );
+      if (Math.random() < 0.65) {
+        spawnBiomeDrop(state, center.x, center.y, 'soul_of_night', 1, callbacks);
+        soulOfNightDropped = true;
+      }
+      break;
+    case 'cursed_hammer':
+      if (Math.random() < 0.7) {
+        spawnBiomeDrop(state, center.x, center.y, 'soul_of_night', 1, callbacks);
+        soulOfNightDropped = true;
+      }
+      spawnBiomeDrop(
+        state,
+        center.x,
+        center.y,
+        'cursed_ebonstone',
+        randomInt(1, 2),
+        callbacks,
+      );
+      break;
+    case 'dark_caster':
+      spawnBiomeDrop(state, center.x, center.y, 'bone', randomInt(2, 4), callbacks);
+      break;
   }
 
   return soulOfNightDropped;

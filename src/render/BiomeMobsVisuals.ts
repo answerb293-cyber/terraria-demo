@@ -1,7 +1,8 @@
 import type { EnemyEntity } from '../types';
 
 /**
- * Crisp pixel-art renderer for the seventeen v1.9.0/v2.9.0 biome-native mobs.
+ * Crisp pixel-art renderer for the twenty-nine v1.9.0/v2.9.0/v2.10.0
+ * biome-native mobs.
  *
  * Every sprite is drawn from integer-aligned fillRect blocks so it stays sharp
  * at any canvas scale. Returns false for any other enemy kind so the caller can
@@ -1028,6 +1029,757 @@ export function drawBiomeMob(
       for (let f = 0; f < 4; f += 1) {
         block('#f8fafc', -6 + f * 3, -8 - jaw + 1, 1, 2);
         block('#e2e8f0', -5 + f * 3, 4 + jaw - 1, 1, 2);
+      }
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'antlion_swarmer': {
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 20, height / 14))),
+      );
+      const bob = Math.round(Math.sin(nowMs * 0.012 + enemy.id * 1.1));
+      const flap = Math.sin(nowMs * 0.03 + enemy.id * 1.7);
+      const wingLift = Math.round(flap * 3);
+      const jaw = Math.round(
+        (Math.sin(nowMs * 0.04 + enemy.id * 1.3) * 0.5 + 0.5) * 2,
+      );
+
+      shadow(7);
+
+      ctx.save();
+      ctx.translate(cx, footY - 2 - bob);
+      ctx.scale(facing * scale, scale);
+
+      // Two pairs of translucent pale wings beating at blur speed.
+      block('rgba(254, 249, 195, 0.45)', -10, -11 + wingLift, 8, 3);
+      block('rgba(253, 230, 138, 0.7)', -8, -10 + wingLift, 6, 2);
+      block('rgba(254, 249, 195, 0.35)', -8, -8 + wingLift, 5, 2);
+      block('rgba(254, 249, 195, 0.45)', 2, -11 - wingLift, 8, 3);
+      block('rgba(253, 230, 138, 0.7)', 2, -10 - wingLift, 6, 2);
+      block('rgba(254, 249, 195, 0.35)', 3, -8 - wingLift, 5, 2);
+
+      // Golden-amber abdomen banded with dark chitin stripes.
+      block('#451a03', -8, -8, 12, 8);
+      block('#b45309', -7, -7, 10, 6);
+      block('#d97706', -6, -7, 7, 4);
+      block('#f59e0b', -5, -6, 4, 2);
+      block('#78350f', -6, -5, 2, 4);
+      block('#78350f', -2, -5, 2, 4);
+      block('#78350f', 2, -4, 2, 3);
+      block('#451a03', -7, 0, 11, 2);
+
+      // Six scuttling chitin legs.
+      block('#451a03', -8, 1, 3, 2);
+      block('#78350f', -7, 1, 2, 1);
+      block('#451a03', -5, 2, 3, 2);
+      block('#451a03', -1, 2, 3, 2);
+      block('#78350f', 0, 2, 2, 1);
+      block('#451a03', 4, 1, 3, 2);
+
+      // Head with dark snapping mandibles.
+      block('#451a03', 4, -10, 7, 8);
+      block('#b45309', 5, -9, 6, 6);
+      block('#d97706', 6, -9, 4, 3);
+      block('#1c1917', 7, -7, 2, 2);
+      block('#fde047', 7, -7, 1, 1);
+      block('#451a03', 9, -6, 2, 3);
+      block('#292524', 9, -2 - jaw, 6, 2);
+      block('#1c1917', 13, -2 - jaw, 2, 1);
+      block('#292524', 9, 1 + jaw, 6, 2);
+      block('#1c1917', 13, 1 + jaw, 2, 1);
+
+      // Twitching antennae.
+      block('#451a03', 6, -13, 1, 3);
+      block('#fbbf24', 6, -13, 1, 1);
+      block('#451a03', 9, -13, 1, 3);
+      block('#fbbf24', 9, -13, 1, 1);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'tomb_crawler': {
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 28, height / 16))),
+      );
+      const phase = nowMs * 0.009 + enemy.id;
+      const cy = Math.round(enemy.y + height / 2);
+      const jaw = Math.round(
+        (Math.sin(nowMs * 0.022 + enemy.id * 1.4) * 0.5 + 0.5) * 2,
+      );
+
+      shadow(10);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(facing * scale, scale);
+
+      // Sandy-gold armored segments, tail first so the head overlaps.
+      for (let i = 4; i >= 0; i -= 1) {
+        const sx = 8 - i * 6;
+        const sy = Math.round(Math.sin(phase - i * 0.8) * 2);
+        const r = i === 0 ? 5 : i === 1 ? 4 : i >= 3 ? 2 : 3;
+        block('#78350f', sx - r - 1, sy - r - 1, r * 2 + 2, r * 2 + 2);
+        block('#b45309', sx - r, sy - r, r * 2, r * 2);
+        block('#d97706', sx - r + 1, sy - r + 1, r * 2 - 2, r * 2 - 2);
+        block('#f59e0b', sx - 1, sy - r + 1, 2, 1);
+        block('#fbbf24', sx - Math.floor(r / 2), sy - r + 1, 1, 1);
+        // Dorsal armor ridge.
+        block('#78350f', sx, sy - r - 2, 1, 2);
+        block('#d97706', sx, sy - r - 2, 1, 1);
+      }
+
+      // Broad plated head with dark front pincers.
+      const hy = Math.round(Math.sin(phase) * 2);
+      block('#78350f', 5, hy - 6, 9, 12);
+      block('#b45309', 6, hy - 5, 7, 10);
+      block('#d97706', 7, hy - 4, 5, 7);
+      block('#f59e0b', 8, hy - 4, 3, 2);
+      block('#fde047', 9, hy - 2, 2, 2);
+      block('#fde047', 9, hy + 2, 2, 2);
+      block('#fbbf24', 9, hy - 2, 1, 1);
+      block('#fbbf24', 9, hy + 2, 1, 1);
+      block('#292524', 13, hy - 5 - jaw, 5, 2);
+      block('#451a03', 17, hy - 5 - jaw, 2, 1);
+      block('#292524', 13, hy + 3 + jaw, 5, 2);
+      block('#451a03', 17, hy + 3 + jaw, 2, 1);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'desert_spirit': {
+      const bob = Math.round(Math.sin(nowMs * 0.005 + enemy.id * 1.2) * 3);
+      const cy = Math.round(enemy.y + height / 2 + bob);
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 18, height / 26))),
+      );
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(facing * scale, scale);
+
+      // Orbiting purple flame motes.
+      for (let i = 0; i < 4; i += 1) {
+        const angle = nowMs * 0.004 + enemy.id + (i * Math.PI) / 2;
+        const mx = Math.round(Math.cos(angle) * 15);
+        const my = Math.round(Math.sin(angle) * 12 - 4);
+        block('#7c3aed', mx, my, 2, 3);
+        block('#a855f7', mx, my, 1, 2);
+        block('#f0abfc', mx, my, 1, 1);
+      }
+
+      // Ragged dark-violet cloak and hood.
+      block('#3b0764', -7, -16, 14, 8);
+      block('#581c87', -6, -15, 12, 6);
+      block('#6b21a8', -5, -14, 10, 3);
+      block('#2e1065', -5, -11, 10, 4);
+      block('#3b0764', -9, -9, 18, 13);
+      block('#581c87', -8, -8, 16, 11);
+      block('#6b21a8', -6, -6, 12, 7);
+      block('#7c3aed', -4, -5, 7, 3);
+      block('#3b0764', -12, -7, 4, 4);
+      block('#581c87', -11, -7, 3, 3);
+      block('#3b0764', 8, -7, 4, 4);
+      block('#581c87', 8, -7, 3, 3);
+
+      // Glowing magenta eyes inside the hood's void.
+      block('#f0abfc', -3, -10, 2, 2);
+      block('#f0abfc', 1, -10, 2, 2);
+      block('#fae8ff', -3, -10, 1, 1);
+      block('#fae8ff', 1, -10, 1, 1);
+      block('#c084fc', -1, -7, 2, 1);
+
+      // Tapering wispy phantom tail.
+      for (let i = 0; i < 4; i += 1) {
+        const wave = Math.round(
+          Math.sin(nowMs * 0.007 + enemy.id + i * 0.9) * 2,
+        );
+        const tw = 8 - i * 2;
+        block('#3b0764', -tw / 2 + wave, 3 + i * 3, tw, 3);
+        block('#581c87', -tw / 2 + 1 + wave, 3 + i * 3, tw - 2, 2);
+        block('#a855f7', wave, 3 + i * 3 + 1, 1, 1);
+      }
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'spiked_ice_slime': {
+      const bounce = Math.abs(Math.sin(nowMs * 0.006 + enemy.id * 1.3));
+      const lift = Math.round(bounce * 8);
+      const squish = Math.round((1 - bounce) * 2);
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 20, height / 18))),
+      );
+      const bodyW = 20 + squish * 2;
+      const bodyH = 13 - squish;
+      const bodyTop = -bodyH;
+
+      shadow(10);
+
+      ctx.save();
+      ctx.translate(cx, footY - lift);
+      ctx.scale(facing * scale, scale);
+
+      // Sharp white-cyan crystal spikes bristling out of the dome.
+      block('#e0f2fe', -1, bodyTop - 7, 2, 7);
+      block('#f8fafc', -1, bodyTop - 7, 1, 2);
+      block('#bae6fd', 1, bodyTop - 5, 1, 5);
+      block('#e0f2fe', -8 - squish, bodyTop - 4, 2, 5);
+      block('#f8fafc', -8 - squish, bodyTop - 4, 1, 1);
+      block('#e0f2fe', 7 - squish, bodyTop - 4, 2, 5);
+      block('#f8fafc', 7 - squish, bodyTop - 4, 1, 1);
+      block('#e0f2fe', -12 - squish, bodyTop + 2, 4, 2);
+      block('#f8fafc', -12 - squish, bodyTop + 2, 2, 1);
+      block('#e0f2fe', 9 - squish, bodyTop + 2, 4, 2);
+      block('#f8fafc', 11 - squish, bodyTop + 2, 2, 1);
+      block('#e0f2fe', -10 - squish, bodyTop + 7, 3, 2);
+      block('#e0f2fe', 8 - squish, bodyTop + 8, 3, 2);
+
+      // Translucent cyan-blue dome with a frosted rim.
+      block('#075985', -10 - squish, bodyTop, bodyW, bodyH);
+      block('#0284c7', -9 - squish, bodyTop + 1, bodyW - 2, bodyH - 2);
+      block('#38bdf8', -8 - squish, bodyTop + 2, bodyW - 4, bodyH - 3);
+      block('#7dd3fc', -6 - squish, bodyTop + 2, 5, 2);
+      block('#bae6fd', -4 - squish, bodyTop + 1, 3, 1);
+      block('#e0f2fe', -3 - squish, bodyTop + 2, 2, 1);
+      block('#0369a1', -9 - squish, bodyTop + bodyH - 3, bodyW - 2, 2);
+      block('#075985', -8 - squish, bodyTop + bodyH - 1, bodyW - 4, 1);
+
+      // Frozen core and icy dark eyes.
+      block('#075985', -3, bodyTop + 5, 5, 4);
+      block('#0284c7', -2, bodyTop + 5, 3, 3);
+      block('#0c4a6e', -5, bodyTop + 4, 2, 2);
+      block('#0c4a6e', 2, bodyTop + 4, 2, 2);
+      block('#e0f2fe', -4, bodyTop + 5, 1, 1);
+      block('#e0f2fe', 3, bodyTop + 5, 1, 1);
+      block('#0c4a6e', -2, bodyTop + 8, 4, 1);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'undead_viking': {
+      const walk = Math.sin(nowMs * 0.01 + enemy.id * 1.6);
+      const stride = Math.round(walk * 2);
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 18, height / 32))),
+      );
+
+      shadow(8);
+
+      ctx.save();
+      ctx.translate(cx, footY);
+      ctx.scale(facing * scale, scale);
+
+      // Striding bony legs.
+      block('#94a3b8', -4, -9, 3, 5);
+      block('#e2e8f0', -4 + stride, -4, 3, 3);
+      block('#cbd5e1', -5 + stride, -1, 4, 1);
+      block('#94a3b8', 1, -9, 3, 5);
+      block('#e2e8f0', 1 - stride, -4, 3, 3);
+      block('#cbd5e1', 1 - stride, -1, 4, 1);
+      block('#64748b', -4 + stride, -3, 1, 1);
+      block('#64748b', 3 - stride, -3, 1, 1);
+
+      // Bone pelvis and ragged frost-blue tunic.
+      block('#e2e8f0', -3, -11, 6, 2);
+      block('#0c4a6e', -5, -21, 10, 11);
+      block('#1e40af', -4, -20, 8, 9);
+      block('#3b82f6', -3, -19, 5, 2);
+      block('#60a5fa', -2, -19, 3, 1);
+      block('#172554', -4, -13, 8, 1);
+      block('#0c4a6e', -5, -12, 2, 3);
+      block('#0c4a6e', 3, -13, 2, 2);
+
+      // Bone arms; the forward hand hoists the battle axe.
+      block('#94a3b8', -7, -19, 2, 8);
+      block('#e2e8f0', -7, -15, 2, 4);
+      block('#cbd5e1', -7, -11, 2, 2);
+      block('#94a3b8', 5, -21, 2, 5);
+      block('#e2e8f0', 6, -27, 2, 7);
+      block('#cbd5e1', 6, -28, 2, 2);
+
+      // Iron battle axe with a wrapped haft.
+      block('#78350f', 9, -33, 1, 17);
+      block('#a16207', 9, -29, 1, 4);
+      block('#334155', 6, -34, 7, 4);
+      block('#64748b', 6, -34, 5, 2);
+      block('#94a3b8', 10, -35, 5, 5);
+      block('#cbd5e1', 12, -35, 3, 2);
+      block('#e2e8f0', 14, -34, 2, 3);
+      block('#475569', 6, -31, 9, 1);
+
+      // Skull with hollow sockets and a faint cyan glow.
+      block('#e2e8f0', -4, -29, 8, 7);
+      block('#f8fafc', -4, -29, 8, 2);
+      block('#cbd5e1', -3, -23, 6, 2);
+      block('#0f172a', -3, -27, 2, 2);
+      block('#0f172a', 1, -27, 2, 2);
+      block('#38bdf8', -3, -26, 1, 1);
+      block('#38bdf8', 2, -26, 1, 1);
+      block('#111827', -1, -25, 1, 1);
+      block('#94a3b8', -2, -22, 1, 1);
+      block('#94a3b8', 0, -22, 1, 1);
+      block('#94a3b8', 2, -22, 1, 1);
+
+      // Dark iron horned Viking helmet.
+      block('#f8fafc', -9, -35, 3, 2);
+      block('#f8fafc', -11, -38, 3, 3);
+      block('#f8fafc', -11, -41, 2, 3);
+      block('#e2e8f0', -10, -40, 1, 2);
+      block('#f8fafc', 7, -35, 3, 2);
+      block('#f8fafc', 9, -38, 3, 3);
+      block('#f8fafc', 10, -41, 2, 3);
+      block('#e2e8f0', 10, -40, 1, 2);
+      block('#334155', -5, -35, 10, 7);
+      block('#475569', -4, -34, 8, 5);
+      block('#94a3b8', -4, -34, 8, 2);
+      block('#cbd5e1', -3, -35, 4, 1);
+      block('#64748b', 0, -32, 1, 5);
+      block('#1e293b', -5, -30, 10, 1);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'ice_tortoise': {
+      const airborne = Math.abs(enemy.vy) > 40;
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 26, height / 22))),
+      );
+      const spin = nowMs * 0.02 * facing;
+
+      ctx.save();
+      if (airborne) {
+        // Frozen shell tumble: rotate the entire body around its center.
+        ctx.translate(cx, Math.round(enemy.y + height / 2));
+        ctx.rotate(spin);
+      } else {
+        shadow(11);
+        ctx.translate(cx, footY - 9);
+      }
+      ctx.scale(facing * scale, scale);
+
+      // Stout glacial-blue legs with frost claws.
+      block('#082f49', -10, 4, 5, 6);
+      block('#0369a1', -9, 4, 3, 5);
+      block('#e0f2fe', -10, 9, 2, 1);
+      block('#e0f2fe', -7, 9, 2, 1);
+      block('#082f49', 4, 4, 5, 6);
+      block('#0369a1', 5, 4, 3, 5);
+      block('#e0f2fe', 5, 9, 2, 1);
+      block('#e0f2fe', 8, 9, 2, 1);
+
+      // Bulky glacial-blue armored shell.
+      block('#082f49', -12, -7, 21, 13);
+      block('#0369a1', -11, -6, 19, 11);
+      block('#0ea5e9', -10, -5, 17, 8);
+      block('#38bdf8', -8, -4, 12, 4);
+      block('#7dd3fc', -6, -4, 6, 2);
+      block('#082f49', -4, -5, 1, 8);
+      block('#082f49', 2, -5, 1, 7);
+      block('#0369a1', -10, 1, 17, 1);
+
+      // Crystalline faceted shell ridges.
+      block('#e0f2fe', -9, -10, 3, 4);
+      block('#f8fafc', -9, -10, 2, 2);
+      block('#bae6fd', -7, -8, 1, 2);
+      block('#e0f2fe', -3, -12, 3, 6);
+      block('#f8fafc', -3, -12, 2, 2);
+      block('#bae6fd', -1, -9, 1, 3);
+      block('#e0f2fe', 3, -10, 3, 4);
+      block('#f8fafc', 3, -10, 2, 2);
+
+      // Beaked head with a frosty eye.
+      block('#082f49', 8, -3, 7, 7);
+      block('#0369a1', 9, -2, 5, 5);
+      block('#0ea5e9', 10, -3, 4, 3);
+      block('#bae6fd', 11, -3, 2, 1);
+      block('#082f49', 12, -1, 2, 1);
+      block('#e0f2fe', 14, 0, 1, 1);
+      block('#e0f2fe', 10, 3, 3, 1);
+
+      // Tail stub.
+      block('#082f49', -15, -2, 4, 4);
+      block('#0369a1', -14, -1, 2, 2);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'snatcher': {
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 22, height / 28))),
+      );
+      const snap = Math.sin(nowMs * 0.016 + enemy.id);
+      const jaw = Math.round((snap * 0.5 + 0.5) * 5);
+      const sway = Math.round(Math.sin(nowMs * 0.004 + enemy.id) * 2);
+      const upperBottom = -28 - jaw;
+      const lowerTop = -23 + jaw;
+
+      shadow(7);
+
+      ctx.save();
+      ctx.translate(cx, footY);
+      ctx.scale(facing * scale, scale);
+
+      // Sinuous dark-green vine stalk.
+      for (let i = 0; i < 5; i += 1) {
+        const vx =
+          Math.round(Math.sin(nowMs * 0.004 + enemy.id + i * 0.7) * 2) + sway;
+        const vy = -4 - i * 4;
+        block('#14532d', vx - 2, vy, 4, 5);
+        block('#15803d', vx - 1, vy, 2, 4);
+        block('#22c55e', vx, vy + 1, 1, 2);
+        block('#14532d', vx - 3, vy + 1, 1, 2);
+      }
+
+      // Thorny leaves flanking the stalk.
+      block('#15803d', -9, -9, 5, 3);
+      block('#22c55e', -8, -9, 3, 1);
+      block('#15803d', 4, -14, 5, 3);
+      block('#22c55e', 6, -14, 3, 1);
+      block('#14532d', -7, -19, 4, 2);
+      block('#22c55e', -6, -19, 2, 1);
+
+      // Head calyx beneath the jaws.
+      block('#14532d', -7, lowerTop + 5, 14, 5);
+      block('#15803d', -6, lowerTop + 5, 12, 4);
+      block('#22c55e', -4, lowerTop + 5, 7, 1);
+
+      // Crimson-lined dark emerald flytrap lobes.
+      block('#14532d', -10, upperBottom - 4, 20, 5);
+      block('#15803d', -9, upperBottom - 3, 18, 3);
+      block('#22c55e', -7, upperBottom - 4, 9, 1);
+      block('#dc2626', -8, upperBottom - 1, 16, 1);
+      block('#b91c1c', -7, upperBottom, 12, 1);
+      block('#14532d', -10, lowerTop, 20, 5);
+      block('#15803d', -9, lowerTop + 1, 18, 3);
+      block('#22c55e', -5, lowerTop + 3, 8, 1);
+      block('#dc2626', -8, lowerTop + 1, 16, 1);
+      block('#b91c1c', -7, lowerTop, 12, 1);
+
+      // Wet crimson maw with bone-white fangs when the jaws part.
+      if (lowerTop > upperBottom) {
+        block('#7f1d1d', -8, upperBottom, 16, lowerTop - upperBottom);
+        block('#991b1b', -7, upperBottom, 14, lowerTop - upperBottom);
+        for (let f = 0; f < 5; f += 1) {
+          block('#f8fafc', -7 + f * 3, upperBottom, 1, 2);
+          block('#e2e8f0', -6 + f * 3, lowerTop - 2, 1, 2);
+        }
+      }
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'moss_hornet': {
+      const bob = Math.round(Math.sin(nowMs * 0.011 + enemy.id * 1.3) * 2);
+      const cy = Math.round(enemy.y + height / 2 + bob);
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 20, height / 18))),
+      );
+      const flap = Math.sin(nowMs * 0.045 + enemy.id * 2.1);
+      const lift = Math.round(flap * 4);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(facing * scale, scale);
+
+      // Fast vibrating translucent mossy wings.
+      block('rgba(240, 253, 244, 0.5)', -8, -12 + lift, 9, 5);
+      block('rgba(220, 252, 231, 0.7)', -6, -11 + lift, 7, 3);
+      block('rgba(240, 253, 244, 0.35)', -5, -8 + lift, 5, 2);
+      block('rgba(240, 253, 244, 0.5)', 1, -12 - lift, 9, 5);
+      block('rgba(220, 252, 231, 0.7)', 1, -11 - lift, 7, 3);
+      block('rgba(240, 253, 244, 0.35)', 2, -8 - lift, 5, 2);
+
+      // Gleaming gold tail stinger.
+      block('#a16207', -15, -1, 3, 3);
+      block('#eab308', -14, -1, 3, 2);
+      block('#fde047', -17, 0, 3, 2);
+      block('#fef9c3', -19, 0, 2, 1);
+
+      // Mossy dark-emerald abdomen with gold warning stripes.
+      block('#052e16', -12, -5, 13, 10);
+      block('#166534', -11, -4, 11, 8);
+      block('#15803d', -10, -3, 8, 5);
+      block('#eab308', -9, -4, 2, 8);
+      block('#eab308', -4, -4, 2, 8);
+      block('#eab308', 1, -3, 2, 6);
+      block('#a16207', -9, 2, 2, 2);
+      block('#a16207', -4, 2, 2, 2);
+      block('#052e16', -7, -4, 1, 8);
+      block('#052e16', -2, -4, 1, 8);
+
+      // Fuzzy thorax and head.
+      block('#14532d', 0, -4, 6, 7);
+      block('#22c55e', 1, -3, 4, 3);
+      block('#052e16', 5, -5, 6, 7);
+      block('#166534', 6, -4, 4, 5);
+      block('#fde047', 8, -3, 2, 3);
+      block('#fef9c3', 8, -3, 1, 1);
+      block('#052e16', 9, -8, 1, 3);
+      block('#052e16', 11, -7, 1, 2);
+      block('#a16207', 10, 2, 1, 2);
+
+      // Barbed legs tucked under the body.
+      block('#052e16', -8, 3, 3, 2);
+      block('#052e16', -3, 4, 3, 2);
+      block('#052e16', 3, 3, 3, 2);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'giant_tortoise': {
+      const airborne = Math.abs(enemy.vy) > 40;
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 28, height / 24))),
+      );
+      const spin = nowMs * 0.045 * facing;
+
+      ctx.save();
+      if (airborne) {
+        // Rolling shell attack: aggressive fast tumble around the body center.
+        ctx.translate(cx, Math.round(enemy.y + height / 2));
+        ctx.rotate(spin);
+      } else {
+        shadow(12);
+        ctx.translate(cx, footY - 11);
+      }
+      ctx.scale(facing * scale, scale);
+
+      // Massive mossy brown legs.
+      block('#451a03', -12, 4, 6, 7);
+      block('#78350f', -11, 4, 4, 6);
+      block('#15803d', -11, 4, 3, 2);
+      block('#a16207', -12, 10, 2, 1);
+      block('#a16207', -9, 10, 2, 1);
+      block('#451a03', 4, 4, 6, 7);
+      block('#78350f', 5, 4, 4, 6);
+      block('#15803d', 6, 4, 3, 2);
+      block('#a16207', 5, 10, 2, 1);
+      block('#a16207', 8, 10, 2, 1);
+
+      // Towering moss-and-brown armored shell.
+      block('#451a03', -13, -8, 23, 15);
+      block('#78350f', -12, -7, 21, 13);
+      block('#a16207', -11, -6, 19, 10);
+      block('#15803d', -9, -7, 15, 6);
+      block('#166534', -6, -8, 10, 4);
+      block('#22c55e', -5, -7, 6, 2);
+      block('#451a03', -4, -6, 1, 10);
+      block('#451a03', 3, -6, 1, 9);
+      block('#78350f', -11, 1, 19, 1);
+
+      // Spiky ridge plates.
+      block('#451a03', -12, -12, 3, 5);
+      block('#a16207', -12, -12, 2, 3);
+      block('#d97706', -12, -12, 1, 1);
+      block('#451a03', -7, -15, 3, 7);
+      block('#a16207', -7, -15, 2, 4);
+      block('#d97706', -7, -15, 1, 1);
+      block('#451a03', -1, -17, 3, 9);
+      block('#a16207', -1, -17, 2, 5);
+      block('#d97706', -1, -17, 1, 1);
+      block('#451a03', 5, -14, 3, 6);
+      block('#a16207', 5, -14, 2, 4);
+      block('#d97706', 5, -14, 1, 1);
+
+      // Mossy beaked head.
+      block('#451a03', 8, -3, 9, 8);
+      block('#78350f', 9, -2, 7, 7);
+      block('#15803d', 10, -3, 5, 3);
+      block('#166534', 10, -3, 3, 2);
+      block('#fbbf24', 13, -1, 2, 2);
+      block('#1c1917', 15, 0, 2, 1);
+      block('#a16207', 14, 3, 3, 1);
+
+      // Heavy spiked tail.
+      block('#451a03', -17, -1, 5, 5);
+      block('#78350f', -16, 0, 3, 3);
+      block('#a16207', -19, 0, 2, 2);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'world_feeder': {
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 30, height / 18))),
+      );
+      const phase = nowMs * 0.008 + enemy.id;
+      const cy = Math.round(enemy.y + height / 2);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(facing * scale, scale);
+
+      // Long undulating corruption segments, tail first.
+      for (let i = 5; i >= 0; i -= 1) {
+        const sx = 12 - i * 7;
+        const sy = Math.round(Math.sin(phase - i * 0.7) * 2);
+        const r = i === 0 ? 5 : i >= 4 ? 2 : 3;
+        block('#2e1065', sx - r - 1, sy - r - 1, r * 2 + 2, r * 2 + 2);
+        block('#3b0764', sx - r, sy - r, r * 2, r * 2);
+        block('#581c87', sx - r + 1, sy - r + 1, r * 2 - 2, r * 2 - 2);
+        block('#6b21a8', sx - 1, sy - r + 1, 2, 1);
+        // Glowing chartreuse cursed-flame eye on every segment.
+        block('#84cc16', sx - 1, sy, 2, 1);
+        block('#bef264', sx, sy, 1, 1);
+        block('#84cc16', sx, sy - r - 2, 1, 2);
+      }
+
+      // Mawed head with a burning eye pair.
+      const hy = Math.round(Math.sin(phase) * 2);
+      block('#2e1065', 9, hy - 6, 10, 12);
+      block('#3b0764', 10, hy - 5, 8, 10);
+      block('#581c87', 11, hy - 4, 6, 8);
+      block('#6b21a8', 12, hy - 3, 4, 4);
+      block('#84cc16', 13, hy - 3, 2, 2);
+      block('#84cc16', 13, hy + 2, 2, 2);
+      block('#bef264', 13, hy - 3, 1, 1);
+      block('#bef264', 13, hy + 2, 1, 1);
+      block('#2e1065', 18, hy - 3, 3, 2);
+      block('#2e1065', 18, hy + 2, 3, 2);
+      block('#84cc16', 20, hy - 3, 1, 1);
+      block('#84cc16', 20, hy + 2, 1, 1);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'cursed_hammer': {
+      const bob = Math.round(Math.sin(nowMs * 0.006 + enemy.id * 1.2) * 2);
+      const cy = Math.round(enemy.y + height / 2 + bob);
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 20, height / 24))),
+      );
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Eerie purple-green cursed aura sparks orbiting the weapon.
+      for (let i = 0; i < 6; i += 1) {
+        const angle = nowMs * 0.005 + enemy.id + (i * Math.PI) / 3;
+        const auraX = Math.round(Math.cos(angle) * 16);
+        const auraY = Math.round(Math.sin(angle) * 14);
+        if (i % 2 === 0) {
+          block('#84cc16', auraX, auraY, 2, 2);
+          block('#bef264', auraX, auraY, 1, 1);
+        } else {
+          block('#a855f7', auraX, auraY, 2, 2);
+          block('#f0abfc', auraX, auraY, 1, 1);
+        }
+      }
+
+      // Iconic slow enchanted spin.
+      ctx.rotate(nowMs * 0.012 * facing);
+      ctx.scale(scale, scale);
+
+      // Gold-banded dark haft.
+      block('#1c1917', -1, -13, 3, 26);
+      block('#78350f', 0, -13, 1, 26);
+      block('#a16207', 0, 1, 1, 4);
+      block('#eab308', -1, 9, 3, 2);
+
+      // Massive dark-violet warhammer head with radiant gold caps.
+      block('#2e1065', -10, -17, 20, 8);
+      block('#581c87', -9, -16, 18, 6);
+      block('#6b21a8', -8, -16, 14, 4);
+      block('#a855f7', -7, -16, 7, 1);
+      block('#eab308', -10, -17, 2, 8);
+      block('#eab308', 8, -17, 2, 8);
+      block('#facc15', -10, -16, 1, 2);
+      block('#facc15', 9, -16, 1, 2);
+      block('#2e1065', -10, -9, 20, 1);
+      block('#f0abfc', -1, -14, 2, 2);
+      block('#fde047', 0, -14, 1, 1);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'dark_caster': {
+      const lift = Math.round(Math.sin(nowMs * 0.005 + enemy.id * 1.3));
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 18, height / 30))),
+      );
+      const glow = 0.5 + 0.5 * Math.sin(nowMs * 0.02 + enemy.id * 2.4);
+
+      shadow(7);
+
+      ctx.save();
+      ctx.translate(cx, footY - lift);
+      ctx.scale(facing * scale, scale);
+
+      // Flowing indigo dungeon robe with a ragged hem.
+      block('#172554', -8, -23, 16, 21);
+      block('#1e3a8a', -7, -22, 14, 19);
+      block('#1e40af', -5, -20, 9, 8);
+      block('#3b82f6', -4, -19, 4, 2);
+      block('#172554', -8, -3, 4, 2);
+      block('#172554', -1, -2, 3, 2);
+      block('#172554', 4, -3, 4, 2);
+      block('#172554', -7, -9, 14, 1);
+      block('#0f172a', -3, -16, 6, 9);
+
+      // Skeletal arms; the raised hand grips the staff.
+      block('#1e3a8a', -9, -18, 2, 8);
+      block('#cbd5e1', -9, -13, 2, 3);
+      block('#e2e8f0', -9, -10, 2, 1);
+      block('#1e3a8a', 7, -20, 2, 6);
+      block('#cbd5e1', 8, -26, 2, 7);
+      block('#e2e8f0', 8, -27, 2, 1);
+
+      // Deep indigo hood.
+      block('#172554', -7, -32, 14, 11);
+      block('#1e3a8a', -6, -31, 12, 9);
+      block('#3b82f6', -4, -31, 8, 2);
+      block('#1e40af', -6, -29, 12, 1);
+      block('#0f172a', -5, -28, 10, 7);
+
+      // Skull face with glowing cyan eyes.
+      block('#cbd5e1', -4, -27, 8, 5);
+      block('#94a3b8', -3, -23, 6, 2);
+      block('#38bdf8', -3, -25, 2, 2);
+      block('#38bdf8', 1, -25, 2, 2);
+      block('#bae6fd', -3, -25, 1, 1);
+      block('#bae6fd', 1, -25, 1, 1);
+      block('#172554', -1, -22, 2, 1);
+      block('#1e3a8a', -6, -26, 1, 4);
+      block('#1e3a8a', 5, -26, 1, 4);
+
+      // Gnarled staff topped with a glowing blue water-bolt orb.
+      block('#78350f', 10, -31, 2, 30);
+      block('#a16207', 10, -28, 1, 24);
+      block('#cbd5e1', 9, -28, 2, 1);
+      block('#0ea5e9', 7, -37, 8, 7);
+      block('#38bdf8', 8, -38, 6, 8);
+      block('#7dd3fc', 9, -37, 4, 5);
+      block('#bae6fd', 10, -36, 2, 3);
+      block('#e0f2fe', 10, -36, 2, 2);
+      if (glow > 0.4) {
+        block('#e0f2fe', 8, -40, 2, 2);
+        block('#38bdf8', 14, -35, 2, 1);
+        block('#38bdf8', 6, -34, 1, 2);
       }
 
       ctx.restore();

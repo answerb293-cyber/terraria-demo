@@ -584,6 +584,6 @@ describe('v2.7.0 hard-edge 2x2 / 4x4 pixel dust renderer', () => {
 
 describe('v2.7.0 package version', () => {
   it('reports a version at or above 2.7.0', () => {
-    expect(readPackageManifest().version).toMatch(/^2\.[7-9]\d*\.\d+$/);
+    expect(readPackageManifest().version).toMatch(/^2\.(?:[7-9]|\d{2,})\.\d+$/);
   });
 });

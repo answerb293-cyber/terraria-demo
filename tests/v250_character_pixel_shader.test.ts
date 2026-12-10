@@ -575,6 +575,6 @@ describe('v2.5.0 soft environmental character tint', () => {
 
 describe('v2.5.0 package version', () => {
   it('reports a version at or above 2.5.0', () => {
-    expect(readPackageManifest().version).toMatch(/^2\.[5-9]\d*\.\d+$/);
+    expect(readPackageManifest().version).toMatch(/^2\.(?:[5-9]|\d{2,})\.\d+$/);
   });
 });

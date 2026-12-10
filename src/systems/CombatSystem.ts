@@ -219,6 +219,19 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   spiked_jungle_slime: biomeEnemyStats('spiked_jungle_slime'),
   corruptor: biomeEnemyStats('corruptor'),
   clinger: biomeEnemyStats('clinger'),
+  // v2.10.0 expanded biome mob roster (AI and loot live in BiomeMobsSystem).
+  antlion_swarmer: biomeEnemyStats('antlion_swarmer'),
+  tomb_crawler: biomeEnemyStats('tomb_crawler'),
+  desert_spirit: biomeEnemyStats('desert_spirit'),
+  spiked_ice_slime: biomeEnemyStats('spiked_ice_slime'),
+  undead_viking: biomeEnemyStats('undead_viking'),
+  ice_tortoise: biomeEnemyStats('ice_tortoise'),
+  snatcher: biomeEnemyStats('snatcher'),
+  moss_hornet: biomeEnemyStats('moss_hornet'),
+  giant_tortoise: biomeEnemyStats('giant_tortoise'),
+  world_feeder: biomeEnemyStats('world_feeder'),
+  cursed_hammer: biomeEnemyStats('cursed_hammer'),
+  dark_caster: biomeEnemyStats('dark_caster'),
 };
 
 export const ENEMY_COINS: Record<EnemyKind, number> = {
@@ -260,6 +273,19 @@ export const ENEMY_COINS: Record<EnemyKind, number> = {
   spiked_jungle_slime: 0,
   corruptor: 0,
   clinger: 0,
+  // v2.10.0 biome mobs award their randomised coin range through dropBiomeMobLoot.
+  antlion_swarmer: 0,
+  tomb_crawler: 0,
+  desert_spirit: 0,
+  spiked_ice_slime: 0,
+  undead_viking: 0,
+  ice_tortoise: 0,
+  snatcher: 0,
+  moss_hornet: 0,
+  giant_tortoise: 0,
+  world_feeder: 0,
+  cursed_hammer: 0,
+  dark_caster: 0,
 };
 
 /** Celestial guard fragments, with a healing potion as the consolation drop. */
@@ -659,7 +685,12 @@ type FlyingEnemyKind =
   | 'ice_elemental'
   | 'jungle_bat'
   | 'corruptor'
-  | 'clinger';
+  | 'clinger'
+  | 'antlion_swarmer'
+  | 'desert_spirit'
+  | 'snatcher'
+  | 'moss_hornet'
+  | 'cursed_hammer';
 
 function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
   switch (kind) {
@@ -675,6 +706,11 @@ function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
     case 'jungle_bat':
     case 'corruptor':
     case 'clinger':
+    case 'antlion_swarmer':
+    case 'desert_spirit':
+    case 'snatcher':
+    case 'moss_hornet':
+    case 'cursed_hammer':
       return true;
     default:
       return false;

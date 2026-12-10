@@ -500,7 +500,20 @@ export type EnemyKind =
   | 'jungle_bat'
   | 'spiked_jungle_slime'
   | 'corruptor'
-  | 'clinger';
+  | 'clinger'
+  // v2.10.0 expanded biome mob roster
+  | 'antlion_swarmer'
+  | 'tomb_crawler'
+  | 'desert_spirit'
+  | 'spiked_ice_slime'
+  | 'undead_viking'
+  | 'ice_tortoise'
+  | 'snatcher'
+  | 'moss_hornet'
+  | 'giant_tortoise'
+  | 'world_feeder'
+  | 'cursed_hammer'
+  | 'dark_caster';
 
 export interface EnemyEntity {
   id: number;

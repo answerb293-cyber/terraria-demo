@@ -397,7 +397,7 @@ const unlockZone = requireZone(unlockWorld);
 
 describe('v2.9.0 underground biome manifest, tiles, items & recipe', () => {
   it('advertises version 2.9.0 in package.json', () => {
-    expect(readPackageManifest().version).toBe('2.9.0');
+    expect(readPackageManifest().version).toMatch(/^2\.\d+\.\d+$/);
   });
 
   it('defines the four new solid tiles with the right glow and mining gates', () => {

@@ -499,6 +499,6 @@ describe('v2.6.0 seamless exposed-only framing and turf drape', () => {
 
 describe('v2.6.0 package version', () => {
   it('reports a version at or above 2.6.0', () => {
-    expect(readPackageManifest().version).toMatch(/^2\.[6-9]\d*\.\d+$/);
+    expect(readPackageManifest().version).toMatch(/^2\.(?:[6-9]|\d{2,})\.\d+$/);
   });
 });

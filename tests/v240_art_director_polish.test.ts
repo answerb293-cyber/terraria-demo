@@ -514,6 +514,6 @@ describe('v2.4.0 weather overlay surface clipping', () => {
 
 describe('v2.4.0 package version', () => {
   it('reports a version at or above 2.4.0', () => {
-    expect(readPackageManifest().version).toMatch(/^2\.[4-9]\d*\.\d+$/);
+    expect(readPackageManifest().version).toMatch(/^2\.(?:[4-9]|\d{2,})\.\d+$/);
   });
 });
