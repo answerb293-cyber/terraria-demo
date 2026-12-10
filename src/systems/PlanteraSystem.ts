@@ -338,13 +338,19 @@ export function damagePlantera(
     spawnReward(state, p.x - 24, p.y, 'seedler', 1, callbacks);
     spawnReward(state, p.x + 22, p.y - 6, 'spore_sac', 1, callbacks);
     spawnReward(state, p.x, p.y + 16, 'healing_potion', 5, callbacks);
+    // 100% guaranteed key drop: gates the jungle temple door and the Golem altar.
+    spawnReward(state, p.x + 40, p.y + 10, 'temple_key', 1, callbacks);
 
     callbacks?.onSpawnParticle?.(p.x, p.y, '#ec4899', 48);
     callbacks?.onSpawnParticle?.(p.x, p.y, '#4ade80', 40);
     callbacks?.onSpawnParticle?.(p.x, p.y, '#fde047', 28);
+    callbacks?.onFloatingText?.(p.x, p.y - p.radius - 18, '🔑 获得神庙钥匙！', '#fbbf24');
     callbacks?.onVictory?.();
     callbacks?.onScreenShake?.(1.0, 12);
     callbacks?.onStatusMessage?.('击败世纪之花！获得种子弯刀与孢子囊！');
+    callbacks?.onStatusMessage?.(
+      '🔑 世纪之花掉落了【神庙钥匙】！可以开启丛林神庙大门挑战石巨人了！',
+    );
   }
 
   return true;

@@ -19,6 +19,7 @@ import {
 import { generateUndergroundFeatures } from './UndergroundGen';
 import { generateUndergroundBiomes } from './UndergroundBiomesGen';
 import { generateUndergroundTraps } from './TrapGen';
+import { generateWorldLandmarks } from './LandmarksGen';
 import {
   EAST_OCEAN_START_X,
   OCEAN_WIDTH,
@@ -32,6 +33,7 @@ export {
   WEST_OCEAN_END_X,
   generateOceanBiomes,
   generateUndergroundTraps,
+  generateWorldLandmarks,
 };
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
@@ -1465,6 +1467,11 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   // chest pass. They use their own exclusive PRNG, so all existing layouts stay
   // byte-for-byte deterministic.
   generateUndergroundTraps(world, actualSeed);
+
+  // v2.17.0 Underground landmarks: the Lihzahrd Temple and the Aether shimmer
+  // lake use their own deterministic PRNG and protect every pre-existing ocean,
+  // water, chest, hive and dungeon tile.
+  generateWorldLandmarks(world, actualSeed);
 
   // Floating sky islands are written last, far above the surface, so they never
   // disturb the established ground, tree, pool, dungeon or chest layout.

@@ -50,7 +50,9 @@ export type BiomeMobKind =
   | 'pixie'
   | 'unicorn'
   | 'gastropod'
-  | 'chaos_elemental';
+  | 'chaos_elemental'
+  | 'lihzahrd'
+  | 'flying_snake';
 
 export interface BiomeMobStatDef {
   readonly name: string;
@@ -398,6 +400,25 @@ export const BIOME_MOB_STATS: Record<BiomeMobKind, BiomeMobStatDef> = {
     coins: [30, 50],
     flying: false,
   },
+  // v2.17.0 Jungle Temple guards (post-Wall of Flesh high-threat curve).
+  lihzahrd: {
+    name: '丛林蜥蜴',
+    width: 18,
+    height: 26,
+    hp: 320,
+    damage: 52,
+    coins: [35, 55],
+    flying: false,
+  },
+  flying_snake: {
+    name: '神庙飞蛇',
+    width: 22,
+    height: 14,
+    hp: 230,
+    damage: 46,
+    coins: [28, 44],
+    flying: true,
+  },
 };
 
 const ICE_BAT_SPEED = 108;
@@ -486,6 +507,21 @@ const GASTROPOD_BOLT_DAMAGE = 34;
 const CHAOS_ELEMENTAL_SPEED = 108;
 const CHAOS_ELEMENTAL_TELEPORT_INTERVAL = 3.5;
 const RAINBOW_HOOF_COLORS = ['#f472b6', '#facc15', '#22d3ee', '#a855f7'] as const;
+
+// v2.17.0 Jungle Temple guard movement tuning.
+const LIHZAHRD_SPEED = 78;
+const LIHZAHRD_ENRAGED_SPEED = 156;
+const LIHZAHRD_JUMP_VY = -305;
+const LIHZAHRD_ENRAGED_JUMP_VY = -335;
+const LIHZAHRD_ENRAGED_HOP_INTERVAL = 0.55;
+const LIHZAHRD_SPARK_INTERVAL = 0.1;
+const FLYING_SNAKE_SPEED = 136;
+const FLYING_SNAKE_WAVE_FREQUENCY = 4.8;
+const FLYING_SNAKE_WAVE_AMPLITUDE = 32;
+const FLYING_SNAKE_VERTICAL_SPEED = 190;
+const FLYING_SNAKE_DIVE_INTERVAL = 2.9;
+const FLYING_SNAKE_DIVE_DURATION = 0.55;
+const FLYING_SNAKE_DIVE_SPEED = 268;
 
 /** Per-enemy timers that cannot live on the shared EnemyEntity contract. */
 const mobFireCooldowns = new WeakMap<EnemyEntity, number>();
@@ -1518,6 +1554,104 @@ function updateChaosElementalAI(
   }
 }
 
+/**
+ * v2.17.0 Jungle Temple guards.
+ *
+ * Lihzahrd: upright bipedal pursuit that vaults low obstacles. Below half HP it
+ * drops onto all fours and charges at double speed, hopping far more often and
+ * kicking up amber sparks beneath its body.
+ * Flying snake: wave-gliding serpent that weaves toward the player at head
+ * height before folding into a violent straight-line dive.
+ */
+function updateLihzahrdAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  const dirX: 1 | -1 = playerPos.x < position.x ? -1 : 1;
+  const enraged = enemy.maxHp > 0 && enemy.hp / enemy.maxHp < 0.5;
+  const speed = enraged ? LIHZAHRD_ENRAGED_SPEED : LIHZAHRD_SPEED;
+
+  enemy.aiTimer += dt;
+  enemy.vx = dirX * speed;
+  enemy.facing = dirX;
+  enemy.vy = Math.min(MAX_FALL_SPEED, enemy.vy + GRAVITY * dt);
+
+  const beforeX = enemy.x;
+  moveWithCollision(state.world, enemy, dt);
+  if (enemy.onGround) {
+    // Both stances vault low walls; the enraged quadruped jumps constantly.
+    const blocked = Math.abs(enemy.x - beforeX) < 0.01;
+    if (
+      blocked ||
+      (enraged && enemy.aiTimer >= LIHZAHRD_ENRAGED_HOP_INTERVAL)
+    ) {
+      enemy.vy = enraged ? LIHZAHRD_ENRAGED_JUMP_VY : LIHZAHRD_JUMP_VY;
+      enemy.onGround = false;
+      enemy.aiTimer = 0;
+    }
+  }
+
+  if (enraged && consumeMobCooldown(enemy, dt, LIHZAHRD_SPARK_INTERVAL)) {
+    // Amber sparks kicked up from beneath the charging body.
+    callbacks?.onSpawnParticle?.(
+      position.x + randomRange(-9, 9),
+      enemy.y + enemy.height - 1,
+      '#f59e0b',
+      2,
+    );
+    callbacks?.onSpawnParticle?.(
+      position.x + randomRange(-6, 6),
+      enemy.y + enemy.height - 2,
+      '#fde047',
+      1,
+    );
+  }
+}
+
+function updateFlyingSnakeAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  enemy.aiTimer += dt;
+
+  const cycle = FLYING_SNAKE_DIVE_INTERVAL + FLYING_SNAKE_DIVE_DURATION;
+  const phase = enemy.aiTimer % cycle;
+  if (phase >= FLYING_SNAKE_DIVE_INTERVAL) {
+    // Violent dive: snap straight at the player at burst speed.
+    const dx = playerPos.x - position.x;
+    const dy = playerPos.y - position.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > 1e-6) {
+      enemy.vx = (dx / distance) * FLYING_SNAKE_DIVE_SPEED;
+      enemy.vy = (dy / distance) * FLYING_SNAKE_DIVE_SPEED;
+    }
+  } else {
+    // Serpentine wave glide at head height.
+    const dirX: 1 | -1 = playerPos.x < position.x ? -1 : 1;
+    const wave = Math.sin(enemy.aiTimer * FLYING_SNAKE_WAVE_FREQUENCY);
+    const targetY =
+      playerPos.y - 46 + wave * FLYING_SNAKE_WAVE_AMPLITUDE;
+    const vertical = Math.max(
+      -FLYING_SNAKE_VERTICAL_SPEED,
+      Math.min(FLYING_SNAKE_VERTICAL_SPEED, (targetY - position.y) * 2.4),
+    );
+    enemy.vx = dirX * FLYING_SNAKE_SPEED;
+    enemy.vy = vertical;
+  }
+
+  if (Math.abs(enemy.vx) > 0.01) {
+    enemy.facing = enemy.vx < 0 ? -1 : 1;
+  }
+  moveFlyingBody(state, enemy, dt);
+}
+
 export function isBiomeMobKind(kind: EnemyKind): kind is BiomeMobKind {
   switch (kind) {
     case 'ice_bat':
@@ -1557,6 +1691,8 @@ export function isBiomeMobKind(kind: EnemyKind): kind is BiomeMobKind {
     case 'unicorn':
     case 'gastropod':
     case 'chaos_elemental':
+    case 'lihzahrd':
+    case 'flying_snake':
       return true;
     default:
       return false;
@@ -1606,6 +1742,11 @@ export function pickBiomeMobForLocation(
         : roll < 0.85
           ? 'sea_snail'
           : 'pink_jellyfish';
+  }
+
+  if (biome === 'jungle_temple') {
+    // Temple guards: bulky lihzahrd bruisers backed by aerial flying snakes.
+    return roll < 0.6 ? 'lihzahrd' : 'flying_snake';
   }
 
   if (biome === 'underground_hallow') {
@@ -1886,6 +2027,12 @@ export function updateBiomeMobAI(
       return true;
     case 'chaos_elemental':
       updateChaosElementalAI(state, enemy, dt, callbacks);
+      return true;
+    case 'lihzahrd':
+      updateLihzahrdAI(state, enemy, dt, callbacks);
+      return true;
+    case 'flying_snake':
+      updateFlyingSnakeAI(state, enemy, dt);
       return true;
   }
 }
@@ -2285,6 +2432,41 @@ export function dropBiomeMobLoot(
           randomInt(1, 2),
           callbacks,
         );
+      }
+      break;
+    case 'lihzahrd':
+      if (Math.random() < 0.45) {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          'lihzahrd_power_cell',
+          1,
+          callbacks,
+        );
+      }
+      spawnBiomeDrop(
+        state,
+        center.x,
+        center.y,
+        'lihzahrd_brick',
+        randomInt(2, 4),
+        callbacks,
+      );
+      break;
+    case 'flying_snake':
+      if (Math.random() < 0.35) {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          'lihzahrd_power_cell',
+          1,
+          callbacks,
+        );
+      }
+      if (Math.random() < 0.5) {
+        spawnBiomeDrop(state, center.x, center.y, 'healing_potion', 1, callbacks);
       }
       break;
   }

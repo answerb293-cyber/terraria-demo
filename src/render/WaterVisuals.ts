@@ -117,6 +117,16 @@ const WATER_PALETTES: Record<BiomeId, BiomeWaterPalette> = {
     deep: [88, 28, 135],
     foam: [250, 232, 255],
   },
+  jungle_temple: {
+    shallow: [180, 118, 42],
+    deep: [78, 42, 14],
+    foam: [254, 240, 138],
+  },
+  aether: {
+    shallow: [217, 70, 239],
+    deep: [67, 20, 120],
+    foam: [240, 249, 255],
+  },
 };
 
 const PLAYER_LIGHT_RADIUS = 7.5;
@@ -140,6 +150,8 @@ const BIOME_INDEX: Record<BiomeId, number> = {
   ocean: 11,
   hallow: 12,
   underground_hallow: 13,
+  jungle_temple: 14,
+  aether: 15,
 };
 
 interface CachedWaterAppearance extends WaterColorAppearance {

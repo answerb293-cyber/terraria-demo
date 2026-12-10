@@ -2355,6 +2355,200 @@ export function drawBiomeMob(
       return true;
     }
 
+    case 'lihzahrd': {
+      const enraged = enemy.maxHp > 0 && enemy.hp / enemy.maxHp < 0.5;
+      const walk = Math.sin(nowMs * (enraged ? 0.021 : 0.011) + enemy.id * 1.5);
+      const stride = Math.round(walk * (enraged ? 3 : 2));
+      const tailWave = Math.round(Math.sin(nowMs * 0.012 + enemy.id * 1.2) * 2);
+      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.02 + enemy.id * 2.2);
+      const crouch = enraged ? 2 : 0;
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 18, height / 26))),
+      );
+
+      shadow(9);
+
+      ctx.save();
+      ctx.translate(cx, footY);
+      ctx.scale(facing * scale, scale);
+
+      // Swaying bronze tail with a gold Maya tip.
+      block('#1c0f05', -12, -10 + crouch + tailWave, 6, 4);
+      block('#78350f', -11, -9 + crouch + tailWave, 5, 3);
+      block('#b45309', -9, -9 + crouch + tailWave, 3, 2);
+      block('#1c0f05', -15, -8 + crouch - tailWave, 4, 3);
+      block('#a16207', -14, -7 + crouch - tailWave, 3, 2);
+      block('#facc15', -14, -7 + crouch - tailWave, 1, 1);
+      block('#fde047', -16, -7 + crouch - tailWave, 1, 1);
+
+      // Digitigrade legs; the enraged stance plants the feet wider.
+      block('#1c0f05', -6, -11 + crouch, 4, 7);
+      block('#78350f', -5, -10 + crouch, 3, 5);
+      block('#1c0f05', -7 + stride, -4 + crouch, 6, 3);
+      block('#b45309', -6 + stride, -4 + crouch, 4, 2);
+      block('#facc15', -7 + stride, -2 + crouch, 2, 2);
+      block('#1c0f05', 2, -11 + crouch, 4, 7);
+      block('#78350f', 3, -10 + crouch, 3, 5);
+      block('#1c0f05', 1 - stride, -4 + crouch, 6, 3);
+      block('#b45309', 2 - stride, -4 + crouch, 4, 2);
+      block('#facc15', 3 - stride, -2 + crouch, 2, 2);
+
+      // Broad copper-red scaled torso with a paler underbelly.
+      block('#1c0f05', -7, -22 + crouch, 14, 12);
+      block('#78350f', -6, -21 + crouch, 12, 10);
+      block('#b45309', -5, -20 + crouch, 10, 7);
+      block('#d97706', -4, -19 + crouch, 7, 3);
+      block('#7c2d12', -6, -13 + crouch, 12, 3);
+      block('#9a3412', -5, -12 + crouch, 9, 2);
+      block('#1c0f05', -5, -17 + crouch, 1, 5);
+      block('#1c0f05', 1, -16 + crouch, 1, 4);
+
+      // Golden Maya crest running down the spine.
+      block('#a16207', -6, -23 + crouch, 3, 2);
+      block('#facc15', -5, -23 + crouch, 2, 1);
+      block('#a16207', -8, -21 + crouch, 3, 2);
+      block('#facc15', -7, -21 + crouch, 2, 1);
+      block('#a16207', -8, -18 + crouch, 3, 2);
+      block('#facc15', -7, -18 + crouch, 2, 1);
+      block('#a16207', -7, -15 + crouch, 2, 2);
+      block('#fde047', -7, -15 + crouch, 1, 1);
+
+      // Arms: raised claws when upright, forelimbs planted when charging.
+      if (enraged) {
+        block('#1c0f05', 3, -17 + crouch, 5, 4);
+        block('#78350f', 4, -16 + crouch, 4, 3);
+        block('#b45309', 6, -14 + crouch, 3, 4);
+        block('#facc15', 8, -11 + crouch, 2, 2);
+        block('#fde047', 7, -10 + crouch, 1, 1);
+        block('#1c0f05', -8, -16 + crouch, 4, 5);
+        block('#78350f', -7, -15 + crouch, 3, 4);
+        block('#facc15', -9, -12 + crouch, 2, 2);
+      } else {
+        block('#1c0f05', -9, -20 + crouch, 4, 8);
+        block('#78350f', -8, -19 + crouch, 3, 6);
+        block('#b45309', -8, -14 + crouch, 3, 2);
+        block('#facc15', -9, -12 + crouch, 2, 2);
+        block('#1c0f05', 4, -19 + crouch, 4, 7);
+        block('#78350f', 5, -18 + crouch, 3, 5);
+        block('#facc15', 6, -13 + crouch, 2, 2);
+      }
+
+      // Long reptilian head with a heavy snout and fangs.
+      block('#1c0f05', -4, -29 + crouch, 10, 8);
+      block('#78350f', -3, -28 + crouch, 8, 6);
+      block('#b45309', -2, -28 + crouch, 6, 4);
+      block('#d97706', 1, -27 + crouch, 4, 2);
+      block('#1c0f05', 4, -26 + crouch, 5, 4);
+      block('#78350f', 5, -25 + crouch, 4, 3);
+      block('#7c2d12', 4, -22 + crouch, 6, 2);
+      block('#f8fafc', 6, -22 + crouch, 1, 1);
+      block('#f8fafc', 9, -22 + crouch, 1, 1);
+      block('#facc15', 11, -24 + crouch, 1, 1);
+
+      // Blazing yellow eyes under a dark brow ridge.
+      block('#1c0f05', -3, -27 + crouch, 3, 3);
+      block('#1c0f05', 1, -27 + crouch, 3, 3);
+      block('#facc15', -2, -26 + crouch, 2, 2);
+      block('#facc15', 2, -26 + crouch, 2, 2);
+      block('#fef08a', -2, -26 + crouch, 1, 1);
+      block('#fef08a', 2, -26 + crouch, 1, 1);
+      block('#fde047', -1, -24 + crouch, 1, 1);
+
+      // Amber sparks skittering beneath the enraged charge.
+      if (enraged) {
+        block('rgba(245, 158, 11, 0.85)', -10, -2, 2, 1);
+        block('rgba(253, 224, 71, 0.9)', -8, -1, 1, 1);
+        if (pulse > 0.45) {
+          block('#f59e0b', 8, -2, 2, 1);
+          block('#fde047', 6, 0, 1, 1);
+          block('#fbbf24', -12, -1, 1, 1);
+        }
+      }
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'flying_snake': {
+      const flap = Math.sin(nowMs * 0.032 + enemy.id * 1.9);
+      const wingLift = Math.round(flap * 4);
+      const phase = nowMs * 0.009 + enemy.id;
+      const bob = Math.round(Math.sin(nowMs * 0.008 + enemy.id * 1.1) * 2);
+      const cy = Math.round(enemy.y + height / 2 + bob);
+      const tongueOut = Math.sin(nowMs * 0.024 + enemy.id * 2.3) > 0.15;
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 22, height / 14))),
+      );
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(facing * scale, scale);
+
+      // Spread emerald-gold feathered wings, flickering on the downbeat.
+      block('#052e16', -13, -7 - wingLift, 8, 4);
+      block('#14532d', -12, -8 - wingLift, 7, 4);
+      block('#65a30d', -10, -9 - wingLift, 5, 3);
+      block('#a3e635', -9, -10 - wingLift, 3, 2);
+      block('#fde047', -11, -8 - wingLift, 2, 1);
+      block('#052e16', 5, -7 + wingLift, 8, 4);
+      block('#14532d', 5, -8 + wingLift, 7, 4);
+      block('#65a30d', 5, -9 + wingLift, 5, 3);
+      block('#a3e635', 6, -10 + wingLift, 3, 2);
+      block('#fde047', 9, -8 + wingLift, 2, 1);
+
+      // Long primary feather tips.
+      block('#052e16', -17, -5 - wingLift, 5, 2);
+      block('#4d7c0f', -16, -5 - wingLift, 4, 1);
+      block('#84cc16', -16, -5 - wingLift, 2, 1);
+      block('#052e16', 12, -5 + wingLift, 5, 2);
+      block('#4d7c0f', 12, -5 + wingLift, 4, 1);
+      block('#84cc16', 14, -5 + wingLift, 2, 1);
+      if (flap > 0.45) {
+        block('#fde047', -13, -10 - wingLift, 1, 1);
+        block('#fde047', 12, -10 + wingLift, 1, 1);
+      }
+
+      // Curving serpent body, tail first so the head overlaps.
+      for (let i = 3; i >= 0; i -= 1) {
+        const sx = -11 + i * 4;
+        const sy = Math.round(Math.sin(phase - i * 0.8) * 3);
+        const r = i === 0 ? 3 : i === 3 ? 1 : 2;
+        block('#052e16', sx - r, sy - r, r * 2, r * 2);
+        block('#166534', sx - r + 1, sy - r, Math.max(1, r * 2 - 1), Math.max(1, r * 2 - 1));
+        block('#22c55e', sx - r + 1, sy - r, Math.max(1, r * 2 - 2), 1);
+        if (i % 2 === 0) {
+          block('#facc15', sx, sy + r - 1, 1, 1);
+        }
+      }
+
+      // Emerald head with a golden brow and blazing pale-gold eye.
+      const hy = Math.round(Math.sin(phase + 0.6) * 2);
+      block('#052e16', 3, hy - 4, 8, 8);
+      block('#14532d', 4, hy - 3, 6, 6);
+      block('#22c55e', 5, hy - 3, 4, 3);
+      block('#86efac', 5, hy - 3, 2, 1);
+      block('#facc15', 7, hy - 4, 2, 1);
+      block('#1c0f05', 7, hy - 2, 3, 2);
+      block('#facc15', 8, hy - 2, 2, 2);
+      block('#fef08a', 8, hy - 2, 1, 1);
+      block('#052e16', 10, hy - 1, 2, 2);
+      block('#166534', 9, hy + 2, 4, 1);
+
+      // Forked red tongue flicking from the snout.
+      if (tongueOut) {
+        block('#b91c1c', 12, hy, 3, 1);
+        block('#dc2626', 14, hy, 2, 1);
+        block('#dc2626', 16, hy - 1, 1, 1);
+        block('#dc2626', 16, hy + 1, 1, 1);
+        block('#f87171', 12, hy, 1, 1);
+      }
+
+      ctx.restore();
+      return true;
+    }
+
     default:
       return false;
   }

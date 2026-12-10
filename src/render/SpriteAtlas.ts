@@ -165,6 +165,17 @@ const HALLOW_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'alchemy_table',
 ]);
 
+/** v2.17.0 Jungle Temple & Aether Shimmer landmark rewards. */
+const TEMPLE_SHIMMER_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'temple_key',
+  'lihzahrd_brick',
+  'aetherium_block',
+  'vital_crystal',
+  'arcane_crystal',
+  'ambrosia',
+  'rod_of_harmony',
+]);
+
 function createCanvas(size = SPRITE_SIZE, height = size): CanvasPair {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -655,6 +666,12 @@ export class SpriteAtlas {
       TileType.IronAnvil,
       TileType.MythrilAnvil,
       TileType.AlchemyTable,
+      // v2.17.0 Jungle Temple & Aether Shimmer landmark blocks.
+      TileType.LihzahrdBrick,
+      TileType.TempleDoorLocked,
+      TileType.TempleDoorOpen,
+      TileType.LihzahrdAltar,
+      TileType.ShimmerLiquid,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -698,6 +715,12 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    if (TEMPLE_SHIMMER_ITEM_ICONS.has(itemId)) {
+      const { canvas, ctx } = createCanvas();
+      this.paintV2170LandmarkItemIcon(ctx, itemId);
+      this.itemIcons.set(itemId, canvas);
+      return canvas;
     }
     if (HALLOW_ITEM_ICONS.has(itemId)) {
       const { canvas, ctx } = createCanvas();
@@ -5435,6 +5458,9 @@ export class SpriteAtlas {
       px(ctx, 5, 1, '#bbf7d0');
       return canvas;
     }
+    if (this.paintV2170LandmarkTile(ctx, tile)) {
+      return canvas;
+    }
     // MushroomTile
     ctx.fillStyle = '#e8d3a9';
     ctx.fillRect(6, 9, 4, 6);
@@ -5454,6 +5480,666 @@ export class SpriteAtlas {
     ctx.fillStyle = '#7d1f19';
     ctx.fillRect(3, 8, 9, 1);
     return canvas;
+  }
+
+  /**
+   * v2.17.0 Jungle Temple & Aether Shimmer 16x16 textures. Returns true when the
+   * tile was painted here so {@link paintTile} can skip its legacy fallbacks.
+   */
+  private paintV2170LandmarkTile(
+    ctx: CanvasRenderingContext2D,
+    tile: TileType,
+  ): boolean {
+    if (tile === TileType.LihzahrdBrick) {
+      // Ancient red-brown block with a 1px dark mortar rim, staggered courses
+      // and a carved Maya stepped-fret glyph on each brick.
+      ctx.fillStyle = '#3a1a0e';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#6b3418';
+      ctx.fillRect(1, 1, 14, 14);
+      ctx.fillStyle = '#8f4a22';
+      ctx.fillRect(1, 1, 14, 6);
+      ctx.fillStyle = '#9c5426';
+      ctx.fillRect(1, 8, 14, 6);
+      // Sunlit upper bevels on every brick course.
+      ctx.fillStyle = '#c8813c';
+      ctx.fillRect(2, 1, 5, 1);
+      ctx.fillRect(9, 1, 5, 1);
+      ctx.fillRect(2, 8, 3, 1);
+      ctx.fillRect(6, 8, 7, 1);
+      // Dark mortar bed and staggered vertical joints.
+      ctx.fillStyle = '#4a2312';
+      ctx.fillRect(1, 7, 14, 1);
+      ctx.fillRect(1, 14, 14, 1);
+      ctx.fillRect(7, 1, 1, 6);
+      ctx.fillRect(3, 8, 1, 6);
+      ctx.fillRect(12, 8, 1, 6);
+      ctx.fillStyle = '#b86a30';
+      ctx.fillRect(8, 2, 1, 4);
+      ctx.fillRect(4, 9, 1, 4);
+      // Primary Maya glyph: a stepped diamond inset in the upper brick.
+      ctx.fillStyle = '#5c2c14';
+      ctx.fillRect(5, 3, 6, 1);
+      ctx.fillRect(4, 4, 1, 2);
+      ctx.fillRect(11, 4, 1, 2);
+      ctx.fillRect(5, 6, 6, 1);
+      ctx.fillStyle = '#d9a441';
+      ctx.fillRect(7, 3, 2, 1);
+      ctx.fillRect(6, 4, 1, 2);
+      ctx.fillRect(9, 4, 1, 2);
+      ctx.fillRect(7, 6, 2, 1);
+      ctx.fillStyle = '#f0c96a';
+      ctx.fillRect(7, 4, 2, 2);
+      // Secondary stepped-fret glyph in the lower brick.
+      ctx.fillStyle = '#5c2c14';
+      ctx.fillRect(5, 10, 6, 1);
+      ctx.fillRect(4, 11, 1, 2);
+      ctx.fillRect(11, 11, 1, 2);
+      ctx.fillRect(5, 13, 6, 1);
+      ctx.fillStyle = '#d9a441';
+      ctx.fillRect(7, 10, 2, 1);
+      ctx.fillRect(6, 11, 4, 1);
+      ctx.fillRect(7, 12, 2, 1);
+      // Sparse amber mineral flecks.
+      px(ctx, 2, 5, '#d9a441');
+      px(ctx, 13, 6, '#b86a30');
+      px(ctx, 2, 12, '#e0b45a');
+      px(ctx, 13, 9, '#d9a441');
+      return true;
+    }
+
+    if (tile === TileType.TempleDoorLocked) {
+      // Heavy dark-gold bronze door framed by a near-black temple jamb.
+      ctx.fillStyle = '#2b1c0a';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#6b4b12';
+      ctx.fillRect(1, 1, 14, 14);
+      // Recessed vertical planks with gold-lit left edges.
+      ctx.fillStyle = '#4a350c';
+      ctx.fillRect(1, 1, 1, 14);
+      ctx.fillRect(14, 1, 1, 14);
+      ctx.fillRect(5, 2, 1, 12);
+      ctx.fillRect(10, 2, 1, 12);
+      ctx.fillStyle = '#8a651b';
+      ctx.fillRect(2, 2, 3, 12);
+      ctx.fillRect(6, 2, 4, 12);
+      ctx.fillRect(11, 2, 3, 12);
+      ctx.fillStyle = '#b8860b';
+      ctx.fillRect(2, 2, 3, 1);
+      ctx.fillRect(6, 2, 4, 1);
+      ctx.fillRect(11, 2, 3, 1);
+      ctx.fillStyle = '#d4a72c';
+      ctx.fillRect(2, 3, 1, 10);
+      ctx.fillRect(6, 3, 1, 10);
+      ctx.fillRect(11, 3, 1, 10);
+      // Two heavy horizontal bronze bands.
+      ctx.fillStyle = '#9a7418';
+      ctx.fillRect(1, 4, 14, 1);
+      ctx.fillRect(1, 11, 14, 1);
+      ctx.fillStyle = '#5a400e';
+      ctx.fillRect(1, 5, 14, 1);
+      ctx.fillRect(1, 12, 14, 1);
+      // Dark-gold rivets in each corner.
+      ctx.fillStyle = '#3a2808';
+      for (const [rx, ry] of [
+        [3, 3],
+        [12, 3],
+        [3, 13],
+        [12, 13],
+        [3, 7],
+        [12, 7],
+      ] as const) {
+        ctx.fillRect(rx, ry, 1, 1);
+      }
+      ctx.fillStyle = '#facc15';
+      px(ctx, 3, 3, '#facc15');
+      px(ctx, 12, 13, '#facc15');
+      // Recessed central sun lock.
+      ctx.fillStyle = '#3a2808';
+      ctx.fillRect(5, 5, 6, 6);
+      ctx.fillRect(6, 4, 4, 1);
+      ctx.fillRect(6, 11, 4, 1);
+      ctx.fillStyle = '#7a5a12';
+      ctx.fillRect(5, 6, 1, 4);
+      ctx.fillRect(10, 6, 1, 4);
+      // Radiant #fde047 sun disc with a dark keyhole at its heart.
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(6, 6, 4, 4);
+      ctx.fillRect(7, 4, 2, 1);
+      ctx.fillRect(7, 11, 2, 1);
+      ctx.fillRect(4, 7, 1, 2);
+      ctx.fillRect(11, 7, 1, 2);
+      px(ctx, 5, 5, '#fde047');
+      px(ctx, 10, 5, '#fde047');
+      px(ctx, 5, 10, '#fde047');
+      px(ctx, 10, 10, '#fde047');
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(7, 6, 2, 2);
+      ctx.fillStyle = '#3a2808';
+      ctx.fillRect(7, 7, 2, 2);
+      ctx.fillRect(8, 9, 1, 1);
+      return true;
+    }
+
+    if (tile === TileType.TempleDoorOpen) {
+      // Open temple gateway: a carved lintel and twin jambs with a fully
+      // transparent central walkway (the sprite is non-solid).
+      ctx.fillStyle = '#2b1c0a';
+      ctx.fillRect(0, 0, 16, 3);
+      ctx.fillStyle = '#8a651b';
+      ctx.fillRect(1, 1, 14, 1);
+      ctx.fillStyle = '#d4a72c';
+      ctx.fillRect(2, 1, 4, 1);
+      ctx.fillRect(10, 1, 4, 1);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(7, 1, 2, 1);
+      px(ctx, 6, 2, '#b8860b');
+      px(ctx, 9, 2, '#b8860b');
+      // Twin outer pillars.
+      ctx.fillStyle = '#2b1c0a';
+      ctx.fillRect(0, 3, 4, 13);
+      ctx.fillRect(12, 3, 4, 13);
+      ctx.fillStyle = '#6b4b12';
+      ctx.fillRect(1, 3, 2, 13);
+      ctx.fillRect(13, 3, 2, 13);
+      ctx.fillStyle = '#b8860b';
+      ctx.fillRect(1, 3, 1, 12);
+      ctx.fillRect(13, 3, 1, 12);
+      ctx.fillStyle = '#d4a72c';
+      ctx.fillRect(2, 3, 1, 12);
+      ctx.fillRect(14, 3, 1, 12);
+      // Inner jambs: only the door frame remains, the middle stays open.
+      ctx.fillStyle = '#3a2808';
+      ctx.fillRect(3, 3, 1, 13);
+      ctx.fillRect(12, 3, 1, 13);
+      ctx.fillStyle = '#facc15';
+      for (const gy of [5, 9, 13] as const) {
+        px(ctx, 3, gy, '#facc15');
+        px(ctx, 12, gy, '#facc15');
+      }
+      // Folded-open leaves hug each jamb.
+      ctx.fillStyle = '#5a400e';
+      ctx.fillRect(4, 4, 1, 10);
+      ctx.fillRect(11, 4, 1, 10);
+      ctx.fillStyle = '#d4a72c';
+      px(ctx, 4, 4, '#d4a72c');
+      px(ctx, 11, 13, '#d4a72c');
+      // Worn threshold.
+      ctx.fillStyle = '#2b1c0a';
+      ctx.fillRect(0, 15, 16, 1);
+      ctx.fillStyle = '#8a651b';
+      ctx.fillRect(4, 15, 8, 1);
+      return true;
+    }
+
+    if (tile === TileType.LihzahrdAltar) {
+      // Sun-stone pedestal: stepped base, carved column and a blazing gold orb.
+      ctx.fillStyle = '#3a1a0e';
+      ctx.fillRect(2, 14, 12, 2);
+      ctx.fillRect(3, 12, 10, 2);
+      ctx.fillStyle = '#a65f2e';
+      ctx.fillRect(4, 12, 8, 1);
+      ctx.fillStyle = '#6b3418';
+      ctx.fillRect(3, 13, 10, 1);
+      ctx.fillStyle = '#d9a441';
+      ctx.fillRect(5, 12, 6, 1);
+      ctx.fillStyle = '#8f4a22';
+      ctx.fillRect(6, 7, 4, 6);
+      ctx.fillStyle = '#c8813c';
+      ctx.fillRect(6, 7, 1, 6);
+      ctx.fillStyle = '#6b3418';
+      ctx.fillRect(9, 8, 1, 5);
+      // Carved sun glyph on the column.
+      ctx.fillStyle = '#d9a441';
+      ctx.fillRect(7, 9, 2, 1);
+      ctx.fillRect(7, 11, 2, 1);
+      px(ctx, 8, 10, '#f0c96a');
+      // Broad altar capital.
+      ctx.fillStyle = '#3a1a0e';
+      ctx.fillRect(3, 6, 10, 2);
+      ctx.fillStyle = '#8f4a22';
+      ctx.fillRect(4, 6, 8, 1);
+      ctx.fillStyle = '#d9a441';
+      ctx.fillRect(4, 6, 2, 1);
+      ctx.fillRect(10, 6, 2, 1);
+      // Warm halo and faceted gold sun orb.
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
+      ctx.fillRect(4, 1, 8, 5);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(6, 2, 4, 3);
+      ctx.fillRect(5, 3, 6, 2);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(6, 2, 3, 2);
+      ctx.fillRect(5, 3, 5, 2);
+      ctx.fillRect(7, 1, 2, 1);
+      ctx.fillRect(7, 4, 2, 1);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(6, 2, 2, 1);
+      ctx.fillRect(7, 3, 1, 1);
+      ctx.fillStyle = '#ffffff';
+      px(ctx, 7, 2, '#ffffff');
+      // Radiating sun rays.
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(7, 0, 2, 1);
+      ctx.fillRect(7, 5, 2, 1);
+      ctx.fillRect(4, 3, 1, 2);
+      ctx.fillRect(11, 3, 1, 2);
+      px(ctx, 5, 1, '#fbbf24');
+      px(ctx, 10, 1, '#fbbf24');
+      px(ctx, 5, 5, '#fbbf24');
+      px(ctx, 10, 5, '#fbbf24');
+      return true;
+    }
+
+    if (tile === TileType.ShimmerLiquid) {
+      // Iridescent aether pool: dithered magenta / lavender / cyan bands with
+      // white starlight flecks so the liquid reads as a galaxy in the dark.
+      const rng = mulberry32(2170);
+      const bands: readonly string[] = [
+        '#a5f3fc',
+        '#a5f3fc',
+        '#67e8f9',
+        '#c4b5fd',
+        '#d8b4fe',
+        '#e879f9',
+        '#e879f9',
+        '#c084fc',
+        '#c084fc',
+        '#a855f7',
+        '#a855f7',
+        '#9333ea',
+        '#7e22ce',
+        '#7e22ce',
+        '#6b21a8',
+        '#581c87',
+      ];
+      for (let y = 0; y < SPRITE_SIZE; y += 1) {
+        ctx.fillStyle = y === 0 ? '#bae6fd' : bands[y];
+        ctx.fillRect(0, y, SPRITE_SIZE, 1);
+        // Dither neighbouring band colours for a liquid, non-flat gradient.
+        const dither = rng() > 0.55 ? bands[Math.max(0, y - 1)] : bands[Math.min(15, y + 1)];
+        for (let x = 0; x < SPRITE_SIZE; x += 1) {
+          if (rng() > 0.82) {
+            px(ctx, x, y, dither);
+          }
+        }
+      }
+      // Cyan liquid surface crest with lavender undertow.
+      ctx.fillStyle = '#ecfeff';
+      ctx.fillRect(2, 0, 4, 1);
+      ctx.fillRect(10, 0, 3, 1);
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillRect(0, 1, 16, 1);
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(4, 2, 3, 1);
+      ctx.fillRect(11, 2, 2, 1);
+      ctx.fillStyle = '#f0abfc';
+      ctx.fillRect(6, 3, 3, 1);
+      ctx.fillRect(2, 6, 2, 1);
+      ctx.fillRect(12, 7, 2, 1);
+      // Liquid highlight ripples.
+      ctx.fillStyle = '#e9d5ff';
+      ctx.fillRect(5, 9, 3, 1);
+      ctx.fillRect(9, 12, 3, 1);
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillRect(3, 11, 2, 1);
+      ctx.fillRect(12, 4, 2, 1);
+      // Shimmering white stars.
+      drawPixelSparkle(ctx, 3, 4, '#ffffff', '#e879f9');
+      drawPixelSparkle(ctx, 12, 8, '#ffffff', '#c084fc');
+      drawPixelSparkle(ctx, 6, 13, '#fdf4ff', '#67e8f9');
+      drawPixelSparkle(ctx, 9, 2, '#ffffff', '#f0abfc');
+      px(ctx, 14, 13, '#ffffff');
+      px(ctx, 1, 9, '#fdf4ff');
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * v2.17.0 16x16 icons for the Jungle Temple key, the Lihzahrd material, the
+   * four Aether Shimmer relics and the Rod of Harmony. Hard 1px edges keep the
+   * silhouettes crisp in the hotbar and inventory grid.
+   */
+  private paintV2170LandmarkItemIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId,
+  ): void {
+    switch (itemId) {
+      case 'temple_key': {
+        // Antique-gold key with a sun-disc bow and two blunt temple teeth.
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.18)';
+        ctx.fillRect(3, 1, 10, 14);
+        ctx.fillStyle = '#57330a';
+        ctx.fillRect(7, 5, 4, 10);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(8, 6, 2, 9);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(8, 6, 1, 9);
+        // Sun-disc bow.
+        ctx.fillStyle = '#57330a';
+        ctx.fillRect(5, 1, 7, 5);
+        ctx.fillRect(4, 2, 9, 3);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(6, 2, 5, 3);
+        ctx.fillRect(5, 3, 7, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(6, 2, 4, 1);
+        ctx.fillRect(5, 3, 6, 1);
+        ctx.fillStyle = '#fde047';
+        px(ctx, 7, 2, '#fde047');
+        px(ctx, 8, 3, '#fde047');
+        ctx.fillStyle = '#3a1a0e';
+        ctx.fillRect(7, 3, 2, 1);
+        // Solar rays.
+        ctx.fillStyle = '#fbbf24';
+        px(ctx, 8, 0, '#fbbf24');
+        px(ctx, 3, 3, '#fbbf24');
+        px(ctx, 12, 3, '#fbbf24');
+        px(ctx, 4, 1, '#fde047');
+        px(ctx, 11, 1, '#fde047');
+        // Teeth and bright spine.
+        ctx.fillStyle = '#57330a';
+        ctx.fillRect(9, 10, 4, 2);
+        ctx.fillRect(9, 13, 3, 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(10, 10, 2, 1);
+        ctx.fillRect(10, 13, 1, 1);
+        ctx.fillStyle = '#fef08a';
+        px(ctx, 8, 7, '#fef08a');
+        px(ctx, 8, 9, '#fef08a');
+        px(ctx, 10, 10, '#fef08a');
+        return;
+      }
+      case 'lihzahrd_brick': {
+        // Red-brown Maya brick with dark mortar and an amber stepped glyph.
+        ctx.fillStyle = '#3a1a0e';
+        ctx.fillRect(1, 2, 14, 12);
+        ctx.fillStyle = '#8f4a22';
+        ctx.fillRect(2, 3, 12, 4);
+        ctx.fillStyle = '#9c5426';
+        ctx.fillRect(2, 8, 12, 4);
+        ctx.fillStyle = '#c8813c';
+        ctx.fillRect(3, 3, 4, 1);
+        ctx.fillRect(9, 3, 4, 1);
+        ctx.fillRect(3, 8, 3, 1);
+        ctx.fillRect(7, 8, 5, 1);
+        ctx.fillStyle = '#4a2312';
+        ctx.fillRect(2, 7, 12, 1);
+        ctx.fillRect(2, 12, 12, 1);
+        ctx.fillRect(7, 3, 1, 4);
+        ctx.fillRect(4, 8, 1, 4);
+        ctx.fillRect(11, 8, 1, 4);
+        // Maya stepped-fret glyph.
+        ctx.fillStyle = '#5c2c14';
+        ctx.fillRect(5, 4, 5, 1);
+        ctx.fillRect(4, 5, 1, 1);
+        ctx.fillRect(10, 5, 1, 1);
+        ctx.fillStyle = '#d9a441';
+        ctx.fillRect(7, 4, 2, 1);
+        ctx.fillRect(6, 5, 1, 1);
+        ctx.fillRect(9, 5, 1, 1);
+        ctx.fillRect(7, 6, 2, 1);
+        ctx.fillStyle = '#f0c96a';
+        ctx.fillRect(7, 5, 2, 1);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+        ctx.fillRect(1, 14, 14, 1);
+        px(ctx, 12, 10, '#d9a441');
+        px(ctx, 3, 11, '#c8813c');
+        return;
+      }
+      case 'aetherium_block': {
+        // Iridescent crystal cube: lavender top, magenta left, cyan right.
+        ctx.fillStyle = 'rgba(232, 121, 249, 0.18)';
+        ctx.fillRect(1, 1, 14, 14);
+        ctx.fillStyle = '#4c1d95';
+        ctx.beginPath();
+        ctx.moveTo(8, 1);
+        ctx.lineTo(14, 4);
+        ctx.lineTo(8, 7);
+        ctx.lineTo(2, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(2, 4);
+        ctx.lineTo(8, 7);
+        ctx.lineTo(8, 14);
+        ctx.lineTo(2, 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(14, 4);
+        ctx.lineTo(8, 7);
+        ctx.lineTo(8, 14);
+        ctx.lineTo(14, 11);
+        ctx.closePath();
+        ctx.fill();
+        // Top facet.
+        ctx.fillStyle = '#e9d5ff';
+        ctx.beginPath();
+        ctx.moveTo(8, 2);
+        ctx.lineTo(12, 4);
+        ctx.lineTo(8, 6);
+        ctx.lineTo(4, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f0abfc';
+        ctx.fillRect(7, 3, 2, 2);
+        // Magenta left face with a violet inner facet.
+        ctx.fillStyle = '#a855f7';
+        ctx.fillRect(3, 5, 5, 5);
+        ctx.fillStyle = '#c084fc';
+        ctx.fillRect(4, 6, 3, 4);
+        ctx.fillStyle = '#f0abfc';
+        ctx.fillRect(4, 6, 1, 3);
+        // Cyan right face with an icy highlight.
+        ctx.fillStyle = '#22d3ee';
+        ctx.fillRect(8, 6, 5, 6);
+        ctx.fillStyle = '#67e8f9';
+        ctx.fillRect(9, 7, 3, 4);
+        ctx.fillStyle = '#cffafe';
+        ctx.fillRect(9, 7, 1, 3);
+        // 1px crystal rims.
+        ctx.strokeStyle = '#4c1d95';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(8, 1);
+        ctx.lineTo(2, 4);
+        ctx.lineTo(2, 11);
+        ctx.lineTo(8, 14);
+        ctx.lineTo(14, 11);
+        ctx.lineTo(14, 4);
+        ctx.closePath();
+        ctx.stroke();
+        drawPixelSparkle(ctx, 4, 9, '#ffffff', '#e879f9');
+        drawPixelSparkle(ctx, 12, 5, '#ffffff', '#67e8f9');
+        px(ctx, 7, 3, '#ffffff');
+        return;
+      }
+      case 'vital_crystal': {
+        // Rose-pink faceted heart crystal with a hot white core.
+        ctx.fillStyle = 'rgba(251, 113, 133, 0.2)';
+        ctx.fillRect(1, 2, 14, 13);
+        ctx.fillStyle = '#881337';
+        ctx.fillRect(3, 3, 4, 2);
+        ctx.fillRect(9, 3, 4, 2);
+        ctx.fillRect(2, 4, 5, 4);
+        ctx.fillRect(9, 4, 5, 4);
+        ctx.fillRect(2, 8, 12, 2);
+        ctx.fillRect(3, 10, 10, 2);
+        ctx.fillRect(5, 12, 6, 1);
+        ctx.fillRect(7, 13, 2, 1);
+        ctx.fillStyle = '#fb7185';
+        ctx.fillRect(3, 4, 4, 2);
+        ctx.fillRect(9, 4, 4, 2);
+        ctx.fillRect(3, 6, 10, 3);
+        ctx.fillRect(4, 9, 8, 2);
+        ctx.fillRect(6, 11, 4, 1);
+        ctx.fillStyle = '#fda4af';
+        ctx.fillRect(3, 5, 3, 1);
+        ctx.fillRect(4, 7, 5, 2);
+        ctx.fillRect(6, 9, 4, 1);
+        ctx.fillStyle = '#fff1f2';
+        ctx.fillRect(4, 4, 2, 1);
+        ctx.fillRect(7, 6, 2, 1);
+        // Cool facet seams running through the gem.
+        ctx.fillStyle = '#9f1239';
+        px(ctx, 8, 5, '#9f1239');
+        px(ctx, 6, 7, '#9f1239');
+        px(ctx, 10, 8, '#9f1239');
+        px(ctx, 8, 10, '#9f1239');
+        ctx.fillStyle = '#fecdd3';
+        px(ctx, 5, 9, '#fecdd3');
+        px(ctx, 11, 6, '#fecdd3');
+        drawPixelSparkle(ctx, 12, 2, '#ffffff', '#fb7185');
+        drawPixelSparkle(ctx, 2, 11, '#fff1f2', '#fda4af');
+        return;
+      }
+      case 'arcane_crystal': {
+        // Purple-blue arcane starburst with an elongated faceted core.
+        const rows: ReadonlyArray<readonly [number, number, number]> = [
+          [1, 7, 8],
+          [2, 6, 9],
+          [3, 5, 10],
+          [4, 4, 11],
+          [5, 2, 13],
+          [6, 2, 13],
+          [7, 1, 14],
+          [8, 1, 14],
+          [9, 2, 13],
+          [10, 2, 13],
+          [11, 4, 11],
+          [12, 5, 10],
+          [13, 6, 9],
+          [14, 7, 8],
+        ];
+        for (const [y, start, end] of rows) {
+          const width = end - start + 1;
+          ctx.fillStyle = '#2e1065';
+          ctx.fillRect(start, y, width, 1);
+          if (width > 2) {
+            const mid = start + Math.floor(width / 2);
+            ctx.fillStyle = '#a855f7';
+            ctx.fillRect(start + 1, y, Math.max(1, mid - start), 1);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(mid, y, Math.max(1, end - mid), 1);
+          }
+        }
+        // Bright crystalline spine.
+        ctx.fillStyle = '#e9d5ff';
+        ctx.fillRect(7, 3, 2, 9);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(7, 5, 1, 5);
+        px(ctx, 8, 8, '#ffffff');
+        // Four-point starlight arms.
+        ctx.fillStyle = '#c084fc';
+        ctx.fillRect(0, 7, 3, 2);
+        ctx.fillRect(13, 7, 3, 2);
+        ctx.fillStyle = '#67e8f9';
+        ctx.fillRect(1, 8, 2, 1);
+        ctx.fillRect(13, 8, 2, 1);
+        ctx.fillStyle = '#f0abfc';
+        px(ctx, 3, 4, '#f0abfc');
+        px(ctx, 12, 11, '#f0abfc');
+        drawPixelSparkle(ctx, 13, 2, '#ffffff', '#38bdf8');
+        drawPixelSparkle(ctx, 2, 12, '#fdf4ff', '#a855f7');
+        drawPixelSparkle(ctx, 14, 12, '#ffffff', '#c084fc');
+        return;
+      }
+      case 'ambrosia': {
+        // Golden aura around a jade nectar fruit crowned with sunlit leaves.
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.2)';
+        ctx.fillRect(1, 1, 14, 14);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(8, 0, 1, 3);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(4, 1, 4, 2);
+        ctx.fillRect(9, 1, 4, 2);
+        ctx.fillRect(3, 2, 1, 1);
+        ctx.fillRect(12, 2, 1, 1);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(5, 1, 2, 1);
+        ctx.fillRect(10, 1, 2, 1);
+        // Jade fruit silhouette.
+        ctx.fillStyle = '#064e3b';
+        ctx.fillRect(4, 4, 8, 2);
+        ctx.fillRect(3, 6, 10, 5);
+        ctx.fillRect(4, 11, 8, 3);
+        ctx.fillRect(6, 14, 4, 1);
+        ctx.fillStyle = '#15803d';
+        ctx.fillRect(5, 4, 6, 2);
+        ctx.fillRect(4, 6, 8, 5);
+        ctx.fillRect(5, 11, 6, 3);
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(5, 5, 5, 2);
+        ctx.fillRect(5, 7, 6, 3);
+        ctx.fillRect(6, 10, 4, 2);
+        ctx.fillStyle = '#86efac';
+        ctx.fillRect(5, 7, 2, 4);
+        ctx.fillRect(6, 6, 2, 1);
+        ctx.fillStyle = '#d9f99d';
+        px(ctx, 6, 7, '#d9f99d');
+        px(ctx, 7, 8, '#d9f99d');
+        // Golden nectar banding and shine.
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(4, 5, 1, 1);
+        ctx.fillRect(11, 8, 1, 1);
+        ctx.fillRect(6, 13, 4, 1);
+        ctx.fillStyle = '#fef08a';
+        px(ctx, 4, 5, '#fef08a');
+        px(ctx, 7, 12, '#fef08a');
+        drawPixelSparkle(ctx, 12, 3, '#ffffff', '#facc15');
+        drawPixelSparkle(ctx, 3, 12, '#fef9c3', '#4ade80');
+        drawPixelSparkle(ctx, 13, 10, '#ffffff', '#fde047');
+        return;
+      }
+      case 'rod_of_harmony': {
+        // Golden staff crowned by a prismatic star: magenta, violet and cyan.
+        for (let i = 0; i < 9; i += 1) {
+          const x = 2 + i;
+          const y = 14 - i;
+          ctx.fillStyle = '#57330a';
+          ctx.fillRect(x, y, 3, 3);
+          ctx.fillStyle = i % 2 === 0 ? '#d97706' : '#b45309';
+          ctx.fillRect(x + 1, y + 1, 2, 2);
+          if (i % 3 === 0) {
+            ctx.fillStyle = '#fde047';
+            px(ctx, x + 1, y + 1, '#fde047');
+          }
+        }
+        // Gold crown prongs.
+        ctx.fillStyle = '#57330a';
+        ctx.fillRect(8, 3, 7, 4);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(9, 4, 5, 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(9, 4, 3, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(9, 1, 2, 3);
+        ctx.fillRect(12, 0, 2, 4);
+        ctx.fillRect(15, 2, 1, 2);
+        ctx.fillStyle = '#fde047';
+        px(ctx, 9, 1, '#fde047');
+        px(ctx, 12, 0, '#fde047');
+        // Prismatic star gem.
+        ctx.fillStyle = '#7e22ce';
+        ctx.fillRect(11, 2, 3, 3);
+        ctx.fillStyle = '#e879f9';
+        ctx.fillRect(11, 2, 2, 2);
+        ctx.fillStyle = '#67e8f9';
+        ctx.fillRect(12, 3, 2, 2);
+        ctx.fillStyle = '#ffffff';
+        px(ctx, 12, 2, '#ffffff');
+        // Harmony sparkles.
+        drawPixelSparkle(ctx, 2, 3, '#ffffff', '#e879f9');
+        drawPixelSparkle(ctx, 14, 9, '#fdf4ff', '#67e8f9');
+        drawPixelSparkle(ctx, 5, 8, '#fef08a', '#fbbf24');
+        return;
+      }
+      default:
+        return;
+    }
   }
 
   private paintCrack(stage: number): HTMLCanvasElement {

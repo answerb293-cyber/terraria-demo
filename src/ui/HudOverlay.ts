@@ -68,6 +68,7 @@ import {
 } from './ItemTooltip';
 import { renderHelpGuideHtml } from './HelpGuide';
 import { GraphicsPanel } from './GraphicsPanel';
+import { WorldMapOverlay } from './WorldMapOverlay';
 
 export interface HudActions {
   onToggleInventory: () => void;
@@ -96,6 +97,7 @@ export interface HudActions {
   onCloseStorageChest: () => void;
   onTogglePylons?: () => void;
   onClosePylons?: () => void;
+  onToggleWorldMap?: () => void;
   onTeleportPylon?: (biome: PylonBiome) => void;
   onHousingQuery?: () => void;
   onGuideNextTip?: () => void;
@@ -2214,6 +2216,13 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   iron_anvil: '铁砧',
   mythril_anvil: '秘砧',
   alchemy_table: '药台',
+  temple_key: '庙钥',
+  lihzahrd_brick: '蜥砖',
+  aetherium_block: '以太',
+  vital_crystal: '活晶',
+  arcane_crystal: '奥晶',
+  ambrosia: '仙酒',
+  rod_of_harmony: '谐杖',
 };
 
 interface InvasionCapsuleTheme {
@@ -2336,11 +2345,13 @@ export class HudOverlay {
   private readonly bgmButton: HTMLButtonElement;
   private readonly graphicsButton: HTMLButtonElement;
   private readonly graphicsPanel: GraphicsPanel;
+  private readonly worldMapOverlay: WorldMapOverlay;
   private readonly helpButton: HTMLButtonElement;
   private readonly nowPlaying: HTMLDivElement;
   private readonly inventoryButton: HTMLButtonElement;
   private readonly checklistButton: HTMLButtonElement;
   private readonly pylonButton: HTMLButtonElement;
+  private readonly mapButton: HTMLButtonElement;
   private readonly weatherButton: HTMLButtonElement;
   private readonly expertButton: HTMLButtonElement;
   private readonly smartCursorButton: HTMLButtonElement;
@@ -2392,6 +2403,7 @@ export class HudOverlay {
   private lastWeatherKind: WeatherKind | null = null;
   private lastExpertMode: boolean | null = null;
   private lastInventoryOpen: boolean | null = null;
+  private lastWorldMapOpen: boolean | null = null;
   private lastDead: boolean | null = null;
   private lastRespawnText = '';
   private lastToastText = '';
@@ -2434,6 +2446,10 @@ export class HudOverlay {
     this.pylonButton = this.createToolbarButton('晶塔', 'pylons');
     this.pylonButton.title = '打开四大生物群落晶塔传送网络 (P)';
     this.pylonButton.addEventListener('click', () => this.actions.onTogglePylons?.());
+    this.mapButton = this.createToolbarButton('地图', 'world-map');
+    this.mapButton.setAttribute('data-world-map', '1');
+    this.mapButton.title = '全屏探索大地图 (M)';
+    this.mapButton.addEventListener('click', () => this.actions.onToggleWorldMap?.());
     const housingButton = this.createToolbarButton('查房', 'housing-query');
     housingButton.title = '检测当前房屋是否合格并查询 NPC 入住条件 (H)';
     housingButton.addEventListener('click', () => this.actions.onHousingQuery?.());
@@ -2504,6 +2520,7 @@ export class HudOverlay {
       this.inventoryButton,
       this.checklistButton,
       this.pylonButton,
+      this.mapButton,
       housingButton,
       this.smartCursorButton,
       this.menuButton,
@@ -2849,6 +2866,10 @@ export class HudOverlay {
       this.tooltipEl,
     );
     this.graphicsPanel = new GraphicsPanel(this.root);
+    this.worldMapOverlay = new WorldMapOverlay(this.root, {
+      onClose: () => this.actions.onToggleWorldMap?.(),
+      onTeleportPylon: (biome) => this.actions.onTeleportPylon?.(biome),
+    });
     this.syncGraphicsButton();
     app.appendChild(this.root);
   }
@@ -3111,6 +3132,13 @@ export class HudOverlay {
         this.hideTooltip();
       }
     }
+
+    const worldMapOpen = state.worldMapOpen === true;
+    if (this.lastWorldMapOpen !== worldMapOpen) {
+      this.lastWorldMapOpen = worldMapOpen;
+      this.mapButton.classList.toggle('is-active', worldMapOpen);
+    }
+    this.worldMapOverlay.sync(state);
 
     if (state.inventoryOpen) {
       const signature = this.inventorySignature(state);
@@ -3531,6 +3559,7 @@ export class HudOverlay {
     this.root.removeEventListener('mousemove', this.handleTooltipMove);
     this.root.removeEventListener('mouseover', this.handleTooltipOver);
     this.root.removeEventListener('mouseout', this.handleTooltipOut);
+    this.worldMapOverlay.destroy();
     this.graphicsPanel.destroy();
     this.root.remove();
     this.style.remove();
@@ -3648,6 +3677,7 @@ export class HudOverlay {
       this.chest.hidden &&
       this.dialogue.hidden &&
       this.helpOverlayEl.hidden &&
+      !this.worldMapOverlay.isOpen() &&
       this.victory.hidden
     );
   }

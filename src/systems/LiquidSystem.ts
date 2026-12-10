@@ -33,6 +33,7 @@ const breathBubbleTimers = new WeakMap<PlayerState, number>();
 
 const STEAM_COLORS = ['#e2e8f0', '#f8fafc'] as const;
 const BUBBLE_COLORS = ['#bae6fd', '#e0f2fe'] as const;
+const SHIMMER_MOTE_COLORS = ['#e879f9', '#67e8f9'] as const;
 const LIQUID_NEIGHBORS: ReadonlyArray<readonly [number, number]> = [
   [0, 1],
   [0, -1],
@@ -145,6 +146,29 @@ function spawnSteam(
   }
 }
 
+/** Aether light dust released when water and shimmer meet. */
+function spawnShimmerMotes(
+  state: GameState,
+  contactX: number,
+  contactY: number,
+): void {
+  for (let index = 0; index < 7; index += 1) {
+    const life = 0.55 + Math.random() * 0.7;
+    pushParticle(state, {
+      x: contactX + (Math.random() * TILE_SIZE - TILE_SIZE * 0.5),
+      y: contactY + (Math.random() * TILE_SIZE - TILE_SIZE * 0.5),
+      vx: (Math.random() - 0.5) * 26,
+      vy: -16 - Math.random() * 38,
+      color: SHIMMER_MOTE_COLORS[index % 2],
+      size: index % 3 === 0 ? 2 : 1,
+      life,
+      maxLife: life,
+      gravity: -20,
+      drag: 0.965,
+    });
+  }
+}
+
 function moveLiquid(
   world: WorldData,
   tx: number,
@@ -206,6 +230,47 @@ function tryLiquidReaction(
   return false;
 }
 
+/**
+ * Aether easter egg: water touching shimmer condenses into a Pearlstone crust
+ * and releases shimmer motes. The shimmer cell itself is never consumed or
+ * simulated, so the aether lake stays calm instead of draining away.
+ */
+function tryShimmerReaction(
+  state: GameState,
+  tx: number,
+  ty: number,
+  tile: TileType,
+  callbacks: LiquidCallbacks | undefined,
+): boolean {
+  if (tile !== TileType.WaterTile) {
+    return false;
+  }
+
+  const world = state.world;
+  for (const [dx, dy] of LIQUID_NEIGHBORS) {
+    const nx = tx + dx;
+    const ny = ty + dy;
+    if (getTile(world, nx, ny) !== TileType.ShimmerLiquid) {
+      continue;
+    }
+
+    // Only the water cell is spent; shimmer keeps its lake level untouched.
+    setTile(world, tx, ty, TileType.Pearlstone);
+    clearSlope(world, tx, ty);
+    markTileDirty(callbacks, tx, ty);
+
+    const contactX = ((tx + nx + 1) * TILE_SIZE) / 2;
+    const contactY = ((ty + ny + 1) * TILE_SIZE) / 2;
+    spawnShimmerMotes(state, contactX, contactY);
+
+    callbacks?.onPlaySplash?.();
+    enqueueLiquidRegion(world, tx, ty, 2);
+    return true;
+  }
+
+  return false;
+}
+
 function processActiveLiquidCell(
   state: GameState,
   tx: number,
@@ -219,6 +284,10 @@ function processActiveLiquidCell(
   }
 
   if (tryLiquidReaction(state, tx, ty, tile, callbacks)) {
+    return true;
+  }
+
+  if (tryShimmerReaction(state, tx, ty, tile, callbacks)) {
     return true;
   }
 
@@ -358,6 +427,8 @@ export function isPlayerHeadUnderwater(state: GameState): boolean {
   const player = state.player;
   const headTx = Math.floor((player.x + player.width * 0.5) / TILE_SIZE);
   const headTy = Math.floor((player.y + 4) / TILE_SIZE);
+  // Only plain water drowns the player: shimmer is a breathable aether lake,
+  // so floating in it must never start the drowning timer.
   return getTile(state.world, headTx, headTy) === TileType.WaterTile;
 }
 

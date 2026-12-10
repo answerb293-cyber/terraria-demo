@@ -242,12 +242,30 @@ import {
 } from '../systems/SandAndSlopeSystem';
 import type { SandboxCallbacks } from '../systems/SandAndSlopeSystem';
 import {
+  isLihzahrdWallProtected,
+  tryActivateLihzahrdAltar,
+  tryUnlockTempleDoor,
+} from '../systems/LandmarksSystem';
+import { revealFogAroundTile } from '../systems/WorldMapSystem';
+import {
+  applyPlayerShimmerEffect,
+  consumeShimmerCrystal,
+  dropSelectedItem,
+  getShimmerMaxManaBonus,
+  getShimmerMiningSpeedMultiplier,
+  getShimmerMoveSpeedMultiplier,
+  getShimmerRegenBonus,
+  isTileShimmer,
+  updateShimmerDrops,
+  useRodOfHarmony,
+} from '../systems/ShimmerSystem';
+import {
   checkPressurePlates,
   spawnRollingBoulder,
   updateRollingBoulders,
 } from '../systems/TrapSystem';
 import type { TrapCallbacks } from '../systems/TrapSystem';
-import { TileSlope, TileType } from '../types';
+import { TileSlope, TileType, WallType } from '../types';
 import type { GameState, ItemId, PylonBiome } from '../types';
 import { HudOverlay } from '../ui/HudOverlay';
 import { computeAmbientLight, updateLighting } from '../world/Lighting';
@@ -403,6 +421,10 @@ export class GameEngine {
   private lightDirty = true;
   /** Accessory prefix mana already baked into `player.maxMana` last sync. */
   private lastManaPrefixBonus = 0;
+  /** Aether Arcane Crystal mana already baked into `player.maxMana` last sync. */
+  private lastManaShimmerBonus = 0;
+  private lastFogTx = Number.NEGATIVE_INFINITY;
+  private lastFogTy = Number.NEGATIVE_INFINITY;
   private wasHardmodeCorruptionUnlocked = false;
   private playerWasInWater = false;
   private waterBubbleTimer = 0;
@@ -540,6 +562,8 @@ export class GameEngine {
     // Saved `maxMana` already includes the previously applied prefix bonus, so
     // seed the tracker before the first sync to avoid stacking it twice.
     this.lastManaPrefixBonus = getAccessoryPrefixManaBonus(this.state.player);
+    this.lastManaShimmerBonus = getShimmerMaxManaBonus(this.state.player);
+    this.refreshFogReveal(true);
     if (this.state.player.mountedSlime === undefined) {
       this.state.player.mountedSlime = false;
     }
@@ -630,6 +654,7 @@ export class GameEngine {
       onClosePylons: () => {
         this.state.pylonOpen = false;
       },
+      onToggleWorldMap: () => this.toggleWorldMap(),
       onTeleportPylon: (biome) => this.handleTeleportPylon(biome),
       onHousingQuery: () => this.handleHousingQuery(),
       onGuideNextTip: () => {
@@ -824,6 +849,17 @@ export class GameEngine {
     addItem(player, 'soul_of_light', 15);
     addItem(player, 'pixie_dust', 15);
     addItem(player, 'unicorn_horn', 3);
+    // v2.17.0 Wave 4C: temple key, one permanent Aether crystal and the Rod of
+    // Harmony, each only granted when the player does not already carry one.
+    if (countItem(player, 'temple_key') <= 0) {
+      addItem(player, 'temple_key', 1);
+    }
+    if (countItem(player, 'vital_crystal') <= 0) {
+      addItem(player, 'vital_crystal', 1);
+    }
+    if (countItem(player, 'rod_of_harmony') <= 0) {
+      addItem(player, 'rod_of_harmony', 1);
+    }
     // Give the flagship blade a dazzling starting affix when it arrived with
     // none, so players can immediately try the Goblin Tinkerer reforge flow.
     const solarSlot = player.inventory.find(
@@ -898,7 +934,7 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放 v2.16.0 终局测试礼包：神圣之地已解锁，按 Ctrl 切换智能光标，背包内可重铸词缀 / Alt+左键收藏锁定；按 5 召唤天界四柱，按 1-4 体验四职业天界神器！',
+      '已发放 v2.17.0 终局测试礼包：按 M 打开全屏探索大地图（自动揭雾），Q 丢弃 / 鼠标右键可向微光湖投掷物品；神庙钥匙已放入背包，前往丛林神庙开启大门并召唤石巨人！',
       6,
     );
   }
@@ -1168,28 +1204,37 @@ export class GameEngine {
       this.state.queenBeeVictoryShown ||
       this.state.planteraVictoryShown;
     if (this.input.wasPressed('Escape')) {
-      const otherModalOpen =
-        this.hud.isHelpOpen() ||
-        this.state.inventoryOpen ||
-        this.state.checklistOpen === true ||
-        this.state.shopOpen === true ||
-        (this.state.openStorageChest ?? null) !== null ||
-        (this.state.activeDialogue ?? null) !== null ||
-        this.state.pylonOpen === true ||
-        victoryModalOpen;
-      if (!otherModalOpen && this.hud.isGraphicsPanelOpen()) {
-        this.hud.closeGraphicsPanel();
+      if (this.state.worldMapOpen === true) {
+        // Escape always closes the full-screen map before any other modal.
+        this.state.worldMapOpen = false;
+        player.miningTarget = null;
+      } else {
+        const otherModalOpen =
+          this.hud.isHelpOpen() ||
+          this.state.inventoryOpen ||
+          this.state.checklistOpen === true ||
+          this.state.shopOpen === true ||
+          (this.state.openStorageChest ?? null) !== null ||
+          (this.state.activeDialogue ?? null) !== null ||
+          this.state.pylonOpen === true ||
+          victoryModalOpen;
+        if (!otherModalOpen && this.hud.isGraphicsPanelOpen()) {
+          this.hud.closeGraphicsPanel();
+        }
+        if (this.hud.isHelpOpen()) {
+          this.hud.closeHelp();
+        }
+        this.state.inventoryOpen = false;
+        this.state.checklistOpen = false;
+        this.state.shopOpen = false;
+        this.state.openStorageChest = null;
+        this.state.activeDialogue = null;
+        this.state.pylonOpen = false;
+        player.miningTarget = null;
       }
-      if (this.hud.isHelpOpen()) {
-        this.hud.closeHelp();
-      }
-      this.state.inventoryOpen = false;
-      this.state.checklistOpen = false;
-      this.state.shopOpen = false;
-      this.state.openStorageChest = null;
-      this.state.activeDialogue = null;
-      this.state.pylonOpen = false;
-      player.miningTarget = null;
+    }
+    if (this.input.wasPressed('KeyM')) {
+      this.toggleWorldMap();
     }
     if (this.input.wasPressed('KeyB')) {
       this.toggleChecklist();
@@ -1226,6 +1271,7 @@ export class GameEngine {
       this.togglePylons();
     }
     const uiOpen =
+      this.state.worldMapOpen === true ||
       this.state.inventoryOpen ||
       this.state.checklistOpen === true ||
       this.state.shopOpen === true ||
@@ -1270,6 +1316,21 @@ export class GameEngine {
     }
     if (this.input.wasPressed('KeyH') && !uiOpen && !player.dead) {
       this.handleHousingQuery();
+    }
+    if (this.input.wasPressed('KeyQ') && !uiOpen && !player.dead) {
+      // Quick throw toward the cursor so loot can be dropped straight into a
+      // nearby shimmer pool without opening the inventory.
+      if (
+        dropSelectedItem(
+          this.state,
+          this.mouseWorldX,
+          this.mouseWorldY,
+          1,
+          this.combatCallbacks,
+        )
+      ) {
+        player.miningTarget = null;
+      }
     }
     if (this.input.wasPressed('Slash') && !player.dead) {
       if (!this.hud.isHelpOpen()) {
@@ -1357,6 +1418,28 @@ export class GameEngine {
       this.state.openStorageChest = null;
       this.state.player.miningTarget = null;
     }
+  }
+
+  private toggleWorldMap(): void {
+    const opening = this.state.worldMapOpen !== true;
+    this.state.worldMapOpen = opening;
+    if (opening) {
+      // The full-screen map is exclusive: drop every competing panel so the
+      // world stays paused behind the fog-of-war overlay.
+      this.state.inventoryOpen = false;
+      this.state.checklistOpen = false;
+      this.state.shopOpen = false;
+      this.state.openStorageChest = null;
+      this.state.activeDialogue = null;
+      this.state.pylonOpen = false;
+      if (this.hud.isHelpOpen()) {
+        this.hud.closeHelp();
+      }
+      if (this.hud.isGraphicsPanelOpen()) {
+        this.hud.closeGraphicsPanel();
+      }
+    }
+    this.state.player.miningTarget = null;
   }
 
   private handleTeleportPylon(biome: PylonBiome): void {
@@ -1636,6 +1719,8 @@ export class GameEngine {
           if (consumeBuffPotion(player, slotIndex, this.combatCallbacks)) {
             this.sound.playPickup();
           }
+        } else if (this.tryConsumeShimmerCrystal(slotIndex)) {
+          // Permanent Aether crystal consumption is handled by the helper.
         } else if (slot.itemId === 'life_crystal') {
           this.useLifeCrystal(slotIndex);
         } else if (slot.itemId === 'wooden_crate') {
@@ -1692,6 +1777,7 @@ export class GameEngine {
     this.lastLightCameraY = Number.NaN;
     this.lightDirty = true;
     this.recenterCamera();
+    this.refreshFogReveal(true);
     this.refreshLighting(true);
     this.mouseWorldX = this.state.player.spawnX + this.state.player.width / 2;
     this.mouseWorldY = this.state.player.spawnY + this.state.player.height / 2;
@@ -1755,6 +1841,11 @@ export class GameEngine {
 
     this.updateMouseWorld();
     this.updatePlayer(dt);
+    // Aether buoyancy caps the fall speed while the player touches shimmer.
+    applyPlayerShimmerEffect(this.state, dt, this.combatCallbacks);
+    // Fog-of-war reveal is throttled to every 2 tiles of movement so the
+    // bitmap only changes when the player actually explores new ground.
+    this.refreshFogReveal(false);
     const aimPlayer = this.state.player;
     aimPlayer.aimAngle = Math.atan2(
       this.mouseWorldY - (aimPlayer.y + 11),
@@ -1888,6 +1979,10 @@ export class GameEngine {
       this.setStatus('你已阵亡 — 3 秒后在出生点复活（装备已保留）', 3);
     }
     this.updateDrops(dt);
+    if (updateShimmerDrops(this.state, dt, this.combatCallbacks) > 0) {
+      this.sound.playPickup();
+      this.lightDirty = true;
+    }
     this.updateParticles(dt);
     this.updateFloatingTexts(dt);
     this.updateCamera(dt);
@@ -1933,6 +2028,14 @@ export class GameEngine {
       player.vx = 0;
       this.sound.playHurt();
       this.setStatus('你倒下了……3 秒后在出生点复活', 3);
+      return;
+    }
+
+    if (this.state.worldMapOpen === true) {
+      // The full-screen map pauses world traversal but keeps its own camera
+      // and fog viewport live, so no movement input leaks through.
+      player.vx = 0;
+      player.miningTarget = null;
       return;
     }
 
@@ -2096,7 +2199,8 @@ export class GameEngine {
     const moveSpeed =
       (hasHermes ? PLAYER_SPEED * 1.35 : PLAYER_SPEED) *
       getSpeedMultiplier(player) *
-      getAccessoryPrefixMoveSpeedMultiplier(player);
+      getAccessoryPrefixMoveSpeedMultiplier(player) *
+      getShimmerMoveSpeedMultiplier(player);
     const left = this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
     const right = this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
     if (left && !right) {
@@ -2328,7 +2432,8 @@ export class GameEngine {
       (hasAccessory(player, 'regen_band') ? 1.5 : 0) +
       (hasAccessory(player, 'sun_stone') && this.state.time.dayTime < 0.6
         ? 2.5
-        : 0);
+        : 0) +
+      getShimmerRegenBonus(player);
     if (regenRate > 0 && !player.dead && player.hp < player.maxHp) {
       player.regenAccumulator = (player.regenAccumulator ?? 0) + dt * regenRate;
       while ((player.regenAccumulator ?? 0) >= 1 && player.hp < player.maxHp) {
@@ -2350,6 +2455,7 @@ export class GameEngine {
     const player = state.player;
     if (
       player.dead ||
+      state.worldMapOpen === true ||
       state.inventoryOpen ||
       state.checklistOpen === true ||
       state.shopOpen === true ||
@@ -2422,6 +2528,70 @@ export class GameEngine {
       this.sound.playPickup();
       this.setStatus('打开了储物木箱 — 点击物品即可存入或取回', 2.2);
       return;
+    }
+
+    // Right-clicking a shimmer tile throws the held item into the Aether pool
+    // instead of placing it, feeding the transmutation/decraft loop.
+    if (
+      rightJust &&
+      inBounds(state.world, targetTx, targetTy) &&
+      isTileShimmer(state.world, targetTx, targetTy) &&
+      this.withinReach(targetTx, targetTy)
+    ) {
+      dropSelectedItem(
+        state,
+        this.mouseWorldX,
+        this.mouseWorldY,
+        1,
+        this.combatCallbacks,
+      );
+      player.miningTarget = null;
+      return;
+    }
+
+    // Jungle temple interactions resolve before generic placement/mining so a
+    // click on the locked door or the Lihzahrd altar never swings a pickaxe.
+    if (
+      (leftJust || rightJust) &&
+      inBounds(state.world, targetTx, targetTy) &&
+      this.withinReach(targetTx, targetTy)
+    ) {
+      const unlockResult = tryUnlockTempleDoor(
+        state,
+        targetTx,
+        targetTy,
+        this.combatCallbacks,
+      );
+      if (unlockResult.unlocked) {
+        this.sound.playBreak();
+        this.sound.playPickup();
+        this.renderer.markRegionDirty(
+          targetTx - 2,
+          targetTy - 5,
+          targetTx + 2,
+          targetTy + 5,
+        );
+        this.lightDirty = true;
+        player.miningTarget = null;
+        player.useCooldown = 0.35;
+        return;
+      }
+      if (unlockResult.handled) {
+        player.miningTarget = null;
+        player.useCooldown = 0.35;
+        return;
+      }
+      const altarResult = tryActivateLihzahrdAltar(
+        state,
+        targetTx,
+        targetTy,
+        this.buildBossCallbacks(),
+      );
+      if (altarResult.handled) {
+        player.miningTarget = null;
+        player.useCooldown = 0.45;
+        return;
+      }
     }
 
     if (wantPlace && player.useCooldown <= 0) {
@@ -2526,6 +2696,8 @@ export class GameEngine {
             if (consumeBuffPotion(player, player.selectedSlot, this.combatCallbacks)) {
               this.sound.playPickup();
             }
+          } else if (this.tryConsumeShimmerCrystal(player.selectedSlot)) {
+            // Permanent Aether crystal consumption is handled by the helper.
           } else if (selected?.itemId === 'life_crystal') {
             this.useLifeCrystal(player.selectedSlot);
           } else if (selected?.itemId === 'wooden_crate') {
@@ -2564,6 +2736,18 @@ export class GameEngine {
               ty * TILE_SIZE + TILE_SIZE / 2 - centerY,
             ) <= maxRange;
           if (reachable) {
+            if (
+              getWall(state.world, tx, ty) === WallType.LihzahrdWall &&
+              isLihzahrdWallProtected(state)
+            ) {
+              this.sound.playHit();
+              this.setStatus(
+                '🔒 需击败世纪之花后才能拆除神庙背景墙！',
+                2.4,
+              );
+              player.miningTarget = null;
+              return;
+            }
             const swingDuration = item?.swingDuration ?? 0.24;
             player.swingDuration = swingDuration;
             player.swingTimer = swingDuration;
@@ -2588,6 +2772,30 @@ export class GameEngine {
           return;
         }
         if (leftJust) {
+          if (
+            selected?.itemId === 'rod_of_harmony' &&
+            player.useCooldown <= 0
+          ) {
+            if (
+              useRodOfHarmony(
+                state,
+                this.mouseWorldX,
+                this.mouseWorldY,
+                this.combatCallbacks,
+              )
+            ) {
+              this.sound.playPickup();
+              this.playerWasInWater = false;
+              this.waterBubbleTimer = 0;
+              this.playerWasOnGround = false;
+              this.updateMouseWorld();
+              this.recenterCamera();
+              this.refreshFogReveal(true);
+              this.lightDirty = true;
+              player.useCooldown = 0.25;
+            }
+            return;
+          }
           if (selected?.itemId === 'magic_conch' && player.useCooldown <= 0) {
             const destination = teleportWithMagicConch(state);
             this.recenterCamera();
@@ -2904,6 +3112,33 @@ export class GameEngine {
     } else {
       this.setStatus('背包已满，无法卸下饰品', 1.8);
     }
+  }
+
+  /**
+   * Routes the three permanent Aether crystals through the shared consumption
+   * path. Returns true for any crystal (even a refused duplicate) so callers
+   * never fall through to generic healing-potion logic.
+   */
+  private tryConsumeShimmerCrystal(slotIndex: number): boolean {
+    const player = this.state.player;
+    const slot = player.inventory[slotIndex];
+    if (!slot) {
+      return false;
+    }
+    const itemId = slot.itemId;
+    if (
+      itemId !== 'vital_crystal' &&
+      itemId !== 'arcane_crystal' &&
+      itemId !== 'ambrosia'
+    ) {
+      return false;
+    }
+    if (consumeShimmerCrystal(player, slotIndex, this.combatCallbacks)) {
+      this.syncPlayerMaxMana();
+      this.sound.playVictory();
+      this.lightDirty = true;
+    }
+    return true;
   }
 
   private useLifeCrystal(slotIndex: number): void {
@@ -3268,7 +3503,11 @@ export class GameEngine {
     }
 
     const requiredSeconds = Math.max(0.05, def.hardness / Math.max(0.1, miningPower));
-    target.progress = Math.min(1, target.progress + dt / requiredSeconds);
+    target.progress = Math.min(
+      1,
+      target.progress +
+        (dt * getShimmerMiningSpeedMultiplier(player)) / requiredSeconds,
+    );
 
     this.digSoundTimer -= dt;
     if (this.digSoundTimer <= 0) {
@@ -3946,20 +4185,47 @@ export class GameEngine {
   }
 
   /**
+   * Reveals fog around the player. The update loop calls this every frame but
+   * it only writes to the bitmap after the player crosses a 2-tile threshold;
+   * `force` is used on spawn, load and Rod of Harmony teleports.
+   */
+  private refreshFogReveal(force: boolean): void {
+    const player = this.state.player;
+    const playerTx = Math.floor(
+      (player.x + player.width / 2) / TILE_SIZE,
+    );
+    const playerTy = Math.floor(
+      (player.y + player.height / 2) / TILE_SIZE,
+    );
+    if (
+      force ||
+      Math.abs(playerTx - this.lastFogTx) > 2 ||
+      Math.abs(playerTy - this.lastFogTy) > 2
+    ) {
+      revealFogAroundTile(this.state.world, playerTx, playerTy);
+      this.lastFogTx = playerTx;
+      this.lastFogTy = playerTy;
+    }
+  }
+
+  /**
    * Recomputes `player.maxMana` from the stable base value plus the current
-   * Arcane accessory-prefix bonus. Tracking the last applied bonus keeps the
-   * sync idempotent, so the +20 mana never stacks frame after frame.
+   * Arcane accessory-prefix and Aether Arcane Crystal bonuses. Tracking the
+   * last applied bonuses keeps the sync idempotent, so neither +20 bonus
+   * stacks frame after frame.
    */
   private syncPlayerMaxMana(): number {
     const player = this.state.player;
     const previousMax = player.maxMana ?? PLAYER_BASE_MAX_MANA;
     const baseMax = Math.max(
       PLAYER_BASE_MAX_MANA,
-      previousMax - this.lastManaPrefixBonus,
+      previousMax - this.lastManaPrefixBonus - this.lastManaShimmerBonus,
     );
     const manaBonus = getAccessoryPrefixManaBonus(player);
+    const shimmerBonus = getShimmerMaxManaBonus(player);
     this.lastManaPrefixBonus = manaBonus;
-    const nextMax = baseMax + manaBonus;
+    this.lastManaShimmerBonus = shimmerBonus;
+    const nextMax = baseMax + manaBonus + shimmerBonus;
     player.maxMana = nextMax;
     if ((player.mana ?? nextMax) > nextMax) {
       player.mana = nextMax;

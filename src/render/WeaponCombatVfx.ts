@@ -257,6 +257,17 @@ export function getTileDebrisColor(tile: TileType): string {
       return '#2dd4bf';
     case TileType.AlchemyTable:
       return '#8b5a2b';
+    // v2.17.0 Jungle Temple & Aether Shimmer landmark debris.
+    case TileType.LihzahrdBrick:
+      return '#a65f2e';
+    case TileType.TempleDoorLocked:
+      return '#b8860b';
+    case TileType.TempleDoorOpen:
+      return '#d4a72c';
+    case TileType.LihzahrdAltar:
+      return '#fbbf24';
+    case TileType.ShimmerLiquid:
+      return '#e879f9';
     default:
       return TERRARIA_PALETTE.cavern.stone.base;
   }

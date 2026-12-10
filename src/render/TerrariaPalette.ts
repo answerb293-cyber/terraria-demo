@@ -70,6 +70,32 @@ export const TERRARIA_PALETTE = Object.freeze({
       outline: '#083344',
     } satisfies MaterialColorRamp),
   }),
+  temple: Object.freeze({
+    lihzahrd_brick: Object.freeze({
+      highlight: '#C8813C',
+      base: '#8F4A22',
+      shadow: '#5C2C14',
+      outline: '#3A1A0E',
+    } satisfies MaterialColorRamp),
+    temple_door: Object.freeze({
+      highlight: '#D4A72C',
+      base: '#8A651B',
+      shadow: '#4A350C',
+      outline: '#2B1C0A',
+    } satisfies MaterialColorRamp),
+    lihzahrd_altar: Object.freeze({
+      highlight: '#F0C96A',
+      base: '#A65F2E',
+      shadow: '#6B3418',
+      outline: '#3A1A0E',
+    } satisfies MaterialColorRamp),
+    shimmer: Object.freeze({
+      highlight: '#F5D0FE',
+      base: '#E879F9',
+      shadow: '#7E22CE',
+      outline: '#581C87',
+    } satisfies MaterialColorRamp),
+  }),
 });
 
 export interface UnitRgb {
@@ -131,6 +157,12 @@ export function getTileMaterialRamp(
       return TERRARIA_PALETTE.hallow.pearlsand;
     case TileType.Pearlgrass:
       return TERRARIA_PALETTE.hallow.pearlgrass;
+    case TileType.LihzahrdBrick:
+      return TERRARIA_PALETTE.temple.lihzahrd_brick;
+    case TileType.TempleDoorLocked:
+      return TERRARIA_PALETTE.temple.temple_door;
+    case TileType.LihzahrdAltar:
+      return TERRARIA_PALETTE.temple.lihzahrd_altar;
     default:
       return null;
   }
@@ -162,6 +194,15 @@ export function getTileOutlineHex(tile: TileType): string {
       return '#4C2D66';
     case TileType.Pearlsand:
       return '#6B2A52';
+    case TileType.LihzahrdBrick:
+      return TERRARIA_PALETTE.temple.lihzahrd_brick.outline;
+    case TileType.TempleDoorLocked:
+    case TileType.TempleDoorOpen:
+      return TERRARIA_PALETTE.temple.temple_door.outline;
+    case TileType.LihzahrdAltar:
+      return TERRARIA_PALETTE.temple.lihzahrd_altar.outline;
+    case TileType.ShimmerLiquid:
+      return TERRARIA_PALETTE.temple.shimmer.outline;
     default:
       return '#1E293B';
   }

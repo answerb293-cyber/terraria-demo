@@ -84,6 +84,8 @@ const ALL_TRACKS = [
   'underworld',
   'blood_moon',
   'boss_epic',
+  'jungle_temple',
+  'aether',
 ] as const satisfies readonly BgmTrackId[];
 
 const NEW_BIOME_TRACKS = [
@@ -127,6 +129,8 @@ const REQUIRED_ROUTE_LABELS: Readonly<Record<BgmTrackId, string>> = {
   underworld: '烈焰地狱',
   blood_moon: '血月狂想',
   boss_epic: 'Boss 决战',
+  jungle_temple: '神庙·古祭',
+  aether: '以太·微光',
 };
 
 const EMPTY_CLEARED_COUNTS: Record<InvasionKind, number> = {
@@ -397,7 +401,7 @@ describe('v2.14.0 biome BGM manifest', () => {
     expect(readPackageManifest().version).toMatch(/^2\.\d+\.\d+$/);
   });
 
-  it('localizes all 20 tracks with the themed route labels', () => {
+  it('localizes all 22 tracks with the themed route labels', () => {
     expect(Object.keys(BGM_TRACK_LABELS).sort()).toEqual([...ALL_TRACKS].sort());
     for (const track of ALL_TRACKS) {
       expect(BGM_TRACK_LABELS[track]).toBe(REQUIRED_ROUTE_LABELS[track]);
@@ -405,7 +409,7 @@ describe('v2.14.0 biome BGM manifest', () => {
     }
   });
 
-  it('exposes labels, accents and moods for all 20 tracks in BGM_TRACK_META', () => {
+  it('exposes labels, accents and moods for all 22 tracks in BGM_TRACK_META', () => {
     expect(Object.keys(BGM_TRACK_META).sort()).toEqual([...ALL_TRACKS].sort());
     for (const track of ALL_TRACKS) {
       const meta = BGM_TRACK_META[track];
@@ -424,7 +428,7 @@ describe('v2.14.0 biome BGM manifest', () => {
 });
 
 describe('v2.14.0 BGM patterns', () => {
-  it('returns a well-formed 16-step lead and bass line for all 20 tracks', () => {
+  it('returns a well-formed 16-step lead and bass line for all 22 tracks', () => {
     for (const track of ALL_TRACKS) {
       const pattern = getBgmTrackPattern(track);
       expect(Number.isInteger(pattern.bpm), `${track} integer bpm`).toBe(true);
@@ -658,7 +662,7 @@ describe('v2.14.0 BGM priority and event overrides', () => {
 });
 
 describe('v2.14.0 SoundEngine headless BGM switching', () => {
-  it('switches through all 20 tracks without a live AudioContext', () => {
+  it('switches through all 22 tracks without a live AudioContext', () => {
     const engine = new SoundEngine();
     for (const track of ALL_TRACKS) {
       expect(() => engine.updateBgm(track, 0.1)).not.toThrow();

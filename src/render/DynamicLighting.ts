@@ -135,6 +135,8 @@ type GlowSpriteKey =
   | 'cultist'
   | 'glowing_mushroom'
   | 'gem_crystal'
+  | 'lihzahrd_altar'
+  | 'shimmer'
   | 'headlamp';
 
 const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
@@ -351,6 +353,19 @@ const GLOW_PALETTES: Record<GlowSpriteKey, readonly GlowPaletteStop[]> = {
     { offset: 0.34, color: hexToRgba(GLOW_CRYSTAL_HEX, 0.34) },
     { offset: 0.7, color: hexToRgba(GLOW_CRYSTAL_HEX, 0.12) },
     { offset: 1, color: hexToRgba(GLOW_CRYSTAL_HEX, 0) },
+  ],
+  lihzahrd_altar: [
+    { offset: 0, color: hexToRgba('#fbbf24', 0.82) },
+    { offset: 0.32, color: hexToRgba('#fbbf24', 0.46) },
+    { offset: 0.66, color: hexToRgba('#d97706', 0.18) },
+    { offset: 1, color: hexToRgba('#b45309', 0) },
+  ],
+  shimmer: [
+    { offset: 0, color: hexToRgba('#f5d0fe', 0.74) },
+    { offset: 0.28, color: hexToRgba('#e879f9', 0.5) },
+    { offset: 0.58, color: hexToRgba('#c084fc', 0.26) },
+    { offset: 0.82, color: hexToRgba('#67e8f9', 0.1) },
+    { offset: 1, color: 'rgba(103, 232, 249, 0)' },
   ],
   headlamp: [
     { offset: 0, color: 'rgba(254, 249, 195, 0.85)' },
@@ -2019,6 +2034,33 @@ function collectDynamicLights(
           g = 0.86;
           b = 0.7;
           break;
+        case TileType.LihzahrdAltar:
+          // v2.17.0 warm blazing-gold altar core (#fbbf24).
+          radius = 7.0;
+          strength = 0.92;
+          r = 0.984;
+          g = 0.749;
+          b = 0.141;
+          break;
+        case TileType.ShimmerLiquid: {
+          // v2.17.0 dreamy iridescent aether (#e879f9). Every exposed surface
+          // tile glows; submerged tiles emit on a sparse stride so a large
+          // cavern pool reads as a galaxy without exhausting the light budget.
+          const above =
+            ty > 0
+              ? (tiles[(ty - 1) * world.width + tx] as TileType)
+              : TileType.Air;
+          const surface = above !== TileType.ShimmerLiquid;
+          if (!surface && (tx + ty) % 3 !== 0) {
+            continue;
+          }
+          radius = surface ? 6.8 : 5.2;
+          strength = surface ? 0.8 : 0.5;
+          r = 0.91;
+          g = 0.475;
+          b = 0.976;
+          break;
+        }
         default:
           continue;
       }
@@ -2824,6 +2866,76 @@ function paintColoredLightBlooms(
         ctx.fillRect(cx - 2, cy - 5, 1, 2);
         ctx.fillStyle = '#f9a8d4';
         ctx.fillRect(cx + 2, cy - 4, 1, 2);
+        break;
+      }
+      case TileType.LihzahrdAltar: {
+        // v2.17.0 breathing solar altar: a warm gold halo wrapped around the
+        // white-hot sun orb, with a tighter core that pulses like a heartbeat.
+        const phase = tx * 2.4 + ty * 1.8;
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.6 + phase);
+        drawGlowStamp(
+          ctx,
+          'lihzahrd_altar',
+          cx,
+          cy - 3,
+          32 + pulse * 8,
+          0.30 + pulse * 0.14,
+        );
+        drawGlowStamp(
+          ctx,
+          'excalibur',
+          cx,
+          cy - 4,
+          14 + pulse * 4,
+          0.20 + pulse * 0.10,
+        );
+        ctx.globalAlpha = clamp01(0.44 + pulse * 0.34);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(cx - 1, cy - 6, 2, 2);
+        ctx.globalAlpha = clamp01(0.24 + pulse * 0.2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 4, cy - 3, 1, 2);
+        ctx.fillRect(cx + 4, cy - 3, 1, 2);
+        break;
+      }
+      case TileType.ShimmerLiquid: {
+        // v2.17.0 aether shimmer: a layered magenta-lavender aura with a cyan
+        // undertone. Surface tiles get a brighter crest and drifting starlight.
+        const above =
+          ty > 0
+            ? (tiles[(ty - 1) * worldWidth + tx] as TileType)
+            : TileType.Air;
+        const surface = above !== TileType.ShimmerLiquid;
+        const phase = tx * 1.7 + ty * 1.3;
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.2 + phase);
+        drawGlowStamp(
+          ctx,
+          'shimmer',
+          cx,
+          cy,
+          (surface ? 30 : 24) + pulse * 7,
+          (surface ? 0.22 : 0.16) + pulse * 0.1,
+        );
+        drawGlowStamp(
+          ctx,
+          'celestial',
+          cx + 2,
+          cy - 1,
+          14 + pulse * 4,
+          0.07 + pulse * 0.05,
+        );
+        if (surface) {
+          const drift = Math.sin(tSec * 1.8 + tx * 1.1) * 2.2;
+          ctx.globalAlpha = clamp01(0.34 + pulse * 0.3);
+          ctx.fillStyle = '#fdf4ff';
+          ctx.fillRect(cx - 3 + drift, cy - 6, 2, 1);
+          ctx.fillStyle = '#67e8f9';
+          ctx.fillRect(cx + 2 - drift, cy - 5, 1, 1);
+        } else if ((tx + ty) % 5 === 0) {
+          ctx.globalAlpha = clamp01(0.2 + pulse * 0.26);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(cx - 1, cy - 1, 1, 1);
+        }
         break;
       }
       default:

@@ -1,11 +1,13 @@
 import { ACCESSORY_SLOTS, ITEMS, STORAGE_CHEST_SIZE } from '../constants';
 import type {
+  AetherShimmerData,
   ChestData,
   GameState,
   InventorySlot,
   ItemId,
   ItemPrefixId,
   InvasionKind,
+  JungleTempleData,
   LunarEventState,
   MinionEntity,
   MinionKind,
@@ -17,6 +19,7 @@ import type {
   PlayerBuffs,
   PylonBiome,
   PylonNode,
+  ShimmerPermaBuffs,
   StorageChestData,
   TrapKind,
   TrapLinkData,
@@ -28,6 +31,7 @@ import type {
   WeatherState,
 } from '../types';
 import { computeAmbientLight } from '../world/Lighting';
+import { getFogDimensions } from './WorldMapSystem';
 import { PREFIX_DEFS, isValidPrefixForItem } from './ReforgeSystem';
 import { createInitialWeather } from './WeatherSystem';
 import { createInitialKingSlime } from './KingSlimeSystem';
@@ -330,6 +334,21 @@ export function serializeGameState(state: GameState): string {
   const tileSlopes = state.world.tileSlopes;
   const hasTileSlopes =
     tileSlopes !== undefined && tileSlopes.some((slope) => slope !== 0);
+  const exploredFog = state.world.exploredFog;
+  const hasExploredFog =
+    exploredFog !== undefined && exploredFog.some((mask) => mask !== 0);
+  const permaBuffs = player.shimmerPermaBuffs;
+  const shimmerPermaBuffs =
+    permaBuffs &&
+    (permaBuffs.vitalCrystal === true ||
+      permaBuffs.arcaneCrystal === true ||
+      permaBuffs.ambrosia === true)
+      ? {
+          ...(permaBuffs.vitalCrystal === true ? { vitalCrystal: true } : {}),
+          ...(permaBuffs.arcaneCrystal === true ? { arcaneCrystal: true } : {}),
+          ...(permaBuffs.ambrosia === true ? { ambrosia: true } : {}),
+        }
+      : undefined;
   return JSON.stringify({
     version: SAVE_VERSION,
     seed: state.world.seed,
@@ -343,6 +362,16 @@ export function serializeGameState(state: GameState): string {
       hasTileSlopes && tileSlopes
         ? encodeTilesRLEBase64(tileSlopes)
         : undefined,
+    exploredFogB64:
+      hasExploredFog && exploredFog
+        ? encodeTilesRLEBase64(exploredFog)
+        : undefined,
+    templeData: state.world.templeData
+      ? { ...state.world.templeData }
+      : undefined,
+    shimmerData: state.world.shimmerData
+      ? { ...state.world.shimmerData }
+      : undefined,
     traps: state.world.traps
       ? state.world.traps.map((trap) => ({ ...trap }))
       : undefined,
@@ -410,6 +439,7 @@ export function serializeGameState(state: GameState): string {
       mountedSlime: player.mountedSlime ?? false,
       mountedUfo: player.mountedUfo ?? false,
       buffs: player.buffs ? { ...player.buffs } : undefined,
+      shimmerPermaBuffs,
     },
     npcs: (state.npcs ?? []).map((npc) => ({
       id: npc.id,
@@ -1144,6 +1174,151 @@ function parseUndergroundBiomes(
   return zones;
 }
 
+function isIntegerInRange(
+  value: number | null,
+  min: number,
+  max: number,
+): value is number {
+  return (
+    value !== null &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= max
+  );
+}
+
+/** v2.17.0 jungle temple metadata: `null` only when present but malformed. */
+function parseJungleTempleData(
+  value: unknown,
+  width: number,
+  height: number,
+): JungleTempleData | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const minTx = readNumber(value, 'minTx');
+  const maxTx = readNumber(value, 'maxTx');
+  const minTy = readNumber(value, 'minTy');
+  const maxTy = readNumber(value, 'maxTy');
+  const doorTx = readNumber(value, 'doorTx');
+  const doorTy = readNumber(value, 'doorTy');
+  const altarTx = readNumber(value, 'altarTx');
+  const altarTy = readNumber(value, 'altarTy');
+  const bossRoomMinTx = readNumber(value, 'bossRoomMinTx');
+  const bossRoomMaxTx = readNumber(value, 'bossRoomMaxTx');
+  const bossRoomMinTy = readNumber(value, 'bossRoomMinTy');
+  const bossRoomMaxTy = readNumber(value, 'bossRoomMaxTy');
+  const unlocked = value.unlocked;
+  if (
+    !isIntegerInRange(minTx, 0, width - 1) ||
+    !isIntegerInRange(maxTx, 0, width - 1) ||
+    !isIntegerInRange(minTy, 0, height - 1) ||
+    !isIntegerInRange(maxTy, 0, height - 1) ||
+    !isIntegerInRange(doorTx, 0, width - 1) ||
+    !isIntegerInRange(doorTy, 0, height - 1) ||
+    !isIntegerInRange(altarTx, 0, width - 1) ||
+    !isIntegerInRange(altarTy, 0, height - 1) ||
+    !isIntegerInRange(bossRoomMinTx, 0, width - 1) ||
+    !isIntegerInRange(bossRoomMaxTx, 0, width - 1) ||
+    !isIntegerInRange(bossRoomMinTy, 0, height - 1) ||
+    !isIntegerInRange(bossRoomMaxTy, 0, height - 1) ||
+    maxTx < minTx ||
+    maxTy < minTy ||
+    bossRoomMaxTx < bossRoomMinTx ||
+    bossRoomMaxTy < bossRoomMinTy ||
+    typeof unlocked !== 'boolean'
+  ) {
+    return null;
+  }
+  return {
+    minTx,
+    maxTx,
+    minTy,
+    maxTy,
+    doorTx,
+    doorTy,
+    unlocked,
+    altarTx,
+    altarTy,
+    bossRoomMinTx,
+    bossRoomMaxTx,
+    bossRoomMinTy,
+    bossRoomMaxTy,
+  };
+}
+
+/** v2.17.0 aether shimmer lake metadata: `null` only when malformed. */
+function parseAetherShimmerData(
+  value: unknown,
+  width: number,
+  height: number,
+): AetherShimmerData | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const centerTx = readNumber(value, 'centerTx');
+  const centerTy = readNumber(value, 'centerTy');
+  const minTx = readNumber(value, 'minTx');
+  const maxTx = readNumber(value, 'maxTx');
+  const minTy = readNumber(value, 'minTy');
+  const maxTy = readNumber(value, 'maxTy');
+  const poolMinTx = readNumber(value, 'poolMinTx');
+  const poolMaxTx = readNumber(value, 'poolMaxTx');
+  const poolSurfaceTy = readNumber(value, 'poolSurfaceTy');
+  const poolBottomTy = readNumber(value, 'poolBottomTy');
+  if (
+    !isIntegerInRange(centerTx, 0, width - 1) ||
+    !isIntegerInRange(centerTy, 0, height - 1) ||
+    !isIntegerInRange(minTx, 0, width - 1) ||
+    !isIntegerInRange(maxTx, 0, width - 1) ||
+    !isIntegerInRange(minTy, 0, height - 1) ||
+    !isIntegerInRange(maxTy, 0, height - 1) ||
+    !isIntegerInRange(poolMinTx, 0, width - 1) ||
+    !isIntegerInRange(poolMaxTx, 0, width - 1) ||
+    !isIntegerInRange(poolSurfaceTy, 0, height - 1) ||
+    !isIntegerInRange(poolBottomTy, 0, height - 1) ||
+    maxTx < minTx ||
+    maxTy < minTy ||
+    poolMaxTx < poolMinTx ||
+    poolBottomTy < poolSurfaceTy
+  ) {
+    return null;
+  }
+  return {
+    centerTx,
+    centerTy,
+    minTx,
+    maxTx,
+    minTy,
+    maxTy,
+    poolMinTx,
+    poolMaxTx,
+    poolSurfaceTy,
+    poolBottomTy,
+  };
+}
+
+/** v2.17.0 shimmer permanent upgrades: only `true` flags are meaningful. */
+function parseShimmerPermaBuffs(value: unknown): ShimmerPermaBuffs | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const buffs: ShimmerPermaBuffs = {};
+  for (const key of ['vitalCrystal', 'arcaneCrystal', 'ambrosia'] as const) {
+    const raw = value[key];
+    if (raw === undefined) {
+      continue;
+    }
+    if (typeof raw !== 'boolean') {
+      return null;
+    }
+    if (raw) {
+      buffs[key] = true;
+    }
+  }
+  return buffs;
+}
+
 /** `undefined` = omitted (legacy save), `null` = present but malformed. */
 function parseUndergroundCorruptionZone(
   value: unknown,
@@ -1699,6 +1874,47 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     undergroundBiomes = parsedBiomes;
   }
 
+  // v2.17.0 exploration fog is optional so older saves start fully unexplored.
+  let exploredFog: Uint8Array | undefined;
+  if (parsed.exploredFogB64 !== undefined) {
+    if (typeof parsed.exploredFogB64 !== 'string') {
+      return false;
+    }
+    const { byteLength } = getFogDimensions({ width, height });
+    const restoredFog = parseTilesBase64(parsed.exploredFogB64, byteLength);
+    if (!restoredFog) {
+      return false;
+    }
+    exploredFog = restoredFog;
+  }
+
+  // v2.17.0 landmark metadata is optional so pre-2.17.0 saves keep loading.
+  let templeData: JungleTempleData | undefined;
+  if (parsed.templeData !== undefined) {
+    const parsedTemple = parseJungleTempleData(
+      parsed.templeData,
+      width,
+      height,
+    );
+    if (!parsedTemple) {
+      return false;
+    }
+    templeData = parsedTemple;
+  }
+
+  let shimmerData: AetherShimmerData | undefined;
+  if (parsed.shimmerData !== undefined) {
+    const parsedShimmer = parseAetherShimmerData(
+      parsed.shimmerData,
+      width,
+      height,
+    );
+    if (!parsedShimmer) {
+      return false;
+    }
+    shimmerData = parsedShimmer;
+  }
+
   let dungeonEntranceX: number | undefined;
   if (parsed.dungeonEntranceX !== undefined) {
     const value = readNumber(parsed, 'dungeonEntranceX');
@@ -1821,6 +2037,18 @@ export function deserializeGameState(json: string, state: GameState): boolean {
 
   // v1.3.0 buff timers are optional so pre-1.3.0 saves keep loading cleanly.
   const restoredBuffs = parsePlayerBuffs(playerRaw.buffs) ?? createInitialBuffs();
+
+  // v2.17.0 shimmer upgrades are optional; missing flags simply stay false.
+  let shimmerPermaBuffs: ShimmerPermaBuffs | undefined;
+  if (playerRaw.shimmerPermaBuffs !== undefined) {
+    const parsedPermaBuffs = parseShimmerPermaBuffs(
+      playerRaw.shimmerPermaBuffs,
+    );
+    if (!parsedPermaBuffs) {
+      return false;
+    }
+    shimmerPermaBuffs = parsedPermaBuffs;
+  }
 
   const equippedRaw = playerRaw.equippedArmor;
   let equippedArmor: ItemId | null;
@@ -2257,6 +2485,9 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.tiles = tiles;
   world.walls = walls;
   world.tileSlopes = tileSlopes;
+  world.exploredFog = exploredFog;
+  world.templeData = templeData;
+  world.shimmerData = shimmerData;
   world.traps = traps;
   world.light = new Float32Array(expectedLength);
   world.surfaceHeights = surfaceHeights;
@@ -2319,6 +2550,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   player.mountedSlime = mountedSlime;
   player.mountedUfo = mountedUfo;
   player.buffs = restoredBuffs;
+  player.shimmerPermaBuffs = shimmerPermaBuffs;
   if (npcs !== undefined) {
     state.npcs = npcs;
   }

@@ -57,6 +57,10 @@ import {
 } from './PostProcess';
 import { drawAmbientWorldParticles } from './AmbientEffects';
 import { drawBiomeMob } from './BiomeMobsVisuals';
+import {
+  getExplorationPercent,
+  isTileExplored,
+} from '../systems/WorldMapSystem';
 import { getPlayerDefense, hasAccessory } from '../systems/InventorySystem';
 import { MAX_WING_FLIGHT_TIME } from '../systems/CombatSystem';
 import {
@@ -491,6 +495,12 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [148, 163, 184, 255], // IronAnvil
   [45, 212, 191, 255], // MythrilAnvil
   [167, 139, 250, 255], // AlchemyTable
+  // v2.17.0 Jungle Temple & Aether Shimmer.
+  [146, 64, 14, 255], // LihzahrdBrick (#92400e)
+  [245, 158, 11, 255], // TempleDoorLocked (#f59e0b)
+  [180, 83, 9, 255], // TempleDoorOpen (#b45309)
+  [253, 224, 71, 255], // LihzahrdAltar (#fde047)
+  [232, 121, 249, 255], // ShimmerLiquid (#e879f9)
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -519,6 +529,265 @@ export function getMinimapTileRgba(
   }
   return entry;
 }
+
+/**
+ * v2.17.0 Lihzahrd temple background wall. Warm red-brown blocks sit about
+ * 35% below the foreground `LihzahrdBrick` luminance, with regular offset
+ * mortar joints and a sparse dark-gold sun rune so the masonry always reads
+ * as a recessed wall behind the playable foreground.
+ */
+function drawLihzahrdWallTile(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  screenX: number,
+  screenY: number,
+): void {
+  // Deep umber mortar bed.
+  ctx.fillStyle = '#321506';
+  ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+
+  for (let row = 0; row < 4; row += 1) {
+    const brickY = screenY + row * 4;
+    const offset = row % 2 === 0 ? 0 : 5;
+    for (let bx = -offset; bx < TILE_SIZE; bx += 10) {
+      const left = Math.max(0, bx);
+      const brickWidth = Math.min(9, TILE_SIZE - left);
+      if (brickWidth <= 0) {
+        continue;
+      }
+      const grain = hash01(tx * 5.1 + ty * 3.7 + row * 1.9 + bx * 0.13);
+      ctx.fillStyle =
+        grain > 0.62 ? '#612b0c' : grain > 0.26 ? '#552407' : '#4a1e06';
+      ctx.fillRect(screenX + left, brickY + 1, brickWidth, 2);
+      // Sun-baked top bevel and a darker bottom lip keep each brick chiseled.
+      ctx.fillStyle = 'rgba(190, 110, 45, 0.22)';
+      ctx.fillRect(screenX + left, brickY + 1, Math.min(brickWidth, 3), 1);
+      ctx.fillStyle = 'rgba(24, 8, 2, 0.38)';
+      ctx.fillRect(screenX + left, brickY + 3, brickWidth, 1);
+      const jointX = screenX + left + brickWidth;
+      if (jointX < screenX + TILE_SIZE) {
+        ctx.fillStyle = 'rgba(15, 5, 1, 0.3)';
+        ctx.fillRect(jointX, brickY + 1, 1, 2);
+      }
+    }
+  }
+
+  // Regular horizontal mortar courses.
+  ctx.fillStyle = '#2a1105';
+  ctx.fillRect(screenX, screenY + 3, TILE_SIZE, 1);
+  ctx.fillRect(screenX, screenY + 7, TILE_SIZE, 1);
+  ctx.fillRect(screenX, screenY + 11, TILE_SIZE, 1);
+  ctx.fillRect(screenX, screenY + 15, TILE_SIZE, 1);
+
+  // Sparse carved sun rune: a small gilded disc with four cardinal rays.
+  if ((tx * 5 + ty * 3) % 4 === 0) {
+    const cx = screenX + 8;
+    const cy = screenY + 8;
+    ctx.fillStyle = 'rgba(161, 98, 7, 0.42)';
+    ctx.fillRect(cx - 1, cy - 2, 2, 4);
+    ctx.fillRect(cx - 2, cy - 1, 4, 2);
+    ctx.fillStyle = 'rgba(180, 134, 39, 0.32)';
+    ctx.fillRect(cx - 3, cy - 3, 1, 1);
+    ctx.fillRect(cx + 2, cy - 3, 1, 1);
+    ctx.fillRect(cx - 3, cy + 2, 1, 1);
+    ctx.fillRect(cx + 2, cy + 2, 1, 1);
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.34)';
+    ctx.fillRect(cx, cy, 1, 1);
+  } else if ((tx * 7 + ty * 11) % 5 === 0) {
+    ctx.fillStyle = 'rgba(180, 134, 39, 0.22)';
+    ctx.fillRect(screenX + 8, screenY + 8, 1, 1);
+  }
+
+  applyWallProceduralNoiseAndRoughness(
+    ctx,
+    'dungeon',
+    tx,
+    ty,
+    screenX,
+    screenY,
+  );
+}
+
+/**
+ * v2.17.0 Aether cavern background wall. Layers of deep indigo/violet rock are
+ * dusted with coordinate-hashed starlight and soft magenta/cyan nebula blooms,
+ * giving the Shimmer biome its dreamlike cosmic cave backdrop.
+ */
+function drawAetherWallTile(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  screenX: number,
+  screenY: number,
+): void {
+  const base = hash01(tx * 3.17 + ty * 7.31);
+  ctx.fillStyle = base < 0.46 ? '#1b1035' : '#261447';
+  ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+
+  // Faint violet strata and a cool rim keep the cave rock from going flat.
+  ctx.fillStyle = 'rgba(76, 29, 149, 0.22)';
+  ctx.fillRect(screenX, screenY + 5, TILE_SIZE, 1);
+  ctx.fillStyle = 'rgba(91, 33, 182, 0.16)';
+  ctx.fillRect(screenX + ((tx * 5 + ty * 3) % 9), screenY + 11, 5, 1);
+  ctx.fillStyle = 'rgba(15, 8, 30, 0.3)';
+  ctx.fillRect(screenX, screenY + TILE_SIZE - 1, TILE_SIZE, 1);
+
+  // Two deterministic nebula glows (pink and cyan) per wall tile.
+  const nebulaX = screenX + 2 + Math.floor(hash01(tx * 9.7 + ty * 1.3) * 10);
+  const nebulaY = screenY + 2 + Math.floor(hash01(tx * 2.3 + ty * 8.7) * 10);
+  ctx.fillStyle = 'rgba(232, 121, 249, 0.1)';
+  ctx.fillRect(nebulaX, nebulaY, 5, 4);
+  ctx.fillStyle = 'rgba(240, 171, 252, 0.06)';
+  ctx.fillRect(nebulaX + 1, nebulaY + 1, 3, 2);
+  const cyanX = screenX + 2 + Math.floor(hash01(tx * 6.1 + ty * 4.7) * 10);
+  const cyanY = screenY + 2 + Math.floor(hash01(tx * 1.9 + ty * 5.3) * 10);
+  ctx.fillStyle = 'rgba(103, 232, 249, 0.08)';
+  ctx.fillRect(cyanX, cyanY, 4, 3);
+  ctx.fillStyle = 'rgba(165, 243, 252, 0.05)';
+  ctx.fillRect(cyanX + 1, cyanY + 1, 2, 1);
+
+  // Coordinate-hashed starlight: brightness and hue are stable per tile.
+  for (let star = 0; star < 3; star += 1) {
+    const seed = hash01(tx * 13.7 + ty * 4.9 + star * 17.3);
+    if (seed < 0.44) {
+      continue;
+    }
+    const starX =
+      screenX + 1 + Math.floor(hash01(tx * 7.1 + star * 3.3 + ty * 1.7) * 14);
+    const starY =
+      screenY + 1 + Math.floor(hash01(ty * 6.7 + star * 9.1 + tx * 2.9) * 14);
+    if (seed > 0.84) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+      ctx.fillRect(starX, starY, 1, 1);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      ctx.fillRect(starX - 1, starY, 3, 1);
+      ctx.fillRect(starX, starY - 1, 1, 3);
+    } else if (seed > 0.66) {
+      ctx.fillStyle = 'rgba(240, 171, 252, 0.7)';
+      ctx.fillRect(starX, starY, 1, 1);
+    } else {
+      ctx.fillStyle = 'rgba(103, 232, 249, 0.62)';
+      ctx.fillRect(starX, starY, 1, 1);
+    }
+  }
+
+  applyWallProceduralNoiseAndRoughness(
+    ctx,
+    'cavern',
+    tx,
+    ty,
+    screenX,
+    screenY,
+  );
+}
+
+/**
+ * v2.17.0 per-frame ShimmerLiquid flow pass. The static liquid sprite is baked
+ * into the chunk, while this viewport-only overlay supplies the slow magenta
+ * -> lavender -> ice-cyan hue drift, drifting ripple crests and white star
+ * sparkles that make Aether pools feel alive.
+ */
+function drawShimmerLiquidOverlay(
+  ctx: CanvasRenderingContext2D,
+  world: WorldData,
+  startTx: number,
+  endTx: number,
+  startTy: number,
+  endTy: number,
+  nowMs: number,
+): void {
+  const tiles = world.tiles;
+  const worldWidth = world.width;
+  const tSec = nowMs * 0.001;
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let ty = startTy; ty <= endTy; ty += 1) {
+    if (ty < 0 || ty >= world.height) {
+      continue;
+    }
+    for (let tx = startTx; tx <= endTx; tx += 1) {
+      if (tx < 0 || tx >= world.width) {
+        continue;
+      }
+      const index = ty * worldWidth + tx;
+      if (tiles[index] !== TileType.ShimmerLiquid) {
+        continue;
+      }
+      const screenX = tx * TILE_SIZE;
+      const screenY = ty * TILE_SIZE;
+      const seed = hash01(tx * 12.9898 + ty * 78.233);
+      const above =
+        ty > 0
+          ? (tiles[(ty - 1) * worldWidth + tx] as TileType)
+          : TileType.Air;
+      const isSurface = above === TileType.Air;
+
+      // Slow hue river: 200deg ice cyan -> 270deg lavender -> 340deg magenta.
+      const flow = Math.sin(tSec * 1.35 + tx * 0.47 + ty * 0.71 + seed * TAU);
+      const bodyHue = 270 + flow * 70;
+      const bodyAlpha = 0.05 + 0.05 * (0.5 + 0.5 * Math.sin(tSec * 0.9 + seed * TAU));
+      ctx.fillStyle = `hsla(${bodyHue}, 92%, 70%, ${bodyAlpha})`;
+      ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
+
+      // Two slender ripple bands drift independently across every tile.
+      for (let band = 0; band < 2; band += 1) {
+        const phase =
+          tSec * (1.05 + band * 0.32) +
+          tx * 0.35 +
+          ty * 0.9 +
+          band * 1.7 +
+          seed;
+        const bandX =
+          screenX +
+          Math.floor((Math.sin(phase) * 0.5 + 0.5) * (TILE_SIZE - 6));
+        const bandY =
+          screenY +
+          3 +
+          band * 6 +
+          Math.floor((Math.sin(phase * 0.7 + 1.3) * 0.5 + 0.5) * 3);
+        const bandHue =
+          190 + (Math.sin(phase * 0.6 + seed * TAU) * 0.5 + 0.5) * 130;
+        const bandAlpha = 0.2 + 0.16 * (0.5 + 0.5 * Math.sin(phase * 1.4));
+        ctx.fillStyle = `hsla(${bandHue}, 100%, 78%, ${bandAlpha})`;
+        ctx.fillRect(bandX, bandY, 5 + band * 2, 1);
+      }
+
+      // Bright meniscus crest hugs the exposed pool surface.
+      if (isSurface) {
+        const crestHue = 300 + Math.sin(tSec * 1.6 + tx * 0.8) * 45;
+        ctx.fillStyle = `hsla(${crestHue}, 100%, 82%, 0.55)`;
+        ctx.fillRect(screenX, screenY, TILE_SIZE, 1);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+        ctx.fillRect(screenX + 2, screenY + 1, TILE_SIZE - 4, 1);
+      }
+
+      // Sparse white star sparkles with a gentle twinkle and cross flare.
+      const starChance = isSurface ? 0.58 : 0.24;
+      if (seed < starChance) {
+        const twinkle =
+          0.5 + 0.5 * Math.sin(tSec * 3.2 + seed * 29 + tx * 0.9 + ty * 0.4);
+        if (twinkle > 0.42) {
+          const starX =
+            screenX + 1 + Math.floor(hash01(tx * 3.7 + ty * 5.9) * 14);
+          const starY =
+            screenY + 1 + Math.floor(hash01(tx * 8.1 + ty * 2.3) * 14);
+          const starAlpha = 0.3 + twinkle * 0.6;
+          ctx.fillStyle = `rgba(255, 255, 255, ${starAlpha})`;
+          ctx.fillRect(starX, starY, 1, 1);
+          if (seed < starChance * 0.4) {
+            ctx.fillStyle = `rgba(253, 244, 255, ${starAlpha * 0.4})`;
+            ctx.fillRect(starX - 1, starY, 3, 1);
+            ctx.fillRect(starX, starY - 1, 1, 3);
+          }
+        }
+      }
+    }
+  }
+  ctx.restore();
+}
+
 export class GameRenderer {
   private readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -539,6 +808,7 @@ export class GameRenderer {
   private minimapCenterTx = 0;
   private minimapCenterTy = 0;
   private minimapImageData: ImageData | null = null;
+  private minimapExplorationPercent = 0;
 
   constructor(canvas: HTMLCanvasElement, atlas: SpriteAtlas) {
     this.canvas = canvas;
@@ -2640,12 +2910,16 @@ export class GameRenderer {
         const screenX = (tx - chunk.minTx) * TILE_SIZE;
         const screenY = (ty - chunk.minTy) * TILE_SIZE;
         const underground = ty > (world.surfaceHeights[tx] ?? world.height);
-        const hasDungeonWall =
-          walls !== undefined && walls[index] === WallType.DungeonWall;
+        const wall = walls !== undefined ? walls[index] : WallType.None;
+        const hasDungeonWall = wall === WallType.DungeonWall;
+        const hasLihzahrdWall = wall === WallType.LihzahrdWall;
+        const hasAetherWall = wall === WallType.AetherWall;
+        const hasLandmarkWall =
+          hasDungeonWall || hasLihzahrdWall || hasAetherWall;
 
         // Background wood wall: same timber family as foreground wood blocks,
         // but ~35% darker and desaturated so rooms read as recessed interiors.
-        if (walls !== undefined && walls[index] === WallType.WoodWall) {
+        if (wall === WallType.WoodWall) {
           const woodWall = TERRARIA_PALETTE.forest.bg_wall;
           ctx.fillStyle = woodWall.wood;
           ctx.fillRect(screenX, screenY, TILE_SIZE, TILE_SIZE);
@@ -2708,11 +2982,25 @@ export class GameRenderer {
           }
         }
 
+        if (hasLihzahrdWall) {
+          drawLihzahrdWallTile(ctx, tx, ty, screenX, screenY);
+          if (tile === TileType.Air || !TILE_DEFS[tile].opaque) {
+            drawCavernContactAO(ctx, world, tx, ty, screenX, screenY);
+          }
+        }
+
+        if (hasAetherWall) {
+          drawAetherWallTile(ctx, tx, ty, screenX, screenY);
+          if (tile === TileType.Air || !TILE_DEFS[tile].opaque) {
+            drawCavernContactAO(ctx, world, tx, ty, screenX, screenY);
+          }
+        }
+
         // Stratified cavern backdrop. The translucent underworld bedrock is
         // painted per-frame in the overlay pass because it reacts to the
         // player being inside the underworld.
         if (
-          !hasDungeonWall &&
+          !hasLandmarkWall &&
           underground &&
           ty < underworldStartY &&
           (tile === TileType.Air || !TILE_DEFS[tile].opaque)
@@ -2840,7 +3128,10 @@ export class GameRenderer {
 
         if (
           inUnderworld &&
-          (walls === undefined || walls[index] !== WallType.DungeonWall) &&
+          (walls === undefined ||
+            (walls[index] !== WallType.DungeonWall &&
+              walls[index] !== WallType.LihzahrdWall &&
+              walls[index] !== WallType.AetherWall)) &&
           ty > (world.surfaceHeights[tx] ?? world.height) &&
           (tile === TileType.Air || !TILE_DEFS[tile].opaque)
         ) {
@@ -2912,7 +3203,10 @@ export class GameRenderer {
           tile === TileType.CrystalShardBlock ||
           tile === TileType.Furnace ||
           tile === TileType.MythrilAnvil ||
-          tile === TileType.AlchemyTable
+          tile === TileType.AlchemyTable ||
+          // v2.17.0 Jungle Temple altar and Aether Shimmer pools.
+          tile === TileType.LihzahrdAltar ||
+          tile === TileType.ShimmerLiquid
         ) {
           emitters.push({ tx, ty, tile });
         }
@@ -2924,6 +3218,18 @@ export class GameRenderer {
     drawLitWaterBackdrop(
       ctx,
       state,
+      startTx,
+      endTx,
+      startTy,
+      endTy,
+      nowMs,
+    );
+
+    // Dynamic ShimmerLiquid pass: iridescent ripples and starlight only cover
+    // the current viewport, layered over the baked aether liquid sprite.
+    drawShimmerLiquidOverlay(
+      ctx,
+      world,
       startTx,
       endTx,
       startTy,
@@ -7599,7 +7905,6 @@ export class GameRenderer {
     ctx.save();
     this.drawTerrariaPanel(ctx, frameX, frameY, frameW, frameH, false);
 
-    const stats = this.chunkManager.getStats();
     ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#d8b4fe';
@@ -7608,14 +7913,12 @@ export class GameRenderer {
       frameX + 6,
       frameY + 12,
     );
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.7)';
-    ctx.font = '8px "Segoe UI", "Microsoft YaHei", sans-serif';
+    // Lightweight full-map affordance: players immediately learn that M opens
+    // the dedicated world map without adding a bulky button to the HUD.
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 8px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'right';
-    ctx.fillText(
-      `区块 ${stats.loadedChunks}/${stats.totalChunks}`,
-      frameX + frameW - 5,
-      frameY + 12,
-    );
+    ctx.fillText('M大地图', frameX + frameW - 5, frameY + 12);
     ctx.textAlign = 'left';
 
     const mapX = frameX + 4;
@@ -7624,6 +7927,23 @@ export class GameRenderer {
     ctx.drawImage(this.minimapCanvas, mapX, mapY, mapW, mapH);
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
     ctx.strokeRect(mapX - 0.5, mapY - 0.5, mapW + 1, mapH + 1);
+
+    // Compact exploration badge, only when fog of war is actually enabled.
+    if (state.world.exploredFog !== undefined) {
+      const label = `探索 ${this.minimapExplorationPercent.toFixed(1)}%`;
+      ctx.font = 'bold 8px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'right';
+      const labelWidth = Math.ceil(ctx.measureText(label).width) + 8;
+      const badgeX = mapX + mapW - labelWidth - 2;
+      const badgeY = mapY + mapH - 13;
+      ctx.fillStyle = 'rgba(5, 8, 18, 0.72)';
+      ctx.fillRect(badgeX, badgeY, labelWidth, 11);
+      ctx.fillStyle = 'rgba(232, 121, 249, 0.55)';
+      ctx.fillRect(badgeX, badgeY, 1, 11);
+      ctx.fillStyle = '#f5d0fe';
+      ctx.fillText(label, mapX + mapW - 4, badgeY + 9);
+      ctx.textAlign = 'left';
+    }
 
     const startTx = this.minimapCenterTx - 110;
     const startTy = this.minimapCenterTy - 45;
@@ -7819,6 +8139,9 @@ export class GameRenderer {
     const startTy = centerTy - 45;
     const gridW = 221;
     const gridH = 91;
+    // Fog of war is opt-in: legacy worlds / tests that never reveal fog keep
+    // the original fully-visible minimap instead of turning pitch black.
+    const fogEnabled = world.exploredFog !== undefined;
     const openedChests = new Set<number>();
     const closedChests = new Set<number>();
     for (const chest of world.chests ?? []) {
@@ -7867,6 +8190,16 @@ export class GameRenderer {
           continue;
         }
         const index = ty * world.width + tx;
+        const offset = (py * mapW + px) * 4;
+        if (fogEnabled && !isTileExplored(world, tx, ty)) {
+          // Deep unexplored void. Painted for every tile, including air, so
+          // the minimap never leaks terrain through the fog of war.
+          data[offset] = 7;
+          data[offset + 1] = 11;
+          data[offset + 2] = 20;
+          data[offset + 3] = 240;
+          continue;
+        }
         const tile = world.tiles[index] as TileType;
         if (tile === TileType.Air) {
           continue;
@@ -7875,7 +8208,6 @@ export class GameRenderer {
         const opened = openedChests.has(index);
         const color = getMinimapTileRgba(tile, closed, opened);
         if (color) {
-          const offset = (py * mapW + px) * 4;
           data[offset] = color[0];
           data[offset + 1] = color[1];
           data[offset + 2] = color[2];
@@ -7910,6 +8242,11 @@ export class GameRenderer {
         }
       }
     }
+    // Cache the exploration percentage with the 250ms minimap refresh so the
+    // title badge never scans the fog bitmap on every animation frame.
+    this.minimapExplorationPercent = fogEnabled
+      ? getExplorationPercent(world)
+      : 0;
     this.minimapCtx.putImageData(imageData, 0, 0);
   }
 

@@ -26,7 +26,9 @@ export type BgmTrackId =
   | 'dungeon'
   | 'underworld'
   | 'blood_moon'
-  | 'boss_epic';
+  | 'boss_epic'
+  | 'jungle_temple'
+  | 'aether';
 
 export interface BgmTrackMeta {
   readonly label: string;
@@ -55,6 +57,8 @@ export const BGM_TRACK_LABELS: Record<BgmTrackId, string> = {
   underworld: '烈焰地狱',
   blood_moon: '血月狂想',
   boss_epic: 'Boss 决战',
+  jungle_temple: '神庙·古祭',
+  aether: '以太·微光',
 };
 
 export const BGM_TRACK_META: Record<BgmTrackId, BgmTrackMeta> = {
@@ -158,6 +162,16 @@ export const BGM_TRACK_META: Record<BgmTrackId, BgmTrackMeta> = {
     accent: '#ef4444',
     mood: '燃情激昂的史诗决战交响',
   },
+  jungle_temple: {
+    label: '神庙·古祭',
+    accent: '#d97706',
+    mood: '古老神秘的玛雅神庙石鼓与长笛祭律',
+  },
+  aether: {
+    label: '以太·微光',
+    accent: '#d946ef',
+    mood: '空灵梦幻的星河微光竖琴与空谷钟声',
+  },
 };
 
 export type BgmStep = number | null;
@@ -185,7 +199,7 @@ function melody(...steps: BgmStep[]): BgmStep[] {
 }
 
 /**
- * Twenty hand-written 16-step loops: one lead motif, one harmony/arp voice
+ * Twenty-two hand-written 16-step loops: one lead motif, one harmony/arp voice
  * and one bass line per theme. Every biome keeps its own scale, tempo and
  * waveform so the soundtrack reads instantly without any audio assets.
  */
@@ -370,6 +384,24 @@ const BGM_PATTERNS: Record<BgmTrackId, BgmPattern> = {
     harmonyGain: 0.18,
     bass: melody(40, 40, 40, 40, 36, 36, 36, 36, 38, 38, 38, 38, 35, 35, 35, 35),
   },
+  jungle_temple: {
+    bpm: 84,
+    wave: 'triangle',
+    lead: melody(74, null, 75, 77, null, 79, 77, 75, 74, null, 70, 72, 74, 77, 75, null),
+    harmony: melody(50, null, 50, null, 57, null, 50, null, 48, null, 48, null, 55, null, 48, null),
+    harmonyWave: 'square',
+    harmonyGain: 0.15,
+    bass: melody(38, 38, null, 41, null, 38, 38, null, 36, 36, null, 39, null, 36, 43, null),
+  },
+  aether: {
+    bpm: 68,
+    wave: 'sine',
+    lead: melody(76, null, 79, null, 83, 86, null, 83, 81, null, 76, null, 74, 76, 79, null),
+    harmony: melody(88, null, 91, null, 95, null, 98, null, 93, null, 88, null, 86, null, 91, null),
+    harmonyWave: 'triangle',
+    harmonyGain: 0.13,
+    bass: melody(40, null, null, null, 47, null, null, null, 45, null, null, null, 38, null, null, null),
+  },
 };
 
 /** Read-only view of a theme's 16-step three-voice sketch. */
@@ -448,6 +480,12 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
   }
 
   const biome = getBiomeAtTile(world, playerTx, playerTy);
+  if (biome === 'jungle_temple') {
+    return 'jungle_temple';
+  }
+  if (biome === 'aether') {
+    return 'aether';
+  }
   if (biome === 'ocean') {
     return 'ocean';
   }

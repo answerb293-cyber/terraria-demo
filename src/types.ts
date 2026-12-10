@@ -75,12 +75,20 @@ export const enum TileType {
   IronAnvil = 61,
   MythrilAnvil = 62,
   AlchemyTable = 63,
+  // v2.17.0 Jungle Temple & Aether Shimmer
+  LihzahrdBrick = 64,
+  TempleDoorLocked = 65,
+  TempleDoorOpen = 66,
+  LihzahrdAltar = 67,
+  ShimmerLiquid = 68,
 }
 
 export const enum WallType {
   None = 0,
   WoodWall = 1,
   DungeonWall = 2,
+  LihzahrdWall = 3,
+  AetherWall = 4,
 }
 
 export const enum TileSlope {
@@ -304,7 +312,15 @@ export type ItemId =
   | 'furnace'
   | 'iron_anvil'
   | 'mythril_anvil'
-  | 'alchemy_table';
+  | 'alchemy_table'
+  // v2.17.0 Jungle Temple & Aether Shimmer
+  | 'temple_key'
+  | 'lihzahrd_brick'
+  | 'aetherium_block'
+  | 'vital_crystal'
+  | 'arcane_crystal'
+  | 'ambrosia'
+  | 'rod_of_harmony';
 
 export type ItemCategory =
   | 'block'
@@ -531,6 +547,41 @@ export interface RollingBoulderEntity {
   bounces: number;
 }
 
+export interface JungleTempleData {
+  minTx: number;
+  maxTx: number;
+  minTy: number;
+  maxTy: number;
+  doorTx: number;
+  doorTy: number;
+  unlocked: boolean;
+  altarTx: number;
+  altarTy: number;
+  bossRoomMinTx: number;
+  bossRoomMaxTx: number;
+  bossRoomMinTy: number;
+  bossRoomMaxTy: number;
+}
+
+export interface AetherShimmerData {
+  centerTx: number;
+  centerTy: number;
+  minTx: number;
+  maxTx: number;
+  minTy: number;
+  maxTy: number;
+  poolMinTx: number;
+  poolMaxTx: number;
+  poolSurfaceTy: number;
+  poolBottomTy: number;
+}
+
+export interface ShimmerPermaBuffs {
+  vitalCrystal?: boolean;
+  arcaneCrystal?: boolean;
+  ambrosia?: boolean;
+}
+
 export interface WorldData {
   width: number;
   height: number;
@@ -566,6 +617,9 @@ export interface WorldData {
   hallowZone?: UndergroundHallowZone;
   hallowStartX?: number;
   hallowEndX?: number;
+  exploredFog?: Uint8Array;
+  templeData?: JungleTempleData;
+  shimmerData?: AetherShimmerData;
 }
 
 export interface MiningTarget {
@@ -623,6 +677,7 @@ export interface PlayerState {
   breath?: number;
   maxBreath?: number;
   drownTimer?: number;
+  shimmerPermaBuffs?: ShimmerPermaBuffs;
 }
 
 export interface DropEntity {
@@ -710,7 +765,10 @@ export type EnemyKind =
   | 'pixie'
   | 'unicorn'
   | 'gastropod'
-  | 'chaos_elemental';
+  | 'chaos_elemental'
+  // v2.17.0 Jungle Temple guards
+  | 'lihzahrd'
+  | 'flying_snake';
 
 export interface EnemyEntity {
   id: number;
@@ -1434,7 +1492,10 @@ export type BiomeId =
   | 'underground_corruption'
   | 'ocean'
   | 'hallow'
-  | 'underground_hallow';
+  | 'underground_hallow'
+  // v2.17.0 Landmark biomes
+  | 'jungle_temple'
+  | 'aether';
 
 export type WeatherKind = 'clear' | 'rain' | 'blizzard' | 'sandstorm';
 
@@ -1607,4 +1668,5 @@ export interface GameState {
   fallingSands?: FallingSandEntity[];
   rollingBoulders?: RollingBoulderEntity[];
   smartCursorEnabled?: boolean;
+  worldMapOpen?: boolean;
 }

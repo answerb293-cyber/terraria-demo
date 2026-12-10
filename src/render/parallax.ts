@@ -1,6 +1,10 @@
 import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
 import type { BiomeId, GameState, WorldData } from '../types';
 import {
+  isPointInAetherShimmer,
+  isPointInJungleTemple,
+} from '../world/LandmarksGen';
+import {
   isPointInHallowZone,
   isPointInUndergroundHallowZone,
 } from '../world/HallowGen';
@@ -235,7 +239,9 @@ export function isUndergroundBiome(biome: BiomeId): boolean {
     biome === 'underground_snow' ||
     biome === 'underground_jungle' ||
     biome === 'underground_corruption' ||
-    biome === 'underground_hallow'
+    biome === 'underground_hallow' ||
+    biome === 'jungle_temple' ||
+    biome === 'aether'
   );
 }
 
@@ -257,6 +263,16 @@ export function getBiomeAtTile(
     ty >= (world.dungeonEntranceY ?? 52) - 10
   ) {
     return 'dungeon';
+  }
+
+  // v2.17.0 deep landmarks: the Lihzahrd temple sits inside the underground
+  // jungle while the Aether shimmer lake hides beneath the eastern beach, so
+  // both are classified before the generic ocean / band fallbacks.
+  if (isPointInJungleTemple(world, tx, ty)) {
+    return 'jungle_temple';
+  }
+  if (isPointInAetherShimmer(world, tx, ty)) {
+    return 'aether';
   }
 
   const clampedTx = Math.max(
@@ -355,6 +371,8 @@ const BIOME_LABELS: Record<BiomeId, string> = {
   ocean: '海洋',
   hallow: '神圣之地',
   underground_hallow: '地下神圣',
+  jungle_temple: '丛林蜥蜴神庙',
+  aether: '以太微光',
 };
 
 /** Localised display name for HUD / weather banners. */

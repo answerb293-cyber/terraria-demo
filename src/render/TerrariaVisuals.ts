@@ -69,6 +69,8 @@ const FRAMABLE_TILES: ReadonlySet<TileType> = new Set<TileType>([
   TileType.Pearlgrass,
   TileType.Pearlstone,
   TileType.Pearlsand,
+  // v2.17.0 Jungle Temple masonry receives the same 1px outer framing.
+  TileType.LihzahrdBrick,
   // v2.15.0 DartTrap / BoulderBlock / Explosives are deliberately absent: their
   // baked 16x16 sprites carry their own temple-slot, round-rock and barrel rims.
 ]);
@@ -548,6 +550,8 @@ const MICRO_VARIATION_TILES: ReadonlySet<TileType> = new Set<TileType>([
   TileType.Pearlgrass,
   TileType.Pearlstone,
   TileType.Pearlsand,
+  // v2.17.0 Lihzahrd masonry: tonal variants plus carved stone grain.
+  TileType.LihzahrdBrick,
 ]);
 
 function materialWash(variant: number): string | null {
@@ -605,6 +609,9 @@ function seamTint(tile: TileType): string {
   }
   if (tile === TileType.Pearlsand) {
     return 'rgba(244, 114, 182, 0.22)';
+  }
+  if (tile === TileType.LihzahrdBrick) {
+    return 'rgba(200, 129, 60, 0.22)';
   }
   if (tile === TileType.Dirt) {
     return 'rgba(120, 78, 46, 0.22)';
@@ -799,6 +806,42 @@ function drawPearlSandDetail(
 }
 
 /**
+ * v2.17.0 Lihzahrd masonry grain: short dark chisel grooves and warm amber
+ * mineral flecks that break up the red-brown brick without hiding the glyphs.
+ */
+function drawLihzahrdDetail(
+  ctx: CanvasRenderingContext2D,
+  tx: number,
+  ty: number,
+  x: number,
+  y: number,
+): void {
+  const grooves = 2 + Math.floor(tileHash(tx, ty, 620) * 2);
+  for (let i = 0; i < grooves; i += 1) {
+    const px = 2 + Math.floor(tileHash(tx, ty, 630 + i) * 11);
+    const py = 2 + Math.floor(tileHash(tx, ty, 640 + i) * 11);
+    const length = 2 + Math.floor(tileHash(tx, ty, 650 + i) * 3);
+    paint(ctx, 'rgba(58, 26, 14, 0.34)', x + px, y + py, length, 1);
+    if (tileHash(tx, ty, 660 + i) > 0.5) {
+      paint(ctx, 'rgba(200, 129, 60, 0.22)', x + px, y + py + 1, length, 1);
+    }
+  }
+  const flecks = 1 + (tileHash(tx, ty, 670) > 0.5 ? 1 : 0);
+  for (let i = 0; i < flecks; i += 1) {
+    const px = 1 + Math.floor(tileHash(tx, ty, 680 + i) * 13);
+    const py = 1 + Math.floor(tileHash(tx, ty, 690 + i) * 13);
+    paint(
+      ctx,
+      i === 0 ? 'rgba(240, 201, 106, 0.30)' : 'rgba(217, 164, 65, 0.22)',
+      x + px,
+      y + py,
+      1,
+      1,
+    );
+  }
+}
+
+/**
  * Organic 2-3px tooth fringe along a horizontal transition plus broken
  * mortar/soil seams where different solid materials touch sideways.
  */
@@ -978,6 +1021,8 @@ export function drawTerrariaTileMaterialDetail(
       drawSandRipples(ctx, tx, ty, x, y);
     } else if (tile === TileType.Pearlsand) {
       drawPearlSandDetail(ctx, tx, ty, x, y);
+    } else if (tile === TileType.LihzahrdBrick) {
+      drawLihzahrdDetail(ctx, tx, ty, x, y);
     }
   }
 

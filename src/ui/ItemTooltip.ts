@@ -70,6 +70,7 @@ const CELESTIAL_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
   'vortex_fragment',
   'nebula_fragment',
   'stardust_fragment',
+  'rod_of_harmony',
 ]);
 
 const HARDMODE_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
@@ -94,6 +95,10 @@ const HARDMODE_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
   'rainbow_rod',
   'soul_of_light',
   'mythril_anvil',
+  'temple_key',
+  'vital_crystal',
+  'arcane_crystal',
+  'ambrosia',
 ]);
 
 const MID_TIER_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([

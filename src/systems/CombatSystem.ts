@@ -252,6 +252,9 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   unicorn: biomeEnemyStats('unicorn'),
   gastropod: biomeEnemyStats('gastropod'),
   chaos_elemental: biomeEnemyStats('chaos_elemental'),
+  // v2.17.0 Jungle Temple guards (AI and loot live in BiomeMobsSystem).
+  lihzahrd: biomeEnemyStats('lihzahrd'),
+  flying_snake: biomeEnemyStats('flying_snake'),
   // v2.11.0 world-event invaders (AI lives in updateEnemies).
   vampire: { hp: 165, damage: 34, width: 18, height: 24 },
   reaper: { hp: 210, damage: 42, width: 20, height: 28 },
@@ -329,6 +332,9 @@ export const ENEMY_COINS: Record<EnemyKind, EnemyCoinReward> = {
   unicorn: 0,
   gastropod: 0,
   chaos_elemental: 0,
+  // v2.17.0 Jungle Temple guards award coins through dropBiomeMobLoot.
+  lihzahrd: 0,
+  flying_snake: 0,
   // v2.11.0 world-event invaders.
   vampire: 24,
   reaper: 30,
@@ -859,7 +865,8 @@ type FlyingEnemyKind =
   | 'pink_jellyfish'
   | 'shark'
   | 'pixie'
-  | 'gastropod';
+  | 'gastropod'
+  | 'flying_snake';
 
 type OceanSwimmerKind = 'pink_jellyfish' | 'shark';
 
@@ -891,6 +898,7 @@ function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
     case 'shark':
     case 'pixie':
     case 'gastropod':
+    case 'flying_snake':
       return true;
     default:
       return false;
