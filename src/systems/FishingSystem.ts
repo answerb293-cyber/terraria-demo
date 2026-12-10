@@ -3,6 +3,7 @@ import type { DropEntity, GameState, ItemId } from '../types';
 import { TileType } from '../types';
 import { addItem } from './InventorySystem';
 import { getTile } from '../world/WorldGen';
+import { getBiomeAtTile } from '../render/parallax';
 
 export interface FishingCallbacks {
   onSplash?: () => void;
@@ -157,8 +158,27 @@ export function castOrReelFishingRod(
     const catchX = bobber.x;
     const catchY = bobber.y;
     const roll = Math.random();
+    const biome = getBiomeAtTile(
+      state.world,
+      Math.floor(catchX / TILE_SIZE),
+      Math.floor(catchY / TILE_SIZE),
+    );
     const itemId: ItemId =
-      roll < 0.6 ? 'bass' : roll < 0.88 ? 'wooden_crate' : 'golden_carp';
+      biome === 'ocean'
+        ? roll < 0.38
+          ? 'bass'
+          : roll < 0.66
+            ? 'ocean_crate'
+            : roll < 0.8
+              ? 'coral'
+              : roll < 0.92
+                ? 'golden_carp'
+                : 'reaver_shark'
+        : roll < 0.6
+          ? 'bass'
+          : roll < 0.88
+            ? 'wooden_crate'
+            : 'golden_carp';
     state.fishingBobber = null;
     grantItem(state, itemId, 1, callbacks);
     splash(state, catchX, catchY, callbacks);

@@ -1702,6 +1702,13 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   cutlass: '弯刀',
   horseman_blade: '骑剑',
   blizzard_staff: '暴雪',
+  coral: '珊瑚',
+  seashell: '贝壳',
+  palm_wood: '棕榈',
+  shark_fin: '鲨鳍',
+  magic_conch: '海螺',
+  ocean_crate: '海匣',
+  reaver_shark: '鲨镐',
 };
 
 interface InvasionCapsuleTheme {

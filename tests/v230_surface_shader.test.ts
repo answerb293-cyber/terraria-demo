@@ -135,6 +135,7 @@ function makeCavernWeights(): ParallaxWeights {
     snowWeight: 0,
     desertWeight: 0,
     jungleWeight: 0,
+    oceanWeight: 0,
     duskFactor: 0,
     nightFactor: 0,
   };

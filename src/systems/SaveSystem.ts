@@ -10,6 +10,7 @@ import type {
   MinionKind,
   NpcEntity,
   NpcKind,
+  OceanWorldData,
   PillarEntity,
   PillarKind,
   PlayerBuffs,
@@ -306,6 +307,11 @@ export function serializeGameState(state: GameState): string {
     desertEndX: state.world.desertEndX,
     jungleStartX: state.world.jungleStartX,
     jungleEndX: state.world.jungleEndX,
+    westOceanEndX: state.world.westOceanEndX,
+    eastOceanStartX: state.world.eastOceanStartX,
+    oceanData: state.world.oceanData
+      ? { ...state.world.oceanData }
+      : undefined,
     underworldStartY: state.world.underworldStartY,
     hardmodeCorruptionUnlocked:
       state.world.hardmodeCorruptionUnlocked ?? false,
@@ -990,6 +996,54 @@ function parseUndergroundCorruptionZone(
   return { originTx, topTx, minTy, maxTy, halfWidth };
 }
 
+/** `undefined` = omitted (legacy save), `null` = present but malformed. */
+function parseOceanData(
+  value: unknown,
+): OceanWorldData | undefined | null {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isRecord(value)) {
+    return null;
+  }
+  const westOceanEndX = readNumber(value, 'westOceanEndX');
+  const eastOceanStartX = readNumber(value, 'eastOceanStartX');
+  const westShoreX = readNumber(value, 'westShoreX');
+  const westSeaLevelY = readNumber(value, 'westSeaLevelY');
+  const westBeachTx = readNumber(value, 'westBeachTx');
+  const westDeepFloorY = readNumber(value, 'westDeepFloorY');
+  const eastShoreX = readNumber(value, 'eastShoreX');
+  const eastSeaLevelY = readNumber(value, 'eastSeaLevelY');
+  const eastBeachTx = readNumber(value, 'eastBeachTx');
+  const eastDeepFloorY = readNumber(value, 'eastDeepFloorY');
+  if (
+    westOceanEndX === null ||
+    eastOceanStartX === null ||
+    westShoreX === null ||
+    westSeaLevelY === null ||
+    westBeachTx === null ||
+    westDeepFloorY === null ||
+    eastShoreX === null ||
+    eastSeaLevelY === null ||
+    eastBeachTx === null ||
+    eastDeepFloorY === null
+  ) {
+    return null;
+  }
+  return {
+    westOceanEndX,
+    eastOceanStartX,
+    westShoreX,
+    westSeaLevelY,
+    westBeachTx,
+    westDeepFloorY,
+    eastShoreX,
+    eastSeaLevelY,
+    eastBeachTx,
+    eastDeepFloorY,
+  };
+}
+
 function parseWeather(value: unknown): WeatherState | null {
   if (!isRecord(value)) {
     return null;
@@ -1331,14 +1385,24 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   const desertEndX = readOptionalInteger(parsed, 'desertEndX');
   const jungleStartX = readOptionalInteger(parsed, 'jungleStartX');
   const jungleEndX = readOptionalInteger(parsed, 'jungleEndX');
+  // v2.12.0 ocean metadata is optional so pre-ocean saves keep loading.
+  const westOceanEndX = readOptionalInteger(parsed, 'westOceanEndX');
+  const eastOceanStartX = readOptionalInteger(parsed, 'eastOceanStartX');
   if (
     snowStartX === null ||
     snowEndX === null ||
     desertStartX === null ||
     desertEndX === null ||
     jungleStartX === null ||
-    jungleEndX === null
+    jungleEndX === null ||
+    westOceanEndX === null ||
+    eastOceanStartX === null
   ) {
+    return false;
+  }
+
+  const oceanData = parseOceanData(parsed.oceanData);
+  if (oceanData === null) {
     return false;
   }
 
@@ -1879,6 +1943,9 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.desertEndX = desertEndX;
   world.jungleStartX = jungleStartX;
   world.jungleEndX = jungleEndX;
+  world.westOceanEndX = westOceanEndX;
+  world.eastOceanStartX = eastOceanStartX;
+  world.oceanData = oceanData;
   world.underworldStartY = underworldStartY;
   world.hardmodeCorruptionUnlocked = hardmodeCorruptionUnlocked ?? false;
   world.undergroundCorruptionZone = undergroundCorruptionZone;

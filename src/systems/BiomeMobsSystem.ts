@@ -1,6 +1,6 @@
 import { GRAVITY, ITEMS, MAX_FALL_SPEED, TILE_DEFS, TILE_SIZE } from '../constants';
 import { moveWithCollision } from '../physics/Collision';
-import { WallType } from '../types';
+import { TileType, WallType } from '../types';
 import type {
   BiomeId,
   EnemyEntity,
@@ -42,7 +42,11 @@ export type BiomeMobKind =
   | 'giant_tortoise'
   | 'world_feeder'
   | 'cursed_hammer'
-  | 'dark_caster';
+  | 'dark_caster'
+  | 'crab'
+  | 'pink_jellyfish'
+  | 'shark'
+  | 'sea_snail';
 
 export interface BiomeMobStatDef {
   readonly name: string;
@@ -316,6 +320,43 @@ export const BIOME_MOB_STATS: Record<BiomeMobKind, BiomeMobStatDef> = {
     coins: [12, 22],
     flying: false,
   },
+  // v2.12.0 Ocean biome roster
+  crab: {
+    name: '螃蟹',
+    width: 16,
+    height: 12,
+    hp: 42,
+    damage: 14,
+    coins: [5, 10],
+    flying: false,
+  },
+  pink_jellyfish: {
+    name: '粉水母',
+    width: 14,
+    height: 16,
+    hp: 46,
+    damage: 18,
+    coins: [6, 12],
+    flying: true,
+  },
+  shark: {
+    name: '鲨鱼',
+    width: 32,
+    height: 16,
+    hp: 165,
+    damage: 30,
+    coins: [18, 30],
+    flying: true,
+  },
+  sea_snail: {
+    name: '海蜗牛',
+    width: 16,
+    height: 12,
+    hp: 58,
+    damage: 16,
+    coins: [8, 14],
+    flying: false,
+  },
 };
 
 const ICE_BAT_SPEED = 108;
@@ -377,6 +418,18 @@ const DARK_CASTER_FIRE_RANGE = 360;
 const DARK_CASTER_BOLT_SPEED = 215;
 const DARK_CASTER_BOLT_DAMAGE = 22;
 
+// v2.12.0 Ocean biome movement tuning.
+const CRAB_SPEED = 136;
+const CRAB_WATER_SPEED = 116;
+const CRAB_HOP_VY = -235;
+const PINK_JELLYFISH_DRIFT_SPEED = 52;
+const PINK_JELLYFISH_PULSE_SPEED = 78;
+const SHARK_PATROL_SPEED = 148;
+const SHARK_DASH_SPEED = 308;
+const SEA_SNAIL_SPEED = 26;
+const SEA_SNAIL_WATER_SPEED = 34;
+const SEA_SNAIL_HOP_VY = -145;
+
 /** Per-enemy timers that cannot live on the shared EnemyEntity contract. */
 const mobFireCooldowns = new WeakMap<EnemyEntity, number>();
 
@@ -409,6 +462,16 @@ function isSolidPixel(world: WorldData, x: number, y: number): boolean {
     return true;
   }
   return TILE_DEFS[getTile(world, tx, ty)].solid;
+}
+
+/** Water-aware probe used by the v2.12.0 ocean swimmers. */
+function isWaterPixel(world: WorldData, x: number, y: number): boolean {
+  const tx = Math.floor(x / TILE_SIZE);
+  const ty = Math.floor(y / TILE_SIZE);
+  if (tx < 0 || tx >= world.width || ty < 0 || ty >= world.height) {
+    return false;
+  }
+  return getTile(world, tx, ty) === TileType.WaterTile;
 }
 
 /**
@@ -1000,6 +1063,147 @@ function updateDarkCasterAI(
   }
 }
 
+/**
+ * v2.12.0 ocean roster AI.
+ *
+ * Crab: fast sideways scuttle across beach/sand with periodic hops and a
+ * collision jump. Pink jellyfish: bell-pulse propulsion that drifts toward the
+ * player and sinks back under the sea after breaching the surface. Shark:
+ * horizontal deep-water patrol punctuated by high-speed bite lunges. Sea
+ * snail: slow, steady bottom crawler that reverses and hops when blocked.
+ */
+function updateCrabAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  const inWater = isWaterPixel(state.world, position.x, position.y);
+  const dirX: 1 | -1 = playerPos.x < position.x ? -1 : 1;
+
+  enemy.aiTimer += dt;
+  enemy.vx = dirX * (inWater ? CRAB_WATER_SPEED : CRAB_SPEED);
+  enemy.facing = dirX;
+  enemy.vy = Math.min(MAX_FALL_SPEED, enemy.vy + GRAVITY * dt);
+
+  const beforeX = enemy.x;
+  moveWithCollision(state.world, enemy, dt);
+  const blocked = Math.abs(enemy.x - beforeX) < 0.01;
+  if (
+    enemy.onGround &&
+    (blocked || Math.sin(enemy.aiTimer * 7.3) > 0.9)
+  ) {
+    enemy.vy = CRAB_HOP_VY;
+    enemy.onGround = false;
+  }
+}
+
+function updatePinkJellyfishAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  const inWater = isWaterPixel(state.world, position.x, position.y);
+  const dirX: 1 | -1 = playerPos.x < position.x ? -1 : 1;
+
+  enemy.aiTimer += dt;
+  enemy.facing = dirX;
+
+  if (inWater) {
+    const pulse = Math.max(0, Math.sin(enemy.aiTimer * 2.7));
+    const targetY = playerPos.y - 26;
+    const verticalDrift = Math.max(
+      -48,
+      Math.min(48, (targetY - position.y) * 0.5),
+    );
+    enemy.vx =
+      dirX * PINK_JELLYFISH_DRIFT_SPEED * (0.65 + pulse * 0.55);
+    enemy.vy =
+      verticalDrift + 18 - pulse * PINK_JELLYFISH_PULSE_SPEED;
+    enemy.vy = Math.max(-112, Math.min(112, enemy.vy));
+  } else {
+    // Breached the sea surface: glide down gently instead of falling like a rock.
+    enemy.vx = dirX * 26;
+    enemy.vy = Math.min(MAX_FALL_SPEED, enemy.vy + GRAVITY * 0.55 * dt);
+  }
+
+  moveWithCollision(state.world, enemy, dt);
+}
+
+function updateSharkAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  const inWater = isWaterPixel(state.world, position.x, position.y);
+  enemy.aiTimer += dt;
+
+  if (!inWater) {
+    // Keep the shark from beaching itself; bleed momentum and drop back in.
+    enemy.vx *= 0.86;
+    enemy.vy = Math.min(MAX_FALL_SPEED, enemy.vy + GRAVITY * 0.5 * dt);
+    moveFlyingBody(state, enemy, dt);
+    return;
+  }
+
+  const dx = playerPos.x - position.x;
+  const dy = playerPos.y - position.y;
+
+  if (Math.sin(enemy.aiTimer * 1.65) > 0.42) {
+    // Underwater bite lunge: snap straight at the player at burst speed.
+    const distance = Math.hypot(dx, dy);
+    if (distance > 1e-6) {
+      enemy.vx = (dx / distance) * SHARK_DASH_SPEED;
+      enemy.vy = (dy / distance) * SHARK_DASH_SPEED;
+    }
+  } else {
+    // Fast horizontal patrol just beneath the waves.
+    enemy.vx = (dx < 0 ? -1 : 1) * SHARK_PATROL_SPEED;
+    enemy.vy = Math.max(-72, Math.min(72, dy * 0.9));
+  }
+
+  // Hug the sea surface: if the tile above the shark is air, steer downward.
+  if (!isWaterPixel(state.world, position.x, enemy.y - 2)) {
+    enemy.vy = Math.max(enemy.vy, 58);
+    enemy.vx *= 0.8;
+  }
+  enemy.facing = enemy.vx < 0 ? -1 : 1;
+  moveFlyingBody(state, enemy, dt);
+}
+
+function updateSeaSnailAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+): void {
+  const playerPos = playerCenter(state.player);
+  const position = enemyCenter(enemy);
+  const inWater = isWaterPixel(state.world, position.x, position.y);
+  const dirX: 1 | -1 = playerPos.x < position.x ? -1 : 1;
+  const speed = inWater ? SEA_SNAIL_WATER_SPEED : SEA_SNAIL_SPEED;
+
+  enemy.aiTimer += dt;
+  enemy.vx = dirX * speed;
+  enemy.facing = dirX;
+  enemy.vy = Math.min(MAX_FALL_SPEED, enemy.vy + GRAVITY * dt);
+
+  const beforeX = enemy.x;
+  moveWithCollision(state.world, enemy, dt);
+  if (enemy.onGround && Math.abs(enemy.x - beforeX) < 0.01) {
+    // Reverse away from the obstruction and give a small hop to get over it.
+    enemy.vx = -dirX * speed * 1.4;
+    enemy.facing = dirX === 1 ? -1 : 1;
+    enemy.vy = SEA_SNAIL_HOP_VY;
+    enemy.onGround = false;
+    moveWithCollision(state.world, enemy, dt);
+  }
+}
+
 export function isBiomeMobKind(kind: EnemyKind): kind is BiomeMobKind {
   switch (kind) {
     case 'ice_bat':
@@ -1031,6 +1235,10 @@ export function isBiomeMobKind(kind: EnemyKind): kind is BiomeMobKind {
     case 'world_feeder':
     case 'cursed_hammer':
     case 'dark_caster':
+    case 'crab':
+    case 'pink_jellyfish':
+    case 'shark':
+    case 'sea_snail':
       return true;
     default:
       return false;
@@ -1061,6 +1269,25 @@ export function pickBiomeMobForLocation(
     state.world.walls?.[ty * state.world.width + tx] === WallType.DungeonWall;
   if (biome === 'dungeon' || dungeonWall) {
     return roll < 0.65 ? 'angry_bones' : 'dark_caster';
+  }
+
+  if (biome === 'ocean') {
+    const inWater =
+      getTile(state.world, tx, ty) === TileType.WaterTile ||
+      getTile(state.world, tx, ty + 1) === TileType.WaterTile;
+    return inWater
+      ? roll < 0.34
+        ? 'pink_jellyfish'
+        : roll < 0.64
+          ? 'shark'
+          : roll < 0.84
+            ? 'sea_snail'
+            : 'crab'
+      : roll < 0.65
+        ? 'crab'
+        : roll < 0.85
+          ? 'sea_snail'
+          : 'pink_jellyfish';
   }
 
   if (biome === 'underground_desert') {
@@ -1298,6 +1525,18 @@ export function updateBiomeMobAI(
       return true;
     case 'dark_caster':
       updateDarkCasterAI(state, enemy, dt, callbacks);
+      return true;
+    case 'crab':
+      updateCrabAI(state, enemy, dt);
+      return true;
+    case 'pink_jellyfish':
+      updatePinkJellyfishAI(state, enemy, dt);
+      return true;
+    case 'shark':
+      updateSharkAI(state, enemy, dt);
+      return true;
+    case 'sea_snail':
+      updateSeaSnailAI(state, enemy, dt);
       return true;
   }
 }
@@ -1612,6 +1851,33 @@ export function dropBiomeMobLoot(
       break;
     case 'dark_caster':
       spawnBiomeDrop(state, center.x, center.y, 'bone', randomInt(2, 4), callbacks);
+      break;
+    case 'shark':
+      if (Math.random() < 0.7) {
+        spawnBiomeDrop(state, center.x, center.y, 'shark_fin', 1, callbacks);
+      }
+      break;
+    case 'crab':
+      if (Math.random() < 0.35) {
+        spawnBiomeDrop(state, center.x, center.y, 'seashell', 1, callbacks);
+      }
+      break;
+    case 'sea_snail':
+      if (Math.random() < 0.4) {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          Math.random() < 0.5 ? 'seashell' : 'coral',
+          1,
+          callbacks,
+        );
+      }
+      break;
+    case 'pink_jellyfish':
+      if (Math.random() < 0.3) {
+        spawnBiomeDrop(state, center.x, center.y, 'coral', 1, callbacks);
+      }
       break;
   }
 

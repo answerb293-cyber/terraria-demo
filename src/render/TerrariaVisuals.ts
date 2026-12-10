@@ -67,6 +67,22 @@ const FRAMABLE_TILES: ReadonlySet<TileType> = new Set<TileType>([
   TileType.CursedEbonstone,
 ]);
 
+/**
+ * v2.12.0 ocean decorations are non-solid sprites baked by SpriteAtlas. They
+ * must never receive the 1px brick framing/bevel pass used by solid terrain;
+ * they only get a light layer of biome-accurate glints here.
+ */
+const OCEAN_DECOR_TILES: ReadonlySet<TileType> = new Set<TileType>([
+  TileType.Coral,
+  TileType.Seashell,
+  TileType.PalmTrunk,
+  TileType.PalmLeaves,
+]);
+
+export function isOceanDecorationTile(tile: TileType): boolean {
+  return OCEAN_DECOR_TILES.has(tile);
+}
+
 /* -------------------------------------------------------------------------- */
 /* Deterministic pixel helpers                                                */
 /* -------------------------------------------------------------------------- */
@@ -238,6 +254,65 @@ function drawSnowCap(
     if (tileHash(tx * TILE_SIZE + x, ty, 222) > 0.68) {
       paint(ctx, '#e0f2fe', screenX + x, screenY + depth + 1, 1, 1);
     }
+  }
+}
+
+/**
+ * Subtle biome-accurate glints for the four v2.12.0 ocean decorations. The
+ * detailed 16x16 sprite is already blitted by the Renderer; these few pixels
+ * only add coral glow, shell pearl light, trunk ring light and leaf dapples.
+ */
+function drawOceanDecorationAccents(
+  ctx: CanvasRenderingContext2D,
+  tile: TileType,
+  tx: number,
+  ty: number,
+  screenX: number,
+  screenY: number,
+): void {
+  const x = Math.round(screenX);
+  const y = Math.round(screenY);
+
+  if (tile === TileType.Coral) {
+    for (let i = 0; i < 3; i += 1) {
+      const gx = x + 2 + Math.floor(tileHash(tx, ty, 1201 + i) * 12);
+      const gy = y + 2 + Math.floor(tileHash(tx, ty, 1211 + i) * 10);
+      paint(ctx, 'rgba(253, 164, 175, 0.55)', gx, gy, 1, 1);
+    }
+    paint(ctx, 'rgba(255, 228, 230, 0.85)', x + 7, y + 2, 1, 1);
+    return;
+  }
+
+  if (tile === TileType.Seashell) {
+    // Warm contact shadow where the flat shell meets the sand.
+    paint(ctx, 'rgba(120, 53, 15, 0.24)', x + 3, y + 14, 10, 1);
+    const pearlX = x + 4 + Math.floor(tileHash(tx, ty, 1231) * 7);
+    const pearlY = y + 5 + Math.floor(tileHash(tx, ty, 1232) * 4);
+    paint(ctx, 'rgba(255, 251, 235, 0.9)', pearlX, pearlY, 1, 1);
+    paint(ctx, 'rgba(249, 168, 212, 0.7)', pearlX + 1, pearlY, 1, 1);
+    return;
+  }
+
+  if (tile === TileType.PalmTrunk) {
+    // One deterministic sunlit ring catches the tropical light.
+    const ringY = 3 + Math.floor(tileHash(tx, ty, 1241) * 10);
+    paint(ctx, 'rgba(226, 184, 125, 0.55)', x + 4, y + ringY, 8, 1);
+    paint(ctx, 'rgba(107, 68, 35, 0.55)', x + 11, y + 1, 1, 14);
+    return;
+  }
+
+  // Palm leaves: bright tropical-green dapples on the crown.
+  for (let i = 0; i < 3; i += 1) {
+    const lx = x + 2 + Math.floor(tileHash(tx, ty, 1251 + i) * 11);
+    const ly = y + 2 + Math.floor(tileHash(tx, ty, 1261 + i) * 9);
+    paint(
+      ctx,
+      i === 0 ? 'rgba(134, 239, 172, 0.8)' : 'rgba(74, 222, 128, 0.65)',
+      lx,
+      ly,
+      1,
+      1,
+    );
   }
 }
 
@@ -829,6 +904,12 @@ export function drawTerrariaTileFraming(
   screenY: number,
 ): void {
   const tile = tileAt(world, tx, ty);
+  if (isOceanDecorationTile(tile)) {
+    // Non-solid ocean decorations keep their transparent sprite silhouette:
+    // never outline them like a solid brick, only add biome highlights.
+    drawOceanDecorationAccents(ctx, tile, tx, ty, screenX, screenY);
+    return;
+  }
   if (!isFramableTerrainTile(tile)) {
     return;
   }

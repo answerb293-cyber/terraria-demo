@@ -18,6 +18,19 @@ import {
 } from '../types';
 import { generateUndergroundFeatures } from './UndergroundGen';
 import { generateUndergroundBiomes } from './UndergroundBiomesGen';
+import {
+  EAST_OCEAN_START_X,
+  OCEAN_WIDTH,
+  WEST_OCEAN_END_X,
+  generateOceanBiomes,
+} from './OceanGen';
+
+export {
+  EAST_OCEAN_START_X,
+  OCEAN_WIDTH,
+  WEST_OCEAN_END_X,
+  generateOceanBiomes,
+};
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
 export const DUNGEON_X = Math.floor(WORLD_WIDTH * 0.12);
@@ -1431,6 +1444,9 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       [DESERT_START_X - 4, DESERT_END_X + 4] as const,
       [JUNGLE_START_X - 4, JUNGLE_END_X + 4] as const,
       [CORRUPTION_START_X - 4, WORLD_WIDTH - 1] as const,
+      // v2.12.0 Ocean Biomes: keep cave mouths out of the beaches and seabeds.
+      [0, WEST_OCEAN_END_X + 6] as const,
+      [EAST_OCEAN_START_X - 6, WORLD_WIDTH - 1] as const,
     ],
   });
 
@@ -1438,6 +1454,10 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   // hives run with their own deterministic PRNG so the surface, chest, ore,
   // pool and existing underground streams keep their exact layouts.
   generateUndergroundBiomes(world, actualSeed);
+
+  // v2.12.0 Ocean Biomes: both coasts are carved with an independent PRNG after
+  // all inland passes, so every pre-existing ore, chest, cave and pool is kept.
+  generateOceanBiomes(world, actualSeed);
 
   // Floating sky islands are written last, far above the surface, so they never
   // disturb the established ground, tree, pool, dungeon or chest layout.

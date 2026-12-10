@@ -1786,6 +1786,258 @@ export function drawBiomeMob(
       return true;
     }
 
+    case 'crab': {
+      const scuttle = Math.sin(nowMs * 0.021 + enemy.id * 1.7);
+      const legLift = Math.round(scuttle * 2);
+      const clawSnap = Math.round(
+        Math.max(0, Math.sin(nowMs * 0.014 + enemy.id)) * 2,
+      );
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 16, height / 12))),
+      );
+
+      shadow(7);
+
+      ctx.save();
+      ctx.translate(cx, footY);
+      ctx.scale(facing * scale, scale);
+
+      // Six scuttling legs with dark chitin outlines.
+      block('#450a0a', -8, -4 + legLift, 4, 2);
+      block('#dc2626', -7, -4 + legLift, 3, 1);
+      block('#450a0a', -5, -3 - legLift, 4, 2);
+      block('#b91c1c', -4, -3 - legLift, 3, 1);
+      block('#450a0a', 1, -4 + legLift, 4, 2);
+      block('#dc2626', 2, -4 + legLift, 3, 1);
+      block('#450a0a', 4, -3 - legLift, 4, 2);
+      block('#b91c1c', 5, -3 - legLift, 3, 1);
+
+      // Bright scarlet carapace with a crisp dark shell edge.
+      block('#450a0a', -6, -11, 12, 9);
+      block('#b91c1c', -5, -10, 10, 7);
+      block('#dc2626', -4, -9, 8, 5);
+      block('#f87171', -3, -9, 4, 2);
+      block('#fca5a5', -2, -9, 2, 1);
+      block('#7f1d1d', -5, -4, 10, 1);
+      block('#450a0a', -4, -13, 2, 2);
+      block('#f87171', -4, -13, 1, 1);
+      block('#450a0a', 2, -13, 2, 2);
+      block('#f87171', 2, -13, 1, 1);
+
+      // Eye stalks poking above the shell.
+      block('#450a0a', -4, -15, 2, 4);
+      block('#fca5a5', -4, -14, 1, 2);
+      block('#450a0a', 2, -15, 2, 4);
+      block('#fca5a5', 3, -14, 1, 2);
+      block('#111827', -4, -15, 1, 1);
+      block('#111827', 2, -15, 1, 1);
+
+      // Oversized bright-red pincers, snapping on a slow cycle.
+      block('#450a0a', -13, -10 - clawSnap, 6, 5);
+      block('#b91c1c', -12, -9 - clawSnap, 4, 3);
+      block('#ef4444', -12, -9 - clawSnap, 3, 1);
+      block('#450a0a', -15, -12 - clawSnap, 4, 2);
+      block('#dc2626', -14, -12 - clawSnap, 3, 1);
+      block('#450a0a', -13, -5 + clawSnap, 4, 2);
+      block('#dc2626', -12, -5 + clawSnap, 3, 1);
+      block('#f8fafc', -13, -9 - clawSnap, 1, 1);
+
+      block('#450a0a', 7, -10 - clawSnap, 6, 5);
+      block('#b91c1c', 8, -9 - clawSnap, 4, 3);
+      block('#ef4444', 9, -9 - clawSnap, 3, 1);
+      block('#450a0a', 11, -12 - clawSnap, 4, 2);
+      block('#dc2626', 11, -12 - clawSnap, 3, 1);
+      block('#450a0a', 9, -5 + clawSnap, 4, 2);
+      block('#dc2626', 9, -5 + clawSnap, 3, 1);
+      block('#f8fafc', 12, -9 - clawSnap, 1, 1);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'pink_jellyfish': {
+      const pulse = 0.5 + 0.5 * Math.sin(nowMs * 0.006 + enemy.id * 1.4);
+      const bob = Math.round(Math.sin(nowMs * 0.004 + enemy.id * 0.9) * 3);
+      const bellW = 12 + Math.round(pulse * 4);
+      const bellH = 10 - Math.round(pulse * 2);
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 14, height / 16))),
+      );
+
+      ctx.save();
+      ctx.translate(cx, Math.round(enemy.y + height / 2) + bob);
+      ctx.scale(facing * scale, scale);
+
+      // Soft bioluminescent halo.
+      block('rgba(244, 114, 182, 0.14)', -bellW / 2 - 3, -bellH - 4, bellW + 6, bellH + 8);
+      block('rgba(249, 168, 212, 0.2)', -bellW / 2, -bellH - 1, bellW, bellH + 4);
+
+      // Contracting pink bell with a translucent rim.
+      block('#831843', -bellW / 2, -bellH, bellW, bellH + 3);
+      block('#be185d', -bellW / 2 + 1, -bellH + 1, bellW - 2, bellH);
+      block('#f472b6', -bellW / 2 + 2, -bellH + 1, bellW - 4, bellH - 2);
+      block('#f9a8d4', -bellW / 2 + 3, -bellH + 1, 5, 2);
+      block('#fbcfe8', -bellW / 2 + 4, -bellH + 1, 2, 1);
+      block('#db2777', -bellW / 2 + 2, -1, bellW - 4, 1);
+
+      // Scalloped bell hem.
+      for (let i = 0; i < 4; i += 1) {
+        const hx = -bellW / 2 + 1 + i * 4;
+        block('#831843', hx, 2, 4, 2);
+        block('#f472b6', hx + 1, 2, 2, 1);
+      }
+
+      // Glowing nerve core.
+      block('#fbcfe8', -2, -6, 4, 3);
+      block('#fdf2f8', -1, -6, 2, 1);
+      block('#f472b6', -3, -3, 6, 2);
+
+      // Five undulating tentacles.
+      for (let i = 0; i < 5; i += 1) {
+        const wave = Math.round(
+          Math.sin(nowMs * 0.006 + enemy.id + i * 0.9) * 2,
+        );
+        const tx = -bellW / 2 + 1 + i * 3;
+        block('#831843', tx, 4 + wave, 2, 7);
+        block('#db2777', tx, 5 + wave, 2, 5);
+        block('#f9a8d4', tx, 9 + wave, 1, 2);
+        block('#fbcfe8', tx, 11 + wave, 1, 1);
+      }
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'shark': {
+      const wag = Math.round(Math.sin(nowMs * 0.005 + enemy.id * 1.3) * 3);
+      const bite = Math.round(
+        Math.max(0, Math.sin(nowMs * 0.008 + enemy.id)) * 2,
+      );
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 32, height / 16))),
+      );
+      const cy = Math.round(enemy.y + height / 2);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(facing * scale, scale);
+
+      // Powerful crescent tail.
+      block('#0f172a', -19, -2 + wag, 6, 5);
+      block('#334155', -18, -1 + wag, 5, 3);
+      block('#64748b', -17, -1 + wag, 3, 1);
+      block('#0f172a', -21, -5 + wag, 4, 3);
+      block('#0f172a', -21, 3 + wag, 4, 3);
+      block('#475569', -20, -4 + wag, 2, 2);
+      block('#475569', -20, 3 + wag, 2, 2);
+
+      // Slate-blue torpedo body with a pale underbelly.
+      block('#0f172a', -12, -6, 26, 12);
+      block('#334155', -11, -5, 24, 10);
+      block('#475569', -9, -4, 21, 6);
+      block('#64748b', -7, -3, 17, 3);
+      block('#94a3b8', -5, -3, 9, 2);
+      block('#cbd5e1', -8, 2, 19, 3);
+      block('#e2e8f0', -2, 3, 11, 1);
+      block('#0f172a', 10, 2, 6, 2);
+      block('#0f172a', 12, 0, 4, 2);
+
+      // Tall dorsal fin and pectoral fins.
+      block('#0f172a', -3, -12, 8, 6);
+      block('#334155', -2, -11, 6, 5);
+      block('#475569', -1, -10, 4, 3);
+      block('#64748b', 0, -9, 2, 2);
+      block('#0f172a', -2, 4, 8, 3);
+      block('#334155', -1, 4, 6, 2);
+      block('#475569', 2, 4, 3, 1);
+      block('#0f172a', 0, 2, 5, 3);
+      block('#334155', 1, 2, 4, 2);
+
+      // Gills, cold eye and a mouth full of triangular teeth.
+      block('#0f172a', 1, -3, 1, 5);
+      block('#0f172a', 3, -3, 1, 5);
+      block('#0f172a', 5, -2, 1, 4);
+      block('#0f172a', 8, -4, 3, 2);
+      block('#f8fafc', 9, -4, 2, 2);
+      block('#111827', 10, -3, 1, 1);
+      block('#0f172a', 9, 1, 8, 1 + bite);
+      block('#f8fafc', 9, 1, 1, 2);
+      block('#f8fafc', 11, 1, 1, 2);
+      block('#f8fafc', 13, 1, 1, 2);
+      block('#e2e8f0', 15, 1, 1, 1);
+
+      ctx.restore();
+      return true;
+    }
+
+    case 'sea_snail': {
+      const crawl = Math.sin(nowMs * 0.009 + enemy.id * 1.5);
+      const footWave = Math.round(crawl * 1.5);
+      const stalkWave = Math.round(
+        Math.sin(nowMs * 0.007 + enemy.id) * 1,
+      );
+      const scale = Math.max(
+        1,
+        Math.min(2, Math.floor(Math.min(width / 16, height / 12))),
+      );
+
+      shadow(7);
+
+      ctx.save();
+      ctx.translate(cx, footY);
+      ctx.scale(facing * scale, scale);
+
+      // Soft lavender foot with a rippling sole.
+      block('#4c1d95', -9, -5, 18, 5);
+      block('#a78bfa', -8, -4, 16, 3);
+      block('#c4b5fd', -7, -4, 9, 2);
+      block('#ddd6fe', -5, -4, 4, 1);
+      block('#4c1d95', -8, -1 + footWave, 16, 1);
+      block('#7c3aed', -6, 0, 4, 1);
+      block('#7c3aed', 3, 0, 4, 1);
+
+      // Eye stalks.
+      block('#4c1d95', -3, -10 + stalkWave, 2, 5);
+      block('#4c1d95', 2, -10 - stalkWave, 2, 5);
+      block('#a78bfa', -3, -9 + stalkWave, 1, 3);
+      block('#a78bfa', 2, -9 - stalkWave, 1, 3);
+      block('#111827', -3, -11 + stalkWave, 2, 2);
+      block('#111827', 2, -11 - stalkWave, 2, 2);
+      block('#fdf2f8', -3, -11 + stalkWave, 1, 1);
+      block('#fdf2f8', 2, -11 - stalkWave, 1, 1);
+
+      // Great violet spiral shell banded with gold.
+      block('#2e1065', -10, -15, 14, 12);
+      block('#581c87', -9, -14, 12, 10);
+      block('#7c3aed', -8, -13, 10, 8);
+      block('#a855f7', -7, -12, 8, 6);
+      block('#c084fc', -6, -11, 6, 4);
+      block('#e9d5ff', -5, -11, 2, 2);
+
+      // Golden spiral trim.
+      block('#a16207', -9, -6, 12, 2);
+      block('#facc15', -8, -6, 10, 1);
+      block('#a16207', -10, -14, 2, 8);
+      block('#facc15', -9, -13, 1, 7);
+      block('#a16207', 2, -13, 2, 7);
+      block('#facc15', 3, -12, 1, 5);
+      block('#fde047', -7, -10, 2, 1);
+      block('#fde047', -3, -8, 2, 1);
+
+      // Dark spiral center with a bright pearl glint.
+      block('#2e1065', -5, -10, 5, 4);
+      block('#4c1d95', -4, -9, 3, 2);
+      block('#facc15', -3, -9, 2, 1);
+      block('#fde047', -3, -9, 1, 1);
+      block('#f5d0fe', -6, -12, 1, 1);
+
+      ctx.restore();
+      return true;
+    }
+
     default:
       return false;
   }

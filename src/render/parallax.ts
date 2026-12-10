@@ -22,6 +22,8 @@ export interface ParallaxWeights {
   desertWeight: number;
   /** 0..1, full inside the jungle band, smoothly fading over 12 tiles. */
   jungleWeight: number;
+  /** 0..1, rises smoothly as the camera enters either ocean biome. */
+  oceanWeight: number;
   /** 0..1, warm dusk/dawn tint. */
   duskFactor: number;
   /** 0..1, full night factor. */
@@ -152,6 +154,31 @@ export function computeParallaxWeights(state: GameState): ParallaxWeights {
     state.world.jungleEndX,
   );
 
+  // v2.12.0 oceans: the west sea ends at `westOceanEndX`, while the east sea
+  // begins at `eastOceanStartX`; both ease over the same 12-tile cosmetic band.
+  const westOceanWeight =
+    state.world.westOceanEndX !== undefined
+      ? clamp01(
+          1 -
+            smoothstep(
+              (camTx - state.world.westOceanEndX) / BIOME_BLEND_TILES,
+            ),
+        )
+      : 0;
+  const eastOceanWeight =
+    state.world.eastOceanStartX !== undefined
+      ? smoothstep(
+          (camTx -
+            (state.world.eastOceanStartX - BIOME_BLEND_TILES)) /
+            BIOME_BLEND_TILES,
+        )
+      : 0;
+  const oceanWeight = clamp01(Math.max(westOceanWeight, eastOceanWeight));
+
+  // The east ocean sits beyond `corruptionStartX`; suppress the corruption
+  // tint there so the sea sky stays clean instead of turning purple.
+  const finalCorruptionWeight = clamp01(corruptionWeight * (1 - oceanWeight));
+
   const t = wrap01(state.time.dayTime);
 
   // Night is full between 0.70 and 0.95, easing in at dusk and out at dawn.
@@ -167,12 +194,13 @@ export function computeParallaxWeights(state: GameState): ParallaxWeights {
 
   return {
     surfaceVisibility: clamp01(surfaceVisibility),
-    corruptionWeight: clamp01(corruptionWeight),
+    corruptionWeight: finalCorruptionWeight,
     dungeonWeight: clamp01(dungeonWeight),
     underworldWeight: clamp01(underworldWeight),
     snowWeight,
     desertWeight,
     jungleWeight,
+    oceanWeight,
     duskFactor,
     nightFactor,
   };
@@ -217,6 +245,17 @@ export function getBiomeAtTile(
       ? (world.surfaceHeights[clampedTx] ?? world.height)
       : world.height;
   const isUnderground = ty >= surfaceY + 18;
+
+  // Oceans: the west and east world edges, shallower than the deep-cave bands.
+  // Checked before corruption because the east ocean lies beyond its start.
+  if (
+    ((world.westOceanEndX !== undefined && tx <= world.westOceanEndX) ||
+      (world.eastOceanStartX !== undefined &&
+        tx >= world.eastOceanStartX)) &&
+    ty < surfaceY + 55
+  ) {
+    return 'ocean';
+  }
 
   // Hardmode-only Underground Corruption: a diagonal V-stripe (or, as a
   // fallback, everything past the surface corruption start column).
@@ -279,6 +318,7 @@ const BIOME_LABELS: Record<BiomeId, string> = {
   underground_snow: '地下雪原',
   underground_jungle: '地下丛林',
   underground_corruption: '地下腐化',
+  ocean: '海洋',
 };
 
 /** Localised display name for HUD / weather banners. */

@@ -111,6 +111,17 @@ const DETAILED_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'molten_armor',
 ]);
 
+/** v2.12.0 ocean-biome items drawn by {@link SpriteAtlas.paintV2120OceanItemIcon}. */
+const OCEAN_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'coral',
+  'seashell',
+  'palm_wood',
+  'shark_fin',
+  'magic_conch',
+  'ocean_crate',
+  'reaver_shark',
+]);
+
 function createCanvas(size = SPRITE_SIZE, height = size): CanvasPair {
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -571,6 +582,10 @@ export class SpriteAtlas {
       TileType.FrozenIceBrick,
       TileType.HiveBlock,
       TileType.CursedEbonstone,
+      TileType.Coral,
+      TileType.Seashell,
+      TileType.PalmTrunk,
+      TileType.PalmLeaves,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -614,6 +629,12 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    if (OCEAN_ITEM_ICONS.has(itemId)) {
+      const { canvas, ctx } = createCanvas();
+      this.paintV2120OceanItemIcon(ctx, itemId);
+      this.itemIcons.set(itemId, canvas);
+      return canvas;
     }
     const v180Icon = this.paintV180ItemIcon(itemId);
     if (v180Icon) {
@@ -4553,6 +4574,193 @@ export class SpriteAtlas {
       px(ctx, 13, 8, '#ca8a04');
       return canvas;
     }
+    if (tile === TileType.Coral) {
+      // Branching tropical reef coral on a dark, rounded live-rock base.
+      ctx.fillStyle = '#881337';
+      ctx.fillRect(4, 13, 9, 3);
+      ctx.fillRect(5, 12, 7, 1);
+      ctx.fillStyle = '#9f1239';
+      ctx.fillRect(3, 14, 11, 1);
+
+      // Central trunk and its two raised coral buds.
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(7, 5, 3, 8);
+      ctx.fillRect(7, 2, 3, 4);
+      ctx.fillStyle = '#fda4af';
+      ctx.fillRect(7, 6, 1, 7);
+      ctx.fillRect(7, 2, 1, 3);
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(8, 1, 2, 2);
+      ctx.fillRect(7, 1, 1, 1);
+
+      // Left branch sweeping up and out.
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(5, 9, 3, 2);
+      ctx.fillRect(3, 7, 3, 3);
+      ctx.fillRect(2, 4, 3, 4);
+      ctx.fillStyle = '#fda4af';
+      ctx.fillRect(5, 9, 1, 2);
+      ctx.fillRect(3, 7, 1, 2);
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(2, 3, 2, 2);
+      ctx.fillRect(1, 4, 1, 2);
+
+      // Right branch with a wider coral fan.
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(9, 9, 3, 2);
+      ctx.fillRect(11, 6, 3, 4);
+      ctx.fillRect(12, 3, 3, 4);
+      ctx.fillStyle = '#fda4af';
+      ctx.fillRect(11, 7, 1, 3);
+      ctx.fillRect(13, 4, 1, 3);
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(12, 2, 2, 2);
+      ctx.fillRect(14, 3, 1, 2);
+
+      // Deep shadow pockets and tiny polyp glints.
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(4, 12, 1, 2);
+      ctx.fillRect(11, 12, 2, 2);
+      ctx.fillRect(9, 5, 1, 2);
+      ctx.fillStyle = '#fecdd3';
+      px(ctx, 8, 4, '#fecdd3');
+      px(ctx, 3, 6, '#fecdd3');
+      px(ctx, 13, 5, '#fecdd3');
+      px(ctx, 6, 10, '#fecdd3');
+      return canvas;
+    }
+    if (tile === TileType.Seashell) {
+      // Ivory fan shell resting flat on the sand with a small starfish.
+      ctx.fillStyle = 'rgba(120, 53, 15, 0.28)';
+      ctx.fillRect(2, 14, 12, 2);
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(4, 3, 8, 1);
+      ctx.fillRect(3, 4, 10, 3);
+      ctx.fillRect(2, 7, 12, 5);
+      ctx.fillRect(3, 12, 10, 2);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(5, 4, 6, 2);
+      ctx.fillRect(4, 6, 8, 4);
+      ctx.fillRect(3, 9, 10, 3);
+      ctx.fillRect(4, 12, 8, 1);
+      // Pink radial ribs fanning from the hinge.
+      ctx.fillStyle = '#f9a8d4';
+      ctx.fillRect(7, 5, 1, 8);
+      ctx.fillRect(5, 6, 1, 7);
+      ctx.fillRect(9, 6, 1, 7);
+      ctx.fillRect(4, 9, 1, 4);
+      ctx.fillRect(10, 9, 1, 4);
+      ctx.fillRect(6, 5, 1, 2);
+      ctx.fillRect(8, 5, 1, 2);
+      // Soft ivory highlights along the crown.
+      ctx.fillStyle = '#fffbeb';
+      ctx.fillRect(5, 4, 3, 1);
+      ctx.fillRect(7, 4, 2, 1);
+      ctx.fillRect(3, 8, 2, 1);
+      ctx.fillRect(10, 7, 2, 1);
+      // Tiny orange starfish accent.
+      ctx.fillStyle = '#fb923c';
+      ctx.fillRect(11, 10, 3, 1);
+      ctx.fillRect(12, 9, 1, 3);
+      ctx.fillRect(11, 11, 1, 1);
+      ctx.fillRect(13, 9, 1, 1);
+      ctx.fillStyle = '#fda4af';
+      px(ctx, 12, 10, '#fda4af');
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(6, 13, 4, 1);
+      return canvas;
+    }
+    if (tile === TileType.PalmTrunk) {
+      // 10px-wide warm palm trunk with broad, offset growth rings.
+      ctx.fillStyle = '#6b4423';
+      ctx.fillRect(3, 0, 10, SPRITE_SIZE);
+      ctx.fillStyle = '#b4834b';
+      ctx.fillRect(4, 0, 8, SPRITE_SIZE);
+      ctx.fillStyle = '#e2b87d';
+      ctx.fillRect(4, 0, 2, SPRITE_SIZE);
+      ctx.fillStyle = '#8a5a2e';
+      ctx.fillRect(10, 0, 2, SPRITE_SIZE);
+      for (let y = 1; y < SPRITE_SIZE; y += 5) {
+        ctx.fillStyle = '#6b4423';
+        ctx.fillRect(4, y, 8, 1);
+        ctx.fillStyle = '#e2b87d';
+        ctx.fillRect(4, y + 1, 8, 1);
+        ctx.fillStyle = '#c99558';
+        ctx.fillRect(5, y + 2, 5, 1);
+      }
+      // Staggered notches and fibrous grain.
+      ctx.fillStyle = '#7a4d28';
+      ctx.fillRect(8, 3, 2, 1);
+      ctx.fillRect(6, 8, 2, 1);
+      ctx.fillRect(9, 12, 1, 1);
+      ctx.fillStyle = '#5a3719';
+      px(ctx, 4, 3, '#5a3719');
+      px(ctx, 11, 7, '#5a3719');
+      px(ctx, 4, 13, '#5a3719');
+      ctx.fillStyle = '#f0cf98';
+      ctx.fillRect(5, 2, 1, 1);
+      ctx.fillRect(5, 7, 1, 1);
+      ctx.fillRect(6, 12, 1, 1);
+      return canvas;
+    }
+    if (tile === TileType.PalmLeaves) {
+      // Feathery palm crown: arching stems with drooping leaflets.
+      const fronds: ReadonlyArray<readonly [number, number, number]> = [
+        [-1, 1, 9],
+        [1, 1, 9],
+        [-0.7, 0.4, 7],
+        [0.7, 0.4, 7],
+        [0, 1, 6],
+      ];
+      for (const [dirX, dirY, steps] of fronds) {
+        for (let i = 0; i < steps; i += 1) {
+          const x = Math.round(8 + dirX * i);
+          const y = Math.round(13 - dirY * i + (i * i) / 14);
+          if (x < 0 || x >= SPRITE_SIZE || y < 0 || y >= SPRITE_SIZE) {
+            continue;
+          }
+          // Dark central vein.
+          px(ctx, x, y, '#14532d');
+          // Leaflets fan out on both sides of the vein, drooping at the tip.
+          const spread = i < 3 ? 1 : 2;
+          ctx.fillStyle = i % 2 === 0 ? '#16a34a' : '#4ade80';
+          ctx.fillRect(x - 1, y - spread, 1, 1);
+          ctx.fillRect(x + 1, y - spread, 1, 1);
+          if (i > 1) {
+            ctx.fillStyle = i % 3 === 0 ? '#22c55e' : '#16a34a';
+            ctx.fillRect(x - 1, y + 1, 1, 1);
+            ctx.fillRect(x + 1, y + 1, 1, 1);
+          }
+          if (i === steps - 1) {
+            ctx.fillStyle = '#4ade80';
+            ctx.fillRect(x, y - 1, 1, 1);
+            ctx.fillRect(x, y + 1, 1, 1);
+          }
+        }
+      }
+      // Bright sunlit frond crests and deep shadow gaps.
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(7, 6, 1, 1);
+      ctx.fillRect(9, 5, 1, 1);
+      ctx.fillRect(4, 8, 1, 1);
+      ctx.fillRect(11, 8, 1, 1);
+      ctx.fillStyle = '#86efac';
+      px(ctx, 8, 4, '#86efac');
+      px(ctx, 3, 7, '#86efac');
+      px(ctx, 12, 7, '#86efac');
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(7, 12, 2, 2);
+      ctx.fillRect(6, 10, 1, 1);
+      ctx.fillRect(9, 10, 1, 1);
+      // Coconuts tucked into the crown base.
+      ctx.fillStyle = '#5c3a1d';
+      ctx.fillRect(6, 13, 2, 2);
+      ctx.fillRect(9, 13, 2, 2);
+      ctx.fillStyle = '#8b5a2b';
+      px(ctx, 6, 13, '#8b5a2b');
+      px(ctx, 9, 13, '#8b5a2b');
+      return canvas;
+    }
     // MushroomTile
     ctx.fillStyle = '#e8d3a9';
     ctx.fillRect(6, 9, 4, 6);
@@ -5502,6 +5710,297 @@ export class SpriteAtlas {
       ctx.fillRect(nx, ny, 1, 1);
     }
     return canvas;
+  }
+
+  /**
+   * v2.12.0 16x16 pixel icons for the seven ocean-biome items. Drawn directly
+   * into the supplied 16x16 context so the atlas can cache one canvas per id.
+   */
+  private paintV2120OceanItemIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId,
+  ): void {
+    switch (itemId) {
+      case 'coral': {
+        // Forked coral branch with a dark live-rock base.
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(4, 13, 8, 2);
+        ctx.fillStyle = '#9f1239';
+        ctx.fillRect(5, 12, 6, 1);
+        ctx.fillStyle = '#fb7185';
+        ctx.fillRect(7, 5, 2, 8);
+        ctx.fillRect(5, 8, 2, 2);
+        ctx.fillRect(3, 6, 2, 3);
+        ctx.fillRect(4, 4, 2, 2);
+        ctx.fillRect(9, 7, 2, 2);
+        ctx.fillRect(11, 5, 2, 3);
+        ctx.fillRect(10, 3, 2, 2);
+        ctx.fillStyle = '#fda4af';
+        ctx.fillRect(7, 6, 1, 7);
+        ctx.fillRect(4, 6, 1, 2);
+        ctx.fillRect(11, 5, 1, 2);
+        ctx.fillStyle = '#fb923c';
+        ctx.fillRect(4, 3, 2, 1);
+        ctx.fillRect(3, 5, 1, 1);
+        ctx.fillRect(10, 2, 2, 1);
+        ctx.fillStyle = '#fecdd3';
+        px(ctx, 8, 4, '#fecdd3');
+        px(ctx, 5, 7, '#fecdd3');
+        px(ctx, 12, 4, '#fecdd3');
+        ctx.fillStyle = '#7f1d1d';
+        px(ctx, 9, 10, '#7f1d1d');
+        px(ctx, 4, 9, '#7f1d1d');
+        return;
+      }
+      case 'seashell': {
+        // Fan shell: dark hinge, ivory body and pink radial ribs.
+        ctx.fillStyle = 'rgba(120, 53, 15, 0.3)';
+        ctx.fillRect(3, 14, 10, 1);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(6, 12, 4, 2);
+        ctx.fillRect(4, 3, 8, 1);
+        ctx.fillRect(3, 4, 10, 2);
+        ctx.fillRect(2, 6, 12, 5);
+        ctx.fillRect(3, 11, 10, 2);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(5, 4, 6, 2);
+        ctx.fillRect(4, 6, 8, 3);
+        ctx.fillRect(3, 9, 10, 2);
+        ctx.fillRect(5, 11, 6, 1);
+        ctx.fillStyle = '#f9a8d4';
+        ctx.fillRect(7, 4, 1, 8);
+        ctx.fillRect(5, 6, 1, 6);
+        ctx.fillRect(9, 6, 1, 6);
+        ctx.fillRect(3, 9, 1, 2);
+        ctx.fillRect(11, 9, 1, 2);
+        ctx.fillRect(4, 5, 1, 2);
+        ctx.fillRect(10, 5, 1, 2);
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(5, 4, 2, 1);
+        ctx.fillRect(7, 5, 2, 1);
+        ctx.fillRect(4, 8, 1, 1);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(7, 12, 2, 1);
+        return;
+      }
+      case 'palm_wood': {
+        // Diagonal split palm log: warm rings around a dark cut face.
+        for (let i = 0; i < 10; i += 1) {
+          const x = 2 + i;
+          const y = 13 - i;
+          ctx.fillStyle = '#5c3a1d';
+          ctx.fillRect(x, y, 5, 5);
+          ctx.fillStyle = '#b4834b';
+          ctx.fillRect(x + 1, y + 1, 3, 3);
+          ctx.fillStyle = '#e2b87d';
+          ctx.fillRect(x + 1, y + 1, 2, 1);
+          if (i === 2 || i === 5 || i === 8) {
+            ctx.fillStyle = '#e2b87d';
+            ctx.fillRect(x + 1, y + 2, 3, 1);
+            ctx.fillStyle = '#6b4423';
+            ctx.fillRect(x + 1, y + 3, 3, 1);
+          }
+        }
+        // Bright exposed cut face at the top-right end.
+        ctx.fillStyle = '#e2b87d';
+        ctx.fillRect(11, 2, 3, 3);
+        ctx.fillStyle = '#f5d9ac';
+        ctx.fillRect(12, 2, 2, 2);
+        ctx.fillStyle = '#8a5a2e';
+        px(ctx, 12, 4, '#8a5a2e');
+        ctx.fillStyle = '#6b4423';
+        px(ctx, 2, 15, '#6b4423');
+        px(ctx, 3, 14, '#6b4423');
+        return;
+      }
+      case 'shark_fin': {
+        // Streamlined blue-grey dorsal fin with a white leading blade edge.
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(10, 2, 3, 2);
+        ctx.fillRect(8, 4, 6, 2);
+        ctx.fillRect(6, 6, 8, 3);
+        ctx.fillRect(4, 9, 9, 3);
+        ctx.fillRect(2, 12, 11, 2);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(11, 3, 2, 2);
+        ctx.fillRect(9, 5, 5, 2);
+        ctx.fillRect(7, 7, 6, 3);
+        ctx.fillRect(5, 10, 7, 2);
+        ctx.fillRect(3, 12, 9, 1);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(10, 4, 3, 1);
+        ctx.fillRect(8, 6, 4, 1);
+        ctx.fillRect(6, 9, 4, 2);
+        // Crisp white highlight running down the leading edge.
+        ctx.fillStyle = '#f8fafc';
+        px(ctx, 11, 3, '#f8fafc');
+        px(ctx, 9, 5, '#f8fafc');
+        px(ctx, 7, 7, '#f8fafc');
+        px(ctx, 5, 9, '#f8fafc');
+        px(ctx, 4, 10, '#f8fafc');
+        px(ctx, 3, 11, '#f8fafc');
+        // Cool trailing shadow and a couple of sea glints.
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(12, 8, 2, 4);
+        ctx.fillRect(11, 12, 2, 2);
+        ctx.fillStyle = '#bae6fd';
+        px(ctx, 13, 3, '#bae6fd');
+        px(ctx, 6, 13, '#bae6fd');
+        px(ctx, 14, 11, '#bae6fd');
+        return;
+      }
+      case 'magic_conch': {
+        // Turquoise spiral conch with pink-gold ridges and a glowing aperture.
+        const glow = ctx.createRadialGradient(10, 8, 1, 10, 8, 8);
+        glow.addColorStop(0, 'rgba(165, 243, 252, 0.55)');
+        glow.addColorStop(0.55, 'rgba(34, 211, 238, 0.22)');
+        glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(1, 1, 14, 14);
+        ctx.fillStyle = '#0c4a6e';
+        ctx.fillRect(3, 4, 10, 8);
+        ctx.fillRect(4, 3, 8, 1);
+        ctx.fillRect(4, 12, 8, 1);
+        ctx.fillRect(12, 6, 2, 4);
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(4, 5, 8, 6);
+        ctx.fillRect(5, 4, 6, 1);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(5, 6, 6, 4);
+        ctx.fillRect(6, 5, 4, 1);
+        ctx.fillStyle = '#67e8f9';
+        ctx.fillRect(6, 7, 4, 2);
+        ctx.fillRect(7, 6, 2, 1);
+        ctx.fillStyle = '#a5f3fc';
+        ctx.fillRect(7, 7, 2, 1);
+        ctx.fillRect(8, 6, 1, 1);
+        // Pink-gold spiral bands.
+        ctx.fillStyle = '#f9a8d4';
+        ctx.fillRect(11, 5, 2, 5);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(12, 6, 1, 3);
+        ctx.fillStyle = '#f472b6';
+        px(ctx, 10, 4, '#f472b6');
+        px(ctx, 9, 9, '#f472b6');
+        // Dark whorl and bright cyan aperture light.
+        ctx.fillStyle = '#082f49';
+        ctx.fillRect(5, 11, 5, 2);
+        ctx.fillRect(11, 8, 2, 3);
+        ctx.fillStyle = '#a5f3fc';
+        ctx.fillRect(10, 9, 2, 2);
+        ctx.fillStyle = '#ecfeff';
+        px(ctx, 10, 9, '#ecfeff');
+        px(ctx, 12, 4, '#ecfeff');
+        return;
+      }
+      case 'ocean_crate': {
+        // Blue-white lacquered ocean crate with gold bands and an anchor.
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.28)';
+        ctx.fillRect(2, 14, 12, 2);
+        ctx.fillStyle = '#3b2413';
+        ctx.fillRect(1, 3, 14, 11);
+        ctx.fillStyle = '#8b5a2b';
+        ctx.fillRect(2, 4, 12, 9);
+        ctx.fillStyle = '#a9713a';
+        ctx.fillRect(3, 5, 10, 2);
+        ctx.fillRect(3, 9, 10, 3);
+        ctx.fillStyle = '#6b4423';
+        ctx.fillRect(2, 7, 12, 1);
+        ctx.fillRect(7, 4, 1, 9);
+        ctx.fillRect(10, 4, 1, 9);
+        // Gold iron bands and corner nails.
+        ctx.fillStyle = '#d6a84a';
+        ctx.fillRect(1, 4, 14, 1);
+        ctx.fillRect(1, 12, 14, 1);
+        ctx.fillRect(2, 4, 1, 9);
+        ctx.fillRect(13, 4, 1, 9);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(2, 4, 12, 1);
+        ctx.fillRect(3, 12, 10, 1);
+        // Blue-white cresting wave across the lid.
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(4, 5, 5, 1);
+        ctx.fillRect(9, 6, 3, 1);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(5, 5, 3, 1);
+        ctx.fillRect(10, 6, 2, 1);
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(7, 6, 2, 1);
+        // White anchor emblem on the lower plank.
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(8, 8, 1, 4);
+        ctx.fillRect(6, 11, 5, 1);
+        ctx.fillRect(5, 10, 1, 1);
+        ctx.fillRect(11, 10, 1, 1);
+        ctx.fillRect(7, 8, 3, 1);
+        ctx.fillStyle = '#bae6fd';
+        px(ctx, 7, 8, '#bae6fd');
+        ctx.fillStyle = '#fde047';
+        px(ctx, 8, 8, '#fde047');
+        return;
+      }
+      case 'reaver_shark': {
+        // Shark-headed pickaxe: blue striped head, fangs, dorsal fin, wood haft.
+        // Diagonal palm-wood handle.
+        for (let i = 0; i < 7; i += 1) {
+          const x = 3 + i;
+          const y = 13 - i;
+          ctx.fillStyle = '#3f2a16';
+          ctx.fillRect(x, y, 3, 3);
+          ctx.fillStyle = i % 2 === 0 ? '#a9713a' : '#7a4a24';
+          ctx.fillRect(x + 1, y + 1, 2, 2);
+          ctx.fillStyle = '#e2b87d';
+          px(ctx, x + 1, y + 1, '#e2b87d');
+        }
+        // Dorsal fin rising above the head.
+        ctx.fillStyle = '#0369a1';
+        ctx.fillRect(7, 0, 3, 3);
+        ctx.fillRect(8, 2, 3, 2);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(7, 1, 2, 2);
+        // Broad shark-head pick head with a snout at each end.
+        ctx.fillStyle = '#075985';
+        ctx.fillRect(1, 3, 13, 4);
+        ctx.fillRect(1, 2, 5, 2);
+        ctx.fillRect(12, 2, 3, 3);
+        ctx.fillRect(2, 7, 3, 1);
+        ctx.fillRect(11, 7, 3, 1);
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(2, 4, 11, 2);
+        ctx.fillRect(2, 3, 9, 1);
+        ctx.fillRect(8, 3, 5, 1);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(3, 4, 4, 1);
+        ctx.fillRect(9, 4, 3, 1);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillRect(3, 3, 3, 1);
+        // Signature darker blue tiger stripes.
+        ctx.fillStyle = '#075985';
+        ctx.fillRect(6, 3, 1, 3);
+        ctx.fillRect(9, 3, 1, 3);
+        ctx.fillRect(4, 5, 1, 1);
+        ctx.fillRect(11, 5, 1, 1);
+        // Eye, gill and ivory fangs.
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(10, 4, 2, 1);
+        ctx.fillStyle = '#0f172a';
+        px(ctx, 11, 4, '#0f172a');
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(5, 7, 1, 2);
+        ctx.fillRect(8, 7, 1, 2);
+        ctx.fillRect(10, 7, 1, 1);
+        ctx.fillStyle = '#cbd5e1';
+        px(ctx, 5, 8, '#cbd5e1');
+        px(ctx, 8, 8, '#cbd5e1');
+        // Bright blade highlight on the leading tip.
+        ctx.fillStyle = '#ecfeff';
+        px(ctx, 13, 3, '#ecfeff');
+        px(ctx, 2, 3, '#ecfeff');
+        return;
+      }
+      default:
+        return;
+    }
   }
 
   private paintItemIcon(itemId: ItemId): HTMLCanvasElement {

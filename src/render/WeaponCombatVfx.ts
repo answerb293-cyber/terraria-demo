@@ -71,6 +71,7 @@ export function resolveWeaponSlashElement(itemId: ItemId): SlashElement {
     case 'phantasm':
     case 'cutlass':
     case 'blizzard_staff':
+    case 'reaver_shark':
       return 'hallowed';
     default:
       return 'hallowed';
@@ -177,6 +178,15 @@ export function getTileDebrisColor(tile: TileType): string {
     case TileType.SandBlock:
     case TileType.SandstoneBlock:
       return '#e5b96b';
+    // v2.12.0 ocean biome debris.
+    case TileType.Coral:
+      return '#fb7185';
+    case TileType.Seashell:
+      return '#fef3c7';
+    case TileType.PalmTrunk:
+      return '#b4834b';
+    case TileType.PalmLeaves:
+      return '#4ade80';
     case TileType.SnowBlock:
       return '#e2f1ff';
     case TileType.IceBlock:
@@ -237,6 +247,8 @@ function getWeaponSlashRadius(itemId: ItemId): number {
     case 'blade_of_grass':
     case 'seedler':
       return 36;
+    case 'reaver_shark':
+      return 36;
     case 'muramasa':
     case 'ice_blade':
       return 35;
@@ -271,6 +283,8 @@ function getWeaponSlashMaxAge(itemId: ItemId): number {
     case 'seedler':
     case 'muramasa':
     case 'ice_blade':
+      return 0.19;
+    case 'reaver_shark':
       return 0.19;
     case 'mandible_blade':
     case 'gold_sword':

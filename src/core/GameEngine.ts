@@ -244,6 +244,79 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
+/** Blue/pearl pixel burst shared by both ends of the conch teleport. */
+function spawnConchBurst(state: GameState, x: number, y: number): void {
+  const particles = state.particles;
+  for (const color of ['#38bdf8', '#f8fafc']) {
+    for (let index = 0; index < 10; index += 1) {
+      const life = 0.4 + Math.random() * 0.5;
+      particles.push({
+        x: x + (Math.random() * 14 - 7),
+        y: y + (Math.random() * 14 - 7),
+        vx: (Math.random() * 2 - 1) * 105,
+        vy: (Math.random() * 2 - 1.35) * 100,
+        color,
+        size: Math.random() > 0.6 ? 2 : 1,
+        life,
+        maxLife: life,
+        gravity: 260,
+        drag: 0.9 + Math.random() * 0.06,
+        emitsLight: true,
+      });
+    }
+  }
+  if (particles.length > 520) {
+    particles.splice(0, particles.length - 520);
+  }
+}
+
+/**
+ * v2.12.0 magic conch: teleports to the opposite ocean's safe dry beach.
+ * The conch is reusable, so this helper never removes the item.
+ */
+export function teleportWithMagicConch(state: GameState): 'west' | 'east' {
+  const player = state.player;
+  const world = state.world;
+  const westTx =
+    world.oceanData?.westBeachTx ??
+    Math.max(8, (world.westOceanEndX ?? 314) - 42);
+  const eastTx =
+    world.oceanData?.eastBeachTx ??
+    Math.min(
+      world.width - 9,
+      (world.eastOceanStartX ?? world.width - 315) + 42,
+    );
+  const playerTx = Math.floor(
+    (player.x + player.width / 2) / TILE_SIZE,
+  );
+  const headingEast = playerTx <= Math.floor(world.width / 2);
+  const targetTx = Math.round(headingEast ? eastTx : westTx);
+  const originX = player.x + player.width / 2;
+  const originY = player.y + player.height / 2;
+
+  spawnConchBurst(state, originX, originY);
+
+  const surfaceY = world.surfaceHeights[targetTx] ?? 220;
+  player.x = targetTx * TILE_SIZE + (TILE_SIZE - player.width) / 2;
+  player.y = surfaceY * TILE_SIZE - player.height;
+  player.vx = 0;
+  player.vy = 0;
+  player.onGround = false;
+  player.useCooldown = 0.45;
+
+  spawnConchBurst(
+    state,
+    player.x + player.width / 2,
+    player.y + player.height / 2,
+  );
+
+  state.statusMessage = headingEast
+    ? '吹响魔法海螺！传送至东海海滩'
+    : '吹响魔法海螺！传送至西海海滩';
+  state.statusMessageTimer = 3.2;
+  return headingEast ? 'east' : 'west';
+}
+
 function circleIntersectsRect(
   cx: number,
   cy: number,
@@ -592,6 +665,18 @@ export class GameEngine {
         addItem(player, itemId, count);
       }
     }
+    // v2.12.0 ocean showcase + v2.11.0 event summons go first so a fresh
+    // world's 36-slot inventory can never overflow before they are granted.
+    if (countItem(player, 'magic_conch') <= 0) {
+      addItem(player, 'magic_conch', 1);
+    }
+    if (countItem(player, 'fishing_rod') <= 0) {
+      addItem(player, 'fishing_rod', 1);
+    }
+    addItem(player, 'solar_tablet', 1);
+    addItem(player, 'pirate_map', 1);
+    addItem(player, 'pumpkin_medallion', 1);
+    addItem(player, 'naughty_present', 1);
     addItem(player, 'cursed_flames_tome', 1);
     addItem(player, 'zenith', 1);
     addItem(player, 'optic_staff', 1);
@@ -605,10 +690,6 @@ export class GameEngine {
     addItem(player, 'blood_tear', 2);
     addItem(player, 'goblin_standard', 2);
     addItem(player, 'martian_beacon', 2);
-    addItem(player, 'solar_tablet', 1);
-    addItem(player, 'pirate_map', 1);
-    addItem(player, 'pumpkin_medallion', 1);
-    addItem(player, 'naughty_present', 1);
     addItem(player, 'celestial_sigil', 2);
     addItem(player, 'plantera_bulb', 2);
     addItem(player, 'abeemination', 2);
@@ -1277,6 +1358,8 @@ export class GameEngine {
           this.useLifeCrystal(slotIndex);
         } else if (slot.itemId === 'wooden_crate') {
           openWoodenCrate(this.state, slotIndex, this.fishingCallbacks);
+        } else if (slot.itemId === 'ocean_crate') {
+          this.useOceanCrate(slotIndex);
         } else if (slot.itemId === 'golden_carp') {
           redeemGoldenCarp(this.state, slotIndex, this.fishingCallbacks);
         } else {
@@ -2124,6 +2207,8 @@ export class GameEngine {
             this.useLifeCrystal(player.selectedSlot);
           } else if (selected?.itemId === 'wooden_crate') {
             openWoodenCrate(state, player.selectedSlot, this.fishingCallbacks);
+          } else if (selected?.itemId === 'ocean_crate') {
+            this.useOceanCrate(player.selectedSlot);
           } else if (selected?.itemId === 'golden_carp') {
             redeemGoldenCarp(state, player.selectedSlot, this.fishingCallbacks);
           } else {
@@ -2140,7 +2225,21 @@ export class GameEngine {
       case 'tool':
         player.miningTarget = null;
         if (leftJust) {
-          if (selected?.itemId === 'magic_mirror') {
+          if (selected?.itemId === 'magic_conch' && player.useCooldown <= 0) {
+            const destination = teleportWithMagicConch(state);
+            this.recenterCamera();
+            this.playerWasInWater = false;
+            this.waterBubbleTimer = 0;
+            this.playerWasOnGround = false;
+            this.sound.playSplash();
+            const centerX = player.x + player.width / 2;
+            this.addFloatingText(
+              centerX,
+              player.y - 8,
+              destination === 'east' ? '东海海滩' : '西海海滩',
+              '#bae6fd',
+            );
+          } else if (selected?.itemId === 'magic_mirror') {
             this.useMagicMirror();
           } else if (selected?.itemId === 'grappling_hook') {
             if (state.grapple?.active && state.grapple.latched) {
@@ -2448,6 +2547,76 @@ export class GameEngine {
     this.spawnParticles(centerX, player.y + player.height / 2, '#fbcfe8', 8, 0.7);
     this.addFloatingText(centerX, player.y - 8, `生命上限 +20`, '#f9a8d4');
     this.setStatus(`生命上限提升至 ${player.maxHp}！`, 2.6);
+  }
+
+  /** Adds crate loot, spilling any backpack overflow at the player's feet. */
+  private grantOceanCrateLoot(itemId: ItemId, count: number): void {
+    const player = this.state.player;
+    const remaining = addItem(player, itemId, count);
+    if (remaining > 0) {
+      this.spawnDropAt(
+        player.x + player.width / 2,
+        player.y + player.height,
+        itemId,
+        remaining,
+      );
+    }
+  }
+
+  /** Opens one ocean crate: coins, coral, seashells and a rare ocean bonus. */
+  private useOceanCrate(slotIndex: number): boolean {
+    const player = this.state.player;
+    if (
+      !Number.isInteger(slotIndex) ||
+      slotIndex < 0 ||
+      slotIndex >= player.inventory.length
+    ) {
+      return false;
+    }
+    const slot = player.inventory[slotIndex];
+    if (!slot || slot.itemId !== 'ocean_crate' || slot.count <= 0) {
+      return false;
+    }
+
+    slot.count -= 1;
+    if (slot.count <= 0) {
+      player.inventory[slotIndex] = null;
+    }
+
+    const coins = 70 + Math.floor(Math.random() * 51); // 70..120
+    player.coins = (player.coins ?? 0) + coins;
+    this.grantOceanCrateLoot('coral', 3);
+    this.grantOceanCrateLoot('seashell', 3);
+    this.grantOceanCrateLoot('healing_potion', 2);
+
+    let bonusId: ItemId;
+    let bonusCount: number;
+    const bonusRoll = Math.random();
+    if (bonusRoll < 0.4) {
+      bonusId = 'shark_fin';
+      bonusCount = 1;
+    } else if (bonusRoll < 0.6) {
+      bonusId = 'reaver_shark';
+      bonusCount = 1;
+    } else {
+      bonusId = 'iron_ore';
+      bonusCount = 6;
+    }
+    this.grantOceanCrateLoot(bonusId, bonusCount);
+
+    const centerX = player.x + player.width / 2;
+    this.sound.playPickup();
+    this.addFloatingText(centerX, player.y - 8, `+${coins} 金币`, '#fbbf24');
+    this.addFloatingText(
+      centerX,
+      player.y - 24,
+      `${ITEMS[bonusId].name} ×${bonusCount}`,
+      '#7dd3fc',
+    );
+    this.fishingCallbacks.onStatusMessage?.(
+      `打开海洋匣：获得 ${coins} 金币、珊瑚 ×3、海贝壳 ×3、治疗药水 ×2 与 ${ITEMS[bonusId].name} ×${bonusCount}`,
+    );
+    return true;
   }
 
   private useMagicMirror(): void {

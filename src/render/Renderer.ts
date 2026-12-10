@@ -384,6 +384,10 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [103, 211, 250, 255], // FrozenIceBrick
   [217, 138, 28, 255], // HiveBlock
   [92, 66, 132, 255], // CursedEbonstone
+  [251, 113, 133, 255], // Coral
+  [253, 230, 138, 255], // Seashell
+  [180, 131, 75, 255], // PalmTrunk
+  [34, 197, 94, 255], // PalmLeaves
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -914,6 +918,15 @@ export class GameRenderer {
       horizonCol = mixColor(horizonCol, '#86efac', jungle * 0.36);
     }
 
+    // Tropical coast: a bright, crisp sea-to-sky gradient that stays readable
+    // under dusk/night because it is layered before the twilight wash.
+    const ocean = weights.oceanWeight;
+    if (ocean > 0.01) {
+      zenith = mixColor(zenith, '#0284c7', ocean * 0.28);
+      midSky = mixColor(midSky, '#38bdf8', ocean * 0.34);
+      horizonCol = mixColor(horizonCol, '#cffafe', ocean * 0.52);
+    }
+
     // Golden-rose twilight glow near the horizon, anchored on the palette dusk.
     const duskHorizon = mixColor(skyLighting.dusk, '#f472b6', 0.22);
     midSky = mixColor(midSky, duskHorizon, dusk * 0.32);
@@ -1286,6 +1299,7 @@ export class GameRenderer {
         this.drawFarMountains(weights, width, height, horizon, camX, now);
         this.drawMidgroundForest(weights, width, height, horizon, camX);
         this.drawNearMist(weights, width, height, horizon, camX, now);
+        this.drawOceanParallax(weights, width, height, horizon, camX, now);
         this.lastHorizonY = horizon;
       }
       if (weights.underworldWeight > 0.02) {
@@ -1819,6 +1833,231 @@ export class GameRenderer {
     }
 
     ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /**
+   * Tropical ocean backdrop: an open turquoise horizon, glittering wave
+   * highlights, a pair of hazy palm islands and a small gull flock. Every
+   * layer fades in through `oceanWeight` and is re-tinted by dusk/night so the
+   * coast reads correctly around the clock.
+   */
+  private drawOceanParallax(
+    weights: ParallaxWeights,
+    width: number,
+    height: number,
+    horizon: number,
+    camX: number,
+    now: number,
+  ): void {
+    const ocean = weights.oceanWeight;
+    if (ocean <= 0.02) {
+      return;
+    }
+    const alpha = clamp01(
+      ocean * (0.58 + weights.surfaceVisibility * 0.42),
+    );
+    if (alpha <= 0.01) {
+      return;
+    }
+    const night = weights.nightFactor;
+    const dusk = weights.duskFactor;
+    const ctx = this.ctx;
+    const seaTop = horizon + height * 0.012;
+    const seaBottom = height + 4;
+
+    let horizonSea = mixColor('#7dd3fc', '#1e3a5f', night * 0.78);
+    horizonSea = mixColor(horizonSea, '#fb923c', dusk * 0.38);
+    let deepSea = mixColor('#0ea5e9', '#0b1e33', night * 0.82);
+    deepSea = mixColor(deepSea, '#7c2d12', dusk * 0.22);
+    let glint = mixColor('#f0f9ff', '#93c5fd', night * 0.55);
+    glint = mixColor(glint, '#fde68a', dusk * 0.5);
+    let island = mixColor('#14532d', '#0a1720', night * 0.74);
+    island = mixColor(island, '#4a2d3a', dusk * 0.46);
+    const islandRim = mixColor(island, '#fbbf24', 0.14 + dusk * 0.28);
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    // Wide turquoise water band, palest right at the horizon.
+    const seaGrad = ctx.createLinearGradient(0, seaTop, 0, seaBottom);
+    seaGrad.addColorStop(0, horizonSea);
+    seaGrad.addColorStop(0.34, mixColor(horizonSea, deepSea, 0.55));
+    seaGrad.addColorStop(1, deepSea);
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(0, seaTop, width, seaBottom - seaTop);
+
+    // Soft coastal haze just above the waterline.
+    const hazeTop = seaTop - height * 0.055;
+    const hazeBottom = seaTop + height * 0.035;
+    const haze = ctx.createLinearGradient(0, hazeTop, 0, hazeBottom);
+    haze.addColorStop(0, rgba(horizonSea, 0));
+    haze.addColorStop(0.55, rgba(horizonSea, 0.34));
+    haze.addColorStop(1, rgba(horizonSea, 0));
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, hazeTop, width, hazeBottom - hazeTop);
+
+    // One or two soft tropical islands with miniature palm silhouettes.
+    const islandPeriod = Math.max(width + 360, 720);
+    const islandOffset = computeLayerOffset(camX, 0.08, islandPeriod);
+    for (let i = 0; i < 2; i += 1) {
+      let ix =
+        i * islandPeriod * 0.54 +
+        hash01(i * 7.3 + 1.7) * islandPeriod * 0.34 -
+        islandOffset;
+      ix = (((ix + 120) % islandPeriod) + islandPeriod) % islandPeriod - 120;
+      if (ix < -170 || ix > width + 170) {
+        continue;
+      }
+      const iy =
+        seaTop - height * (0.003 + hash01(i * 2.1 + 3.9) * 0.012);
+      const islandWidth = 84 + hash01(i * 9.7 + 2.3) * 108;
+      const islandHeight = 16 + hash01(i * 5.9 + 6.1) * 16;
+
+      ctx.fillStyle = island;
+      ctx.beginPath();
+      ctx.moveTo(ix - islandWidth * 0.5, iy);
+      ctx.quadraticCurveTo(
+        ix - islandWidth * 0.31,
+        iy - islandHeight * 1.02,
+        ix - islandWidth * 0.12,
+        iy - islandHeight * 0.94,
+      );
+      ctx.quadraticCurveTo(
+        ix + islandWidth * 0.02,
+        iy - islandHeight * 0.58,
+        ix + islandWidth * 0.2,
+        iy - islandHeight * 0.88,
+      );
+      ctx.quadraticCurveTo(
+        ix + islandWidth * 0.34,
+        iy - islandHeight * 0.5,
+        ix + islandWidth * 0.5,
+        iy,
+      );
+      ctx.closePath();
+      ctx.fill();
+
+      // Warm rim light along the island crown.
+      ctx.strokeStyle = rgba(islandRim, 0.38);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ix - islandWidth * 0.34, iy - islandHeight * 0.7);
+      ctx.quadraticCurveTo(
+        ix - islandWidth * 0.12,
+        iy - islandHeight * 0.98,
+        ix + islandWidth * 0.1,
+        iy - islandHeight * 0.8,
+      );
+      ctx.stroke();
+
+      const palmCount = islandWidth > 150 ? 3 : 2;
+      ctx.strokeStyle = island;
+      for (let j = 0; j < palmCount; j += 1) {
+        const px =
+          ix + (j - (palmCount - 1) * 0.5) * islandWidth * 0.15;
+        const py = iy - islandHeight * (0.34 + hash01(i * 4.1 + j * 6.7) * 0.2);
+        const trunkHeight = 9 + hash01(i * 8.3 + j * 3.1) * 9;
+        const lean = (hash01(i * 2.7 + j * 9.9) - 0.5) * 6;
+        const crownX = px + lean;
+        const crownY = py - trunkHeight;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.quadraticCurveTo(
+          px + lean * 0.35,
+          py - trunkHeight * 0.55,
+          crownX,
+          crownY,
+        );
+        ctx.stroke();
+
+        const fronds: Array<[number, number]> = [
+          [-7, -4],
+          [-4, -6.5],
+          [4, -6.5],
+          [7, -4],
+          [5, 0.5],
+          [-5, 0.5],
+        ];
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (const [dx, dy] of fronds) {
+          ctx.moveTo(crownX, crownY);
+          ctx.quadraticCurveTo(
+            crownX + dx * 0.5,
+            crownY + dy * 0.5 - 1.5,
+            crownX + dx,
+            crownY + dy,
+          );
+        }
+        ctx.stroke();
+      }
+    }
+
+    // Slow shimmering pixel highlights that drift with the camera.
+    const glintCount = 30;
+    const glintWrap = width + 80;
+    for (let i = 0; i < glintCount; i += 1) {
+      const shimmer =
+        0.32 +
+        0.68 * Math.max(0, Math.sin(now * 0.0012 + i * 1.73));
+      let gx =
+        (i * 0.618 * width +
+          now * (0.004 + (i % 4) * 0.0012) -
+          camX * 0.16) %
+        glintWrap;
+      if (gx < 0) {
+        gx += glintWrap;
+      }
+      gx -= 40;
+      const gy =
+        seaTop +
+        height * (0.02 + hash01(i * 4.1 + 1.3) * 0.19) +
+        Math.sin(now * 0.0008 + i * 0.9) * 1.5;
+      ctx.globalAlpha = alpha * shimmer * (0.34 + (1 - night) * 0.4);
+      ctx.fillStyle = glint;
+      ctx.fillRect(gx, gy, 2 + (i % 4) * 1.6 + shimmer * 2.4, 1);
+      if (i % 3 === 0) {
+        ctx.fillRect(gx + 3, gy + 2, 2 + shimmer * 1.5, 1);
+      }
+    }
+
+    // A handful of gulls gliding below the clouds, wings gently flapping.
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.strokeStyle = rgba(
+      mixColor('#0f172a', '#cbd5e1', night * 0.55),
+      0.82,
+    );
+    ctx.lineWidth = 1.1;
+    ctx.lineCap = 'round';
+    const gullWrap = width + 120;
+    for (let i = 0; i < 5; i += 1) {
+      let gx =
+        (i * 0.205 * width +
+          now * (0.004 + hash01(i * 3.3 + 2.7) * 0.003) -
+          camX * 0.22) %
+        gullWrap;
+      if (gx < 0) {
+        gx += gullWrap;
+      }
+      gx -= 60;
+      const gy =
+        seaTop -
+        height * (0.06 + hash01(i * 2.3 + 5.1) * 0.17) +
+        Math.sin(now * 0.0007 + i * 1.4) * 5;
+      const flap =
+        Math.sin(now * 0.0026 + i * 1.7 + hash01(i * 5.1) * 2) * 2.1;
+      const wing = 3.5 + hash01(i * 8.3 + 1.1) * 2.6;
+      ctx.beginPath();
+      ctx.moveTo(gx - wing, gy - flap);
+      ctx.lineTo(gx, gy + 0.7);
+      ctx.lineTo(gx + wing, gy - flap);
+      ctx.stroke();
+    }
+
+    ctx.lineCap = 'butt';
     ctx.globalAlpha = 1;
     ctx.restore();
   }

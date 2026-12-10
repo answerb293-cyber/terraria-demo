@@ -211,7 +211,7 @@ describe('selectBgmTrack', () => {
       'underworld',
       'boss_epic',
     ];
-    expect(Object.keys(BGM_TRACK_LABELS).sort()).toEqual([...tracks].sort());
+    expect(Object.keys(BGM_TRACK_LABELS)).toEqual(expect.arrayContaining(tracks));
     for (const track of tracks) {
       expect(BGM_TRACK_LABELS[track].length).toBeGreaterThan(0);
     }

@@ -56,6 +56,11 @@ export const enum TileType {
   FrozenIceBrick = 45,
   HiveBlock = 46,
   CursedEbonstone = 47,
+  // v2.12.0 Ocean Biomes (West & East Coasts)
+  Coral = 48,
+  Seashell = 49,
+  PalmTrunk = 50,
+  PalmLeaves = 51,
 }
 
 export const enum WallType {
@@ -236,7 +241,15 @@ export type ItemId =
   | 'death_sickle'
   | 'cutlass'
   | 'horseman_blade'
-  | 'blizzard_staff';
+  | 'blizzard_staff'
+  // v2.12.0 Ocean biomes, fishing & conch
+  | 'coral'
+  | 'seashell'
+  | 'palm_wood'
+  | 'shark_fin'
+  | 'magic_conch'
+  | 'ocean_crate'
+  | 'reaver_shark';
 
 export type ItemCategory =
   | 'block'
@@ -377,6 +390,19 @@ export interface PlayerBuffs {
   campfireActive: boolean;
 }
 
+export interface OceanWorldData {
+  westOceanEndX: number;
+  eastOceanStartX: number;
+  westShoreX: number;
+  westSeaLevelY: number;
+  westBeachTx: number;
+  westDeepFloorY: number;
+  eastShoreX: number;
+  eastSeaLevelY: number;
+  eastBeachTx: number;
+  eastDeepFloorY: number;
+}
+
 export interface WorldData {
   width: number;
   height: number;
@@ -403,6 +429,9 @@ export interface WorldData {
   undergroundBiomes?: UndergroundBiomeZones;
   hardmodeCorruptionUnlocked?: boolean;
   undergroundCorruptionZone?: UndergroundCorruptionZone;
+  westOceanEndX?: number;
+  eastOceanStartX?: number;
+  oceanData?: OceanWorldData;
 }
 
 export interface MiningTarget {
@@ -533,7 +562,12 @@ export type EnemyKind =
   | 'scarecrow'
   | 'pumpking'
   | 'gingerbread_man'
-  | 'ice_queen';
+  | 'ice_queen'
+  // v2.12.0 Ocean biome mobs
+  | 'crab'
+  | 'pink_jellyfish'
+  | 'shark'
+  | 'sea_snail';
 
 export interface EnemyEntity {
   id: number;
@@ -1118,7 +1152,8 @@ export type BiomeId =
   | 'underground_desert'
   | 'underground_snow'
   | 'underground_jungle'
-  | 'underground_corruption';
+  | 'underground_corruption'
+  | 'ocean';
 
 export type WeatherKind = 'clear' | 'rain' | 'blizzard' | 'sandstorm';
 

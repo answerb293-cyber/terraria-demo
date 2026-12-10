@@ -158,6 +158,7 @@ const SURFACE_NIGHT = '#1e3158';
 const SURFACE_SNOW = '#dff2fe';
 const SURFACE_DESERT = '#e8c588';
 const SURFACE_JUNGLE = '#88ccb0';
+const SURFACE_OCEAN = '#9fe9f2';
 const SURFACE_CORRUPTION = '#644588';
 
 const CAVERN_STONE_RGB = '12, 22, 44';
@@ -231,6 +232,14 @@ function resolveSurfaceFogTint(
       tint,
       hexToRgb(SURFACE_JUNGLE),
       weights.jungleWeight * biomeInfluence,
+    );
+  }
+  if (weights.oceanWeight > 0) {
+    // Restrained sea-breeze cyan: a light coastal haze, never a flat overlay.
+    tint = mixRgb(
+      tint,
+      hexToRgb(SURFACE_OCEAN),
+      weights.oceanWeight * biomeInfluence * 0.55,
     );
   }
   if (weights.corruptionWeight > 0) {

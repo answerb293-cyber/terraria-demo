@@ -232,6 +232,11 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   world_feeder: biomeEnemyStats('world_feeder'),
   cursed_hammer: biomeEnemyStats('cursed_hammer'),
   dark_caster: biomeEnemyStats('dark_caster'),
+  // v2.12.0 ocean mobs (AI and loot live in BiomeMobsSystem).
+  crab: biomeEnemyStats('crab'),
+  pink_jellyfish: biomeEnemyStats('pink_jellyfish'),
+  shark: biomeEnemyStats('shark'),
+  sea_snail: biomeEnemyStats('sea_snail'),
   // v2.11.0 world-event invaders (AI lives in updateEnemies).
   vampire: { hp: 165, damage: 34, width: 18, height: 24 },
   reaper: { hp: 210, damage: 42, width: 20, height: 28 },
@@ -244,7 +249,10 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   ice_queen: { hp: 390, damage: 54, width: 30, height: 32 },
 };
 
-export const ENEMY_COINS: Record<EnemyKind, number> = {
+/** Coin reward: a fixed amount, or an inclusive random range for newer mobs. */
+export type EnemyCoinReward = number | readonly [number, number];
+
+export const ENEMY_COINS: Record<EnemyKind, EnemyCoinReward> = {
   slime: 8,
   zombie: 14,
   eater: 22,
@@ -296,6 +304,11 @@ export const ENEMY_COINS: Record<EnemyKind, number> = {
   world_feeder: 0,
   cursed_hammer: 0,
   dark_caster: 0,
+  // v2.12.0 ocean mobs keep their coin ranges in sync with BIOME_MOB_STATS.
+  crab: [5, 10] as const,
+  pink_jellyfish: [6, 12] as const,
+  shark: [18, 30] as const,
+  sea_snail: [8, 14] as const,
   // v2.11.0 world-event invaders.
   vampire: 24,
   reaper: 30,
@@ -715,7 +728,11 @@ type FlyingEnemyKind =
   | 'reaper'
   | 'mothron'
   | 'pumpking'
-  | 'ice_queen';
+  | 'ice_queen'
+  | 'pink_jellyfish'
+  | 'shark';
+
+type OceanSwimmerKind = 'pink_jellyfish' | 'shark';
 
 function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
   switch (kind) {
@@ -741,10 +758,16 @@ function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
     case 'mothron':
     case 'pumpking':
     case 'ice_queen':
+    case 'pink_jellyfish':
+    case 'shark':
       return true;
     default:
       return false;
   }
+}
+
+function isOceanSwimmerKind(kind: EnemyKind): kind is OceanSwimmerKind {
+  return kind === 'pink_jellyfish' || kind === 'shark';
 }
 
 function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
@@ -757,6 +780,12 @@ function trySpawnEnemy(state: GameState, kind: EnemyKind): boolean {
   // ground.
   if (isPlayerHighInSky(state)) {
     return trySpawnFlyingEnemy(state, 'harpy');
+  }
+
+  // Ocean swimmers use free-flight movement, but must appear in the sea rather
+  // than in the sky, so they get a water-surface spawn pass first.
+  if (isOceanSwimmerKind(kind)) {
+    return trySpawnOceanSwimmer(state, kind);
   }
 
   // Biome flyers (bats, vultures, man-eaters, imps) spawn in open air above
@@ -975,6 +1004,112 @@ function trySpawnFlyingEnemy(state: GameState, kind: FlyingEnemyKind): boolean {
   return false;
 }
 
+/**
+ * Spawns jellyfish/sharks inside open sea water near the player. Ocean mobs use
+ * the free-swimming body mover, so anchoring their spawn to the water surface
+ * keeps them out of the sky while still allowing shallow-water encounters.
+ */
+function trySpawnOceanSwimmer(
+  state: GameState,
+  kind: OceanSwimmerKind,
+): boolean {
+  const world = state.world;
+  const player = state.player;
+  const stats = ENEMY_STATS[kind];
+  const playerTx = Math.floor((player.x + player.width / 2) / TILE_SIZE);
+  const halfViewTilesX = Math.max(
+    8,
+    Math.ceil(state.camera.width / 2 / TILE_SIZE),
+  );
+  const westOceanEndX =
+    world.oceanData?.westOceanEndX ?? world.westOceanEndX;
+  const eastOceanStartX =
+    world.oceanData?.eastOceanStartX ?? world.eastOceanStartX;
+
+  for (let attempt = 0; attempt < 28; attempt += 1) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const distance = 5 + Math.floor(Math.random() * (halfViewTilesX + 4));
+    const tx = playerTx + side * distance;
+    if (tx < 1 || tx >= world.width - 1) {
+      continue;
+    }
+
+    // Stay inside the ocean biome when the world exposes its shoreline bounds.
+    const inWestOcean =
+      westOceanEndX !== undefined && tx <= westOceanEndX;
+    const inEastOcean =
+      eastOceanStartX !== undefined && tx >= eastOceanStartX;
+    if (
+      (westOceanEndX !== undefined || eastOceanStartX !== undefined) &&
+      !inWestOcean &&
+      !inEastOcean
+    ) {
+      continue;
+    }
+
+    const surfaceTy = world.surfaceHeights[tx] ?? 60;
+    let waterTy = -1;
+    for (
+      let ty = Math.max(1, surfaceTy - 2);
+      ty <= Math.min(world.height - 2, surfaceTy + 8);
+      ty += 1
+    ) {
+      if (getTile(world, tx, ty) === TileType.WaterTile) {
+        waterTy = ty;
+        break;
+      }
+    }
+    if (waterTy < 0) {
+      continue;
+    }
+
+    const x = tx * TILE_SIZE + (TILE_SIZE - stats.width) / 2;
+    const y = waterTy * TILE_SIZE + (TILE_SIZE - stats.height) / 2;
+    if (y < TILE_SIZE) {
+      continue;
+    }
+
+    const minTy = Math.floor(y / TILE_SIZE);
+    const maxTy = Math.floor((y + stats.height - 1) / TILE_SIZE);
+    const minBodyTx = Math.floor(x / TILE_SIZE);
+    const maxBodyTx = Math.floor((x + stats.width - 1) / TILE_SIZE);
+    let blocked = false;
+    for (let bodyTx = minBodyTx; bodyTx <= maxBodyTx && !blocked; bodyTx += 1) {
+      for (let ty = minTy; ty <= maxTy; ty += 1) {
+        if (TILE_DEFS[getTile(world, bodyTx, ty)].solid) {
+          blocked = true;
+          break;
+        }
+      }
+    }
+    if (blocked) {
+      continue;
+    }
+
+    state.enemies.push({
+      id: state.nextEntityId,
+      kind,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      width: stats.width,
+      height: stats.height,
+      hp: stats.hp,
+      maxHp: stats.hp,
+      damage: stats.damage,
+      facing: playerTx < tx ? -1 : 1,
+      onGround: false,
+      aiTimer: randomRange(0, Math.PI * 2),
+      invulnTimer: 0,
+    });
+    state.nextEntityId += 1;
+    return true;
+  }
+
+  return false;
+}
+
 function spawnLoot(
   state: GameState,
   x: number,
@@ -1148,7 +1283,12 @@ function killEnemy(
     // Cavern loot owns its coin rewards and rare accessory drops.
     dropCavernEnemyLoot(state, enemy, callbacks);
   } else {
-    const reward = ENEMY_COINS[enemy.kind];
+    const rewardDef = ENEMY_COINS[enemy.kind];
+    const reward =
+      typeof rewardDef === 'number'
+        ? rewardDef
+        : rewardDef[0] +
+          Math.floor(Math.random() * (rewardDef[1] - rewardDef[0] + 1));
     state.player.coins = (state.player.coins ?? 0) + reward;
     callbacks?.onFloatingText?.(center.x, center.y - 18, `+${reward}金`, '#facc15');
     dropEnemyLoot(state, enemy, callbacks);

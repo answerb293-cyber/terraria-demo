@@ -11,6 +11,7 @@ export type BgmTrackId =
   | 'corruption'
   | 'dungeon'
   | 'underworld'
+  | 'ocean'
   | 'boss_epic';
 
 export const BGM_TRACK_LABELS: Record<BgmTrackId, string> = {
@@ -20,6 +21,7 @@ export const BGM_TRACK_LABELS: Record<BgmTrackId, string> = {
   corruption: '腐化之地',
   dungeon: '古老地牢',
   underworld: '烈焰地狱',
+  ocean: '碧海潮声',
   boss_epic: 'Boss 决战',
 };
 
@@ -45,7 +47,7 @@ function melody(...steps: BgmStep[]): BgmStep[] {
 }
 
 /**
- * Seven hand-written 16-step loops. Each theme keeps a short, hummable motif
+ * Eight hand-written 16-step loops. Each theme keeps a short, hummable motif
  * so biomes read instantly even without any external audio assets.
  */
 const BGM_PATTERNS: Record<BgmTrackId, BgmPattern> = {
@@ -84,6 +86,12 @@ const BGM_PATTERNS: Record<BgmTrackId, BgmPattern> = {
     wave: 'sawtooth',
     lead: melody(64, 65, 67, 68, 67, 65, 64, 63, 64, 67, 71, 72, 71, 67, 65, 64),
     bass: melody(40, 40, 41, 41, 43, 43, 45, 45, 47, 47, 48, 48, 43, 43, 40, 40),
+  },
+  ocean: {
+    bpm: 88,
+    wave: 'triangle',
+    lead: melody(67, 69, 71, 74, 76, 74, 71, 69, 67, 71, 74, 79, 76, 74, 71, 69),
+    bass: melody(43, null, 50, null, 47, null, 50, null, 43, null, 47, null, 38, null, 43, null),
   },
   boss_epic: {
     bpm: 156,
@@ -143,6 +151,12 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
     playerTy >= (world.dungeonEntranceY ?? 52) - 12
   ) {
     return 'dungeon';
+  }
+
+  // v2.12.0 ocean biomes: coastal theme outranks the generic underground and
+  // corruption fallbacks, so both world edges play their own seaside motif.
+  if (getBiomeAtTile(world, playerTx, playerTy) === 'ocean') {
+    return 'ocean';
   }
 
   // Hardmode Underground Corruption keeps the eerie surface Corruption theme.

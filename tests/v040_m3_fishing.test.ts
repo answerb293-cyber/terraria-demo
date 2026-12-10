@@ -220,7 +220,13 @@ describe('v0.4-M3-B fishing items and world pools', () => {
       for (let x = 0; x < world.width; x += 1) {
         if (getTile(world, x, y) === TileType.WaterTile) {
           waterCount += 1;
-          if (y <= world.surfaceHeights[x] + 10) {
+          // v2.12.0 adds west/east ocean basins at the world edges. Only group
+          // the inland columns so this assertion still proves that exactly the
+          // two natural forest fishing pools exist around the spawn plateau.
+          const inland =
+            x > (world.westOceanEndX ?? -1) &&
+            x < (world.eastOceanStartX ?? world.width);
+          if (inland && y <= world.surfaceHeights[x] + 10) {
             waterColumns.add(x);
           }
           const above = getTile(world, x, y - 1);
