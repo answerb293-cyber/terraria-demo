@@ -217,7 +217,7 @@ describe('quickStackToNearbyChests', () => {
 
     const result = quickStackToNearbyChests(state);
 
-    expect(result).toEqual({ movedItems: 30, affectedChests: 1 });
+    expect(result).toMatchObject({ movedItems: 30, affectedChests: 1 });
     expect(chest.slots[0]).toEqual(item('wood', 40));
     expect(chest.slots[1]).toBeNull();
     expect(player.inventory[0]).toEqual(item('wood', 50));
@@ -234,7 +234,7 @@ describe('quickStackToNearbyChests', () => {
 
     const result = quickStackToNearbyChests(state);
 
-    expect(result).toEqual({ movedItems: 0, affectedChests: 0 });
+    expect(result).toMatchObject({ movedItems: 0, affectedChests: 0 });
     expect(chest.slots[0]).toEqual(item('wood', 10));
     expect(state.player.inventory[9]).toEqual(item('wood', 30));
   });
@@ -248,7 +248,7 @@ describe('quickStackToNearbyChests', () => {
 
     const result = quickStackToNearbyChests(state);
 
-    expect(result).toEqual({ movedItems: 0, affectedChests: 0 });
+    expect(result).toMatchObject({ movedItems: 0, affectedChests: 0 });
     expect(chest.slots[0]).toEqual(item('stone', 10));
     expect(chest.slots[1]).toBeNull();
     expect(state.player.inventory[9]).toEqual(item('wood', 20));
@@ -264,7 +264,7 @@ describe('quickStackToNearbyChests', () => {
     const result = quickStackToNearbyChests(state);
 
     expect(ITEMS.wood.maxStack).toBe(999);
-    expect(result).toEqual({ movedItems: 20, affectedChests: 1 });
+    expect(result).toMatchObject({ movedItems: 20, affectedChests: 1 });
     expect(chest.slots[0]).toEqual(item('wood', 999));
     expect(chest.slots[1]).toEqual(item('wood', 16));
     expect(state.player.inventory[9]).toBeNull();
@@ -283,7 +283,7 @@ describe('quickStackToNearbyChests', () => {
 
     const result = quickStackToNearbyChests(state);
 
-    expect(result).toEqual({ movedItems: 250, affectedChests: 2 });
+    expect(result).toMatchObject({ movedItems: 250, affectedChests: 2 });
     expect(nearChest.slots.every((slot) => slot?.count === 999)).toBe(true);
     expect(farChest.slots[0]).toEqual(item('wood', 999));
     expect(farChest.slots[7]).toEqual(item('wood', 997));

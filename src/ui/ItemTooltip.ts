@@ -52,6 +52,7 @@ const CATEGORY_LABELS: Record<ItemCategory, string> = {
   consumable: '消耗品',
   summon: '召唤物',
   material: '材料',
+  vanity: '时装外观',
 };
 
 const CELESTIAL_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
@@ -71,6 +72,7 @@ const CELESTIAL_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
   'nebula_fragment',
   'stardust_fragment',
   'rod_of_harmony',
+  'terrarian_yoyo',
 ]);
 
 const HARDMODE_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
@@ -99,6 +101,9 @@ const HARDMODE_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
   'vital_crystal',
   'arcane_crystal',
   'ambrosia',
+  'paladins_hammer',
+  'dao_of_pow',
+  'princess_dress',
 ]);
 
 const MID_TIER_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
@@ -117,6 +122,11 @@ const MID_TIER_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
   'jungle_pylon',
   'demonite_sword',
   'star_staff',
+  'amazon_yoyo',
+  'flamarang',
+  'sunfury',
+  'hero_outfit',
+  'archaeologist_suit',
 ]);
 
 /** Returns the concise Chinese label for an item category. */
@@ -134,6 +144,9 @@ export function getItemRarityColor(item: ItemDef): string {
   }
   if (MID_TIER_ITEMS.has(item.id)) {
     return '#c084fc';
+  }
+  if (item.category === 'vanity') {
+    return '#f9a8d4';
   }
   if (
     item.category === 'consumable' ||
@@ -201,6 +214,7 @@ export function matchesCraftFilter(
       (cat === 'pickaxe' ||
         cat === 'armor' ||
         cat === 'accessory' ||
+        cat === 'vanity' ||
         cat === 'tool') &&
       !SUMMON_STAFF_IDS.has(item.id)
     );

@@ -36,26 +36,44 @@ import {
   consumeLifeCrystal,
   countItem,
   craftRecipeDetailed,
+  depositAllToChest,
   depositToChest,
   ensureAccessories,
   equipAccessory,
   equipArmor,
+  equipVanityArmor,
   findStorageChest,
   getOrCreateStorageChest,
   hasAccessory,
   isSlotFavorited,
   isStorageChestEmpty,
+  lootAllFromChest,
   openChestAt,
   quickStackToNearbyChests,
   removeItem,
   removeStorageChest,
   restoreTrashSlot,
   sortPlayerInventory,
+  sortStorageChest,
   toggleSlotFavorite,
   trashInventorySlot,
   unequipAccessory,
+  unequipVanityArmor,
   withdrawFromChest,
 } from '../systems/InventorySystem';
+import {
+  getSignatureWeaponKind,
+  deployOrHoldYoyo,
+  startOrSpinFlail,
+  throwBoomerang,
+  updateSignatureWeapons,
+} from '../systems/SignatureWeaponsSystem';
+import {
+  getSleepTimeScale,
+  interactWithBed,
+  updateBedSleepStep,
+  wakePlayerFromBed,
+} from '../systems/FurnitureAndVanitySystem';
 import {
   MAX_WING_FLIGHT_TIME,
   applyWingFlightStep,
@@ -218,6 +236,7 @@ import {
 import {
   MAX_PLAYER_BREATH,
   enqueueLiquidRegion,
+  isPlayerHeadUnderwater,
   updateLiquidSimulation,
   updatePlayerBreath,
 } from '../systems/LiquidSystem';
@@ -427,6 +446,7 @@ export class GameEngine {
   private lastFogTy = Number.NEGATIVE_INFINITY;
   private wasHardmodeCorruptionUnlocked = false;
   private playerWasInWater = false;
+  private wasUnderwater = false;
   private waterBubbleTimer = 0;
   private playerWasOnGround = true;
   private footstepDustTimer = 0;
@@ -647,8 +667,14 @@ export class GameEngine {
       onToggleSmartCursor: () => this.toggleSmartCursor(),
       onDepositToChest: (invSlotIndex) => this.handleDepositToChest(invSlotIndex),
       onWithdrawFromChest: (chestSlotIndex) => this.handleWithdrawFromChest(chestSlotIndex),
+      onDepositAllToChest: () => this.handleDepositAllToChest(),
+      onLootAllFromChest: () => this.handleLootAllFromChest(),
+      onSortChest: () => this.handleSortStorageChest(),
+      onQuickStackChest: () => this.handleQuickStack(),
+      onEquipVanity: (slotIndex) => this.handleEquipVanity(slotIndex),
+      onUnequipVanity: () => this.handleUnequipVanity(),
       onCloseStorageChest: () => {
-        this.state.openStorageChest = null;
+        this.closeStorageChest();
       },
       onTogglePylons: () => this.togglePylons(),
       onClosePylons: () => {
@@ -834,6 +860,24 @@ export class GameEngine {
         existing.count = Math.max(existing.count, count);
       } else {
         // Never clobber a hotbar slot the player already curated.
+        addItem(player, itemId, count);
+      }
+    }
+    // v2.18.0 Wave 4A showcase: signature yo-yo / boomerang / flail, the bed
+    // sleep loop, extra storage chests and two vanity outfits. Each entry is
+    // only added when the player does not already carry one, so re-granting
+    // the kit never clobbers a curated bag.
+    const wave4aKit: Array<[ItemId, number]> = [
+      ['terrarian_yoyo', 1],
+      ['paladins_hammer', 1],
+      ['sunfury', 1],
+      ['bed', 1],
+      ['storage_chest', 2],
+      ['hero_outfit', 1],
+      ['princess_dress', 1],
+    ];
+    for (const [itemId, count] of wave4aKit) {
+      if (countItem(player, itemId) <= 0) {
         addItem(player, itemId, count);
       }
     }
@@ -1227,7 +1271,7 @@ export class GameEngine {
         this.state.inventoryOpen = false;
         this.state.checklistOpen = false;
         this.state.shopOpen = false;
-        this.state.openStorageChest = null;
+        this.closeStorageChest();
         this.state.activeDialogue = null;
         this.state.pylonOpen = false;
         player.miningTarget = null;
@@ -1241,7 +1285,7 @@ export class GameEngine {
     }
     if (this.input.wasPressed('KeyE')) {
       if (this.state.openStorageChest) {
-        this.state.openStorageChest = null;
+        this.closeStorageChest();
         player.miningTarget = null;
       } else {
         this.toggleInventory();
@@ -1337,7 +1381,7 @@ export class GameEngine {
         this.state.inventoryOpen = false;
         this.state.checklistOpen = false;
         this.state.shopOpen = false;
-        this.state.openStorageChest = null;
+        this.closeStorageChest();
         this.state.activeDialogue = null;
         this.state.pylonOpen = false;
         player.miningTarget = null;
@@ -1388,13 +1432,21 @@ export class GameEngine {
     saveToStorage(this.state);
   }
 
+  /** Closes the storage chest panel and plays the latch thud when it was open. */
+  private closeStorageChest(): void {
+    if ((this.state.openStorageChest ?? null) !== null) {
+      this.sound.playChestClose();
+      this.state.openStorageChest = null;
+    }
+  }
+
   private toggleInventory(): void {
     this.state.inventoryOpen = !this.state.inventoryOpen;
     if (this.state.inventoryOpen) {
       this.state.checklistOpen = false;
       this.state.pylonOpen = false;
     }
-    this.state.openStorageChest = null;
+    this.closeStorageChest();
     this.state.player.miningTarget = null;
   }
 
@@ -1403,7 +1455,7 @@ export class GameEngine {
     if (this.state.checklistOpen) {
       this.state.inventoryOpen = false;
       this.state.shopOpen = false;
-      this.state.openStorageChest = null;
+      this.closeStorageChest();
       this.state.pylonOpen = false;
     }
     this.state.player.miningTarget = null;
@@ -1415,7 +1467,7 @@ export class GameEngine {
       this.state.inventoryOpen = false;
       this.state.checklistOpen = false;
       this.state.shopOpen = false;
-      this.state.openStorageChest = null;
+      this.closeStorageChest();
       this.state.player.miningTarget = null;
     }
   }
@@ -1429,7 +1481,7 @@ export class GameEngine {
       this.state.inventoryOpen = false;
       this.state.checklistOpen = false;
       this.state.shopOpen = false;
-      this.state.openStorageChest = null;
+      this.closeStorageChest();
       this.state.activeDialogue = null;
       this.state.pylonOpen = false;
       if (this.hud.isHelpOpen()) {
@@ -1478,7 +1530,7 @@ export class GameEngine {
       this.setStatus(result.message, 2.2);
       return;
     }
-    this.sound.playHit();
+    this.sound.playReforgeAnvil();
     const itemId = result.itemId;
     const newPrefix = result.newPrefix;
     const affixColor =
@@ -1584,8 +1636,28 @@ export class GameEngine {
   }
 
   private handleQuickStack(): void {
-    const result = quickStackToNearbyChests(this.state);
+    const result = quickStackToNearbyChests(this.state, 12);
     if (result.movedItems > 0) {
+      const player = this.state.player;
+      const fromX = player.x + player.width / 2;
+      const fromY = player.y + player.height / 2;
+      const flights = this.state.chestFlights ?? [];
+      this.state.chestFlights = flights;
+      for (const transfer of result.transfers) {
+        // Keep the sky readable: the oldest trail yields its slot first.
+        if (flights.length >= 16) {
+          flights.shift();
+        }
+        flights.push({
+          fromX,
+          fromY,
+          toX: transfer.chestTx * TILE_SIZE + TILE_SIZE / 2,
+          toY: transfer.chestTy * TILE_SIZE + TILE_SIZE / 2,
+          color: ITEMS[transfer.itemId].color,
+          age: 0,
+          maxAge: 0.48,
+        });
+      }
       this.sound.playSort();
       this.setStatus(
         `已向附近 ${result.affectedChests} 个宝箱快速堆叠 ${result.movedItems} 件物品`,
@@ -1594,6 +1666,45 @@ export class GameEngine {
       return;
     }
     this.setStatus('附近宝箱没有可合并的同类物品', 2);
+  }
+
+  /** One-click "deposit all": protected hotbar/favourited stacks stay put. */
+  private handleDepositAllToChest(): void {
+    const open = this.state.openStorageChest;
+    if (!open) {
+      return;
+    }
+    const chest = getOrCreateStorageChest(this.state.world, open.tx, open.ty);
+    const transferred = depositAllToChest(this.state, chest);
+    this.sound.playSort();
+    this.setStatus(
+      `📥 已存入 ${transferred} 件物品（已保护快捷栏与收藏物品）`,
+      2.6,
+    );
+  }
+
+  /** One-click "loot all": the entire chest content flies into the bag. */
+  private handleLootAllFromChest(): void {
+    const open = this.state.openStorageChest;
+    if (!open) {
+      return;
+    }
+    const chest = getOrCreateStorageChest(this.state.world, open.tx, open.ty);
+    const transferred = lootAllFromChest(this.state, chest);
+    this.sound.playPickup();
+    this.setStatus(`📤 已取回 ${transferred} 件物品`, 2.6);
+  }
+
+  /** One-click chest tidy-up that never folds prefixed gear into plain stacks. */
+  private handleSortStorageChest(): void {
+    const open = this.state.openStorageChest;
+    if (!open) {
+      return;
+    }
+    const chest = getOrCreateStorageChest(this.state.world, open.tx, open.ty);
+    sortStorageChest(chest);
+    this.sound.playSort();
+    this.setStatus('⇅ 已整理储物箱', 2);
   }
 
   private handleDepositToChest(invSlotIndex: number): void {
@@ -1699,6 +1810,10 @@ export class GameEngine {
     const slot = player.inventory[slotIndex];
     if (slot) {
       const item = ITEMS[slot.itemId];
+      if (item.category === 'vanity') {
+        this.handleEquipVanity(slotIndex);
+        return;
+      }
       if (item.category === 'armor') {
         if (equipArmor(player, slotIndex)) {
           this.sound.playPickup();
@@ -1769,6 +1884,7 @@ export class GameEngine {
     this.hermesParticleTimer = 0;
     this.waterBubbleTimer = 0;
     this.playerWasInWater = false;
+    this.wasUnderwater = false;
     this.playerWasOnGround = true;
     this.footstepDustTimer = 0;
     this.lightingTimer = 0;
@@ -1820,8 +1936,27 @@ export class GameEngine {
 
   private update(dt: number): void {
     const time = this.state.time;
+    const sleepingPlayer = this.state.player;
+    if (sleepingPlayer.sleeping === true) {
+      // Any movement / jump key (or S) stands the player up immediately.
+      const wakePressed =
+        this.input.wasPressed('KeyA') ||
+        this.input.wasPressed('KeyD') ||
+        this.input.wasPressed('ArrowLeft') ||
+        this.input.wasPressed('ArrowRight') ||
+        this.input.wasPressed('KeyW') ||
+        this.input.wasPressed('Space') ||
+        this.input.wasPressed('ArrowUp') ||
+        this.input.wasPressed('KeyS');
+      if (wakePressed) {
+        wakePlayerFromBed(this.state, false, this.combatCallbacks);
+      }
+    }
+    updateBedSleepStep(this.state, dt, this.combatCallbacks);
     const prevDayTime = time.dayTime;
-    time.dayTime += dt / DAY_LENGTH_SECONDS;
+    // The bed sleep loop makes day/night flow at a precise 5x.
+    time.dayTime +=
+      (dt * getSleepTimeScale(this.state)) / DAY_LENGTH_SECONDS;
     if (prevDayTime < 0.6 && time.dayTime >= 0.6) {
       triggerNaturalWorldEvent(this.state, 'dusk', this.buildBossCallbacks());
     }
@@ -1841,6 +1976,13 @@ export class GameEngine {
 
     this.updateMouseWorld();
     this.updatePlayer(dt);
+    const headUnderwater = isPlayerHeadUnderwater(this.state);
+    this.sound.setUnderwaterMuffle(headUnderwater);
+    if (headUnderwater && !this.wasUnderwater) {
+      // Just ducked under the surface: one splash accent on the transition.
+      this.sound.playSplash();
+    }
+    this.wasUnderwater = headUnderwater;
     // Aether buoyancy caps the fall speed while the player touches shimmer.
     applyPlayerShimmerEffect(this.state, dt, this.combatCallbacks);
     // Fog-of-war reveal is throttled to every 2 tiles of movement so the
@@ -1857,6 +1999,37 @@ export class GameEngine {
     }
     this.updateSlimeMountStomp();
     this.updateActions(dt);
+    const signatureUiOpen =
+      this.state.worldMapOpen === true ||
+      this.state.inventoryOpen ||
+      this.state.checklistOpen === true ||
+      this.state.shopOpen === true ||
+      (this.state.openStorageChest ?? null) !== null ||
+      (this.state.activeDialogue ?? null) !== null ||
+      this.state.pylonOpen === true ||
+      this.hud.isHelpOpen() ||
+      this.state.victoryShown ||
+      this.state.wormVictoryShown ||
+      this.state.wallVictoryShown ||
+      this.state.kingSlimeVictoryShown ||
+      this.state.skeletronVictoryShown ||
+      this.state.twinsVictoryShown ||
+      this.state.destroyerVictoryShown ||
+      this.state.primeVictoryShown ||
+      this.state.moonLordVictoryShown ||
+      this.state.queenBeeVictoryShown ||
+      this.state.planteraVictoryShown;
+    const sigRes = updateSignatureWeapons(
+      this.state,
+      dt,
+      this.mouseWorldX,
+      this.mouseWorldY,
+      this.input.mouseLeft && !signatureUiOpen,
+      this.combatCallbacks,
+    );
+    if (sigRes.flailImpact) {
+      this.sound.playFlailImpact();
+    }
     updateFishingBobber(this.state, dt, this.fishingCallbacks);
     const wasDead = this.state.player.dead;
     updateEnemies(this.state, dt, this.combatCallbacks);
@@ -1883,7 +2056,10 @@ export class GameEngine {
         }
       }
     }
-    updateDoors(this.state);
+    updateDoors(this.state, {
+      onDoorOpen: () => this.sound.playDoorOpen(),
+      onDoorClose: () => this.sound.playDoorClose(),
+    });
     for (const [tx, ty, tile] of doorSnapshot) {
       if (getTile(this.state.world, tx, ty) !== tile) {
         this.renderer.markTileDirty(tx, ty);
@@ -1984,6 +2160,7 @@ export class GameEngine {
       this.lightDirty = true;
     }
     this.updateParticles(dt);
+    this.updateChestFlights(dt);
     this.updateFloatingTexts(dt);
     this.updateCamera(dt);
     this.sound.updateBgm(selectBgmTrack(this.state), dt);
@@ -2036,6 +2213,17 @@ export class GameEngine {
       // and fog viewport live, so no movement input leaks through.
       player.vx = 0;
       player.miningTarget = null;
+      return;
+    }
+
+    if (player.sleeping === true) {
+      // The bed owns the player's position while asleep; the sleep step heals
+      // and validates the bed, and a movement key wakes the player up.
+      player.vx = 0;
+      player.vy = 0;
+      player.miningTarget = null;
+      player.animTimer += dt * 0.2;
+      this.playerWasOnGround = player.onGround;
       return;
     }
 
@@ -2525,9 +2713,30 @@ export class GameEngine {
       state.inventoryOpen = false;
       state.shopOpen = false;
       player.miningTarget = null;
-      this.sound.playPickup();
+      this.sound.playChestOpen();
       this.setStatus('打开了储物木箱 — 点击物品即可存入或取回', 2.2);
       return;
+    }
+    if (
+      (leftJust || rightJust) &&
+      inBounds(state.world, targetTx, targetTy) &&
+      getTile(state.world, targetTx, targetTy) === TileType.Bed &&
+      this.withinReach(targetTx, targetTy)
+    ) {
+      // Beds set the respawn anchor on first use and then toggle sleep mode.
+      const bedRes = interactWithBed(
+        state,
+        targetTx,
+        targetTy,
+        this.combatCallbacks,
+      );
+      if (bedRes.handled) {
+        if (bedRes.sleeping) {
+          this.sound.playBedSleep();
+        }
+        player.miningTarget = null;
+        return;
+      }
     }
 
     // Right-clicking a shimmer tile throws the held item into the Aether pool
@@ -2642,10 +2851,65 @@ export class GameEngine {
         }
         player.miningTarget = null;
         return;
-      case 'weapon':
+      case 'weapon': {
         player.miningTarget = null;
+        const sigKind = getSignatureWeaponKind(selected?.itemId);
+        if (sigKind === 'yoyo') {
+          // Hold to steer the yo-yo; release lets the per-frame updater reel
+          // it home automatically. Plain sword swings are fully bypassed.
+          if (leftHeld) {
+            const deployed = deployOrHoldYoyo(
+              state,
+              this.mouseWorldX,
+              this.mouseWorldY,
+              this.combatCallbacks,
+            );
+            if (deployed) {
+              this.sound.playYoyoThrow();
+            }
+          }
+          return;
+        }
+        if (sigKind === 'boomerang') {
+          if (leftJust || (leftHeld && player.useCooldown <= 0)) {
+            const thrown = throwBoomerang(
+              state,
+              this.mouseWorldX,
+              this.mouseWorldY,
+              this.combatCallbacks,
+            );
+            if (thrown) {
+              this.sound.playBoomerangWhoosh();
+              player.swingDuration = 0.18;
+              player.swingTimer = 0.18;
+              player.swingAngle = Math.atan2(
+                this.mouseWorldY - (player.y + 11),
+                this.mouseWorldX - (player.x + player.width / 2),
+              );
+              player.useCooldown = 0.22;
+            }
+          }
+          return;
+        }
+        if (sigKind === 'flail') {
+          // Hold to whirl the chain; releasing launches the heavy head on its
+          // own inside `updateSignatureWeapons`.
+          if (leftHeld) {
+            const started = startOrSpinFlail(
+              state,
+              this.mouseWorldX,
+              this.mouseWorldY,
+              this.combatCallbacks,
+            );
+            if (started) {
+              this.sound.playFlailSpin();
+            }
+          }
+          return;
+        }
         performMeleeAttack(state, this.mouseWorldX, this.mouseWorldY, this.combatCallbacks);
         return;
+      }
       case 'bow':
         player.miningTarget = null;
         if (player.useCooldown <= 0) {
@@ -3097,6 +3361,38 @@ export class GameEngine {
     }
     this.sound.playPickup();
     this.setStatus(`已装备饰品 ${ITEMS[itemId].name}`, 1.8);
+  }
+
+  /** Equips a cosmetic look without changing the real armor's defense. */
+  private handleEquipVanity(slotIndex: number): void {
+    const player = this.state.player;
+    const slot = player.inventory[slotIndex];
+    if (!slot) {
+      return;
+    }
+    const itemId = slot.itemId;
+    const equipped = equipVanityArmor(player, slotIndex);
+    if (!equipped) {
+      this.setStatus('无法穿戴该时装（背包空间不足）', 1.8);
+      return;
+    }
+    this.sound.playPickup();
+    this.setStatus(`✨ 已幻化外观：${ITEMS[itemId].name}（防御不变）`, 2.2);
+  }
+
+  private handleUnequipVanity(): void {
+    const player = this.state.player;
+    const vanity = player.equippedVanityArmor ?? null;
+    if (vanity === null) {
+      this.setStatus('当前没有穿戴时装', 1.6);
+      return;
+    }
+    if (!unequipVanityArmor(player)) {
+      this.setStatus('背包已满，无法卸下时装', 1.8);
+      return;
+    }
+    this.sound.playPickup();
+    this.setStatus(`已卸下时装 ${ITEMS[vanity].name}`, 1.8);
   }
 
   private handleUnequipAccessory(accIndex: number): void {
@@ -3989,6 +4285,21 @@ export class GameEngine {
     }
   }
 
+  /** Advances the quick-stack loot trails and drops fully faded flights. */
+  private updateChestFlights(dt: number): void {
+    const flights = this.state.chestFlights;
+    if (!flights || flights.length === 0) {
+      return;
+    }
+    for (let index = flights.length - 1; index >= 0; index -= 1) {
+      const flight = flights[index];
+      flight.age += dt;
+      if (flight.age >= flight.maxAge) {
+        flights.splice(index, 1);
+      }
+    }
+  }
+
   private updateParticles(dt: number): void {
     const particles = this.state.particles;
     for (let index = particles.length - 1; index >= 0; index -= 1) {
@@ -4249,6 +4560,7 @@ export class GameEngine {
     player.swingTimer = 0;
     player.useCooldown = 0;
     this.playerWasInWater = false;
+    this.wasUnderwater = false;
     this.waterBubbleTimer = 0;
     this.playerWasOnGround = true;
     this.footstepDustTimer = 0;

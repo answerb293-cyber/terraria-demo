@@ -15,6 +15,7 @@ import type {
   ChunkStreamingStats,
   EnemyEntity,
   GameState,
+  ItemId,
   KingSlimeState,
   NpcEntity,
   ProjectileEntity,
@@ -62,6 +63,8 @@ import {
   isTileExplored,
 } from '../systems/WorldMapSystem';
 import { getPlayerDefense, hasAccessory } from '../systems/InventorySystem';
+import { getVisualArmorItem } from '../systems/FurnitureAndVanitySystem';
+import { drawSignatureWeapons } from '../systems/SignatureWeaponsSystem';
 import { MAX_WING_FLIGHT_TIME } from '../systems/CombatSystem';
 import {
   computeLayerOffset,
@@ -501,6 +504,8 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [180, 83, 9, 255], // TempleDoorOpen (#b45309)
   [253, 224, 71, 255], // LihzahrdAltar (#fde047)
   [232, 121, 249, 255], // ShimmerLiquid (#e879f9)
+  // v2.18.0 crimson-wood bed.
+  [185, 28, 28, 255], // Bed
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -973,6 +978,8 @@ export class GameRenderer {
     this.drawNpcs(state, now, worldPass.emitters);
     this.drawBombs(state, now);
     this.drawProjectiles(state);
+    drawSignatureWeapons(this.ctx, state, now);
+    this.drawChestFlights(this.ctx, state);
     drawGrappleHook(this.ctx, state);
     this.drawPlayer(state, worldPass.emitters);
     drawMinions(this.ctx, state, now);
@@ -5019,9 +5026,16 @@ export class GameRenderer {
     const blink = p.invulnTimer > 0 && Math.floor(p.invulnTimer * 24) % 2 === 0;
     const sprite = this.atlas.getEntitySprite('player');
     const moving = p.onGround && Math.abs(p.vx) > 12;
+    const visualArmor = getVisualArmorItem(p);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = blink ? 0.42 : 1;
+
+    if (p.sleeping === true && !p.dead) {
+      this.drawSleepingPlayer(ctx, p, performance.now());
+      ctx.restore();
+      return;
+    }
 
     drawEntityGroundingAO(
       ctx,
@@ -5224,15 +5238,15 @@ export class GameRenderer {
       let shirt = '#2f7f8c';
       let shirtLight = '#3c98a6';
       let sleeve = '#276b76';
-      if (p.equippedArmor === 'copper_armor') {
+      if (visualArmor === 'copper_armor') {
         shirt = '#a9572b';
         shirtLight = '#d47c3e';
         sleeve = '#7f3f1f';
-      } else if (p.equippedArmor === 'iron_armor') {
+      } else if (visualArmor === 'iron_armor') {
         shirt = '#8e9caf';
         shirtLight = '#d6e2f0';
         sleeve = '#64748b';
-      } else if (p.equippedArmor === 'demonite_armor') {
+      } else if (visualArmor === 'demonite_armor') {
         shirt = '#4c1d95';
         shirtLight = '#a855f7';
         sleeve = '#2e1065';
@@ -5241,7 +5255,7 @@ export class GameRenderer {
       ctx.fillRect(x + 1, y + 10, 10, 8);
       ctx.fillStyle = shirtLight;
       ctx.fillRect(x + 2, y + 10, 7, 2);
-      if (p.equippedArmor !== null) {
+      if (visualArmor !== null) {
         // Simple shoulder plates make the armor silhouette readable at 16px.
         ctx.fillStyle = shirtLight;
         ctx.fillRect(x, y + 10, 3, 2);
@@ -5280,6 +5294,22 @@ export class GameRenderer {
       ctx.fillStyle = '#c98f63';
       ctx.fillRect(x + (p.facing === 1 ? 9 : 2), y + 6, 1, 2);
     }
+
+    // Worn vanity outfits sit on top of either character body so the transmog
+    // is visible immediately, even while the armored silhouette is unchanged.
+    const vanityHeight = sprite
+      ? Math.max(30, Math.round(p.height * 1.16))
+      : p.height;
+    const vanityTop = sprite
+      ? y + p.height - vanityHeight
+      : y;
+    this.drawVanityOutfit(
+      visualArmor,
+      x + p.width / 2,
+      vanityTop,
+      vanityHeight,
+      p.facing,
+    );
 
     const selected = p.inventory[p.selectedSlot];
     if (selected) {
@@ -5443,6 +5473,510 @@ export class GameRenderer {
         p.height,
         performance.now(),
       );
+    }
+    ctx.restore();
+  }
+
+  /**
+   * v2.18.0 vanity transmog. These outfits are painted over the generic player
+   * silhouette so they are visible the moment they enter the vanity slot. The
+   * frame follows the drawn sprite box (21x32 when the external sprite loads,
+   * 12x28 for the procedural fallback) instead of the raw AABB.
+   */
+  private drawVanityOutfit(
+    visualArmor: ItemId | null,
+    centerX: number,
+    top: number,
+    height: number,
+    facing: 1 | -1,
+  ): void {
+    if (visualArmor === null) {
+      return;
+    }
+    const ctx = this.ctx;
+    const cx = Math.round(centerX);
+    const torsoY = Math.round(top + height * 0.28);
+    const waistY = Math.round(top + height * 0.54);
+    const feetY = Math.round(top + height);
+    const headTop = Math.round(top - 1);
+    const now = performance.now();
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+
+    switch (visualArmor) {
+      case 'familiar_wig': {
+        // Tousled warm-brown adventurer hair with two sunlit streaks.
+        ctx.fillStyle = '#3f2414';
+        ctx.fillRect(cx - 5, headTop + 1, 10, 1);
+        ctx.fillRect(cx - 6, headTop + 2, 12, 3);
+        ctx.fillRect(cx - 6, headTop + 5, 2, 5);
+        ctx.fillRect(cx + 4, headTop + 4, 2, 4);
+        ctx.fillStyle = '#7c4a24';
+        ctx.fillRect(cx - 4, headTop + 2, 7, 2);
+        ctx.fillRect(cx - 5, headTop + 4, 2, 3);
+        ctx.fillRect(cx + 2, headTop + 2, 3, 1);
+        ctx.fillStyle = '#a86b34';
+        ctx.fillRect(cx - 3, headTop + 2, 2, 1);
+        ctx.fillRect(cx + 1, headTop + 1, 2, 1);
+        ctx.fillStyle = '#5b371f';
+        ctx.fillRect(cx - 6, headTop + 8, 1, 2);
+        ctx.fillRect(cx + 5, headTop + 7, 1, 2);
+
+        // Pale-blue light leather coat.
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(cx - 5, torsoY, 10, waistY - torsoY + 2);
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillRect(cx - 4, torsoY, 8, 2);
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(cx - 5, waistY - 1, 10, 3);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(cx - 3, torsoY, 2, 2);
+        ctx.fillRect(cx + 1, torsoY, 2, 2);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(cx - 7, torsoY + 1, 2, 5);
+        ctx.fillRect(cx + 5, torsoY + 1, 2, 5);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(cx - 7, torsoY + 1, 1, 2);
+        ctx.fillRect(cx + 5, torsoY + 1, 1, 2);
+
+        // Gold waist clasp.
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(cx - 5, waistY - 1, 10, 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 2, waistY - 1, 4, 2);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(cx - 1, waistY - 1, 2, 1);
+        break;
+      }
+      case 'hero_outfit': {
+        const back = facing === 1 ? -1 : 1;
+        // Emerald cape sweeping out behind the shoulders.
+        for (let row = 0; row < feetY - torsoY - 3; row += 1) {
+          const spread = 3 + Math.floor(row * 0.42);
+          const startX = back === 1 ? cx + 4 : cx - 4 - spread;
+          ctx.fillStyle = row % 4 === 0 ? '#065f46' : '#047857';
+          ctx.fillRect(startX, torsoY + row, spread, 1);
+        }
+        ctx.fillStyle = '#10b981';
+        const capeEdgeX = back === 1 ? cx + 4 : cx - 7;
+        ctx.fillRect(capeEdgeX, torsoY + 2, 1, feetY - torsoY - 8);
+
+        // Emerald tunic with a gold clasp and belt ring.
+        ctx.fillStyle = '#059669';
+        ctx.fillRect(cx - 5, torsoY, 10, waistY - torsoY + 3);
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(cx - 4, torsoY, 8, 2);
+        ctx.fillStyle = '#047857';
+        ctx.fillRect(cx - 5, waistY, 10, 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 1, torsoY + 1, 2, 2);
+        ctx.fillRect(cx - 2, waistY - 1, 4, 2);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(cx - 1, waistY - 1, 2, 1);
+
+        // Long leather boots with gold cuffs.
+        ctx.fillStyle = '#3b2114';
+        ctx.fillRect(cx - 5, feetY - 6, 4, 6);
+        ctx.fillRect(cx + 1, feetY - 6, 4, 6);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(cx - 5, feetY - 4, 4, 2);
+        ctx.fillRect(cx + 1, feetY - 4, 4, 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 5, feetY - 6, 4, 1);
+        ctx.fillRect(cx + 1, feetY - 6, 4, 1);
+
+        // Iconic pointed green cap with a drooping tail.
+        const hatCone: ReadonlyArray<readonly [number, number]> = [
+          [-3, 2],
+          [-2, 4],
+          [-1, 5],
+          [0, 6],
+          [1, 8],
+          [2, 9],
+          [3, 10],
+        ];
+        for (let index = 0; index < hatCone.length; index += 1) {
+          const [offset, width] = hatCone[index];
+          const rowY = headTop + offset;
+          ctx.fillStyle = '#022c22';
+          ctx.fillRect(cx - width / 2, rowY, width, 1);
+          ctx.fillStyle = offset >= 1 ? '#059669' : '#10b981';
+          if (width > 2) {
+            ctx.fillRect(cx - width / 2 + 1, rowY, width - 2, 1);
+          } else {
+            ctx.fillRect(cx - width / 2, rowY, 1, 1);
+          }
+        }
+        ctx.fillStyle = '#022c22';
+        ctx.fillRect(cx - 7, headTop + 4, 14, 2);
+        ctx.fillStyle = '#047857';
+        ctx.fillRect(cx - 6, headTop + 4, 12, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 5, headTop + 3, 10, 1);
+        // Drooping cap tail toward the character's back.
+        ctx.fillStyle = '#059669';
+        ctx.fillRect(cx + back * 2, headTop - 4, 4, 1);
+        ctx.fillRect(cx + back * 5, headTop - 3, 3, 1);
+        ctx.fillRect(cx + back * 7, headTop - 2, 2, 1);
+        ctx.fillStyle = '#022c22';
+        ctx.fillRect(cx + back * 2, headTop - 3, 4, 1);
+        ctx.fillRect(cx + back * 5, headTop - 2, 3, 1);
+        break;
+      }
+      case 'archaeologist_suit': {
+        // Classic dark-brown wide-brim explorer fedora.
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(cx - 4, headTop, 9, 5);
+        ctx.fillRect(cx - 8, headTop + 4, 16, 2);
+        ctx.fillRect(cx - 6, headTop + 6, 12, 1);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(cx - 3, headTop + 1, 7, 3);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(cx - 3, headTop + 1, 2, 2);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(cx + 2, headTop + 1, 2, 3);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(cx - 7, headTop + 4, 14, 1);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(cx - 7, headTop + 4, 5, 1);
+        // Leather hatband and gold buckle.
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(cx - 3, headTop + 3, 7, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 1, headTop + 3, 2, 1);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(cx - 1, headTop + 3, 1, 1);
+
+        // Caramel expedition trench coat with a popped collar.
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(cx - 5, torsoY, 10, waistY - torsoY + 4);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(cx - 4, torsoY, 8, 2);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(cx - 5, waistY + 1, 10, 3);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(cx - 5, torsoY - 1, 3, 3);
+        ctx.fillRect(cx + 2, torsoY - 1, 3, 3);
+        // Diagonal leather bandolier and its brass buckle.
+        ctx.save();
+        ctx.translate(cx, torsoY + 3);
+        ctx.rotate(facing === 1 ? 0.58 : -0.58);
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(-6, -1, 12, 2);
+        ctx.fillStyle = '#a16207';
+        ctx.fillRect(-6, 0, 12, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(-1, -1, 2, 2);
+        ctx.restore();
+        // Wide belt and satchel.
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(cx - 5, waistY - 1, 10, 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 1, waistY - 1, 2, 2);
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(cx + (facing === 1 ? 4 : -7), waistY + 2, 3, 4);
+        ctx.fillStyle = '#a16207';
+        ctx.fillRect(cx + (facing === 1 ? 5 : -6), waistY + 3, 1, 1);
+        break;
+      }
+      case 'princess_dress': {
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.004);
+        // Shining gold tiara with three points and rose gems.
+        ctx.fillStyle = '#a16207';
+        ctx.fillRect(cx - 4, headTop + 1, 9, 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 4, headTop, 1, 3);
+        ctx.fillRect(cx - 0.5, headTop - 1, 1, 4);
+        ctx.fillRect(cx + 4, headTop, 1, 3);
+        ctx.fillRect(cx - 3, headTop + 1, 7, 2);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(cx - 3, headTop + 1, 1, 1);
+        ctx.fillRect(cx + 2, headTop + 1, 1, 1);
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(cx - 2, headTop + 2, 1, 1);
+        ctx.fillRect(cx + 1, headTop + 2, 1, 1);
+        ctx.fillStyle = '#fbcfe8';
+        ctx.fillRect(cx - 1, headTop + 1, 1, 1);
+
+        // Fitted pink bodice with puff sleeves and a gold waistband.
+        ctx.fillStyle = '#ec4899';
+        ctx.fillRect(cx - 4, torsoY, 8, waistY - torsoY + 1);
+        ctx.fillStyle = '#f9a8d4';
+        ctx.fillRect(cx - 3, torsoY, 6, 1);
+        ctx.fillStyle = '#be185d';
+        ctx.fillRect(cx - 4, waistY - 1, 8, 1);
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(cx - 6, torsoY, 2, 3);
+        ctx.fillRect(cx + 4, torsoY, 2, 3);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 4, waistY, 8, 1);
+
+        // Dreamy two-layer pink-and-gold floor-length skirt.
+        const skirtTop = waistY + 1;
+        for (let row = 0; row < feetY - skirtTop; row += 1) {
+          const outerHalf = 5 + Math.floor(row * 0.34);
+          ctx.fillStyle = row > feetY - skirtTop - 3 ? '#f59e0b' : '#d97706';
+          ctx.fillRect(cx - outerHalf - 1, skirtTop + row, (outerHalf + 1) * 2, 1);
+        }
+        for (let row = 0; row < feetY - skirtTop; row += 1) {
+          const innerHalf = 4 + Math.floor(row * 0.3);
+          const shade = row < 3 ? '#f472b6' : row % 3 === 0 ? '#ec4899' : '#db2777';
+          ctx.fillStyle = shade;
+          ctx.fillRect(cx - innerHalf, skirtTop + row, innerHalf * 2, 1);
+          if (row % 2 === 0) {
+            ctx.fillStyle = '#fbcfe8';
+            ctx.fillRect(cx - innerHalf, skirtTop + row, 1, 1);
+          }
+        }
+        // Starlight sparkles along the hem.
+        ctx.globalAlpha = 0.4 + pulse * 0.5;
+        ctx.fillStyle = '#fff7ed';
+        ctx.fillRect(cx - 8, skirtTop + 3, 3, 1);
+        ctx.fillRect(cx - 7, skirtTop + 2, 1, 3);
+        ctx.fillRect(cx + 5, skirtTop + 5, 3, 1);
+        ctx.fillRect(cx + 6, skirtTop + 4, 1, 3);
+        ctx.fillRect(cx - 2, skirtTop + 7, 1, 1);
+        ctx.fillRect(cx + 3, skirtTop + 10, 1, 1);
+        ctx.fillStyle = '#fde047';
+        ctx.globalAlpha = 0.5 + pulse * 0.4;
+        ctx.fillRect(cx - 5, skirtTop + 8, 1, 1);
+        ctx.fillRect(cx + 1, skirtTop + 4, 1, 1);
+        ctx.globalAlpha = 1;
+        break;
+      }
+      default:
+        break;
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * v2.18.0 bed sleep pose: the character is rotated onto the mattress, tucked
+   * under a crimson quilt corner and periodically exhales a soft rising "Zzz".
+   */
+  private drawSleepingPlayer(
+    ctx: CanvasRenderingContext2D,
+    p: GameState['player'],
+    now: number,
+  ): void {
+    const bedTileX = p.bedTileX ?? Math.floor(p.x / TILE_SIZE);
+    const bedTileY =
+      p.bedTileY ?? Math.floor((p.y + p.height) / TILE_SIZE);
+    const bedCX = bedTileX * TILE_SIZE + TILE_SIZE / 2;
+    const bedCY = bedTileY * TILE_SIZE + 9;
+    const breathe = Math.sin(now * 0.0018) * 0.55;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 1;
+    ctx.translate(bedCX, bedCY + breathe);
+    // Head toward the pillow (left of the headboard) and feet toward the rail.
+    ctx.rotate(-Math.PI / 2);
+    ctx.scale(0.64, 0.64);
+
+    // Legs and boots tucked beneath the quilt.
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(-4, 1, 8, 9);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(-4, 10, 8, 3);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(-4, 2, 1, 7);
+
+    // Soft night-shirt torso and a resting arm.
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(-4, -4, 8, 6);
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillRect(-4, -4, 8, 1);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(-4, 1, 8, 1);
+    ctx.fillStyle = '#e0b184';
+    ctx.fillRect(-6, -3, 2, 5);
+    ctx.fillStyle = '#f2cda3';
+    ctx.fillRect(-6, -3, 1, 2);
+
+    // Relaxed head with closed eyes and a tuft of brown hair on the pillow.
+    ctx.fillStyle = '#4a2f1d';
+    ctx.fillRect(-4, -12, 8, 3);
+    ctx.fillRect(-4, -9, 2, 5);
+    ctx.fillRect(3, -9, 1, 2);
+    ctx.fillStyle = '#e8bb8b';
+    ctx.fillRect(-2, -11, 6, 7);
+    ctx.fillStyle = '#f2cda3';
+    ctx.fillRect(-1, -11, 5, 1);
+    ctx.fillStyle = '#1f2937';
+    ctx.fillRect(1, -8, 2, 1);
+    ctx.fillStyle = '#c98f63';
+    ctx.fillRect(2, -6, 2, 1);
+
+    // Warm crimson quilt folded over the chest with a stitched hem.
+    ctx.fillStyle = '#450a0a';
+    ctx.fillRect(-5, -1, 10, 15);
+    ctx.fillStyle = '#b91c1c';
+    ctx.fillRect(-4, 0, 8, 13);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(-4, 0, 8, 2);
+    ctx.fillStyle = '#f87171';
+    ctx.fillRect(-3, 0, 3, 1);
+    ctx.fillRect(-4, 4, 1, 1);
+    ctx.fillRect(2, 7, 1, 1);
+    ctx.fillRect(-2, 10, 1, 1);
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(-4, 11, 8, 2);
+    // Draped quilt corner spilling past the mattress edge.
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(-7, 8, 3, 6);
+    ctx.fillStyle = '#450a0a';
+    ctx.fillRect(-7, 13, 3, 1);
+    ctx.fillStyle = '#fef2f2';
+    ctx.fillRect(-6, 9, 1, 1);
+    ctx.restore();
+
+    // Two soft "Zzz" puffs drifting up over the pillow.
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 9px "Courier New", monospace';
+    ctx.shadowColor = 'rgba(192, 132, 252, 0.65)';
+    ctx.shadowBlur = 4;
+    for (let puff = 0; puff < 2; puff += 1) {
+      const cycle = ((now * 0.00056 + puff * 0.5) % 1 + 1) % 1;
+      const rise = cycle * 12;
+      const alpha = Math.sin(cycle * Math.PI) * 0.78;
+      if (alpha <= 0.02) {
+        continue;
+      }
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = puff === 0 ? '#f5d0fe' : '#e9d5ff';
+      ctx.fillText('Zzz', bedCX - 11, bedCY - 12 - rise);
+    }
+    ctx.restore();
+  }
+
+  /**
+   * v2.18.0 quick-stack flights: glowing item motes arc from the player to the
+   * target storage chest along an upward quadratic Bezier with a fading star
+   * tail. Purely cosmetic; the stack itself is already committed by the system.
+   */
+  private drawChestFlights(
+    ctx: CanvasRenderingContext2D,
+    state: GameState,
+  ): void {
+    const flights = state.chestFlights;
+    if (!flights || flights.length === 0) {
+      return;
+    }
+    const camera = state.camera;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const flight of flights) {
+      if (
+        !Number.isFinite(flight.age) ||
+        !Number.isFinite(flight.maxAge) ||
+        flight.maxAge <= 0
+      ) {
+        continue;
+      }
+      const t = clamp01(flight.age / flight.maxAge);
+      const dx = flight.toX - flight.fromX;
+      const dy = flight.toY - flight.fromY;
+      const minX = Math.min(flight.fromX, flight.toX);
+      const maxX = Math.max(flight.fromX, flight.toX);
+      const minY = Math.min(flight.fromY, flight.toY);
+      const maxY = Math.max(flight.fromY, flight.toY);
+      // The control point lifts the arc up to 90 px above both endpoints.
+      const arcMinY = minY - 96;
+      if (
+        maxX < camera.x - 32 ||
+        minX > camera.x + camera.width + 32 ||
+        maxY < camera.y - 64 ||
+        arcMinY > camera.y + camera.height + 32
+      ) {
+        continue;
+      }
+
+      const ctrlX = flight.fromX + dx * 0.5;
+      const ctrlY =
+        minY - Math.max(30, Math.min(90, Math.hypot(dx, dy) * 0.42));
+      const pointAt = (u: number): { x: number; y: number } => {
+        const inv = 1 - u;
+        return {
+          x:
+            inv * inv * flight.fromX +
+            2 * inv * u * ctrlX +
+            u * u * flight.toX,
+          y:
+            inv * inv * flight.fromY +
+            2 * inv * u * ctrlY +
+            u * u * flight.toY,
+        };
+      };
+
+      const fade =
+        t < 0.1 ? t / 0.1 : t > 0.82 ? clamp01((1 - t) / 0.18) : 1;
+
+      // Very faint guide arc keeps the destination readable.
+      ctx.globalAlpha = 0.1 * fade;
+      ctx.strokeStyle = flight.color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(flight.fromX, flight.fromY);
+      ctx.quadraticCurveTo(ctrlX, ctrlY, flight.toX, flight.toY);
+      ctx.stroke();
+
+      // Fading spark trail behind the mote.
+      for (let tail = 9; tail >= 1; tail -= 1) {
+        const u = t - tail * 0.028;
+        if (u <= 0) {
+          continue;
+        }
+        const tailPoint = pointAt(u);
+        const tailFade = 1 - tail / 10;
+        ctx.globalAlpha = 0.6 * tailFade * fade;
+        ctx.fillStyle = flight.color;
+        const size = tail < 4 ? 2 : 1;
+        ctx.fillRect(
+          Math.round(tailPoint.x) - size / 2,
+          Math.round(tailPoint.y) - size / 2,
+          size,
+          size,
+        );
+        if (tail % 3 === 0) {
+          ctx.fillStyle = '#fff7d6';
+          ctx.fillRect(Math.round(tailPoint.x), Math.round(tailPoint.y), 1, 1);
+        }
+      }
+
+      const head = pointAt(t);
+      const headX = Math.round(head.x);
+      const headY = Math.round(head.y);
+      // Soft halo plus a crisp four-point star at the mote.
+      ctx.globalAlpha = 0.32 * fade;
+      ctx.fillStyle = flight.color;
+      ctx.beginPath();
+      ctx.arc(headX, headY, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.95 * fade;
+      ctx.beginPath();
+      ctx.arc(headX, headY, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.8 * fade;
+      ctx.fillRect(headX - 3, headY, 7, 1);
+      ctx.fillRect(headX, headY - 3, 1, 7);
+      ctx.fillStyle = flight.color;
+      ctx.fillRect(headX - 1, headY - 1, 2, 2);
+
+      // Landing sparkle once the mote reaches the chest lip.
+      if (t > 0.82) {
+        const landing = clamp01((t - 0.82) / 0.18);
+        ctx.globalAlpha = (1 - landing) * 0.6 * fade;
+        ctx.strokeStyle = flight.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(flight.toX, flight.toY, 3 + landing * 9, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }

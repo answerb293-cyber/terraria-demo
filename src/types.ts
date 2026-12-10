@@ -81,6 +81,8 @@ export const enum TileType {
   TempleDoorOpen = 66,
   LihzahrdAltar = 67,
   ShimmerLiquid = 68,
+  // v2.18.0 Interactive Furniture
+  Bed = 69,
 }
 
 export const enum WallType {
@@ -320,7 +322,22 @@ export type ItemId =
   | 'vital_crystal'
   | 'arcane_crystal'
   | 'ambrosia'
-  | 'rod_of_harmony';
+  | 'rod_of_harmony'
+  // v2.18.0 Signature Weapons (Yo-yos, Boomerangs, Flails), Bed & Vanity Outfits
+  | 'wood_yoyo'
+  | 'amazon_yoyo'
+  | 'terrarian_yoyo'
+  | 'enchanted_boomerang'
+  | 'flamarang'
+  | 'paladins_hammer'
+  | 'iron_flail'
+  | 'sunfury'
+  | 'dao_of_pow'
+  | 'bed'
+  | 'familiar_wig'
+  | 'hero_outfit'
+  | 'archaeologist_suit'
+  | 'princess_dress';
 
 export type ItemCategory =
   | 'block'
@@ -336,7 +353,8 @@ export type ItemCategory =
   | 'throwable'
   | 'consumable'
   | 'summon'
-  | 'material';
+  | 'material'
+  | 'vanity';
 
 export type CraftingStationKind =
   | 'none'
@@ -678,6 +696,10 @@ export interface PlayerState {
   maxBreath?: number;
   drownTimer?: number;
   shimmerPermaBuffs?: ShimmerPermaBuffs;
+  equippedVanityArmor?: ItemId | null;
+  sleeping?: boolean;
+  bedTileX?: number;
+  bedTileY?: number;
 }
 
 export interface DropEntity {
@@ -1602,6 +1624,75 @@ export interface SlashArcEffect {
   aimAngle: number;
 }
 
+// v2.18.0 Signature Weapons (yo-yos, boomerangs, flails) & chest flight effects
+export type SignatureWeaponKind = 'yoyo' | 'boomerang' | 'flail';
+
+export interface ActiveYoyoEntity {
+  id: number;
+  itemId: ItemId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  maxReach: number;
+  life: number;
+  maxLife: number;
+  returning: boolean;
+  damage: number;
+  critChance: number;
+  spinAngle: number;
+  hitCooldown: number;
+  boltTimer: number;
+}
+
+export interface ActiveBoomerangEntity {
+  id: number;
+  itemId: ItemId;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  originX: number;
+  originY: number;
+  maxRange: number;
+  returning: boolean;
+  damage: number;
+  critChance: number;
+  spinAngle: number;
+  life: number;
+  piercing: boolean;
+  hitCooldown: number;
+}
+
+export type FlailPhase = 'spinning' | 'launched' | 'retracting';
+
+export interface ActiveFlailEntity {
+  id: number;
+  itemId: ItemId;
+  phase: FlailPhase;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  orbitAngle: number;
+  maxRange: number;
+  damage: number;
+  critChance: number;
+  life: number;
+  bounces: number;
+  hitCooldown: number;
+}
+
+export interface ChestFlightEffect {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  color: string;
+  age: number;
+  maxAge: number;
+}
+
 export interface GameState {
   world: WorldData;
   player: PlayerState;
@@ -1669,4 +1760,8 @@ export interface GameState {
   rollingBoulders?: RollingBoulderEntity[];
   smartCursorEnabled?: boolean;
   worldMapOpen?: boolean;
+  activeYoyo?: ActiveYoyoEntity | null;
+  activeBoomerangs?: ActiveBoomerangEntity[];
+  activeFlail?: ActiveFlailEntity | null;
+  chestFlights?: ChestFlightEffect[];
 }

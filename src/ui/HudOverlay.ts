@@ -48,6 +48,7 @@ import {
 } from '../systems/ReforgeSystem';
 import { getWeatherLabel } from '../systems/WeatherSystem';
 import { getInvasionLabel } from '../systems/InvasionSystem';
+import { isVanityEquippableItem } from '../systems/FurnitureAndVanitySystem';
 import { renderBossChecklistHtml } from './BossChecklist';
 import { renderNpcDirectoryHtml } from './NpcDirectory';
 import {
@@ -95,6 +96,12 @@ export interface HudActions {
   onDepositToChest: (invSlotIndex: number) => void;
   onWithdrawFromChest: (chestSlotIndex: number) => void;
   onCloseStorageChest: () => void;
+  onEquipVanity?: (slotIndex: number) => void;
+  onUnequipVanity?: () => void;
+  onDepositAllToChest?: () => void;
+  onLootAllFromChest?: () => void;
+  onSortChest?: () => void;
+  onQuickStackChest?: () => void;
   onTogglePylons?: () => void;
   onClosePylons?: () => void;
   onToggleWorldMap?: () => void;
@@ -639,6 +646,121 @@ const HUD_CSS = `
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.tr-vanity-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  margin-bottom: 9px;
+  border: 1px solid rgba(249, 168, 212, 0.34);
+  border-radius: 5px;
+  background:
+    linear-gradient(135deg, rgba(83, 28, 62, 0.58), rgba(15, 23, 42, 0.62));
+  box-shadow:
+    inset 0 1px 0 rgba(251, 207, 232, 0.16),
+    0 2px 10px rgba(0, 0, 0, 0.22);
+  color: #fbcfe8;
+  font-family: inherit;
+  text-align: left;
+}
+button.tr-vanity-bar {
+  cursor: default;
+}
+button.tr-vanity-bar.is-filled {
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+button.tr-vanity-bar.is-filled:hover {
+  border-color: rgba(249, 168, 212, 0.82);
+  background:
+    linear-gradient(135deg, rgba(112, 37, 84, 0.74), rgba(30, 27, 75, 0.7));
+  box-shadow:
+    inset 0 1px 0 rgba(251, 207, 232, 0.28),
+    0 0 14px rgba(249, 168, 212, 0.26);
+}
+.tr-vanity-icon {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 4px;
+  border: 1px solid rgba(251, 207, 232, 0.42);
+  background: rgba(131, 24, 67, 0.42);
+  color: #fce7f3;
+  font-size: 10px;
+  font-weight: 700;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.62);
+}
+.tr-vanity-icon.is-empty {
+  background: rgba(249, 168, 212, 0.1);
+  border-color: rgba(249, 168, 212, 0.22);
+  color: #f0abfc;
+  font-size: 14px;
+}
+.tr-vanity-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.tr-vanity-label {
+  color: #f0abfc;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.tr-vanity-name {
+  color: #fce7f3;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tr-vanity-name.is-empty {
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 400;
+}
+.tr-vanity-hint {
+  color: #d8b4fe;
+  font-size: 9px;
+  opacity: 0.86;
+}
+.tr-vanity-badge {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid rgba(249, 168, 212, 0.55);
+  border-radius: 999px;
+  background: rgba(131, 24, 67, 0.44);
+  color: #fbcfe8;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.tr-vanity-select-btn {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid rgba(249, 168, 212, 0.58);
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(112, 37, 84, 0.62), rgba(69, 21, 61, 0.66));
+  color: #fbcfe8;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 100ms ease, border-color 100ms ease, color 100ms ease, box-shadow 100ms ease;
+}
+.tr-vanity-select-btn:hover {
+  border-color: #f9a8d4;
+  background: linear-gradient(180deg, rgba(157, 45, 111, 0.76), rgba(88, 28, 78, 0.8));
+  color: #fff1f7;
+  box-shadow: 0 0 10px rgba(249, 168, 212, 0.3);
+}
 .tr-defense {
   flex: 0 0 auto;
   padding: 2px 6px;
@@ -911,6 +1033,43 @@ const HUD_CSS = `
   min-height: 0;
   padding: 12px 14px 14px;
   overflow-y: auto;
+}
+.tr-chest-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 11px;
+  padding: 7px 8px;
+  border: 1px solid rgba(182, 134, 60, 0.34);
+  border-radius: 5px;
+  background: linear-gradient(180deg, rgba(42, 31, 15, 0.72), rgba(16, 12, 6, 0.72));
+  box-shadow: inset 0 1px 0 rgba(253, 230, 138, 0.12);
+}
+.tr-chest-action {
+  flex: 1 1 0;
+  min-width: 92px;
+  padding: 6px 8px;
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(69, 52, 13, 0.68), rgba(42, 31, 10, 0.72));
+  color: #fde68a;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 110ms ease, border-color 110ms ease, color 110ms ease, box-shadow 110ms ease;
+}
+.tr-chest-action:hover {
+  border-color: #fbbf24;
+  background: linear-gradient(180deg, rgba(120, 86, 16, 0.82), rgba(69, 48, 12, 0.86));
+  color: #fffbeb;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.22);
+}
+.tr-chest-action:active {
+  transform: translateY(1px);
 }
 .tr-chest-column { min-width: 0; padding-right: 12px; }
 .tr-chest-column + .tr-chest-column {
@@ -2223,6 +2382,20 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   arcane_crystal: '奥晶',
   ambrosia: '仙酒',
   rod_of_harmony: '谐杖',
+  wood_yoyo: '木悠',
+  amazon_yoyo: '亚球',
+  terrarian_yoyo: '泰悠',
+  enchanted_boomerang: '魔镖',
+  flamarang: '焰镖',
+  paladins_hammer: '圣锤',
+  iron_flail: '铁球',
+  sunfury: '烈日',
+  dao_of_pow: '太极',
+  bed: '木床',
+  familiar_wig: '便装',
+  hero_outfit: '勇者',
+  archaeologist_suit: '考古',
+  princess_dress: '礼服',
 };
 
 interface InvasionCapsuleTheme {
@@ -2961,6 +3134,7 @@ export class HudOverlay {
       ironskinSec,
       swiftnessSec,
       regenSec,
+      player.sleeping === true ? 'sleeping' : 'awake',
       lunarActive ? 'lunar' : 'no-lunar',
       alivePillars,
       nearestPillar
@@ -3088,6 +3262,11 @@ export class HudOverlay {
       if (regenSec > 0) {
         capsules.push(
           `<div class="tr-mount-badge" style="border-color:rgba(244,63,94,0.68);background:rgba(76,5,25,0.9);color:#fecdd3">❤️ 再生 +3/s (${regenSec}s)</div>`,
+        );
+      }
+      if (player.sleeping === true) {
+        capsules.push(
+          '<div class="tr-mount-badge tr-sleep-capsule" style="border-color:rgba(192,132,252,0.78);background:linear-gradient(180deg, rgba(88,28,135,0.94), rgba(30,27,75,0.94));color:#e9d5ff;box-shadow:0 0 14px rgba(168,85,247,0.4), inset 0 1px 0 rgba(233,213,255,0.22)">🛏 正在休眠 · 时间 5× 加速（移动起身）</div>',
         );
       }
       this.statusCapsules.innerHTML = capsules.join('');
@@ -3872,6 +4051,20 @@ export class HudOverlay {
       this.actions.onToggleInventory();
       return;
     }
+    if (target.closest<HTMLElement>('[data-unequip-vanity]')) {
+      this.actions.onUnequipVanity?.();
+      return;
+    }
+    const equipVanitySelected = target.closest<HTMLElement>(
+      '[data-equip-vanity-selected]',
+    );
+    if (equipVanitySelected) {
+      const index = Number(equipVanitySelected.dataset.equipVanitySelected);
+      if (Number.isInteger(index) && index >= 0) {
+        this.actions.onEquipVanity?.(index);
+      }
+      return;
+    }
     const accessoryButton = target.closest<HTMLElement>('[data-unequip]');
     if (accessoryButton) {
       const index = Number(accessoryButton.dataset.unequip);
@@ -4020,6 +4213,26 @@ export class HudOverlay {
     }
     if (target === this.chest) {
       this.actions.onCloseStorageChest();
+      return;
+    }
+    const chestAction = target.closest<HTMLElement>('[data-chest-action]');
+    if (chestAction) {
+      switch (chestAction.dataset.chestAction) {
+        case 'deposit-all':
+          this.actions.onDepositAllToChest?.();
+          break;
+        case 'loot-all':
+          this.actions.onLootAllFromChest?.();
+          break;
+        case 'quick-stack':
+          this.actions.onQuickStackChest?.();
+          break;
+        case 'sort-chest':
+          this.actions.onSortChest?.();
+          break;
+        default:
+          break;
+      }
       return;
     }
     const depositButton = target.closest<HTMLElement>('[data-deposit]');
@@ -4178,6 +4391,7 @@ export class HudOverlay {
     return [
       player.selectedSlot,
       player.equippedArmor ?? 'none',
+      player.equippedVanityArmor ?? 'none',
       accessories,
       accessoryPrefixes,
       getPlayerDefense(player),
@@ -4267,6 +4481,30 @@ export class HudOverlay {
     const armorTooltip = player.equippedArmor
       ? ` data-tt-item="${escapeHtml(player.equippedArmor)}" data-tt-hint="当前穿戴护甲 · 防御 ${defense}"`
       : '';
+    const vanityId = player.equippedVanityArmor ?? null;
+    const vanityItem = vanityId ? ITEMS[vanityId] : null;
+    let vanityMarkup: string;
+    if (vanityId !== null && vanityItem) {
+      const vanityShort = SLOT_SHORT_NAMES[vanityId];
+      const vanityAccent = itemAccent(vanityId);
+      vanityMarkup = `<button type="button" class="tr-vanity-bar is-filled" data-unequip-vanity="1" data-tt-item="${escapeHtml(vanityId)}" data-tt-hint="点击卸下幻化时装，恢复护甲外观">
+          <span class="tr-vanity-icon" style="background:linear-gradient(145deg, ${vanityItem.color}, ${vanityAccent})">${escapeHtml(vanityShort)}</span>
+          <span class="tr-vanity-main">
+            <span class="tr-vanity-label">👗 时装外观栏（幻化）</span>
+            <span class="tr-vanity-name">${escapeHtml(vanityItem.name)}</span>
+            <span class="tr-vanity-hint">点击卸回背包 · 防御仍按护甲计算</span>
+          </span>
+          <span class="tr-vanity-badge">幻化中</span>
+        </button>`;
+    } else {
+      vanityMarkup = `<div class="tr-vanity-bar">
+          <span class="tr-vanity-icon is-empty">👗</span>
+          <span class="tr-vanity-main">
+            <span class="tr-vanity-label">👗 时装外观栏（幻化）</span>
+            <span class="tr-vanity-name is-empty">未幻化（默认显示护甲）</span>
+          </span>
+        </div>`;
+    }
     const hotbarSlots: string[] = [];
     for (let index = 0; index < 9; index += 1) {
       hotbarSlots.push(this.renderSlot(player, index, true));
@@ -4324,6 +4562,10 @@ export class HudOverlay {
         ? '解锁当前选中快捷栏物品，允许丢弃/堆叠'
         : '锁定当前选中快捷栏物品，防止误丢'
       : '当前快捷栏槽位为空，无法收藏';
+    const vanitySelectedButton =
+      selectedSlot && isVanityEquippableItem(selectedSlot.itemId)
+        ? `<button type="button" class="tr-vanity-select-btn" data-equip-vanity-selected="${player.selectedSlot}" title="把选中的护甲/时装放入幻化栏，仅改变外观、不影响防御">👗 幻化选中</button>`
+        : '';
     const searchClearButton =
       this.craftSearchQuery.length > 0
         ? '<button type="button" class="tr-craft-search-clear" data-craft-search-clear="1" title="清空搜索">×</button>'
@@ -4343,6 +4585,7 @@ export class HudOverlay {
           </div>
           <div class="tr-defense">防御 ${defense}</div>
         </div>
+        ${vanityMarkup}
         <div class="tr-accessories">
           ${accessorySlots.join('')}
         </div>
@@ -4353,6 +4596,7 @@ export class HudOverlay {
         <div class="tr-trash-row">
           <button type="button" class="tr-trash-btn" data-trash-selected="${player.selectedSlot}" title="${escapeHtml(selectedTrashTitle)}"${selectedTrashDisabled}>🗑 丢弃选中</button>
           <button type="button" class="${favoriteButtonClass}" data-fav-selected="${player.selectedSlot}" title="${escapeHtml(favoriteButtonTitle)}">${favoriteButtonLabel}</button>
+          ${vanitySelectedButton}
           ${trashMarkup}
         </div>
         <div class="tr-inv-hint">
@@ -4392,6 +4636,12 @@ export class HudOverlay {
       ? chest.slots.filter((slot) => slot !== null).length
       : 0;
     return `
+      <div class="tr-chest-actions">
+        <button type="button" class="tr-chest-action" data-chest-action="deposit-all" title="把背包中所有可堆叠/可存入的物品整组放进木箱">📥 全部存入</button>
+        <button type="button" class="tr-chest-action" data-chest-action="loot-all" title="把木箱里的物品全部取回背包">📤 全部拿取</button>
+        <button type="button" class="tr-chest-action" data-chest-action="quick-stack" title="把背包中与木箱已有物品相同的堆叠快速合并">⚡ 快速堆叠</button>
+        <button type="button" class="tr-chest-action" data-chest-action="sort-chest" title="按类别与物品 ID 整理木箱，腾出连续空位">⇅ 整理箱子</button>
+      </div>
       <section class="tr-chest-column">
         <div class="tr-chest-subtitle">背包 · 点击存入<span>36 格 · 一键转移</span></div>
         <div class="tr-chest-grid tr-chest-inv-grid">${inventorySlots}</div>

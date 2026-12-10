@@ -6,6 +6,11 @@ import { isPointInMushroomBiome } from '../world/UndergroundGen';
 
 type OscillatorKind = OscillatorType;
 
+/** Master-bus low-pass cutoff while the player is on the surface. */
+export const SURFACE_FILTER_CUTOFF_HZ = 18000;
+/** Master-bus low-pass cutoff that muffles BGM and SFX underwater. */
+export const UNDERWATER_FILTER_CUTOFF_HZ = 620;
+
 export type BgmTrackId =
   | 'forest_day'
   | 'forest_night'
@@ -556,11 +561,13 @@ export class SoundEngine {
 
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private masterFilter: BiquadFilterNode | null = null;
   private bgmGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private bgmStep = 0;
   private bgmTimer = 0;
   private bgmFadeUntil = 0;
+  private underwaterMuffled = false;
 
   playDig(): void {
     this.safe(() => {
@@ -684,6 +691,165 @@ export class SoundEngine {
       this.tone(ctx, 988, 988, 0.05, 'square', 0.04, 0.045);
       this.tone(ctx, 1319, 1319, 0.06, 'square', 0.035, 0.09);
     });
+  }
+
+  /** Agile yoyo string slicing the air: bright triangle glide + airy hiss. */
+  playYoyoThrow(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      this.tone(ctx, 520, 880, 0.1, 'triangle', 0.06);
+      this.filteredNoise(ctx, 0.14, 0.035, 'highpass', 3200, 5200, 0.01);
+    });
+  }
+
+  /** High, curling boomerang whistle that bends out and back again. */
+  playBoomerangWhoosh(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      this.tone(ctx, 360, 640, 0.16, 'sine', 0.05);
+      this.tone(ctx, 640, 420, 0.18, 'triangle', 0.045, 0.1);
+      this.filteredNoise(ctx, 0.2, 0.04, 'bandpass', 1400, 2600, 0.03);
+    });
+  }
+
+  /** Low metallic chain whirl: sawtooth rumble plus mid-band clatter. */
+  playFlailSpin(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      this.tone(ctx, 140, 220, 0.22, 'sawtooth', 0.05);
+      this.filteredNoise(ctx, 0.2, 0.045, 'bandpass', 1200, 1800);
+      this.noise(ctx, 0.1, 0.025, 2600, 0.06);
+    });
+  }
+
+  /** Heavy flail head slamming the ground: deep square drop + impact dust. */
+  playFlailImpact(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      this.noise(ctx, 0.22, 0.11, 260);
+      this.tone(ctx, 180, 48, 0.24, 'square', 0.09);
+    });
+  }
+
+  /** Dry wooden door swinging open with a creak and a latch click. */
+  playDoorOpen(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      this.tone(ctx, 280, 440, 0.16, 'triangle', 0.055);
+      this.filteredNoise(ctx, 0.1, 0.04, 'bandpass', 900, 1600);
+    });
+  }
+
+  /** Sturdy wooden door thudding shut: falling pitch + short low knock. */
+  playDoorClose(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      this.noise(ctx, 0.1, 0.07, 420);
+      this.tone(ctx, 340, 130, 0.14, 'square', 0.07);
+    });
+  }
+
+  /** Gentle dreamy harp arpeggio (C5-E5-G5-B5) drifting off to sleep. */
+  playBedSleep(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const notes = [523.25, 659.25, 783.99, 987.77];
+      notes.forEach((frequency, index) => {
+        this.tone(ctx, frequency, frequency, 0.55, 'sine', 0.05, index * 0.14);
+      });
+    });
+  }
+
+  /** Classic treasure chest lid creaking up with a tiny metallic click. */
+  playChestOpen(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      this.tone(ctx, 240, 520, 0.18, 'triangle', 0.06);
+      this.tone(ctx, 1480, 1480, 0.05, 'square', 0.03, 0.16);
+      this.filteredNoise(ctx, 0.08, 0.03, 'bandpass', 1800, 2400, 0.14);
+    });
+  }
+
+  /** Chest lid settling shut: soft low knock with a muted wooden body. */
+  playChestClose(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      this.noise(ctx, 0.08, 0.055, 700);
+      this.tone(ctx, 420, 180, 0.12, 'triangle', 0.065);
+    });
+  }
+
+  /** Iconic anvil "clang!": three ringing metal partials plus spark hiss. */
+  playReforgeAnvil(): void {
+    this.safe(() => {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      const partials = [
+        { hz: 1240, gain: 0.075, delay: 0 },
+        { hz: 2480, gain: 0.05, delay: 0.012 },
+        { hz: 3720, gain: 0.032, delay: 0.024 },
+      ];
+      for (const partial of partials) {
+        this.tone(
+          ctx,
+          partial.hz,
+          partial.hz * 0.985,
+          0.42,
+          'sine',
+          partial.gain,
+          partial.delay,
+        );
+      }
+      this.filteredNoise(ctx, 0.06, 0.035, 'highpass', 4200, 6000);
+    });
+  }
+
+  /**
+   * Routes every voice through the master low-pass filter, smoothly sweeping
+   * the cutoff between the bright surface bus and the muffled underwater bus.
+   * Safe to call before the AudioContext exists (Node / headless tests).
+   */
+  setUnderwaterMuffle(underwater: boolean): void {
+    this.underwaterMuffled = underwater;
+    const ctx = this.ctx;
+    const filter = this.masterFilter;
+    if (!ctx || !filter) {
+      return;
+    }
+    try {
+      const now = ctx.currentTime;
+      const targetHz = underwater
+        ? UNDERWATER_FILTER_CUTOFF_HZ
+        : SURFACE_FILTER_CUTOFF_HZ;
+      filter.frequency.setTargetAtTime(targetHz, now, 0.08);
+      const master = this.master;
+      if (master) {
+        master.gain.setTargetAtTime(underwater ? 0.27 : 0.32, now, 0.08);
+      }
+    } catch {
+      // Minimal Web Audio shims may reject automation; state still updates.
+    }
+  }
+
+  /** True while the master bus is muffled for being underwater. */
+  isUnderwaterMuffled(): boolean {
+    return this.underwaterMuffled;
+  }
+
+  /** The cutoff the master bus is targeting (620 underwater, 18000 on land). */
+  getUnderwaterFilterCutoffHz(): number {
+    return this.underwaterMuffled
+      ? UNDERWATER_FILTER_CUTOFF_HZ
+      : SURFACE_FILTER_CUTOFF_HZ;
   }
 
   /**
@@ -842,10 +1008,20 @@ export class SoundEngine {
     }
     const ctx = new window.AudioContext();
     const master = ctx.createGain();
-    master.gain.value = 0.32;
-    master.connect(ctx.destination);
+    master.gain.value = this.underwaterMuffled ? 0.27 : 0.32;
+    // Every BGM voice and SFX flows through this single low-pass bus, so the
+    // underwater muffle never has to touch individual sound nodes.
+    const masterFilter = ctx.createBiquadFilter();
+    masterFilter.type = 'lowpass';
+    masterFilter.frequency.value = this.underwaterMuffled
+      ? UNDERWATER_FILTER_CUTOFF_HZ
+      : SURFACE_FILTER_CUTOFF_HZ;
+    masterFilter.Q.value = 0.85;
+    master.connect(masterFilter);
+    masterFilter.connect(ctx.destination);
     this.ctx = ctx;
     this.master = master;
+    this.masterFilter = masterFilter;
     const bgmGain = ctx.createGain();
     bgmGain.gain.value = this.muted || this.bgmMuted ? 0 : BGM_GAIN;
     bgmGain.connect(master);
@@ -939,6 +1115,46 @@ export class SoundEngine {
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(filterFrequency, start);
     filter.frequency.exponentialRampToValueAtTime(Math.max(120, filterFrequency * 0.4), end);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(Math.max(0.0002, volume), start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, end);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    source.start(start);
+    source.stop(end + 0.03);
+  }
+
+  /**
+   * Noise burst through a configurable filter (highpass / bandpass), used for
+   * airy hisses, metallic clatter and bright sparkle layers that the plain
+   * low-pass `noise` helper cannot express.
+   */
+  private filteredNoise(
+    ctx: AudioContext,
+    duration: number,
+    volume: number,
+    filterType: BiquadFilterType,
+    fromHz: number,
+    toHz: number,
+    delay = 0,
+  ): void {
+    const master = this.master;
+    const buffer = this.noiseBuffer;
+    if (!master || !buffer) return;
+    const start = ctx.currentTime + delay;
+    const end = start + Math.max(0.02, duration);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(Math.max(20, fromHz), start);
+    if (Math.abs(toHz - fromHz) > 0.5) {
+      filter.frequency.exponentialRampToValueAtTime(
+        Math.max(20, toHz),
+        end,
+      );
+    }
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(Math.max(0.0002, volume), start);
     gain.gain.exponentialRampToValueAtTime(0.0001, end);

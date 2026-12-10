@@ -165,6 +165,24 @@ const HALLOW_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'alchemy_table',
 ]);
 
+/** v2.18.0 signature weapons, the bed block and the four vanity outfits. */
+const COMBAT_FURNITURE_V2180_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'wood_yoyo',
+  'amazon_yoyo',
+  'terrarian_yoyo',
+  'enchanted_boomerang',
+  'flamarang',
+  'paladins_hammer',
+  'iron_flail',
+  'sunfury',
+  'dao_of_pow',
+  'bed',
+  'familiar_wig',
+  'hero_outfit',
+  'archaeologist_suit',
+  'princess_dress',
+]);
+
 /** v2.17.0 Jungle Temple & Aether Shimmer landmark rewards. */
 const TEMPLE_SHIMMER_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'temple_key',
@@ -672,6 +690,8 @@ export class SpriteAtlas {
       TileType.TempleDoorOpen,
       TileType.LihzahrdAltar,
       TileType.ShimmerLiquid,
+      // v2.18.0 interactive furniture.
+      TileType.Bed,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -715,6 +735,12 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    if (COMBAT_FURNITURE_V2180_ITEM_ICONS.has(itemId)) {
+      const { canvas, ctx } = createCanvas();
+      this.paintV2180CombatFurnitureItemIcon(ctx, itemId);
+      this.itemIcons.set(itemId, canvas);
+      return canvas;
     }
     if (TEMPLE_SHIMMER_ITEM_ICONS.has(itemId)) {
       const { canvas, ctx } = createCanvas();
@@ -5458,6 +5484,72 @@ export class SpriteAtlas {
       px(ctx, 5, 1, '#bbf7d0');
       return canvas;
     }
+    if (tile === TileType.Bed) {
+      // v2.18.0 wooden bed: tall headboard post, low footboard post, a soft white
+      // pillow and a plump crimson quilt with folded highlights and a dark rim.
+      ctx.fillStyle = 'rgba(12, 8, 5, 0.38)';
+      ctx.fillRect(2, 14, 12, 1);
+      // Dark 1px silhouette around both posts and the base rail.
+      ctx.fillStyle = '#3b2114';
+      ctx.fillRect(1, 1, 2, 13);
+      ctx.fillRect(13, 3, 2, 11);
+      ctx.fillRect(2, 12, 12, 2);
+      // Headboard (left) and footboard (right) timber.
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(1, 2, 2, 11);
+      ctx.fillRect(13, 4, 2, 9);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(1, 2, 1, 11);
+      ctx.fillRect(13, 4, 1, 9);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(1, 2, 1, 2);
+      ctx.fillRect(13, 4, 1, 2);
+      ctx.fillStyle = '#5b2c0d';
+      ctx.fillRect(2, 11, 1, 2);
+      ctx.fillRect(14, 11, 1, 2);
+      // Headboard top rail.
+      ctx.fillStyle = '#3b2114';
+      ctx.fillRect(2, 3, 11, 1);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(3, 4, 10, 1);
+      // Mattress and shaded lower seam.
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(3, 5, 10, 6);
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(3, 5, 10, 5);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(3, 9, 10, 1);
+      // Soft white pillow with a crease and cool underside.
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(3, 5, 4, 3);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(4, 5, 3, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(4, 5, 2, 1);
+      px(ctx, 6, 6, '#e2e8f0');
+      // Plump crimson quilt: 1px dark outline, bright folded top, deep folds.
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(6, 6, 7, 6);
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(7, 7, 6, 4);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(7, 7, 5, 1);
+      ctx.fillStyle = '#e11d48';
+      ctx.fillRect(8, 8, 1, 3);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(12, 7, 1, 4);
+      ctx.fillRect(7, 10, 5, 1);
+      ctx.fillStyle = '#f87171';
+      px(ctx, 9, 7, '#f87171');
+      px(ctx, 11, 8, '#f87171');
+      px(ctx, 9, 10, '#f87171');
+      // Warm wooden base rail and its dark lower edge.
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(2, 12, 12, 1);
+      ctx.fillStyle = '#6b3410';
+      ctx.fillRect(3, 13, 10, 1);
+      return canvas;
+    }
     if (this.paintV2170LandmarkTile(ctx, tile)) {
       return canvas;
     }
@@ -6135,6 +6227,657 @@ export class SpriteAtlas {
         drawPixelSparkle(ctx, 2, 3, '#ffffff', '#e879f9');
         drawPixelSparkle(ctx, 14, 9, '#fdf4ff', '#67e8f9');
         drawPixelSparkle(ctx, 5, 8, '#fef08a', '#fbbf24');
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  /**
+   * v2.18.0 16x16 icons for the three yo-yos, three boomerangs, three flails,
+   * the bed furniture block and the four vanity outfits. Every silhouette is
+   * built from hard-edged 1px blocks so it stays readable in the hotbar.
+   */
+  private paintV2180CombatFurnitureItemIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId,
+  ): void {
+    // Shared bent-blade silhouette for the enchanted boomerang and Flamarang.
+    const curvedBladeRows: ReadonlyArray<readonly [number, number, number]> = [
+      [2, 10, 5],
+      [3, 9, 4],
+      [4, 8, 4],
+      [5, 7, 4],
+      [6, 6, 4],
+      [7, 6, 3],
+      [8, 5, 4],
+      [9, 5, 5],
+      [10, 6, 5],
+      [11, 7, 5],
+      [12, 8, 5],
+      [13, 9, 5],
+    ];
+
+    switch (itemId) {
+      case 'wood_yoyo': {
+        // Warm twin wooden discs and a taut white string.
+        ctx.fillStyle = 'rgba(217, 119, 6, 0.16)';
+        ctx.fillRect(2, 4, 12, 11);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(8, 0, 1, 6);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(9, 0, 1, 5);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(7, 0, 3, 1);
+        // Dark wooden disc rim.
+        ctx.fillStyle = '#3b2114';
+        ctx.fillRect(3, 6, 10, 2);
+        ctx.fillRect(2, 8, 12, 4);
+        ctx.fillRect(3, 12, 10, 2);
+        // Warm timber body.
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(4, 6, 8, 2);
+        ctx.fillRect(3, 8, 10, 4);
+        ctx.fillRect(4, 12, 8, 1);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(4, 6, 6, 1);
+        ctx.fillRect(3, 8, 8, 1);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(4, 9, 5, 1);
+        ctx.fillStyle = '#5b2c0d';
+        ctx.fillRect(10, 8, 3, 4);
+        ctx.fillRect(4, 12, 8, 1);
+        // Pale axle where the string meets the disc.
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(7, 8, 2, 3);
+        px(ctx, 7, 8, '#ffffff');
+        px(ctx, 11, 7, '#fbbf24');
+        px(ctx, 5, 10, '#fbbf24');
+        return;
+      }
+      case 'amazon_yoyo': {
+        // Emerald jungle disc with a vine-patterned face and mint string.
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.2)';
+        ctx.fillRect(2, 4, 12, 11);
+        ctx.fillStyle = '#d1fae5';
+        ctx.fillRect(8, 0, 1, 6);
+        ctx.fillStyle = '#6ee7b7';
+        ctx.fillRect(9, 0, 1, 3);
+        ctx.fillStyle = '#022c22';
+        ctx.fillRect(3, 6, 10, 2);
+        ctx.fillRect(2, 8, 12, 4);
+        ctx.fillRect(3, 12, 10, 2);
+        ctx.fillStyle = '#065f46';
+        ctx.fillRect(4, 6, 8, 2);
+        ctx.fillRect(3, 8, 10, 4);
+        ctx.fillRect(4, 12, 8, 1);
+        ctx.fillStyle = '#059669';
+        ctx.fillRect(4, 7, 7, 1);
+        ctx.fillRect(3, 9, 9, 2);
+        // Interlocking jungle vines.
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(5, 8, 2, 1);
+        ctx.fillRect(7, 9, 2, 1);
+        ctx.fillRect(9, 10, 2, 1);
+        ctx.fillStyle = '#a7f3d0';
+        px(ctx, 5, 8, '#a7f3d0');
+        px(ctx, 8, 9, '#a7f3d0');
+        px(ctx, 10, 10, '#a7f3d0');
+        ctx.fillStyle = '#064e3b';
+        px(ctx, 11, 8, '#064e3b');
+        px(ctx, 6, 11, '#064e3b');
+        px(ctx, 10, 6, '#064e3b');
+        ctx.fillStyle = '#ecfdf5';
+        ctx.fillRect(7, 8, 2, 2);
+        px(ctx, 7, 8, '#ffffff');
+        return;
+      }
+      case 'terrarian_yoyo': {
+        // Starlit Terra disc: emerald rim, glowing cross-star core, green aura.
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.24)';
+        ctx.fillRect(1, 3, 14, 12);
+        ctx.fillStyle = '#a7f3d0';
+        ctx.fillRect(8, 0, 1, 4);
+        ctx.fillStyle = '#d1fae5';
+        px(ctx, 9, 1, '#d1fae5');
+        // Dark round rim.
+        ctx.fillStyle = '#022c22';
+        ctx.fillRect(4, 5, 8, 1);
+        ctx.fillRect(3, 6, 10, 2);
+        ctx.fillRect(2, 8, 12, 4);
+        ctx.fillRect(3, 12, 10, 2);
+        ctx.fillRect(4, 14, 8, 1);
+        // Terra-green disc body.
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(5, 6, 6, 1);
+        ctx.fillRect(4, 7, 8, 2);
+        ctx.fillRect(3, 9, 10, 2);
+        ctx.fillRect(4, 11, 8, 2);
+        ctx.fillRect(5, 13, 6, 1);
+        ctx.fillStyle = '#34d399';
+        ctx.fillRect(4, 8, 7, 1);
+        ctx.fillRect(4, 10, 8, 1);
+        ctx.fillStyle = '#a7f3d0';
+        ctx.fillRect(6, 7, 3, 1);
+        // Four-point incandescent star core.
+        ctx.fillStyle = '#ecfdf5';
+        ctx.fillRect(7, 6, 2, 7);
+        ctx.fillRect(5, 8, 6, 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(7, 8, 2, 2);
+        drawPixelSparkle(ctx, 12, 10, '#ffffff', '#6ee7b7');
+        drawPixelSparkle(ctx, 4, 13, '#d1fae5', '#34d399');
+        return;
+      }
+      case 'enchanted_boomerang': {
+        // Blue-silver magic crescent with a cyan rune down the outer edge.
+        ctx.fillStyle = 'rgba(96, 165, 250, 0.2)';
+        ctx.fillRect(1, 1, 14, 14);
+        for (const [y, x, w] of curvedBladeRows) {
+          ctx.fillStyle = '#1e3a8a';
+          ctx.fillRect(x, y, w, 1);
+        }
+        for (const [y, x, w] of curvedBladeRows) {
+          if (w <= 2) {
+            continue;
+          }
+          ctx.fillStyle = y < 8 ? '#60a5fa' : '#3b82f6';
+          ctx.fillRect(x + 1, y, w - 2, 1);
+        }
+        // Silver cutting edge and bright rune notches.
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(11, 2, 3, 1);
+        ctx.fillRect(9, 4, 2, 1);
+        ctx.fillRect(7, 6, 2, 1);
+        ctx.fillRect(5, 9, 2, 1);
+        ctx.fillRect(8, 11, 2, 1);
+        ctx.fillRect(10, 12, 2, 1);
+        ctx.fillStyle = '#67e8f9';
+        px(ctx, 10, 3, '#67e8f9');
+        px(ctx, 7, 8, '#67e8f9');
+        px(ctx, 10, 10, '#67e8f9');
+        drawPixelSparkle(ctx, 13, 6, '#ffffff', '#93c5fd');
+        drawPixelSparkle(ctx, 3, 12, '#dbeafe', '#60a5fa');
+        return;
+      }
+      case 'flamarang': {
+        // Molten boomerang: charred rim, lava body and white-hot flame tips.
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.22)';
+        ctx.fillRect(1, 1, 14, 14);
+        for (const [y, x, w] of curvedBladeRows) {
+          ctx.fillStyle = '#7c2d12';
+          ctx.fillRect(x, y, w, 1);
+        }
+        for (const [y, x, w] of curvedBladeRows) {
+          if (w <= 2) {
+            continue;
+          }
+          ctx.fillStyle = y < 8 ? '#ea580c' : '#c2410c';
+          ctx.fillRect(x + 1, y, w - 2, 1);
+        }
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(11, 2, 2, 1);
+        ctx.fillRect(9, 4, 1, 1);
+        ctx.fillRect(7, 6, 1, 1);
+        ctx.fillRect(6, 9, 1, 1);
+        ctx.fillRect(9, 11, 1, 1);
+        ctx.fillStyle = '#fdba74';
+        ctx.fillRect(10, 2, 2, 1);
+        ctx.fillRect(7, 7, 1, 1);
+        ctx.fillRect(8, 10, 1, 1);
+        ctx.fillStyle = '#fde047';
+        px(ctx, 12, 1, '#fde047');
+        px(ctx, 11, 2, '#fde047');
+        px(ctx, 7, 8, '#fde047');
+        px(ctx, 3, 14, '#fde047');
+        // Flickering flame tongues off both tips.
+        ctx.fillStyle = '#fb923c';
+        px(ctx, 13, 0, '#fb923c');
+        px(ctx, 14, 1, '#fb923c');
+        px(ctx, 2, 15, '#fb923c');
+        px(ctx, 1, 14, '#fb923c');
+        drawPixelSparkle(ctx, 14, 7, '#fff7ed', '#fb923c');
+        drawPixelSparkle(ctx, 2, 11, '#ffedd5', '#f97316');
+        return;
+      }
+      case 'paladins_hammer': {
+        // Golden two-faced warhammer wreathed in holy light.
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.2)';
+        ctx.fillRect(1, 1, 14, 14);
+        // Gilded shaft and flared pommel.
+        ctx.fillStyle = '#57330a';
+        ctx.fillRect(6, 6, 4, 8);
+        ctx.fillRect(5, 13, 6, 2);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(7, 7, 2, 7);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(7, 7, 1, 6);
+        ctx.fillStyle = '#fde047';
+        px(ctx, 7, 13, '#fde047');
+        // Twin hammer heads joined across the centre.
+        ctx.fillStyle = '#713f12';
+        ctx.fillRect(1, 2, 14, 4);
+        ctx.fillRect(2, 1, 3, 6);
+        ctx.fillRect(11, 1, 3, 6);
+        ctx.fillRect(5, 1, 6, 6);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(2, 2, 12, 3);
+        ctx.fillRect(3, 1, 2, 1);
+        ctx.fillRect(11, 1, 2, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(3, 2, 3, 2);
+        ctx.fillRect(10, 2, 3, 2);
+        ctx.fillRect(6, 2, 4, 2);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(3, 2, 2, 1);
+        ctx.fillRect(10, 2, 2, 1);
+        ctx.fillStyle = '#fef9c3';
+        px(ctx, 4, 2, '#fef9c3');
+        px(ctx, 11, 2, '#fef9c3');
+        // Blazing white gem set between the faces.
+        ctx.fillStyle = '#fffbeb';
+        ctx.fillRect(7, 2, 2, 2);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(1, 5, 14, 1);
+        drawPixelSparkle(ctx, 13, 8, '#ffffff', '#fde047');
+        drawPixelSparkle(ctx, 2, 10, '#fef9c3', '#fbbf24');
+        return;
+      }
+      case 'iron_flail': {
+        // Heavy iron chain rising to a spiked iron ball.
+        for (let i = 0; i < 6; i += 1) {
+          const linkX = 2 + i;
+          const linkY = 14 - i * 2;
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(linkX, linkY, 2, 2);
+          ctx.fillStyle = i % 2 === 0 ? '#94a3b8' : '#64748b';
+          ctx.fillRect(linkX, linkY, 1, 1);
+        }
+        // Round dark-iron silhouette.
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(8, 2, 4, 1);
+        ctx.fillRect(7, 3, 6, 2);
+        ctx.fillRect(6, 5, 8, 4);
+        ctx.fillRect(7, 9, 6, 2);
+        ctx.fillRect(8, 11, 4, 1);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(8, 3, 4, 1);
+        ctx.fillRect(7, 4, 6, 1);
+        ctx.fillRect(7, 5, 7, 3);
+        ctx.fillRect(8, 8, 5, 2);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(8, 4, 3, 1);
+        ctx.fillRect(7, 5, 2, 2);
+        ctx.fillStyle = '#cbd5e1';
+        px(ctx, 8, 4, '#cbd5e1');
+        px(ctx, 7, 5, '#e2e8f0');
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(10, 7, 3, 2);
+        ctx.fillRect(9, 9, 3, 1);
+        // Cardinal and diagonal spikes.
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(9, 0, 2, 2);
+        ctx.fillRect(9, 12, 2, 2);
+        ctx.fillRect(4, 5, 2, 2);
+        ctx.fillRect(13, 5, 2, 2);
+        ctx.fillStyle = '#cbd5e1';
+        px(ctx, 9, 0, '#cbd5e1');
+        px(ctx, 10, 12, '#94a3b8');
+        px(ctx, 4, 5, '#94a3b8');
+        px(ctx, 14, 5, '#cbd5e1');
+        px(ctx, 5, 1, '#94a3b8');
+        px(ctx, 12, 2, '#cbd5e1');
+        // Central rivet.
+        ctx.fillStyle = '#e2e8f0';
+        px(ctx, 9, 6, '#e2e8f0');
+        return;
+      }
+      case 'sunfury': {
+        // Blazing-gold spiked ball trailing a molten chain.
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.24)';
+        ctx.fillRect(1, 1, 14, 14);
+        for (let i = 0; i < 6; i += 1) {
+          const linkX = 2 + i;
+          const linkY = 14 - i * 2;
+          ctx.fillStyle = '#7c2d12';
+          ctx.fillRect(linkX, linkY, 2, 2);
+          ctx.fillStyle = i % 2 === 0 ? '#f59e0b' : '#b45309';
+          ctx.fillRect(linkX, linkY, 1, 1);
+        }
+        // Fiery spikes on all four sides.
+        ctx.fillStyle = '#ea580c';
+        ctx.fillRect(9, 0, 2, 2);
+        ctx.fillRect(9, 12, 2, 2);
+        ctx.fillRect(4, 4, 2, 2);
+        ctx.fillRect(13, 4, 2, 2);
+        ctx.fillStyle = '#fbbf24';
+        px(ctx, 9, 0, '#fbbf24');
+        px(ctx, 10, 12, '#fbbf24');
+        px(ctx, 4, 4, '#fbbf24');
+        px(ctx, 14, 4, '#fbbf24');
+        // Charred rim and molten body.
+        ctx.fillStyle = '#7c2d12';
+        ctx.fillRect(8, 2, 4, 1);
+        ctx.fillRect(7, 3, 6, 2);
+        ctx.fillRect(6, 5, 8, 4);
+        ctx.fillRect(7, 9, 6, 2);
+        ctx.fillRect(8, 11, 4, 1);
+        ctx.fillStyle = '#ea580c';
+        ctx.fillRect(8, 3, 4, 1);
+        ctx.fillRect(7, 4, 6, 1);
+        ctx.fillRect(7, 5, 7, 3);
+        ctx.fillRect(8, 8, 5, 2);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(8, 4, 3, 1);
+        ctx.fillRect(7, 5, 3, 2);
+        ctx.fillRect(8, 8, 3, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(8, 5, 4, 3);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(9, 6, 2, 2);
+        ctx.fillStyle = '#fffbeb';
+        px(ctx, 9, 6, '#fffbeb');
+        px(ctx, 10, 7, '#fffbeb');
+        // Airborne embers.
+        ctx.fillStyle = '#fdba74';
+        px(ctx, 14, 1, '#fdba74');
+        px(ctx, 1, 13, '#fdba74');
+        px(ctx, 13, 11, '#fbbf24');
+        drawPixelSparkle(ctx, 13, 2, '#fff7ed', '#fb923c');
+        drawPixelSparkle(ctx, 2, 10, '#ffedd5', '#f97316');
+        return;
+      }
+      case 'dao_of_pow': {
+        // Yin-yang chain ball wrapped in a violet-white balance aura.
+        ctx.fillStyle = 'rgba(192, 132, 252, 0.24)';
+        ctx.fillRect(1, 1, 14, 14);
+        for (let i = 0; i < 5; i += 1) {
+          const linkX = 2 + i;
+          const linkY = 14 - i * 2;
+          ctx.fillStyle = '#3b0764';
+          ctx.fillRect(linkX, linkY, 2, 2);
+          ctx.fillStyle = i % 2 === 0 ? '#c084fc' : '#7e22ce';
+          ctx.fillRect(linkX, linkY, 1, 1);
+        }
+        // Violet circular rim.
+        ctx.fillStyle = '#3b0764';
+        ctx.fillRect(6, 2, 4, 1);
+        ctx.fillRect(4, 3, 8, 2);
+        ctx.fillRect(3, 5, 10, 6);
+        ctx.fillRect(4, 11, 8, 2);
+        ctx.fillRect(6, 13, 4, 1);
+        // White light half.
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(7, 3, 2, 1);
+        ctx.fillRect(5, 4, 6, 1);
+        ctx.fillRect(4, 5, 8, 1);
+        ctx.fillRect(4, 6, 8, 5);
+        ctx.fillRect(5, 11, 6, 1);
+        ctx.fillRect(7, 12, 2, 1);
+        // Black shadow half flowing through the centre.
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(6, 3, 1, 1);
+        ctx.fillRect(5, 4, 2, 1);
+        ctx.fillRect(4, 5, 4, 1);
+        ctx.fillRect(4, 6, 4, 2);
+        ctx.fillRect(4, 8, 3, 2);
+        ctx.fillRect(5, 10, 2, 1);
+        ctx.fillRect(6, 11, 1, 1);
+        // Opposing eyes complete the taiji read.
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(5, 6, 1, 1);
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(10, 9, 1, 1);
+        // Purple rim glow and balance sparkles.
+        ctx.fillStyle = '#c084fc';
+        px(ctx, 8, 2, '#c084fc');
+        px(ctx, 12, 5, '#c084fc');
+        px(ctx, 3, 8, '#c084fc');
+        px(ctx, 9, 13, '#c084fc');
+        px(ctx, 13, 11, '#c084fc');
+        drawPixelSparkle(ctx, 13, 3, '#ffffff', '#c084fc');
+        drawPixelSparkle(ctx, 2, 11, '#f5d0fe', '#c084fc');
+        return;
+      }
+      case 'bed': {
+        // Miniature crimson-wood bed with white pillow and dark quilt rim.
+        ctx.fillStyle = 'rgba(185, 28, 28, 0.14)';
+        ctx.fillRect(1, 2, 14, 12);
+        ctx.fillStyle = '#3b2114';
+        ctx.fillRect(2, 3, 2, 10);
+        ctx.fillRect(12, 4, 2, 9);
+        ctx.fillRect(2, 12, 12, 2);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(2, 4, 1, 8);
+        ctx.fillRect(12, 5, 1, 7);
+        ctx.fillStyle = '#b45309';
+        px(ctx, 2, 4, '#b45309');
+        px(ctx, 12, 5, '#b45309');
+        // Mattress.
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(3, 7, 10, 4);
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(3, 7, 10, 3);
+        // Pillow.
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(3, 6, 4, 3);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(4, 6, 3, 2);
+        // Crimson quilt with folded highlights and 1px dark rim.
+        ctx.fillStyle = '#450a0a';
+        ctx.fillRect(6, 7, 7, 5);
+        ctx.fillStyle = '#b91c1c';
+        ctx.fillRect(7, 8, 6, 3);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(7, 8, 4, 1);
+        ctx.fillStyle = '#f87171';
+        px(ctx, 8, 9, '#f87171');
+        px(ctx, 10, 8, '#f87171');
+        // Base rail.
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(3, 12, 10, 1);
+        ctx.fillStyle = '#6b3410';
+        ctx.fillRect(4, 13, 8, 1);
+        return;
+      }
+      case 'familiar_wig': {
+        // Tousled adventurer hair above a cobalt travelling tunic.
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(4, 2, 8, 1);
+        ctx.fillRect(3, 3, 10, 3);
+        ctx.fillRect(3, 6, 2, 3);
+        ctx.fillRect(11, 6, 2, 3);
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(4, 2, 6, 1);
+        ctx.fillRect(4, 3, 7, 2);
+        ctx.fillRect(4, 6, 1, 2);
+        ctx.fillStyle = '#b45309';
+        px(ctx, 5, 2, '#b45309');
+        px(ctx, 6, 3, '#b45309');
+        px(ctx, 9, 3, '#b45309');
+        px(ctx, 10, 2, '#b45309');
+        ctx.fillStyle = '#3b2114';
+        px(ctx, 4, 5, '#3b2114');
+        px(ctx, 7, 5, '#3b2114');
+        px(ctx, 10, 5, '#3b2114');
+        // Face and confident eyes.
+        ctx.fillStyle = '#f5d0a9';
+        ctx.fillRect(5, 5, 6, 4);
+        ctx.fillStyle = '#e7b98f';
+        ctx.fillRect(5, 8, 6, 1);
+        ctx.fillStyle = '#1e293b';
+        px(ctx, 6, 6, '#1e293b');
+        px(ctx, 9, 6, '#1e293b');
+        ctx.fillStyle = '#b91c1c';
+        px(ctx, 7, 8, '#b91c1c');
+        // Blue tunic with a pale open collar.
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(3, 10, 10, 4);
+        ctx.fillStyle = '#1d4ed8';
+        ctx.fillRect(4, 10, 8, 3);
+        ctx.fillStyle = '#60a5fa';
+        ctx.fillRect(5, 10, 2, 1);
+        ctx.fillStyle = '#dbeafe';
+        ctx.fillRect(7, 9, 2, 2);
+        px(ctx, 7, 9, '#ffffff');
+        ctx.fillStyle = '#93c5fd';
+        px(ctx, 10, 11, '#93c5fd');
+        return;
+      }
+      case 'hero_outfit': {
+        // Emerald hero's pointed cap, gold band and a jaunty feather.
+        const hatRows: ReadonlyArray<readonly [number, number, number]> = [
+          [1, 11, 2],
+          [2, 10, 2],
+          [3, 9, 2],
+          [4, 8, 2],
+          [5, 7, 2],
+          [6, 6, 3],
+          [7, 5, 4],
+          [8, 4, 6],
+          [9, 2, 12],
+          [10, 1, 14],
+          [11, 2, 12],
+        ];
+        for (const [y, x, w] of hatRows) {
+          ctx.fillStyle = '#022c22';
+          ctx.fillRect(x, y, w, 1);
+        }
+        for (const [y, x, w] of hatRows) {
+          if (w <= 1) {
+            continue;
+          }
+          ctx.fillStyle = y < 8 ? '#059669' : '#047857';
+          if (w > 2) {
+            ctx.fillRect(x + 1, y, w - 2, 1);
+          } else {
+            ctx.fillRect(x, y, 1, 1);
+          }
+        }
+        // Lit cone edge and gold hatband.
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(10, 2, 1, 1);
+        ctx.fillRect(9, 3, 1, 1);
+        ctx.fillRect(8, 4, 1, 1);
+        ctx.fillRect(7, 5, 1, 1);
+        ctx.fillRect(6, 6, 1, 1);
+        ctx.fillRect(5, 7, 1, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(5, 8, 6, 1);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(5, 8, 3, 1);
+        // Feather plume.
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(11, 3, 2, 1);
+        px(ctx, 12, 2, '#fde047');
+        px(ctx, 13, 4, '#fde047');
+        ctx.fillStyle = '#fef9c3';
+        px(ctx, 12, 3, '#fef9c3');
+        drawPixelSparkle(ctx, 13, 8, '#ffffff', '#fde047');
+        drawPixelSparkle(ctx, 3, 12, '#ecfdf5', '#34d399');
+        return;
+      }
+      case 'archaeologist_suit': {
+        // Rugged brown explorer fedora with a dark band and gold buckle.
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(5, 2, 6, 1);
+        ctx.fillRect(4, 3, 8, 1);
+        ctx.fillRect(4, 4, 8, 4);
+        ctx.fillRect(3, 8, 10, 1);
+        ctx.fillRect(1, 9, 14, 1);
+        ctx.fillRect(2, 10, 12, 1);
+        ctx.fillRect(3, 11, 10, 1);
+        // Crown timber.
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(5, 3, 6, 1);
+        ctx.fillRect(5, 4, 6, 4);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(5, 3, 3, 1);
+        ctx.fillRect(5, 4, 2, 2);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(9, 4, 2, 4);
+        ctx.fillStyle = '#451a03';
+        px(ctx, 6, 3, '#451a03');
+        px(ctx, 9, 3, '#451a03');
+        // Curved brim with a sunlit left sweep.
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(2, 9, 12, 1);
+        ctx.fillRect(3, 10, 10, 1);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(2, 9, 5, 1);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(11, 9, 3, 1);
+        // Leather band and gold buckle.
+        ctx.fillStyle = '#292524';
+        ctx.fillRect(4, 7, 8, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(7, 7, 2, 1);
+        ctx.fillStyle = '#fde047';
+        px(ctx, 7, 7, '#fde047');
+        return;
+      }
+      case 'princess_dress': {
+        // Starlight pink gown with a gold tiara and sparkling hem.
+        ctx.fillStyle = 'rgba(244, 114, 182, 0.22)';
+        ctx.fillRect(1, 1, 14, 14);
+        // Gold crown with three points and rose gems.
+        ctx.fillStyle = '#713f12';
+        ctx.fillRect(4, 3, 8, 1);
+        ctx.fillRect(3, 4, 10, 2);
+        ctx.fillRect(4, 6, 8, 1);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(4, 3, 7, 1);
+        ctx.fillRect(4, 4, 8, 1);
+        ctx.fillRect(4, 5, 8, 1);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(4, 3, 2, 1);
+        ctx.fillRect(9, 4, 2, 1);
+        ctx.fillStyle = '#fbbf24';
+        px(ctx, 4, 1, '#fbbf24');
+        px(ctx, 6, 2, '#fbbf24');
+        px(ctx, 8, 1, '#fbbf24');
+        px(ctx, 10, 2, '#fbbf24');
+        px(ctx, 12, 1, '#fbbf24');
+        ctx.fillStyle = '#f472b6';
+        px(ctx, 5, 4, '#f472b6');
+        px(ctx, 8, 5, '#f472b6');
+        px(ctx, 11, 4, '#f472b6');
+        // Bodice.
+        ctx.fillStyle = '#9d174d';
+        ctx.fillRect(6, 6, 4, 3);
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(6, 6, 3, 2);
+        ctx.fillRect(7, 7, 2, 2);
+        // Flared skirt.
+        ctx.fillStyle = '#831843';
+        ctx.fillRect(5, 8, 6, 1);
+        ctx.fillRect(4, 9, 8, 1);
+        ctx.fillRect(3, 10, 10, 1);
+        ctx.fillRect(3, 11, 10, 1);
+        ctx.fillRect(2, 12, 12, 1);
+        ctx.fillRect(2, 13, 12, 1);
+        ctx.fillStyle = '#ec4899';
+        ctx.fillRect(5, 8, 5, 1);
+        ctx.fillRect(4, 9, 7, 1);
+        ctx.fillRect(4, 10, 8, 1);
+        ctx.fillRect(3, 11, 9, 1);
+        ctx.fillRect(3, 12, 10, 2);
+        ctx.fillStyle = '#f9a8d4';
+        ctx.fillRect(5, 9, 2, 2);
+        ctx.fillRect(6, 10, 2, 2);
+        ctx.fillRect(10, 11, 1, 2);
+        // Gold hem and starlight.
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(2, 14, 12, 1);
+        ctx.fillStyle = '#fde047';
+        px(ctx, 4, 13, '#fde047');
+        px(ctx, 11, 13, '#fde047');
+        drawPixelSparkle(ctx, 13, 7, '#ffffff', '#f9a8d4');
+        drawPixelSparkle(ctx, 2, 10, '#fdf4ff', '#f472b6');
+        ctx.fillStyle = '#ffffff';
+        px(ctx, 8, 9, '#ffffff');
+        px(ctx, 6, 12, '#fdf4ff');
         return;
       }
       default:

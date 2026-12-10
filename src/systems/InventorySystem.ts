@@ -30,6 +30,7 @@ import {
   isReforgeableItem,
   maybeRollCraftedPrefix,
 } from './ReforgeSystem';
+import { isVanityEquippableItem } from './FurnitureAndVanitySystem';
 
 type Inventory = PlayerState['inventory'];
 
@@ -178,6 +179,7 @@ const CATEGORY_PRIORITY: Record<ItemCategory, number> = {
   pickaxe: 3,
   tool: 4,
   armor: 5,
+  vanity: 6,
   accessory: 6,
   summon: 7,
   consumable: 8,
@@ -491,6 +493,72 @@ export function equipArmor(player: PlayerState, slotIndex: number): boolean {
       : null;
   }
 
+  return true;
+}
+
+/**
+ * Equips a cosmetic vanity look from `slotIndex`. Both dedicated `vanity`
+ * outfits and regular `armor` pieces are accepted so the player can transmog
+ * any appearance, but this never touches `equippedArmor`: real defense is
+ * preserved. Any previously worn vanity piece goes back into the same slot, or
+ * into the backpack when the source slot still held a spare copy.
+ */
+export function equipVanityArmor(player: PlayerState, slotIndex: number): boolean {
+  if (
+    !Number.isInteger(slotIndex) ||
+    slotIndex < 0 ||
+    slotIndex >= player.inventory.length
+  ) {
+    return false;
+  }
+
+  const slot = player.inventory[slotIndex];
+  if (!slot || slot.count <= 0) {
+    return false;
+  }
+
+  const itemId = slot.itemId;
+  if (!isVanityEquippableItem(itemId)) {
+    return false;
+  }
+
+  const previous = player.equippedVanityArmor ?? null;
+  if (previous !== null) {
+    if (slot.count > 1) {
+      // The worn piece has nowhere to go in-place, so it must fit the backpack
+      // before we consume the stack. addItem only merges plain stackable slots,
+      // which an armor/vanity item never is.
+      if (addItem(player, previous, 1) !== 0) {
+        return false;
+      }
+      slot.count -= 1;
+    } else {
+      player.inventory[slotIndex] = { itemId: previous, count: 1 };
+    }
+  } else if (slot.count > 1) {
+    slot.count -= 1;
+  } else {
+    player.inventory[slotIndex] = null;
+  }
+
+  player.equippedVanityArmor = itemId;
+  return true;
+}
+
+/**
+ * Removes the equipped vanity appearance and returns it to the backpack. When
+ * the backpack is full the vanity piece stays equipped and `false` is returned.
+ */
+export function unequipVanityArmor(player: PlayerState): boolean {
+  const vanity = player.equippedVanityArmor;
+  if (vanity === null || vanity === undefined) {
+    return false;
+  }
+
+  if (addItem(player, vanity, 1) !== 0) {
+    return false;
+  }
+  player.equippedVanityArmor = null;
   return true;
 }
 
@@ -848,25 +916,39 @@ export function restoreTrashSlot(player: PlayerState): boolean {
   return true;
 }
 
+/** One successful quick-stack transfer, used for the flying-loot VFX trail. */
+export interface QuickStackTransfer {
+  itemId: ItemId;
+  chestTx: number;
+  chestTy: number;
+  count: number;
+}
+
 /**
  * Quickly stacks backpack items (slots 9..35) into nearby storage chests that
  * already contain the same item id. Matching chest slots are topped up first;
  * any remainder may continue into empty chest slots. The hotbar is untouched.
+ * `transfers` records each successful batch together with its destination chest
+ * coordinates so the renderer can draw a loot trail.
  */
 export function quickStackToNearbyChests(
   state: GameState,
   maxDistanceTiles = 10,
-): { movedItems: number; affectedChests: number } {
+): {
+  movedItems: number;
+  affectedChests: number;
+  transfers: QuickStackTransfer[];
+} {
   const chests = state.world.storageChests;
   if (!chests || chests.length === 0) {
-    return { movedItems: 0, affectedChests: 0 };
+    return { movedItems: 0, affectedChests: 0, transfers: [] };
   }
 
   const player = state.player;
   const inventory = player.inventory;
   const end = Math.min(INVENTORY_SIZE, inventory.length);
   if (end <= HOTBAR_SIZE) {
-    return { movedItems: 0, affectedChests: 0 };
+    return { movedItems: 0, affectedChests: 0, transfers: [] };
   }
 
   const centerX = player.x + player.width / 2;
@@ -886,11 +968,12 @@ export function quickStackToNearbyChests(
     .sort((a, b) => a.distanceSq - b.distanceSq || a.index - b.index);
 
   if (nearby.length === 0) {
-    return { movedItems: 0, affectedChests: 0 };
+    return { movedItems: 0, affectedChests: 0, transfers: [] };
   }
 
   let movedItems = 0;
   const affected = new Set<StorageChestData>();
+  const transfers: QuickStackTransfer[] = [];
 
   for (let invIndex = HOTBAR_SIZE; invIndex < end; invIndex += 1) {
     const slot = inventory[invIndex];
@@ -953,6 +1036,12 @@ export function quickStackToNearbyChests(
       if (moved > 0) {
         movedItems += moved;
         affected.add(chest);
+        transfers.push({
+          itemId,
+          chestTx: chest.tx,
+          chestTy: chest.ty,
+          count: moved,
+        });
       }
     }
 
@@ -963,7 +1052,7 @@ export function quickStackToNearbyChests(
     }
   }
 
-  return { movedItems, affectedChests: affected.size };
+  return { movedItems, affectedChests: affected.size, transfers };
 }
 
 /**
@@ -1110,6 +1199,136 @@ export function withdrawFromChest(
     chest.slots[chestSlotIndex] = null;
   }
   return true;
+}
+
+/**
+ * One-click "deposit all": moves every unlocked backpack stack (slots 9..35)
+ * into the chest. The hotbar and favourited slots are never touched. Matching
+ * plain stacks are topped up first, then empty chest slots are filled; gear
+ * with a prefix always occupies its own slot so the modifier is preserved.
+ * Returns the total number of transferred items.
+ */
+export function depositAllToChest(
+  state: GameState,
+  chest: StorageChestData,
+): number {
+  const inventory = state.player.inventory;
+  const end = Math.min(INVENTORY_SIZE, inventory.length);
+  let transferred = 0;
+
+  for (let index = HOTBAR_SIZE; index < end; index += 1) {
+    const slot = inventory[index];
+    if (!slot || slot.count <= 0 || slot.favorited === true) {
+      continue;
+    }
+
+    const original = slot.count;
+    const remaining = addToInventory(
+      chest.slots,
+      slot.itemId,
+      original,
+      slot.prefix,
+    );
+    const moved = original - remaining;
+    if (moved <= 0) {
+      continue;
+    }
+
+    transferred += moved;
+    if (remaining > 0) {
+      slot.count = remaining;
+    } else {
+      inventory[index] = null;
+    }
+  }
+
+  return transferred;
+}
+
+/**
+ * One-click "loot all": withdraws every chest slot into the backpack, keeping
+ * item prefixes intact. Returns the total number of retrieved items.
+ */
+export function lootAllFromChest(
+  state: GameState,
+  chest: StorageChestData,
+): number {
+  const inventory = state.player.inventory;
+  let transferred = 0;
+
+  for (let index = 0; index < chest.slots.length; index += 1) {
+    const slot = chest.slots[index];
+    if (!slot || slot.count <= 0) {
+      continue;
+    }
+
+    const original = slot.count;
+    const remaining = addToInventory(
+      inventory,
+      slot.itemId,
+      original,
+      slot.prefix,
+    );
+    const moved = original - remaining;
+    if (moved <= 0) {
+      continue;
+    }
+
+    transferred += moved;
+    if (remaining > 0) {
+      slot.count = remaining;
+    } else {
+      chest.slots[index] = null;
+    }
+  }
+
+  return transferred;
+}
+
+/**
+ * Tidies a storage chest by merging duplicate un-prefixed stacks and sorting
+ * the slots by category, item id and stack count. Prefixed equipment keeps its
+ * own slot and is never folded into a plain stack. Returns whether the chest
+ * layout changed.
+ */
+export function sortStorageChest(chest: StorageChestData): boolean {
+  const before = chest.slots.map((slot) => slotSignature(slot));
+  const merged: InventorySlot[] = [];
+  const totals = new Map<ItemId, number>();
+
+  for (const slot of chest.slots) {
+    if (!slot || slot.count <= 0) {
+      continue;
+    }
+    const maxStack = Math.max(1, ITEMS[slot.itemId].maxStack);
+    if (slot.prefix === undefined && maxStack > 1) {
+      totals.set(slot.itemId, (totals.get(slot.itemId) ?? 0) + slot.count);
+      continue;
+    }
+    merged.push({
+      itemId: slot.itemId,
+      count: slot.count,
+      ...(slot.prefix !== undefined ? { prefix: slot.prefix } : {}),
+    });
+  }
+
+  for (const [itemId, total] of totals) {
+    const maxStack = Math.max(1, ITEMS[itemId].maxStack);
+    let remaining = Math.floor(total);
+    while (remaining > 0) {
+      const count = Math.min(maxStack, remaining);
+      merged.push({ itemId, count });
+      remaining -= count;
+    }
+  }
+  merged.sort(compareBackpackSlots);
+
+  for (let index = 0; index < chest.slots.length; index += 1) {
+    chest.slots[index] = merged[index] ?? null;
+  }
+
+  const after = chest.slots.map((slot) => slotSignature(slot));
+  return before.join('|') !== after.join('|');
 }
 
 /** Compatibility alias for the quick-stack action used by older call sites. */

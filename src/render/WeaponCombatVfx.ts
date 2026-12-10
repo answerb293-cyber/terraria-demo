@@ -257,6 +257,9 @@ export function getTileDebrisColor(tile: TileType): string {
       return '#2dd4bf';
     case TileType.AlchemyTable:
       return '#8b5a2b';
+    // v2.18.0 bed furniture debris: dark warm wood.
+    case TileType.Bed:
+      return '#92400e';
     // v2.17.0 Jungle Temple & Aether Shimmer landmark debris.
     case TileType.LihzahrdBrick:
       return '#a65f2e';

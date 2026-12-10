@@ -272,7 +272,10 @@ export function findValidHouseNear(
   return null;
 }
 
-export function updateDoors(state: GameState): void {
+export function updateDoors(
+  state: GameState,
+  callbacks?: { onDoorOpen?: () => void; onDoorClose?: () => void },
+): void {
   const player = state.player;
   const centerX = player.x + player.width / 2;
   const centerY = player.y + player.height / 2;
@@ -297,8 +300,10 @@ export function updateDoors(state: GameState): void {
 
       if (tile === TileType.DoorClosed && distSq < 32 * 32) {
         setTile(state.world, tx, ty, TileType.DoorOpen);
+        callbacks?.onDoorOpen?.();
       } else if (tile === TileType.DoorOpen && distSq > 48 * 48) {
         setTile(state.world, tx, ty, TileType.DoorClosed);
+        callbacks?.onDoorClose?.();
       }
     }
   }

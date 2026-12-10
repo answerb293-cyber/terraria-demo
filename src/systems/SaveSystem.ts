@@ -33,6 +33,7 @@ import type {
 import { computeAmbientLight } from '../world/Lighting';
 import { getFogDimensions } from './WorldMapSystem';
 import { PREFIX_DEFS, isValidPrefixForItem } from './ReforgeSystem';
+import { isVanityEquippableItem } from './FurnitureAndVanitySystem';
 import { createInitialWeather } from './WeatherSystem';
 import { createInitialKingSlime } from './KingSlimeSystem';
 import { createInitialSkeletron } from './SkeletronSystem';
@@ -431,6 +432,7 @@ export function serializeGameState(state: GameState): string {
       spawnX: player.spawnX,
       spawnY: player.spawnY,
       equippedArmor: player.equippedArmor,
+      equippedVanityArmor: player.equippedVanityArmor ?? null,
       accessories: player.accessories,
       accessoryPrefixes: serializeAccessoryPrefixes(player.accessoryPrefixes),
       inventory: player.inventory.map((slot) => serializeInventorySlot(slot)),
@@ -2060,6 +2062,20 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     return false;
   }
 
+  // v2.18.0 vanity transmog is optional: legacy saves simply load `null`, and
+  // a malformed or non-vanity id is rejected rather than silently equipped.
+  let equippedVanityArmor: ItemId | null = null;
+  if (
+    playerRaw.equippedVanityArmor !== undefined &&
+    playerRaw.equippedVanityArmor !== null
+  ) {
+    const vanityRaw = playerRaw.equippedVanityArmor;
+    if (!isItemId(vanityRaw) || !isVanityEquippableItem(vanityRaw)) {
+      return false;
+    }
+    equippedVanityArmor = vanityRaw;
+  }
+
   let mana: number | undefined;
   if (playerRaw.mana !== undefined) {
     const value = readNumber(playerRaw, 'mana');
@@ -2540,6 +2556,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   player.spawnX = spawnX;
   player.spawnY = spawnY;
   player.equippedArmor = equippedArmor;
+  player.equippedVanityArmor = equippedVanityArmor;
   if (accessories !== undefined) {
     player.accessories = accessories;
   }
@@ -2561,6 +2578,11 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   }
   state.hardmodeOresBlessed = hardmodeOresBlessed ?? false;
   player.dead = false;
+  // Loading a save must never restore the transient bed-sleep state, otherwise
+  // time would stay 5× and movement would remain locked after reloading.
+  player.sleeping = false;
+  player.bedTileX = undefined;
+  player.bedTileY = undefined;
   player.respawnTimer = 0;
   player.invulnTimer = 0;
   player.dropThroughTimer = 0;

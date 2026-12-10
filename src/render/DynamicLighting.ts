@@ -49,6 +49,16 @@ const SLASH_LIGHT_RGB: Readonly<Record<SlashElement, UnitRgb>> = Object.freeze({
   hallowed: hexToUnitRgb(SLASH_PALETTES.hallowed.main),
 });
 
+/**
+ * v2.18.0 signature-weapon light colors, parsed once at module load so a swung
+ * yo-yo, boomerang or flail never allocates a hex parser in the frame loop.
+ */
+const TERRARIAN_YOYO_LIGHT_RGB = hexToUnitRgb('#34d399');
+const FLAME_WEAPON_LIGHT_RGB = hexToUnitRgb('#fb923c');
+const PALADIN_HAMMER_LIGHT_RGB = hexToUnitRgb('#fde047');
+const DAO_OF_POW_LIGHT_RGB = hexToUnitRgb('#c084fc');
+const ENCHANTED_BOOMERANG_LIGHT_RGB = hexToUnitRgb('#60a5fa');
+
 /** Particle colors are a small fixed set; cache each hex parse exactly once. */
 const particleLightRgbCache = new Map<string, UnitRgb>();
 
@@ -1611,6 +1621,56 @@ function getProjectileLightSpec(
   }
 }
 
+interface SignatureWeaponLightSpec {
+  readonly radius: number;
+  readonly strength: number;
+  readonly rgb: UnitRgb;
+}
+
+/**
+ * v2.18.0 glowing signature weapons. Only the unmistakably magical variants
+ * emit light, each with its own signature hue so cave throws read instantly.
+ */
+function getSignatureWeaponLightSpec(
+  itemId: ItemId,
+): SignatureWeaponLightSpec | null {
+  switch (itemId) {
+    case 'terrarian_yoyo':
+      return {
+        radius: 8.6,
+        strength: 0.98,
+        rgb: TERRARIAN_YOYO_LIGHT_RGB,
+      };
+    case 'flamarang':
+    case 'sunfury':
+      return {
+        radius: 8.2,
+        strength: 0.96,
+        rgb: FLAME_WEAPON_LIGHT_RGB,
+      };
+    case 'paladins_hammer':
+      return {
+        radius: 8.8,
+        strength: 1.0,
+        rgb: PALADIN_HAMMER_LIGHT_RGB,
+      };
+    case 'dao_of_pow':
+      return {
+        radius: 8.2,
+        strength: 0.96,
+        rgb: DAO_OF_POW_LIGHT_RGB,
+      };
+    case 'enchanted_boomerang':
+      return {
+        radius: 7.4,
+        strength: 0.9,
+        rgb: ENCHANTED_BOOMERANG_LIGHT_RGB,
+      };
+    default:
+      return null;
+  }
+}
+
 function pushDynamicLight(
   count: number,
   tx: number,
@@ -1885,6 +1945,80 @@ function collectDynamicLights(
       endTy,
     );
     dustLights += 1;
+  }
+
+  // v2.18.0 signature weapons light the cavern as they fly, swing and orbit.
+  // The light rides the live entity position, so a Flamarang or Sunfury thrown
+  // through pitch-black stone drags a warm corridor of light behind it.
+  const activeYoyo = state.activeYoyo;
+  if (activeYoyo) {
+    const spec = getSignatureWeaponLightSpec(activeYoyo.itemId);
+    if (spec) {
+      count = pushDynamicLight(
+        count,
+        activeYoyo.x / TILE_SIZE,
+        activeYoyo.y / TILE_SIZE,
+        spec.radius,
+        spec.strength,
+        spec.rgb.r,
+        spec.rgb.g,
+        spec.rgb.b,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+  }
+
+  const activeBoomerangs = state.activeBoomerangs;
+  if (activeBoomerangs) {
+    for (
+      let i = 0;
+      i < activeBoomerangs.length && count < MAX_DYNAMIC_LIGHTS;
+      i += 1
+    ) {
+      const boomerang = activeBoomerangs[i];
+      const spec = getSignatureWeaponLightSpec(boomerang.itemId);
+      if (!spec) {
+        continue;
+      }
+      count = pushDynamicLight(
+        count,
+        boomerang.x / TILE_SIZE,
+        boomerang.y / TILE_SIZE,
+        spec.radius,
+        spec.strength,
+        spec.rgb.r,
+        spec.rgb.g,
+        spec.rgb.b,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
+  }
+
+  const activeFlail = state.activeFlail;
+  if (activeFlail) {
+    const spec = getSignatureWeaponLightSpec(activeFlail.itemId);
+    if (spec) {
+      count = pushDynamicLight(
+        count,
+        activeFlail.x / TILE_SIZE,
+        activeFlail.y / TILE_SIZE,
+        spec.radius,
+        spec.strength,
+        spec.rgb.r,
+        spec.rgb.g,
+        spec.rgb.b,
+        startTx,
+        endTx,
+        startTy,
+        endTy,
+      );
+    }
   }
 
   // Visible colored tile emitters: scan only the visible viewport (+6 tile apron)

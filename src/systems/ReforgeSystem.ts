@@ -275,6 +275,8 @@ const CELESTIAL_ENDGAME_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
   'influx_waver',
   'death_sickle',
   'horseman_blade',
+  // v2.18.0 signature yo-yo: endgame reforge pricing.
+  'terrarian_yoyo',
 ]);
 
 const HARDMODE_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
@@ -297,6 +299,9 @@ const HARDMODE_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
   'rainbow_rod',
   'gelatinous_pillion',
   'pwnhammer',
+  // v2.18.0 signature weapons: post-Wall-of-Flesh reforge pricing.
+  'paladins_hammer',
+  'dao_of_pow',
 ]);
 
 const MID_TIER_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
@@ -317,6 +322,21 @@ const MID_TIER_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
   'gem_staff',
   'starfury',
   'cobalt_shield',
+  // v2.18.0 signature weapons: mid-tier reforge pricing.
+  'amazon_yoyo',
+  'flamarang',
+  'sunfury',
+]);
+
+/**
+ * Early-game signature weapons pinned to the cheapest reforge tier. They are
+ * listed explicitly because their damage would otherwise push them into the
+ * damage-based 35G/65G fallback buckets.
+ */
+const NORMAL_TIER_ITEMS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'wood_yoyo',
+  'enchanted_boomerang',
+  'iron_flail',
 ]);
 
 /** Relative draw weight per prefix tier: high tiers are intentionally rarer. */
@@ -402,6 +422,9 @@ function getBaseReforgeCost(itemId: ItemId): number {
   }
   if (MID_TIER_ITEMS.has(itemId)) {
     return 35;
+  }
+  if (NORMAL_TIER_ITEMS.has(itemId)) {
+    return 15;
   }
   const damage = getItemDef(itemId)?.damage ?? 0;
   if (damage >= 60) {
