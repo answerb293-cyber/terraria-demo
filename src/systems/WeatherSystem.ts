@@ -1,4 +1,5 @@
 import { TILE_SIZE } from '../constants';
+import { isUndergroundBiome } from '../render/parallax';
 import type { BiomeId, GameState, WeatherKind, WeatherState, WorldData } from '../types';
 
 const WEATHER_LABELS: Record<WeatherKind, string> = {
@@ -58,7 +59,16 @@ export function getEffectiveWeather(
   biome: BiomeId,
   underground: boolean,
 ): WeatherKind {
-  if (!weather || weather.kind === 'clear' || underground) return 'clear';
+  // Deep-cave biome variants count as underground: surface weather never
+  // reaches them, so they always resolve to a clear sky.
+  if (
+    !weather ||
+    weather.kind === 'clear' ||
+    underground ||
+    isUndergroundBiome(biome)
+  ) {
+    return 'clear';
+  }
   if (biome === 'underworld' || biome === 'dungeon') return 'clear';
 
   switch (weather.kind) {

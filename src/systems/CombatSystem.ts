@@ -161,6 +161,13 @@ interface PiercingProjectile extends ProjectileEntity {
   pierce?: number;
 }
 
+/** The Cursed Flames Tome fireball carries bounce/gravity data at runtime. */
+interface BouncingFireballProjectile extends ProjectileEntity {
+  pierce?: number;
+  gravity?: number;
+  bounces?: number;
+}
+
 /** Projects a v1.9.0 biome mob definition onto the combat stat shape. */
 function biomeEnemyStats(kind: BiomeMobKind): EnemyStats {
   const def = BIOME_MOB_STATS[kind];
@@ -204,6 +211,14 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   hellbat: biomeEnemyStats('hellbat'),
   fire_imp: biomeEnemyStats('fire_imp'),
   angry_bones: biomeEnemyStats('angry_bones'),
+  // v2.9.0 underground biome mobs (AI and loot live in BiomeMobsSystem).
+  antlion_charger: biomeEnemyStats('antlion_charger'),
+  dune_splicer: biomeEnemyStats('dune_splicer'),
+  ice_elemental: biomeEnemyStats('ice_elemental'),
+  jungle_bat: biomeEnemyStats('jungle_bat'),
+  spiked_jungle_slime: biomeEnemyStats('spiked_jungle_slime'),
+  corruptor: biomeEnemyStats('corruptor'),
+  clinger: biomeEnemyStats('clinger'),
 };
 
 export const ENEMY_COINS: Record<EnemyKind, number> = {
@@ -238,6 +253,13 @@ export const ENEMY_COINS: Record<EnemyKind, number> = {
   hellbat: 0,
   fire_imp: 0,
   angry_bones: 0,
+  antlion_charger: 0,
+  dune_splicer: 0,
+  ice_elemental: 0,
+  jungle_bat: 0,
+  spiked_jungle_slime: 0,
+  corruptor: 0,
+  clinger: 0,
 };
 
 /** Celestial guard fragments, with a healing potion as the consolation drop. */
@@ -296,6 +318,37 @@ function enemyCenter(enemy: EnemyEntity): { x: number; y: number } {
     x: enemy.x + enemy.width / 2,
     y: enemy.y + enemy.height / 2,
   };
+}
+
+/** Bright neon-green cursed-flame pixels that also light up the cave. */
+function spawnCursedFlameDust(
+  state: GameState,
+  x: number,
+  y: number,
+  count: number,
+): void {
+  const particles = state.particles;
+  for (let index = 0; index < count; index += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 24 + Math.random() * 110;
+    const life = 0.28 + Math.random() * 0.34;
+    particles.push({
+      x: x + (Math.random() * 2 - 1) * 4,
+      y: y + (Math.random() * 2 - 1) * 4,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 34,
+      color: index % 2 === 0 ? '#84cc16' : '#bef264',
+      size: Math.random() > 0.5 ? 4 : 2,
+      life,
+      maxLife: life,
+      gravity: -45,
+      drag: 0.92,
+      emitsLight: true,
+    });
+  }
+  if (particles.length > 520) {
+    particles.splice(0, particles.length - 520);
+  }
 }
 
 /**
@@ -602,7 +655,11 @@ type FlyingEnemyKind =
   | 'vulture'
   | 'man_eater'
   | 'hellbat'
-  | 'fire_imp';
+  | 'fire_imp'
+  | 'ice_elemental'
+  | 'jungle_bat'
+  | 'corruptor'
+  | 'clinger';
 
 function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
   switch (kind) {
@@ -614,6 +671,10 @@ function isFlyingEnemyKind(kind: EnemyKind): kind is FlyingEnemyKind {
     case 'man_eater':
     case 'hellbat':
     case 'fire_imp':
+    case 'ice_elemental':
+    case 'jungle_bat':
+    case 'corruptor':
+    case 'clinger':
       return true;
     default:
       return false;
@@ -1013,9 +1074,10 @@ function killEnemy(
     state.enemies.splice(index, 1);
   }
   const center = enemyCenter(enemy);
+  let soulOfNightDropped = false;
   if (isBiomeMobKind(enemy.kind)) {
     // Biome loot owns both its coin range and themed block/ore drops.
-    dropBiomeMobLoot(state, enemy, callbacks);
+    soulOfNightDropped = dropBiomeMobLoot(state, enemy, callbacks);
   } else if (isCavernEnemyKind(enemy.kind)) {
     // Cavern loot owns its coin rewards and rare accessory drops.
     dropCavernEnemyLoot(state, enemy, callbacks);
@@ -1026,8 +1088,21 @@ function killEnemy(
     dropEnemyLoot(state, enemy, callbacks);
   }
   callbacks?.onSpawnParticle?.(center.x, center.y, '#f97316', 12);
-  if (state.hardmodeUnlocked && Math.random() < 0.25) {
-    spawnLoot(state, center.x, center.y - 4, 'soul_of_flight', 1, callbacks);
+  if (state.hardmodeUnlocked) {
+    // Hardmode underground corruption corpses can shed a Shadow Soul even when
+    // the biome-specific loot table did not already grant one.
+    const lootTx = Math.floor(center.x / TILE_SIZE);
+    const lootTy = Math.floor(center.y / TILE_SIZE);
+    if (
+      !soulOfNightDropped &&
+      Math.random() < 0.35 &&
+      getBiomeAtTile(state.world, lootTx, lootTy) === 'underground_corruption'
+    ) {
+      spawnLoot(state, center.x, center.y - 4, 'soul_of_night', 1, callbacks);
+    }
+    if (Math.random() < 0.25) {
+      spawnLoot(state, center.x, center.y - 4, 'soul_of_flight', 1, callbacks);
+    }
   }
   if (enemy.kind === 'slime') {
     onSlimeKilledDuringRain(state, callbacks);
@@ -2521,6 +2596,42 @@ export function castMagicWeapon(
     return true;
   }
 
+  if (item.id === 'cursed_flames_tome') {
+    // Hardmode corruption spellbook: a bouncing, piercing cursed fireball.
+    player.mana = mana - cost;
+    const swingDuration = item.swingDuration ?? 0.24;
+    player.swingDuration = swingDuration;
+    player.swingTimer = swingDuration;
+    player.useCooldown = swingDuration;
+    player.swingAngle = Math.atan2(dy, dx);
+    if (Math.abs(dx) > 0.01) {
+      player.facing = dx < 0 ? -1 : 1;
+    }
+    const spawnX = center.x + player.facing * 14;
+    const spawnY = center.y - 2;
+    const fireball: BouncingFireballProjectile = {
+      id: state.nextEntityId,
+      x: spawnX,
+      y: spawnY,
+      vx: (dx / distance) * 310,
+      vy: (dy / distance) * 310,
+      damage: 54,
+      fromPlayer: true,
+      life: 2.6,
+      kind: 'cursed_fireball',
+      color: '#84cc16',
+      pierce: 2,
+      gravity: 220,
+      bounces: 3,
+    };
+    state.nextEntityId += 1;
+    state.projectiles.push(fireball);
+    spawnCursedFlameDust(state, spawnX, spawnY, 10);
+    callbacks?.onSpawnParticle?.(spawnX, spawnY, '#bef264', 6);
+    callbacks?.onBow?.();
+    return true;
+  }
+
   if (item.id === 'gem_staff') {
     // Gem Staff owns its mana deduction, cooldown and piercing crystal bolt.
     return fireGemStaff(state, targetWorldX, targetWorldY, callbacks);
@@ -2601,7 +2712,8 @@ export function updateProjectiles(
       projectile.kind === 'vortex_rocket' ||
       projectile.kind === 'nebula_orb' ||
       projectile.kind === 'celestial_bolt' ||
-      projectile.kind === 'gem_bolt';
+      projectile.kind === 'gem_bolt' ||
+      projectile.kind === 'cursed_fireball';
     const isPiercing = projectile.kind === 'zenith_blade';
     // Solar flares burn straight through solid terrain and enemy ranks.
     const piercesTerrain = projectile.kind === 'solar_flare';
@@ -2643,6 +2755,11 @@ export function updateProjectiles(
     let stoppedByTerrain = false;
 
     for (let step = 0; step < steps && !destroyed; step += 1) {
+      if (projectile.fromPlayer && projectile.kind === 'cursed_fireball') {
+        // Gentle arc, then clean solid-tile bounces up to three times.
+        const fireball = projectile as BouncingFireballProjectile;
+        fireball.vy = (fireball.vy ?? 0) + (fireball.gravity ?? 220) * stepDt;
+      }
       projectile.x += projectile.vx * stepDt;
       projectile.y += projectile.vy * stepDt;
 
@@ -2669,6 +2786,40 @@ export function updateProjectiles(
           break;
         }
         continue;
+      }
+
+      if (projectile.fromPlayer && projectile.kind === 'cursed_fireball') {
+        const fireTx = Math.floor(projectile.x / TILE_SIZE);
+        const fireTy = Math.floor(projectile.y / TILE_SIZE);
+        if (TILE_DEFS[getTile(world, fireTx, fireTy)].solid) {
+          const fireball = projectile as BouncingFireballProjectile;
+          const previousX = projectile.x - projectile.vx * stepDt;
+          const previousY = projectile.y - projectile.vy * stepDt;
+          const blockedHorizontally =
+            TILE_DEFS[
+              getTile(world, Math.floor(previousX / TILE_SIZE), fireTy)
+            ].solid;
+          const blockedVertically =
+            TILE_DEFS[
+              getTile(world, fireTx, Math.floor(previousY / TILE_SIZE))
+            ].solid;
+          if (blockedHorizontally || !blockedVertically) {
+            projectile.vx = -projectile.vx;
+          }
+          if (blockedVertically || !blockedHorizontally) {
+            projectile.vy = -projectile.vy;
+          }
+          projectile.x = previousX;
+          projectile.y = previousY;
+          fireball.bounces = (fireball.bounces ?? 0) - 1;
+          spawnCursedFlameDust(state, projectile.x, projectile.y, 6);
+          callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#bef264', 4);
+          if (fireball.bounces <= 0) {
+            stoppedByTerrain = true;
+            destroyed = true;
+          }
+          break;
+        }
       }
 
       const tx = Math.floor(projectile.x / TILE_SIZE);
@@ -3061,8 +3212,12 @@ export function updateProjectiles(
       }
     }
 
-    // Gem bolts spend one pierce charge instead of vanishing on a target hit.
-    if (destroyed && projectile.kind === 'gem_bolt' && !stoppedByTerrain) {
+    // Piercing bolts spend one charge instead of vanishing on a target hit.
+    if (
+      destroyed &&
+      (projectile.kind === 'gem_bolt' || projectile.kind === 'cursed_fireball') &&
+      !stoppedByTerrain
+    ) {
       const piercing = projectile as PiercingProjectile;
       const remaining = piercing.pierce ?? 0;
       if (remaining > 1) {
@@ -3077,7 +3232,15 @@ export function updateProjectiles(
       callbacks?.onSpawnParticle?.(projectile.x, projectile.y, projectile.color, 1);
     }
 
+    if (projectile.kind === 'cursed_fireball' && Math.random() < 0.65) {
+      spawnCursedFlameDust(state, projectile.x, projectile.y, 1);
+    }
+
     if (destroyed) {
+      if (projectile.kind === 'cursed_fireball') {
+        spawnCursedFlameDust(state, projectile.x, projectile.y, 12);
+        callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#84cc16', 8);
+      }
       if (projectile.kind === 'seedler_nut') {
         callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#f472b6', 10);
         callbacks?.onSpawnParticle?.(projectile.x, projectile.y, '#4ade80', 8);

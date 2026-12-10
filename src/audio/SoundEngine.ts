@@ -1,4 +1,5 @@
 import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
+import { getBiomeAtTile } from '../render/parallax';
 import type { GameState } from '../types';
 
 type OscillatorKind = OscillatorType;
@@ -138,6 +139,14 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
     playerTy >= (world.dungeonEntranceY ?? 52) - 12
   ) {
     return 'dungeon';
+  }
+
+  // Hardmode Underground Corruption keeps the eerie surface Corruption theme.
+  if (
+    world.hardmodeCorruptionUnlocked === true &&
+    getBiomeAtTile(world, playerTx, playerTy) === 'underground_corruption'
+  ) {
+    return 'corruption';
   }
 
   const surfaceY =

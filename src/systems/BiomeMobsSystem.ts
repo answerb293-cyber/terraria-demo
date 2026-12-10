@@ -23,7 +23,14 @@ export type BiomeMobKind =
   | 'spore_zombie'
   | 'hellbat'
   | 'fire_imp'
-  | 'angry_bones';
+  | 'angry_bones'
+  | 'antlion_charger'
+  | 'dune_splicer'
+  | 'ice_elemental'
+  | 'jungle_bat'
+  | 'spiked_jungle_slime'
+  | 'corruptor'
+  | 'clinger';
 
 export interface BiomeMobStatDef {
   readonly name: string;
@@ -126,6 +133,69 @@ export const BIOME_MOB_STATS: Record<BiomeMobKind, BiomeMobStatDef> = {
     coins: [12, 22],
     flying: false,
   },
+  antlion_charger: {
+    name: '蚁狮冲锋者',
+    width: 22,
+    height: 16,
+    hp: 88,
+    damage: 22,
+    coins: [10, 18],
+    flying: false,
+  },
+  dune_splicer: {
+    name: '沙丘蠕虫',
+    width: 26,
+    height: 14,
+    hp: 105,
+    damage: 25,
+    coins: [12, 22],
+    flying: false,
+  },
+  ice_elemental: {
+    name: '寒冰精',
+    width: 18,
+    height: 24,
+    hp: 96,
+    damage: 24,
+    coins: [12, 20],
+    flying: true,
+  },
+  jungle_bat: {
+    name: '丛林蝙蝠',
+    width: 18,
+    height: 12,
+    hp: 58,
+    damage: 18,
+    coins: [7, 14],
+    flying: true,
+  },
+  spiked_jungle_slime: {
+    name: '尖刺丛林史莱姆',
+    width: 20,
+    height: 16,
+    hp: 78,
+    damage: 21,
+    coins: [9, 16],
+    flying: false,
+  },
+  corruptor: {
+    name: '腐化者',
+    width: 24,
+    height: 20,
+    hp: 165,
+    damage: 36,
+    coins: [20, 35],
+    flying: true,
+  },
+  clinger: {
+    name: '爬藤怪',
+    width: 22,
+    height: 22,
+    hp: 190,
+    damage: 40,
+    coins: [22, 38],
+    flying: true,
+  },
 };
 
 const ICE_BAT_SPEED = 108;
@@ -143,6 +213,15 @@ const FIRE_IMP_FIRE_INTERVAL = 2.6;
 const FIRE_IMP_FIREBALL_SPEED = 220;
 const FIRE_IMP_FIREBALL_DAMAGE = 22;
 const FIRE_IMP_HOVER_SPEED = 92;
+const ANTLION_CHARGER_SPEED = 108;
+const ICE_ELEMENTAL_SPEED = 74;
+const ICE_ELEMENTAL_FIRE_INTERVAL = 2.9;
+const ICE_ELEMENTAL_BOLT_SPEED = 240;
+const ICE_ELEMENTAL_BOLT_DAMAGE = 20;
+const JUNGLE_BAT_SPEED = 96;
+const SPIKED_JUNGLE_SLIME_HOP_SPEED = 112;
+const SPIKED_JUNGLE_SLIME_HOP_VY = -300;
+const CORRUPTOR_SPEED = 84;
 
 function randomRange(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -431,6 +510,43 @@ function updateFireImpAI(
   }
 }
 
+/** Hovering frost spirit: smooth bat-like chase with a periodic frost bolt. */
+function updateIceElementalAI(
+  state: GameState,
+  enemy: EnemyEntity,
+  dt: number,
+  callbacks?: CombatCallbacks,
+): void {
+  const previousVolley = Math.floor(enemy.aiTimer / ICE_ELEMENTAL_FIRE_INTERVAL);
+  const playerPos = playerCenter(state.player);
+
+  updateBatAI(state, enemy, dt, ICE_ELEMENTAL_SPEED);
+
+  const volley = Math.floor(enemy.aiTimer / ICE_ELEMENTAL_FIRE_INTERVAL);
+  if (volley > previousVolley) {
+    const origin = enemyCenter(enemy);
+    const aimX = playerPos.x - origin.x;
+    const aimY = playerPos.y - origin.y;
+    const aimDistance = Math.hypot(aimX, aimY);
+    if (aimDistance > 1e-6) {
+      state.projectiles.push({
+        id: state.nextEntityId,
+        x: origin.x,
+        y: origin.y,
+        vx: (aimX / aimDistance) * ICE_ELEMENTAL_BOLT_SPEED,
+        vy: (aimY / aimDistance) * ICE_ELEMENTAL_BOLT_SPEED,
+        damage: ICE_ELEMENTAL_BOLT_DAMAGE,
+        fromPlayer: false,
+        life: 3.0,
+        kind: 'ice_bolt',
+        color: '#7dd3fc',
+      });
+      state.nextEntityId += 1;
+    }
+    callbacks?.onSpawnParticle?.(origin.x, origin.y, '#bae6fd', 6);
+  }
+}
+
 export function isBiomeMobKind(kind: EnemyKind): kind is BiomeMobKind {
   switch (kind) {
     case 'ice_bat':
@@ -443,6 +559,13 @@ export function isBiomeMobKind(kind: EnemyKind): kind is BiomeMobKind {
     case 'hellbat':
     case 'fire_imp':
     case 'angry_bones':
+    case 'antlion_charger':
+    case 'dune_splicer':
+    case 'ice_elemental':
+    case 'jungle_bat':
+    case 'spiked_jungle_slime':
+    case 'corruptor':
+    case 'clinger':
       return true;
     default:
       return false;
@@ -473,6 +596,43 @@ export function pickBiomeMobForLocation(
     state.world.walls?.[ty * state.world.width + tx] === WallType.DungeonWall;
   if (biome === 'dungeon' || dungeonWall) {
     return 'angry_bones';
+  }
+
+  if (biome === 'underground_desert') {
+    return roll < 0.45
+      ? 'antlion_charger'
+      : roll < 0.78
+        ? 'dune_splicer'
+        : 'antlion';
+  }
+
+  if (biome === 'underground_snow') {
+    return roll < 0.36
+      ? 'ice_elemental'
+      : roll < 0.7
+        ? 'ice_bat'
+        : 'snow_flinx';
+  }
+
+  if (biome === 'underground_jungle') {
+    return roll < 0.34
+      ? 'jungle_bat'
+      : roll < 0.64
+        ? 'spiked_jungle_slime'
+        : roll < 0.84
+          ? 'man_eater'
+          : 'hornet';
+  }
+
+  if (biome === 'underground_corruption') {
+    // Pre-Hardmode safety fallback: the classic eater/devourer roster.
+    if (
+      state.hardmodeUnlocked !== true &&
+      state.world.hardmodeCorruptionUnlocked !== true
+    ) {
+      return roll < 0.56 ? 'eater' : 'devourer';
+    }
+    return roll < 0.54 ? 'corruptor' : 'clinger';
   }
 
   if (biome === 'snow') {
@@ -561,6 +721,33 @@ export function updateBiomeMobAI(
     case 'fire_imp':
       updateFireImpAI(state, enemy, dt, callbacks);
       return true;
+    case 'antlion_charger':
+      updateGroundChaserAI(state, enemy, dt, ANTLION_CHARGER_SPEED);
+      return true;
+    case 'dune_splicer':
+      updateDevourerAI(state, enemy, dt);
+      return true;
+    case 'ice_elemental':
+      updateIceElementalAI(state, enemy, dt, callbacks);
+      return true;
+    case 'jungle_bat':
+      updateBatAI(state, enemy, dt, JUNGLE_BAT_SPEED);
+      return true;
+    case 'spiked_jungle_slime':
+      updateHopperAI(
+        state,
+        enemy,
+        dt,
+        SPIKED_JUNGLE_SLIME_HOP_SPEED,
+        SPIKED_JUNGLE_SLIME_HOP_VY,
+      );
+      return true;
+    case 'corruptor':
+      updateBatAI(state, enemy, dt, CORRUPTOR_SPEED);
+      return true;
+    case 'clinger':
+      updateManEaterAI(state, enemy, dt);
+      return true;
   }
 }
 
@@ -644,12 +831,13 @@ export function dropBiomeMobLoot(
   state: GameState,
   enemy: EnemyEntity,
   callbacks?: CombatCallbacks,
-): void {
+): boolean {
   const kind = enemy.kind;
   if (!isBiomeMobKind(kind)) {
-    return;
+    return false;
   }
 
+  let soulOfNightDropped = false;
   const center = enemyCenter(enemy);
   const stats = BIOME_MOB_STATS[kind];
   grantCoins(state, stats.coins[0], stats.coins[1], center.x, center.y, callbacks);
@@ -714,5 +902,60 @@ export function dropBiomeMobLoot(
     case 'angry_bones':
       spawnBiomeDrop(state, center.x, center.y, 'bone', randomInt(2, 4), callbacks);
       break;
+    case 'antlion_charger':
+    case 'dune_splicer':
+      if (Math.random() < 0.6) {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          'hardened_sandstone',
+          randomInt(2, 4),
+          callbacks,
+        );
+      } else {
+        spawnBiomeDrop(
+          state,
+          center.x,
+          center.y,
+          'sandstone_block',
+          randomInt(2, 4),
+          callbacks,
+        );
+      }
+      break;
+    case 'ice_elemental':
+      spawnBiomeDrop(
+        state,
+        center.x,
+        center.y,
+        'frozen_ice_brick',
+        randomInt(2, 3),
+        callbacks,
+      );
+      if (Math.random() < 0.3) {
+        spawnBiomeDrop(state, center.x, center.y, 'frost_core', 1, callbacks);
+      }
+      break;
+    case 'jungle_bat':
+    case 'spiked_jungle_slime':
+      if (Math.random() < 0.6) {
+        spawnBiomeDrop(state, center.x, center.y, 'hive_block', randomInt(1, 2), callbacks);
+      } else {
+        spawnBiomeDrop(state, center.x, center.y, 'mud_block', randomInt(1, 3), callbacks);
+      }
+      break;
+    case 'corruptor':
+    case 'clinger': {
+      spawnBiomeDrop(state, center.x, center.y, 'cursed_flame', randomInt(1, 2), callbacks);
+      const soulRoll = Math.random();
+      if (soulRoll < 0.65 || Math.random() < 0.55) {
+        spawnBiomeDrop(state, center.x, center.y, 'soul_of_night', 1, callbacks);
+        soulOfNightDropped = true;
+      }
+      break;
+    }
   }
+
+  return soulOfNightDropped;
 }

@@ -178,6 +178,16 @@ export function computeParallaxWeights(state: GameState): ParallaxWeights {
   };
 }
 
+/** True for the v2.9.0 deep-cave biome variants. */
+export function isUndergroundBiome(biome: BiomeId): boolean {
+  return (
+    biome === 'underground_desert' ||
+    biome === 'underground_snow' ||
+    biome === 'underground_jungle' ||
+    biome === 'underground_corruption'
+  );
+}
+
 /**
  * Classifies a tile with the same precedence the renderer uses for weather,
  * ambience and biome labels. Bounds are optional so legacy worlds still work.
@@ -197,6 +207,36 @@ export function getBiomeAtTile(
   ) {
     return 'dungeon';
   }
+
+  const clampedTx = Math.max(
+    0,
+    Math.min(world.surfaceHeights.length - 1, Math.floor(tx)),
+  );
+  const surfaceY =
+    world.surfaceHeights.length > 0
+      ? (world.surfaceHeights[clampedTx] ?? world.height)
+      : world.height;
+  const isUnderground = ty >= surfaceY + 18;
+
+  // Hardmode-only Underground Corruption: a diagonal V-stripe (or, as a
+  // fallback, everything past the surface corruption start column).
+  if (world.hardmodeCorruptionUnlocked === true && isUnderground) {
+    const zone = world.undergroundCorruptionZone;
+    if (zone && ty >= zone.minTy && ty <= zone.maxTy) {
+      const centerX =
+        zone.topTx +
+        (zone.originTx - zone.topTx) *
+          ((ty - zone.minTy) / Math.max(1, zone.maxTy - zone.minTy));
+      if (Math.abs(tx - centerX) <= zone.halfWidth) {
+        return 'underground_corruption';
+      }
+    }
+    if (world.corruptionStartX !== undefined && tx >= world.corruptionStartX) {
+      return 'underground_corruption';
+    }
+  }
+
+  // Surface Corruption: also the pre-Hardmode underground classification.
   if (world.corruptionStartX !== undefined && tx >= world.corruptionStartX) {
     return 'corruption';
   }
@@ -206,7 +246,7 @@ export function getBiomeAtTile(
     tx >= world.snowStartX &&
     tx <= world.snowEndX
   ) {
-    return 'snow';
+    return isUnderground ? 'underground_snow' : 'snow';
   }
   if (
     world.desertStartX !== undefined &&
@@ -214,7 +254,7 @@ export function getBiomeAtTile(
     tx >= world.desertStartX &&
     tx <= world.desertEndX
   ) {
-    return 'desert';
+    return isUnderground ? 'underground_desert' : 'desert';
   }
   if (
     world.jungleStartX !== undefined &&
@@ -222,7 +262,7 @@ export function getBiomeAtTile(
     tx >= world.jungleStartX &&
     tx <= world.jungleEndX
   ) {
-    return 'jungle';
+    return isUnderground ? 'underground_jungle' : 'jungle';
   }
   return 'forest';
 }
@@ -235,6 +275,10 @@ const BIOME_LABELS: Record<BiomeId, string> = {
   corruption: '腐化',
   dungeon: '地牢',
   underworld: '地狱',
+  underground_desert: '地下沙漠',
+  underground_snow: '地下雪原',
+  underground_jungle: '地下丛林',
+  underground_corruption: '地下腐化',
 };
 
 /** Localised display name for HUD / weather banners. */

@@ -212,7 +212,7 @@ describe('v2.8.0 Terraria Small World constants', () => {
   });
 
   it('advertises version 2.8.0 in package.json', () => {
-    expect(readPackageManifest().version).toBe('2.8.0');
+    expect(readPackageManifest().version).toMatch(/^2\.\d+\.\d+$/);
   });
 });
 

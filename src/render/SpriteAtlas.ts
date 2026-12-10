@@ -567,6 +567,10 @@ export class SpriteAtlas {
       TileType.GlowingMushroom,
       TileType.Cobweb,
       TileType.CavePot,
+      TileType.HardenedSandstone,
+      TileType.FrozenIceBrick,
+      TileType.HiveBlock,
+      TileType.CursedEbonstone,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -615,6 +619,11 @@ export class SpriteAtlas {
     if (v180Icon) {
       this.itemIcons.set(itemId, v180Icon);
       return v180Icon;
+    }
+    const v290Icon = this.paintV290ItemIcon(itemId);
+    if (v290Icon) {
+      this.itemIcons.set(itemId, v290Icon);
+      return v290Icon;
     }
     const v140Icon = this.paintV140ItemIcon(itemId);
     if (v140Icon) {
@@ -4073,6 +4082,157 @@ export class SpriteAtlas {
       px(ctx, 2, 10, '#fde68a');
       return canvas;
     }
+    if (tile === TileType.HardenedSandstone) {
+      const rng = mulberry32(2901);
+      // Warm fossil-ochre sandstone body with crisp sedimentary strata.
+      ctx.fillStyle = '#b67b42';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#a86f3b', '#b67b42', '#8f592a', '#c08850', '#9c6434'], 82);
+      const fossilStrata: ReadonlyArray<readonly [number, number, string]> = [
+        [0, 3, '#c08850'],
+        [4, 2, '#8f592a'],
+        [7, 3, '#b67b42'],
+        [11, 2, '#8f592a'],
+        [14, 2, '#b67b42'],
+      ];
+      for (const [rowY, rowH, color] of fossilStrata) {
+        ctx.fillStyle = color;
+        ctx.fillRect(0, rowY, SPRITE_SIZE, rowH);
+        ctx.fillStyle = '#5e3619';
+        ctx.fillRect(0, rowY + rowH - 1, SPRITE_SIZE, 1);
+      }
+      ctx.fillStyle = '#5e3619';
+      ctx.fillRect(0, 6, SPRITE_SIZE, 1);
+      ctx.fillRect(0, 13, SPRITE_SIZE, 1);
+      // Crisp pale fossil bone fragments and shell curls.
+      ctx.fillStyle = '#e4c394';
+      ctx.fillRect(2, 2, 3, 1);
+      ctx.fillRect(4, 1, 1, 2);
+      ctx.fillRect(9, 4, 2, 1);
+      ctx.fillRect(11, 3, 1, 2);
+      ctx.fillRect(5, 8, 1, 3);
+      ctx.fillRect(6, 10, 2, 1);
+      ctx.fillRect(12, 9, 3, 1);
+      ctx.fillRect(13, 8, 1, 1);
+      ctx.fillRect(3, 12, 2, 1);
+      px(ctx, 15, 2, '#f2d8ab');
+      px(ctx, 8, 6, '#f2d8ab');
+      px(ctx, 10, 13, '#e4c394');
+      ctx.fillStyle = '#5e3619';
+      px(ctx, 3, 3, '#5e3619');
+      px(ctx, 10, 11, '#5e3619');
+      return canvas;
+    }
+    if (tile === TileType.FrozenIceBrick) {
+      const rng = mulberry32(2917);
+      // Faceted crystalline frost-blue block.
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#7dd3fc', '#38bdf8', '#0284c7', '#0ea5e9', '#5cc8f5'], 66);
+      // Brick/facet seams and cool frozen core slabs.
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(0, 5, SPRITE_SIZE, 1);
+      ctx.fillRect(0, 11, SPRITE_SIZE, 1);
+      ctx.fillRect(7, 0, 1, 5);
+      ctx.fillRect(3, 6, 1, 5);
+      ctx.fillRect(12, 12, 1, 4);
+      ctx.fillStyle = '#1d9fe0';
+      ctx.fillRect(1, 1, 6, 3);
+      ctx.fillRect(9, 7, 5, 3);
+      ctx.fillRect(4, 13, 6, 2);
+      // Crisp diagonal specular glints across the crystal facets.
+      const glints: ReadonlyArray<readonly [number, number]> = [
+        [1, 4], [2, 3], [3, 2], [4, 1],
+        [9, 10], [10, 9], [11, 8], [12, 7],
+        [5, 15], [6, 14], [7, 13],
+      ];
+      for (const [gx, gy] of glints) {
+        px(ctx, gx, gy, '#e0f2fe');
+      }
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(10, 5, 2, 1);
+      ctx.fillRect(5, 9, 2, 1);
+      ctx.fillStyle = '#f0f9ff';
+      px(ctx, 2, 2, '#f0f9ff');
+      px(ctx, 13, 3, '#f0f9ff');
+      px(ctx, 8, 8, '#f0f9ff');
+      ctx.fillStyle = '#0369a1';
+      px(ctx, 14, 9, '#0369a1');
+      px(ctx, 3, 10, '#0369a1');
+      return canvas;
+    }
+    if (tile === TileType.HiveBlock) {
+      // Amber-gold hexagonal honeycomb tile.
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      const combCenters: ReadonlyArray<readonly [number, number]> = [
+        [4, 3], [11, 3], [1, 9], [8, 9], [14, 9], [4, 14], [11, 14],
+      ];
+      for (const [hx, hy] of combCenters) {
+        // Hex outline rows: 2, 4, 4, 4, 2 pixels wide.
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(hx, hy - 2, 2, 1);
+        ctx.fillRect(hx - 1, hy - 1, 4, 3);
+        ctx.fillRect(hx, hy + 2, 2, 1);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(hx, hy - 1, 2, 1);
+        ctx.fillRect(hx - 1, hy, 4, 1);
+        ctx.fillRect(hx, hy + 1, 2, 1);
+        ctx.fillStyle = '#fbbf24';
+        px(ctx, hx, hy - 1, '#fbbf24');
+        px(ctx, hx - 1, hy, '#fbbf24');
+        ctx.fillStyle = '#92400e';
+        px(ctx, hx + 1, hy + 1, '#92400e');
+      }
+      // Glowing honey drips between cells.
+      ctx.fillStyle = '#fbbf24';
+      px(ctx, 7, 4, '#fbbf24');
+      px(ctx, 7, 5, '#fbbf24');
+      px(ctx, 12, 8, '#fbbf24');
+      px(ctx, 2, 13, '#fde68a');
+      px(ctx, 15, 1, '#fde68a');
+      ctx.fillStyle = '#fde68a';
+      px(ctx, 8, 0, '#fde68a');
+      return canvas;
+    }
+    if (tile === TileType.CursedEbonstone) {
+      const rng = mulberry32(2933);
+      // Dark corrupted violet-slate stone.
+      ctx.fillStyle = '#241738';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      noisyPixels(ctx, rng, ['#3b2a54', '#241738', '#140b24', '#2f2046', '#453063'], 88);
+      ctx.fillStyle = '#140b24';
+      ctx.fillRect(2, 3, 4, 2);
+      ctx.fillRect(10, 8, 4, 2);
+      ctx.fillRect(4, 12, 3, 2);
+      ctx.fillStyle = '#3b2a54';
+      ctx.fillRect(3, 2, 2, 1);
+      ctx.fillRect(11, 7, 2, 1);
+      ctx.fillRect(6, 5, 3, 1);
+      // Glowing neon chartreuse cursed-flame cracks.
+      const cursedCracks: ReadonlyArray<readonly [number, number]> = [
+        [4, 1], [5, 2], [5, 3], [6, 4], [7, 5], [8, 6], [9, 7], [10, 8],
+        [11, 9], [2, 9], [3, 10], [3, 11], [12, 3], [13, 4], [13, 5],
+        [6, 12], [7, 13], [8, 14], [14, 12], [15, 13],
+      ];
+      for (const [cx, cy] of cursedCracks) {
+        px(ctx, cx, cy, '#84cc16');
+      }
+      ctx.fillStyle = '#bef264';
+      px(ctx, 5, 3, '#bef264');
+      px(ctx, 8, 6, '#bef264');
+      px(ctx, 10, 8, '#bef264');
+      px(ctx, 3, 10, '#bef264');
+      px(ctx, 13, 4, '#bef264');
+      px(ctx, 7, 13, '#bef264');
+      ctx.fillStyle = '#4d7c0f';
+      px(ctx, 4, 2, '#4d7c0f');
+      px(ctx, 9, 9, '#4d7c0f');
+      px(ctx, 12, 14, '#4d7c0f');
+      ctx.fillStyle = 'rgba(132, 204, 22, 0.10)';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      return canvas;
+    }
     if (tile === TileType.JungleGrass) {
       const rng = mulberry32(659);
       ctx.fillStyle = '#57413c';
@@ -7303,6 +7463,221 @@ export class SpriteAtlas {
    * 32x32 v1.8.0 HD icons for gold gear, cave gems, glowing mushrooms, the
    * Spelunker potion, cobwebs and the miner's helmet / silk cloak.
    */
+  /**
+   * Crisp 16x16 pixel-art icons for the v2.9.0 underground biome blocks, the
+   * Soul of Night and the Cursed Flames spell line.
+   */
+  private paintV290ItemIcon(itemId: ItemId): HTMLCanvasElement | null {
+    if (
+      itemId !== 'hardened_sandstone' &&
+      itemId !== 'frozen_ice_brick' &&
+      itemId !== 'hive_block' &&
+      itemId !== 'cursed_ebonstone' &&
+      itemId !== 'soul_of_night' &&
+      itemId !== 'cursed_flame' &&
+      itemId !== 'cursed_flames_tome'
+    ) {
+      return null;
+    }
+    const { canvas, ctx } = createCanvas();
+
+    if (itemId === 'hardened_sandstone') {
+      ctx.fillStyle = '#5e3619';
+      ctx.fillRect(1, 3, 14, 11);
+      ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = '#b67b42';
+      ctx.fillRect(2, 3, 12, 10);
+      ctx.fillStyle = '#8f592a';
+      ctx.fillRect(2, 6, 12, 2);
+      ctx.fillRect(2, 10, 12, 2);
+      ctx.fillStyle = '#c08850';
+      ctx.fillRect(2, 3, 12, 1);
+      ctx.fillRect(3, 9, 10, 1);
+      ctx.fillStyle = '#5e3619';
+      ctx.fillRect(2, 7, 12, 1);
+      ctx.fillRect(2, 11, 12, 1);
+      // Pale fossil bone / shell flecks.
+      ctx.fillStyle = '#e4c394';
+      ctx.fillRect(4, 4, 3, 1);
+      ctx.fillRect(6, 3, 1, 2);
+      ctx.fillRect(9, 8, 2, 1);
+      ctx.fillRect(10, 7, 1, 1);
+      ctx.fillRect(5, 9, 1, 1);
+      ctx.fillRect(12, 4, 1, 1);
+      px(ctx, 8, 12, '#f2d8ab');
+      return canvas;
+    }
+
+    if (itemId === 'frozen_ice_brick') {
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(1, 2, 14, 12);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(2, 3, 12, 10);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(2, 3, 6, 4);
+      ctx.fillRect(9, 8, 5, 4);
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(8, 3, 1, 10);
+      ctx.fillRect(2, 7, 12, 1);
+      ctx.fillStyle = '#0369a1';
+      ctx.fillRect(3, 4, 4, 1);
+      ctx.fillRect(10, 9, 3, 1);
+      // Crisp diagonal specular glints.
+      const glints: ReadonlyArray<readonly [number, number]> = [
+        [3, 8], [4, 7], [5, 6],
+        [9, 12], [10, 11], [11, 10],
+        [12, 5], [13, 4],
+      ];
+      for (const [gx, gy] of glints) {
+        px(ctx, gx, gy, '#e0f2fe');
+      }
+      ctx.fillStyle = '#f0f9ff';
+      ctx.fillRect(3, 5, 2, 1);
+      ctx.fillRect(10, 10, 2, 1);
+      px(ctx, 7, 4, '#ffffff');
+      return canvas;
+    }
+
+    if (itemId === 'hive_block') {
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(1, 2, 14, 12);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(2, 3, 12, 10);
+      const cells: ReadonlyArray<readonly [number, number]> = [
+        [5, 5], [11, 5], [3, 10], [8, 10], [13, 10],
+      ];
+      for (const [hx, hy] of cells) {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(hx, hy - 2, 2, 1);
+        ctx.fillRect(hx - 1, hy - 1, 4, 2);
+        ctx.fillRect(hx, hy + 1, 2, 1);
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(hx, hy - 1, 2, 2);
+        ctx.fillStyle = '#fbbf24';
+        px(ctx, hx, hy - 1, '#fbbf24');
+        px(ctx, hx - 1, hy, '#fbbf24');
+      }
+      ctx.fillStyle = '#fbbf24';
+      px(ctx, 8, 4, '#fbbf24');
+      px(ctx, 8, 5, '#fbbf24');
+      px(ctx, 15, 8, '#fde68a');
+      px(ctx, 1, 13, '#fde68a');
+      px(ctx, 6, 13, '#fde68a');
+      return canvas;
+    }
+
+    if (itemId === 'cursed_ebonstone') {
+      ctx.fillStyle = '#140b24';
+      ctx.fillRect(1, 2, 14, 12);
+      ctx.fillStyle = '#241738';
+      ctx.fillRect(2, 3, 12, 10);
+      ctx.fillStyle = '#3b2a54';
+      ctx.fillRect(3, 4, 5, 3);
+      ctx.fillRect(8, 8, 5, 3);
+      ctx.fillRect(3, 10, 4, 2);
+      ctx.fillStyle = '#140b24';
+      ctx.fillRect(8, 4, 4, 2);
+      ctx.fillRect(3, 8, 3, 1);
+      // Neon cursed-flame fissures.
+      const cracks: ReadonlyArray<readonly [number, number]> = [
+        [5, 5], [6, 6], [7, 7], [8, 8], [9, 9], [10, 10],
+        [4, 9], [5, 10], [6, 11], [11, 5], [12, 6], [13, 7],
+      ];
+      for (const [cx, cy] of cracks) {
+        px(ctx, cx, cy, '#84cc16');
+      }
+      ctx.fillStyle = '#bef264';
+      px(ctx, 6, 6, '#bef264');
+      px(ctx, 9, 9, '#bef264');
+      px(ctx, 5, 10, '#bef264');
+      px(ctx, 12, 6, '#bef264');
+      ctx.fillStyle = 'rgba(132, 204, 22, 0.14)';
+      ctx.fillRect(1, 2, 14, 12);
+      return canvas;
+    }
+
+    if (itemId === 'soul_of_night') {
+      // Swirling violet soul orb with a wispy tail.
+      ctx.fillStyle = 'rgba(139, 92, 246, 0.18)';
+      ctx.fillRect(1, 1, 14, 14);
+      ctx.fillStyle = '#4c1d95';
+      ctx.fillRect(5, 3, 6, 2);
+      ctx.fillRect(3, 5, 10, 6);
+      ctx.fillRect(5, 11, 6, 1);
+      ctx.fillStyle = '#7c3aed';
+      ctx.fillRect(5, 5, 6, 5);
+      ctx.fillRect(4, 6, 8, 3);
+      ctx.fillStyle = '#a78bfa';
+      ctx.fillRect(6, 5, 3, 3);
+      ctx.fillRect(5, 7, 2, 2);
+      ctx.fillStyle = '#ddd6fe';
+      ctx.fillRect(7, 6, 2, 2);
+      px(ctx, 6, 5, '#f5f3ff');
+      // Swirling tail and orbiting soul motes.
+      ctx.fillStyle = '#8b5cf6';
+      ctx.fillRect(10, 11, 2, 2);
+      ctx.fillRect(11, 12, 1, 1);
+      px(ctx, 2, 4, '#c4b5fd');
+      px(ctx, 13, 3, '#c4b5fd');
+      px(ctx, 3, 10, '#a78bfa');
+      px(ctx, 12, 13, '#7c3aed');
+      return canvas;
+    }
+
+    if (itemId === 'cursed_flame') {
+      // Vivid neon-green flame cluster.
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(4, 7, 3, 6);
+      ctx.fillRect(8, 5, 3, 8);
+      ctx.fillRect(11, 9, 2, 4);
+      ctx.fillStyle = '#84cc16';
+      ctx.fillRect(5, 5, 2, 7);
+      ctx.fillRect(8, 3, 3, 9);
+      ctx.fillRect(11, 7, 2, 5);
+      ctx.fillRect(3, 9, 3, 3);
+      ctx.fillStyle = '#bef264';
+      ctx.fillRect(5, 6, 2, 5);
+      ctx.fillRect(9, 4, 1, 6);
+      ctx.fillRect(11, 8, 1, 3);
+      ctx.fillStyle = '#ecfccb';
+      px(ctx, 5, 8, '#ecfccb');
+      px(ctx, 9, 6, '#ecfccb');
+      px(ctx, 6, 4, '#bef264');
+      px(ctx, 10, 2, '#bef264');
+      ctx.fillStyle = 'rgba(132, 204, 22, 0.16)';
+      ctx.fillRect(2, 1, 12, 13);
+      return canvas;
+    }
+
+    // Cursed Flames tome: dark purple spellbook with a glowing green emblem.
+    ctx.fillStyle = '#241738';
+    ctx.fillRect(2, 2, 13, 13);
+    ctx.fillStyle = '#3b2a54';
+    ctx.fillRect(3, 3, 11, 11);
+    ctx.fillStyle = '#4c1d95';
+    ctx.fillRect(3, 3, 10, 2);
+    ctx.fillRect(3, 12, 10, 2);
+    ctx.fillStyle = '#140b24';
+    ctx.fillRect(2, 2, 2, 13);
+    for (let y = 4; y < 14; y += 2) {
+      ctx.fillStyle = '#e4c394';
+      ctx.fillRect(2, y, 1, 1);
+    }
+    // Green cursed-flame emblem.
+    ctx.fillStyle = '#4d7c0f';
+    ctx.fillRect(6, 6, 4, 5);
+    ctx.fillStyle = '#84cc16';
+    ctx.fillRect(7, 5, 2, 5);
+    ctx.fillRect(5, 8, 7, 2);
+    ctx.fillStyle = '#bef264';
+    ctx.fillRect(7, 7, 2, 3);
+    px(ctx, 8, 5, '#ecfccb');
+    px(ctx, 10, 6, '#bef264');
+    ctx.fillStyle = 'rgba(132, 204, 22, 0.12)';
+    ctx.fillRect(4, 4, 10, 9);
+    return canvas;
+  }
+
   private paintV180ItemIcon(itemId: ItemId): HTMLCanvasElement | null {
     if (
       itemId !== 'gold_ore' &&

@@ -17,6 +17,7 @@ import {
   type WorldData,
 } from '../types';
 import { generateUndergroundFeatures } from './UndergroundGen';
+import { generateUndergroundBiomes } from './UndergroundBiomesGen';
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
 export const DUNGEON_X = Math.floor(WORLD_WIDTH * 0.12);
@@ -1432,6 +1433,11 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       [CORRUPTION_START_X - 4, WORLD_WIDTH - 1] as const,
     ],
   });
+
+  // v2.9.0 Underground Biomes: the desert anthills, glacial caverns and jungle
+  // hives run with their own deterministic PRNG so the surface, chest, ore,
+  // pool and existing underground streams keep their exact layouts.
+  generateUndergroundBiomes(world, actualSeed);
 
   // Floating sky islands are written last, far above the surface, so they never
   // disturb the established ground, tree, pool, dungeon or chest layout.

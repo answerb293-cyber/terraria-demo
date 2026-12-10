@@ -1685,6 +1685,13 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   gem_staff: '宝杖',
   mining_helmet: '矿盔',
   silk_cloak: '披风',
+  hardened_sandstone: '硬砂',
+  frozen_ice_brick: '冰晶',
+  hive_block: '蜂巢',
+  cursed_ebonstone: '咒石',
+  soul_of_night: '暗魂',
+  cursed_flame: '咒焰',
+  cursed_flames_tome: '咒书',
 };
 
 function itemLabel(itemId: ItemId): string {

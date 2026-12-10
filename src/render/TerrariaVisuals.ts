@@ -61,6 +61,10 @@ const FRAMABLE_TILES: ReadonlySet<TileType> = new Set<TileType>([
   TileType.GoldOre,
   TileType.GemOre,
   TileType.GlowingMushroomGrass,
+  TileType.HardenedSandstone,
+  TileType.FrozenIceBrick,
+  TileType.HiveBlock,
+  TileType.CursedEbonstone,
 ]);
 
 /* -------------------------------------------------------------------------- */
@@ -434,6 +438,10 @@ const MICRO_VARIATION_TILES: ReadonlySet<TileType> = new Set<TileType>([
   TileType.DungeonBrick,
   TileType.ObsidianBrick,
   TileType.GlowingMushroomGrass,
+  TileType.HardenedSandstone,
+  TileType.FrozenIceBrick,
+  TileType.HiveBlock,
+  TileType.CursedEbonstone,
 ]);
 
 function materialWash(variant: number): string | null {
@@ -1052,16 +1060,22 @@ export function getTreeBiomeStyle(
   }
 
   const biome = getBiomeAtTile(world, tx, ty);
-  if (biome === 'snow') {
-    return 'snow';
+  switch (biome) {
+    case 'snow':
+    case 'underground_snow':
+      return 'snow';
+    case 'jungle':
+    case 'underground_jungle':
+      return 'jungle';
+    case 'corruption':
+    case 'underground_corruption':
+      return 'corruption';
+    case 'desert':
+    case 'underground_desert':
+    case 'forest':
+    default:
+      return 'forest';
   }
-  if (biome === 'jungle') {
-    return 'jungle';
-  }
-  if (biome === 'corruption') {
-    return 'corruption';
-  }
-  return 'forest';
 }
 
 /* -------------------------------------------------------------------------- */

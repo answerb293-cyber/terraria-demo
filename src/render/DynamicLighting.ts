@@ -787,6 +787,9 @@ function getProjectileLightRgb(kind: ProjectileKind | undefined): RgbTriplet {
   switch (kind) {
     case 'cursed_flame':
       return [0.45, 1.0, 0.4];
+    case 'cursed_fireball':
+      // Vivid cursed-green (132, 204, 22).
+      return [0.518, 0.8, 0.086];
     case 'excalibur_beam':
       return [1.0, 0.92, 0.65];
     case 'terra_beam':
@@ -1170,6 +1173,13 @@ const PROJ_SPEC_CURSED_FLAME: DynamicLightBloomSpec = {
   bloomRadius: 46,
   bloomAlpha: 0.70,
 };
+const PROJ_SPEC_CURSED_FIREBALL: DynamicLightBloomSpec = {
+  radius: 7.4,
+  strength: 0.96,
+  sprite: 'cursed_flame',
+  bloomRadius: 64,
+  bloomAlpha: 0.84,
+};
 const PROJ_SPEC_EXCALIBUR_BEAM: DynamicLightBloomSpec = {
   radius: 7.2,
   strength: 0.96,
@@ -1371,6 +1381,8 @@ function getProjectileLightSpec(
       return PROJ_SPEC_TWIN_LASER;
     case 'cursed_flame':
       return PROJ_SPEC_CURSED_FLAME;
+    case 'cursed_fireball':
+      return PROJ_SPEC_CURSED_FIREBALL;
     case 'excalibur_beam':
       return PROJ_SPEC_EXCALIBUR_BEAM;
     case 'terra_beam':
@@ -1785,6 +1797,39 @@ function collectDynamicLights(
           r = 1.0;
           g = 0.56;
           b = 0.8;
+          break;
+        case TileType.CursedEbonstone:
+          // Glowing neon chartreuse cursed-flame cracks (132, 204, 22).
+          if (((tx + ty) & 1) !== 0) {
+            continue;
+          }
+          radius = 5.4;
+          strength = 0.68;
+          r = 0.518;
+          g = 0.8;
+          b = 0.086;
+          break;
+        case TileType.FrozenIceBrick:
+          // Cool glacial-cyan micro-glow (56, 189, 248).
+          if (((tx + ty) & 1) !== 0) {
+            continue;
+          }
+          radius = 4.2;
+          strength = 0.44;
+          r = 0.22;
+          g = 0.741;
+          b = 0.973;
+          break;
+        case TileType.HiveBlock:
+          // Warm honey amber glow (245, 158, 11).
+          if (((tx + ty) & 1) !== 0) {
+            continue;
+          }
+          radius = 4.0;
+          strength = 0.4;
+          r = 0.961;
+          g = 0.62;
+          b = 0.043;
           break;
         default:
           continue;
@@ -2451,6 +2496,52 @@ function paintColoredLightBlooms(
         ctx.fillRect(cx - 1, cy - 2, 2, 2);
         break;
       }
+      case TileType.CursedEbonstone: {
+        // Neon-green cursed-flame fissures breathing inside the ebonstone.
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 3.2 + tx * 1.7 + ty * 1.1);
+        drawGlowStamp(
+          ctx,
+          'cursed_flame',
+          cx,
+          cy,
+          24 + pulse * 6,
+          0.20 + pulse * 0.12,
+        );
+        ctx.globalAlpha = clamp01(0.24 + pulse * 0.3);
+        ctx.fillStyle = '#bef264';
+        ctx.fillRect(cx - 1, cy - 2, 2, 3);
+        break;
+      }
+      case TileType.FrozenIceBrick: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.1 + tx * 1.2 + ty * 0.8);
+        drawGlowStamp(
+          ctx,
+          'muramasa',
+          cx,
+          cy,
+          17 + pulse * 4,
+          0.09 + pulse * 0.06,
+        );
+        ctx.globalAlpha = clamp01(0.18 + pulse * 0.22);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(cx - 1, cy, 2, 1);
+        break;
+      }
+      case TileType.HiveBlock: {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.6 + tx * 1.5 + ty * 1.9);
+        drawGlowStamp(
+          ctx,
+          'excalibur',
+          cx,
+          cy,
+          19 + pulse * 5,
+          0.11 + pulse * 0.07,
+        );
+        ctx.globalAlpha = clamp01(0.22 + pulse * 0.24);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillRect(cx - 1, cy - 1, 2, 2);
+        break;
+      }
       case TileType.GlowingMushroomGrass:
       case TileType.GlowingMushroom: {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 2.3 + tx * 1.4 + ty * 1.8);
@@ -2870,6 +2961,18 @@ export function renderAtmosphericPostLighting(
   if (weights.underworldWeight > 0.3) {
     gradeGrad.addColorStop(0, 'rgba(234, 88, 12, 0.11)');
     gradeGrad.addColorStop(1, 'rgba(140, 30, 10, 0.07)');
+  } else if (underground && biome === 'underground_desert') {
+    gradeGrad.addColorStop(0, 'rgba(186, 134, 62, 0.12)');
+    gradeGrad.addColorStop(1, 'rgba(92, 58, 22, 0.08)');
+  } else if (underground && biome === 'underground_snow') {
+    gradeGrad.addColorStop(0, 'rgba(96, 205, 252, 0.12)');
+    gradeGrad.addColorStop(1, 'rgba(16, 74, 122, 0.08)');
+  } else if (underground && biome === 'underground_jungle') {
+    gradeGrad.addColorStop(0, 'rgba(22, 163, 114, 0.12)');
+    gradeGrad.addColorStop(1, 'rgba(6, 68, 48, 0.08)');
+  } else if (underground && biome === 'underground_corruption') {
+    gradeGrad.addColorStop(0, 'rgba(109, 40, 217, 0.14)');
+    gradeGrad.addColorStop(1, 'rgba(132, 204, 22, 0.05)');
   } else if (caveFactor > 0.3) {
     gradeGrad.addColorStop(0, 'rgba(30, 58, 110, 0.10)');
     gradeGrad.addColorStop(1, 'rgba(10, 22, 48, 0.06)');

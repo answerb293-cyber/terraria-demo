@@ -51,6 +51,11 @@ export const enum TileType {
   GlowingMushroom = 41,
   Cobweb = 42,
   CavePot = 43,
+  // v2.9.0 Underground Biomes & Hardmode Underground Corruption
+  HardenedSandstone = 44,
+  FrozenIceBrick = 45,
+  HiveBlock = 46,
+  CursedEbonstone = 47,
 }
 
 export const enum WallType {
@@ -213,7 +218,15 @@ export type ItemId =
   | 'gold_armor'
   | 'gem_staff'
   | 'mining_helmet'
-  | 'silk_cloak';
+  | 'silk_cloak'
+  // v2.9.0 Underground Biomes & Hardmode Underground Corruption
+  | 'hardened_sandstone'
+  | 'frozen_ice_brick'
+  | 'hive_block'
+  | 'cursed_ebonstone'
+  | 'soul_of_night'
+  | 'cursed_flame'
+  | 'cursed_flames_tome';
 
 export type ItemCategory =
   | 'block'
@@ -322,6 +335,31 @@ export interface CaveCabinBounds {
   maxTy: number;
 }
 
+export interface UndergroundBiomeBox {
+  minTx: number;
+  maxTx: number;
+  minTy: number;
+  maxTy: number;
+}
+
+export interface UndergroundCorruptionZone {
+  /** Bottom anchor X near the Underworld ceiling where the V-stripe starts. */
+  originTx: number;
+  /** Top anchor X near the surface where the diagonal V-stripe terminates. */
+  topTx: number;
+  minTy: number;
+  maxTy: number;
+  /** Half-width in tiles of the diagonal corruption V-stripe. */
+  halfWidth: number;
+}
+
+export interface UndergroundBiomeZones {
+  desert?: UndergroundBiomeBox;
+  snow?: UndergroundBiomeBox;
+  jungle?: UndergroundBiomeBox;
+  hives?: UndergroundBiomeBox[];
+}
+
 export interface PlayerBuffs {
   ironskinTimer: number;
   swiftnessTimer: number;
@@ -352,6 +390,9 @@ export interface WorldData {
   skyIslands?: SkyIslandData[];
   mushroomZones?: MushroomBiomeZone[];
   caveCabins?: CaveCabinBounds[];
+  undergroundBiomes?: UndergroundBiomeZones;
+  hardmodeCorruptionUnlocked?: boolean;
+  undergroundCorruptionZone?: UndergroundCorruptionZone;
 }
 
 export interface MiningTarget {
@@ -451,7 +492,15 @@ export type EnemyKind =
   | 'spore_zombie'
   | 'hellbat'
   | 'fire_imp'
-  | 'angry_bones';
+  | 'angry_bones'
+  // v2.9.0 Underground Biome Mobs
+  | 'antlion_charger'
+  | 'dune_splicer'
+  | 'ice_elemental'
+  | 'jungle_bat'
+  | 'spiked_jungle_slime'
+  | 'corruptor'
+  | 'clinger';
 
 export interface EnemyEntity {
   id: number;
@@ -951,7 +1000,9 @@ export type ProjectileKind =
   | 'vortex_rocket'
   | 'nebula_orb'
   | 'celestial_bolt'
-  | 'gem_bolt';
+  | 'gem_bolt'
+  // v2.9.0 Cursed Flames Tome projectile
+  | 'cursed_fireball';
 
 export interface ProjectileEntity {
   id: number;
@@ -1030,7 +1081,11 @@ export type BiomeId =
   | 'jungle'
   | 'corruption'
   | 'dungeon'
-  | 'underworld';
+  | 'underworld'
+  | 'underground_desert'
+  | 'underground_snow'
+  | 'underground_jungle'
+  | 'underground_corruption';
 
 export type WeatherKind = 'clear' | 'rain' | 'blizzard' | 'sandstorm';
 

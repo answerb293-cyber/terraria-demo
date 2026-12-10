@@ -488,6 +488,53 @@ export function computeCharacterAmbientTint(
     alpha += (0.22 - alpha) * t;
   }
 
+  // v2.9.0 deep-cave biome variants: subtle matching ambient colour wash.
+  if (underground) {
+    let tr = 0;
+    let tg = 0;
+    let tb = 0;
+    let ta = 0;
+    let mix = 0;
+    switch (biome) {
+      case 'underground_desert':
+        tr = 251;
+        tg = 191;
+        tb = 36;
+        ta = 0.17;
+        mix = 0.45;
+        break;
+      case 'underground_snow':
+        tr = 125;
+        tg = 211;
+        tb = 252;
+        ta = 0.2;
+        mix = 0.5;
+        break;
+      case 'underground_jungle':
+        tr = 74;
+        tg = 222;
+        tb = 128;
+        ta = 0.17;
+        mix = 0.42;
+        break;
+      case 'underground_corruption':
+        tr = 192;
+        tg = 132;
+        tb = 252;
+        ta = 0.19;
+        mix = 0.45;
+        break;
+      default:
+        break;
+    }
+    if (mix > 0) {
+      r += (tr - r) * mix;
+      g += (tg - g) * mix;
+      b += (tb - b) * mix;
+      alpha += (ta - alpha) * mix;
+    }
+  }
+
   // Nearest point light (tile emitter or pylon) within 9 tiles.
   let bestDistSq = EMITTER_REACH * EMITTER_REACH;
   let lightPacked = EMITTER_COLOR_NONE;

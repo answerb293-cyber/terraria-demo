@@ -48,6 +48,7 @@ export function resolveWeaponSlashElement(itemId: ItemId): SlashElement {
       return 'shadow';
     case 'terra_blade':
     case 'blade_of_grass':
+    case 'cursed_flames_tome':
     case 'seedler':
     case 'mythril_sword':
     case 'influx_waver':
@@ -87,6 +88,7 @@ export function isAimedWeaponItem(itemId: ItemId): boolean {
     case 'star_staff':
     case 'gem_staff':
     case 'nebula_arcanum':
+    case 'cursed_flames_tome':
     case 'vampire_knives':
     case 'shadowflame_knife':
     case 'solar_eruption':
@@ -196,6 +198,14 @@ export function getTileDebrisColor(tile: TileType): string {
       return '#FF5CA8';
     case TileType.CavePot:
       return '#b45309';
+    case TileType.HardenedSandstone:
+      return '#B67B42';
+    case TileType.FrozenIceBrick:
+      return '#7DD3FC';
+    case TileType.HiveBlock:
+      return '#D97706';
+    case TileType.CursedEbonstone:
+      return '#84CC16';
     default:
       return TERRARIA_PALETTE.cavern.stone.base;
   }

@@ -82,6 +82,26 @@ const WATER_PALETTES: Record<BiomeId, BiomeWaterPalette> = {
     deep: [30, 14, 24],
     foam: [253, 186, 116],
   },
+  underground_desert: {
+    shallow: [186, 134, 62],
+    deep: [92, 58, 22],
+    foam: [253, 230, 138],
+  },
+  underground_snow: {
+    shallow: [96, 205, 252],
+    deep: [16, 74, 122],
+    foam: [240, 249, 255],
+  },
+  underground_jungle: {
+    shallow: [22, 163, 114],
+    deep: [6, 68, 48],
+    foam: [167, 243, 208],
+  },
+  underground_corruption: {
+    shallow: [139, 92, 246],
+    deep: [44, 14, 92],
+    foam: [190, 242, 100],
+  },
 };
 
 const PLAYER_LIGHT_RADIUS = 7.5;
@@ -98,6 +118,10 @@ const BIOME_INDEX: Record<BiomeId, number> = {
   corruption: 4,
   dungeon: 5,
   underworld: 6,
+  underground_desert: 7,
+  underground_snow: 8,
+  underground_jungle: 9,
+  underground_corruption: 10,
 };
 
 interface CachedWaterAppearance extends WaterColorAppearance {

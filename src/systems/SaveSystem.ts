@@ -15,6 +15,9 @@ import type {
   PylonBiome,
   PylonNode,
   StorageChestData,
+  UndergroundBiomeBox,
+  UndergroundBiomeZones,
+  UndergroundCorruptionZone,
   WeatherKind,
   WeatherState,
 } from '../types';
@@ -303,6 +306,27 @@ export function serializeGameState(state: GameState): string {
     jungleStartX: state.world.jungleStartX,
     jungleEndX: state.world.jungleEndX,
     underworldStartY: state.world.underworldStartY,
+    hardmodeCorruptionUnlocked:
+      state.world.hardmodeCorruptionUnlocked ?? false,
+    undergroundCorruptionZone: state.world.undergroundCorruptionZone
+      ? { ...state.world.undergroundCorruptionZone }
+      : undefined,
+    undergroundBiomes: state.world.undergroundBiomes
+      ? {
+          desert: state.world.undergroundBiomes.desert
+            ? { ...state.world.undergroundBiomes.desert }
+            : undefined,
+          snow: state.world.undergroundBiomes.snow
+            ? { ...state.world.undergroundBiomes.snow }
+            : undefined,
+          jungle: state.world.undergroundBiomes.jungle
+            ? { ...state.world.undergroundBiomes.jungle }
+            : undefined,
+          hives: state.world.undergroundBiomes.hives
+            ? state.world.undergroundBiomes.hives.map((hive) => ({ ...hive }))
+            : undefined,
+        }
+      : undefined,
     chests: state.world.chests,
     storageChests: state.world.storageChests,
     dungeonEntranceX: state.world.dungeonEntranceX,
@@ -843,6 +867,120 @@ function readOptionalInteger(
   return value;
 }
 
+/** Validates one v2.9.0 underground biome rectangle against the world size. */
+function parseUndergroundBiomeBox(
+  value: unknown,
+  width: number,
+  height: number,
+): UndergroundBiomeBox | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const minTx = readNumber(value, 'minTx');
+  const maxTx = readNumber(value, 'maxTx');
+  const minTy = readNumber(value, 'minTy');
+  const maxTy = readNumber(value, 'maxTy');
+  if (
+    minTx === null ||
+    maxTx === null ||
+    minTy === null ||
+    maxTy === null ||
+    !Number.isInteger(minTx) ||
+    !Number.isInteger(maxTx) ||
+    !Number.isInteger(minTy) ||
+    !Number.isInteger(maxTy) ||
+    minTx < 0 ||
+    maxTx < minTx ||
+    maxTx >= width ||
+    minTy < 0 ||
+    maxTy < minTy ||
+    maxTy >= height
+  ) {
+    return null;
+  }
+  return { minTx, maxTx, minTy, maxTy };
+}
+
+/** `undefined` = omitted (legacy save), `null` = present but malformed. */
+function parseUndergroundBiomes(
+  value: unknown,
+  width: number,
+  height: number,
+): UndergroundBiomeZones | undefined | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const zones: UndergroundBiomeZones = {};
+
+  for (const key of ['desert', 'snow', 'jungle'] as const) {
+    const raw = value[key];
+    if (raw === undefined) {
+      continue;
+    }
+    const box = parseUndergroundBiomeBox(raw, width, height);
+    if (!box) {
+      return null;
+    }
+    zones[key] = box;
+  }
+
+  if (value.hives !== undefined) {
+    if (!Array.isArray(value.hives)) {
+      return null;
+    }
+    const hives: UndergroundBiomeBox[] = [];
+    for (const entry of value.hives) {
+      const box = parseUndergroundBiomeBox(entry, width, height);
+      if (!box) {
+        return null;
+      }
+      hives.push(box);
+    }
+    zones.hives = hives;
+  }
+
+  return zones;
+}
+
+/** `undefined` = omitted (legacy save), `null` = present but malformed. */
+function parseUndergroundCorruptionZone(
+  value: unknown,
+  width: number,
+  height: number,
+): UndergroundCorruptionZone | undefined | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const originTx = readNumber(value, 'originTx');
+  const topTx = readNumber(value, 'topTx');
+  const minTy = readNumber(value, 'minTy');
+  const maxTy = readNumber(value, 'maxTy');
+  const halfWidth = readNumber(value, 'halfWidth');
+  if (
+    originTx === null ||
+    topTx === null ||
+    minTy === null ||
+    maxTy === null ||
+    halfWidth === null ||
+    !Number.isInteger(originTx) ||
+    !Number.isInteger(topTx) ||
+    !Number.isInteger(minTy) ||
+    !Number.isInteger(maxTy) ||
+    !Number.isInteger(halfWidth) ||
+    originTx < 0 ||
+    originTx >= width ||
+    topTx < 0 ||
+    topTx >= width ||
+    minTy < 0 ||
+    maxTy < minTy ||
+    maxTy >= height ||
+    halfWidth < 0
+  ) {
+    return null;
+  }
+  return { originTx, topTx, minTy, maxTy, halfWidth };
+}
+
 function parseWeather(value: unknown): WeatherState | null {
   if (!isRecord(value)) {
     return null;
@@ -1207,6 +1345,41 @@ export function deserializeGameState(json: string, state: GameState): boolean {
       return false;
     }
     underworldStartY = value;
+  }
+
+  // v2.9.0 underground biome metadata is optional so older saves are untouched.
+  let hardmodeCorruptionUnlocked: boolean | undefined;
+  if (parsed.hardmodeCorruptionUnlocked !== undefined) {
+    if (typeof parsed.hardmodeCorruptionUnlocked !== 'boolean') {
+      return false;
+    }
+    hardmodeCorruptionUnlocked = parsed.hardmodeCorruptionUnlocked;
+  }
+
+  let undergroundCorruptionZone: UndergroundCorruptionZone | undefined;
+  if (parsed.undergroundCorruptionZone !== undefined) {
+    const parsedZone = parseUndergroundCorruptionZone(
+      parsed.undergroundCorruptionZone,
+      width,
+      height,
+    );
+    if (!parsedZone) {
+      return false;
+    }
+    undergroundCorruptionZone = parsedZone;
+  }
+
+  let undergroundBiomes: UndergroundBiomeZones | undefined;
+  if (parsed.undergroundBiomes !== undefined) {
+    const parsedBiomes = parseUndergroundBiomes(
+      parsed.undergroundBiomes,
+      width,
+      height,
+    );
+    if (!parsedBiomes) {
+      return false;
+    }
+    undergroundBiomes = parsedBiomes;
   }
 
   let dungeonEntranceX: number | undefined;
@@ -1695,6 +1868,9 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.jungleStartX = jungleStartX;
   world.jungleEndX = jungleEndX;
   world.underworldStartY = underworldStartY;
+  world.hardmodeCorruptionUnlocked = hardmodeCorruptionUnlocked ?? false;
+  world.undergroundCorruptionZone = undergroundCorruptionZone;
+  world.undergroundBiomes = undergroundBiomes;
   world.chests = chests;
   world.storageChests = storageChests;
   world.dungeonEntranceX = dungeonEntranceX;

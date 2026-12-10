@@ -220,7 +220,9 @@ describe('v0.4-M3-B fishing items and world pools', () => {
       for (let x = 0; x < world.width; x += 1) {
         if (getTile(world, x, y) === TileType.WaterTile) {
           waterCount += 1;
-          waterColumns.add(x);
+          if (y <= world.surfaceHeights[x] + 10) {
+            waterColumns.add(x);
+          }
           const above = getTile(world, x, y - 1);
           expect(
             above === TileType.Air || above === TileType.WaterTile,

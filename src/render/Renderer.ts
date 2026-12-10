@@ -17,6 +17,7 @@ import type {
   GameState,
   KingSlimeState,
   NpcEntity,
+  ProjectileEntity,
   SkeletronHandState,
   SkeletronState,
   TwinEyeState,
@@ -63,6 +64,7 @@ import {
   computeParallaxWeights,
   getBiomeAtTile,
   getBiomeLabel,
+  isUndergroundBiome,
   type ParallaxWeights,
 } from './parallax';
 import {
@@ -378,6 +380,10 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [96, 165, 250, 255], // GlowingMushroom
   [203, 213, 225, 255], // Cobweb
   [180, 83, 9, 255], // CavePot
+  [168, 112, 62, 255], // HardenedSandstone
+  [103, 211, 250, 255], // FrozenIceBrick
+  [217, 138, 28, 255], // HiveBlock
+  [92, 66, 132, 255], // CursedEbonstone
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -3704,8 +3710,62 @@ export class GameRenderer {
       ) {
         continue;
       }
+      if (projectile.kind === 'cursed_fireball') {
+        this.drawCursedFireballProjectile(projectile, now);
+        continue;
+      }
       drawEnhancedProjectile(this.ctx, projectile, now);
     }
+  }
+
+  /**
+   * v2.9.0 Cursed Flames Tome projectile: a chunky 16-bit chartreuse flame orb
+   * with concentric square glow rings and velocity-trailing pixel sparks.
+   */
+  private drawCursedFireballProjectile(
+    projectile: ProjectileEntity,
+    now: number,
+  ): void {
+    const ctx = this.ctx;
+    const phase = now * 0.014 + projectile.id * 1.73;
+    const pulse = 1 + Math.sin(phase * 1.7) * 0.12;
+    ctx.save();
+    ctx.translate(Math.round(projectile.x), Math.round(projectile.y));
+    ctx.globalCompositeOperation = 'lighter';
+
+    // Wide soft aura, then hard pixel rings (no gradients: crisp 16-bit look).
+    ctx.fillStyle = 'rgba(132, 204, 22, 0.14)';
+    ctx.fillRect(-10, -10, 20, 20);
+    ctx.fillStyle = 'rgba(132, 204, 22, 0.24)';
+    ctx.fillRect(-8, -8, 16, 16);
+    ctx.fillStyle = '#84cc16';
+    ctx.fillRect(-6, -6, 12, 12);
+    ctx.fillStyle = '#bef264';
+    const mid = Math.max(2, Math.round(4 * pulse));
+    ctx.fillRect(-mid, -mid, mid * 2, mid * 2);
+    ctx.fillStyle = '#f7fee7';
+    ctx.fillRect(-2, -2, 4, 4);
+    // Flickering corner tongues.
+    ctx.fillStyle = '#84cc16';
+    ctx.fillRect(-8, -3, 2, 6);
+    ctx.fillRect(6, -2, 2, 4);
+
+    // Trailing square pixel sparks opposite the flight direction.
+    const speed = Math.hypot(projectile.vx, projectile.vy) || 1;
+    const ux = -projectile.vx / speed;
+    const uy = -projectile.vy / speed;
+    for (let i = 0; i < 6; i += 1) {
+      const t = (phase * 0.5 + i * 0.37) % 1;
+      const dist = 9 + t * 20;
+      const side = ((i % 3) - 1) * (2 + t * 4);
+      const sx = Math.round(ux * dist - uy * side);
+      const sy = Math.round(uy * dist + ux * side);
+      const size = i < 2 ? 3 : 2;
+      ctx.globalAlpha = 0.9 * (1 - t);
+      ctx.fillStyle = i < 3 ? '#bef264' : '#84cc16';
+      ctx.fillRect(sx, sy, size, size);
+    }
+    ctx.restore();
   }
 
   /**
@@ -7332,8 +7392,16 @@ export class GameRenderer {
       biome,
       underground,
     );
-    const biomeAccent =
-      biome === 'snow'
+    const deepBiome = isUndergroundBiome(biome);
+    const biomeAccent = deepBiome
+      ? biome === 'underground_desert'
+        ? '#fbbf24'
+        : biome === 'underground_snow'
+          ? '#7dd3fc'
+          : biome === 'underground_jungle'
+            ? '#4ade80'
+            : '#c084fc'
+      : biome === 'snow'
         ? '#bae6fd'
         : biome === 'desert'
           ? '#fde68a'
@@ -7346,11 +7414,12 @@ export class GameRenderer {
                 : biome === 'dungeon'
                   ? '#cbd5e1'
                   : '#86efac';
-    const biomeText = `${getBiomeLabel(biome)}${
+    const biomeLabel = getBiomeLabel(biome);
+    const weatherSuffix =
       effectiveWeather !== 'clear'
         ? ` · ${getWeatherLabel(effectiveWeather)}`
-        : ''
-    }`;
+        : '';
+    const biomeText = `${biomeLabel}${weatherSuffix}`;
     const depthSuffix =
       depthLabel === '地下矿洞' || depthLabel === '深层洞穴'
         ? ` · ${depthLabel}`
@@ -7358,7 +7427,11 @@ export class GameRenderer {
     const hudBiomeText =
       depthLabel === '发光蘑菇群落'
         ? depthLabel
-        : `${biomeText}${depthSuffix}`;
+        : deepBiome
+          ? `${biomeLabel}${weatherSuffix}${
+              depthLabel === '深层洞穴' ? ' · 深层' : ''
+            }`
+          : `${biomeText}${depthSuffix}`;
     const hudBiomeAccent =
       depthLabel === '发光蘑菇群落' ? '#60a5fa' : biomeAccent;
     ctx.textAlign = 'right';
@@ -7369,6 +7442,15 @@ export class GameRenderer {
       ctx.shadowColor = '#ef4444';
       ctx.shadowBlur = 9;
       ctx.fillText(hudBiomeText, panelX + panelW - 10, panelY + 18);
+      ctx.restore();
+    } else if (
+      biome === 'underground_corruption' &&
+      depthLabel !== '发光蘑菇群落'
+    ) {
+      ctx.save();
+      ctx.shadowColor = '#84cc16';
+      ctx.shadowBlur = 6;
+      ctx.fillText(hudBiomeText, panelX + panelW - 10, panelY + 17);
       ctx.restore();
     } else {
       ctx.fillText(hudBiomeText, panelX + panelW - 10, panelY + 17);

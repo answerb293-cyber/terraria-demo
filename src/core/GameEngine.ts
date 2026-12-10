@@ -284,6 +284,7 @@ export class GameEngine {
   private lastLightCameraX = Number.NaN;
   private lastLightCameraY = Number.NaN;
   private lightDirty = true;
+  private wasHardmodeCorruptionUnlocked = false;
   private playerWasInWater = false;
   private waterBubbleTimer = 0;
   private playerWasOnGround = true;
@@ -414,6 +415,8 @@ export class GameEngine {
       this.state.lunarEvent = createInitialLunarEvent();
     }
     this.renderer.resetChunkCache(this.state.world);
+    this.wasHardmodeCorruptionUnlocked =
+      this.state.world.hardmodeCorruptionUnlocked === true;
     ensureAccessories(this.state.player);
     if (this.state.player.mountedSlime === undefined) {
       this.state.player.mountedSlime = false;
@@ -561,7 +564,8 @@ export class GameEngine {
     player.mana = 100;
     player.coins = (player.coins ?? 0) + 300;
 
-    // Put flagship endgame showcase gear directly on hotbar slots 0..8 for instant play
+    // Seed flagship endgame showcase gear into free hotbar slots 0..8 without
+    // overwriting a kit the player has already curated.
     const hotbarKit: Array<[number, ItemId, number]> = [
       [0, 'solar_eruption', 1],
       [1, 'vortex_beater', 1],
@@ -575,11 +579,16 @@ export class GameEngine {
     ];
     for (const [slotIdx, itemId, count] of hotbarKit) {
       const existing = player.inventory[slotIdx];
-      if (existing && existing.itemId !== itemId) {
-        addItem(player, existing.itemId, existing.count);
+      if (!existing) {
+        player.inventory[slotIdx] = { itemId, count };
+      } else if (existing.itemId === itemId) {
+        existing.count = Math.max(existing.count, count);
+      } else {
+        // Never clobber a hotbar slot the player already curated.
+        addItem(player, itemId, count);
       }
-      player.inventory[slotIdx] = { itemId, count };
     }
+    addItem(player, 'cursed_flames_tome', 1);
     addItem(player, 'zenith', 1);
     addItem(player, 'optic_staff', 1);
     addItem(player, 'treasure_bag', 3);
@@ -1296,6 +1305,7 @@ export class GameEngine {
     clearStorage();
     this.state = this.createInitialState(this.viewWidth, this.viewHeight);
     this.renderer.resetChunkCache(this.state.world);
+    this.wasHardmodeCorruptionUnlocked = false;
     this.autoSaveTimer = 0;
     this.digSoundTimer = 0;
     this.hermesParticleTimer = 0;
@@ -1437,6 +1447,15 @@ export class GameEngine {
     }
     const hardmodeOresBlessedBefore = this.state.hardmodeOresBlessed === true;
     updateWallBoss(this.state, dt, this.buildBossCallbacks());
+    const corruptionUnlocked =
+      this.state.world.hardmodeCorruptionUnlocked === true;
+    if (corruptionUnlocked && !this.wasHardmodeCorruptionUnlocked) {
+      // The newly carved diagonal V-stripe of Ebonstone / CursedEbonstone must
+      // replace stale cached chunks on the very same frame it appears.
+      this.renderer.resetChunkCache(this.state.world);
+      this.lightDirty = true;
+    }
+    this.wasHardmodeCorruptionUnlocked = corruptionUnlocked;
     if (!hardmodeOresBlessedBefore && this.state.hardmodeOresBlessed) {
       this.renderer.markRegionDirty(
         0,

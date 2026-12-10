@@ -148,8 +148,14 @@ export type WallSurfaceKind = 'wood' | 'dungeon' | 'cavern';
  */
 export function getBaseTileRoughness(tile: TileType): number {
   switch (tile) {
+    case TileType.FrozenIceBrick:
+      // High specular crystalline smoothness: colder and glassier than ice.
+      return 0.14;
     case TileType.IceBlock:
       return 0.18;
+    case TileType.CursedEbonstone:
+      // Cursed mineral sheen: polished obsidian-like facets.
+      return 0.3;
     case TileType.GemOre:
     case TileType.LifeCrystal:
     case TileType.SunplateBlock:
@@ -172,6 +178,12 @@ export function getBaseTileRoughness(tile: TileType): number {
     case TileType.ChestTile:
     case TileType.StorageChest:
       return 0.64;
+    case TileType.HiveBlock:
+      // Waxy honeycomb: matte with a soft waxy sheen.
+      return 0.62;
+    case TileType.HardenedSandstone:
+      // Compacted desert stone: slightly smoother than loose sandstone.
+      return 0.7;
     case TileType.Stone:
     case TileType.Ebonstone:
     case TileType.SandstoneBlock:
@@ -1114,6 +1126,14 @@ function coreObjectRimColor(tile: TileType): string | null {
       return '#fde68a';
     case TileType.CavePot:
       return '#fdba74';
+    case TileType.HardenedSandstone:
+      return '#B67B42';
+    case TileType.FrozenIceBrick:
+      return '#7DD3FC';
+    case TileType.HiveBlock:
+      return '#D97706';
+    case TileType.CursedEbonstone:
+      return '#84CC16';
     default:
       return null;
   }
@@ -1160,8 +1180,9 @@ function drawObjectSilhouetteRim(
 
 /**
  * Soft upper-edge / light-facing silhouette rims for core interactive objects
- * (chests, life crystals, workbenches, cave pots and placed pylons) so the
- * player's eye finds them instantly against busy terrain.
+ * (chests, life crystals, workbenches, cave pots and placed pylons) plus the
+ * luminous v2.9.0 mineral strata, so the player's eye finds them instantly
+ * against busy terrain.
  */
 export function drawCoreObjectRimLight(
   ctx: CanvasRenderingContext2D,

@@ -291,61 +291,105 @@ function paintStratifiedCavernBackdrop(
 
   const biome = getBiomeAtTile(world, tx, ty);
 
-  if (biome === 'snow') {
+  if (biome === 'snow' || biome === 'underground_snow') {
+    const deepFrost = biome === 'underground_snow';
     fill(
       ctx,
-      cavernHash(tx, ty, 2) > 0.48 ? '#182738' : '#1e3147',
+      deepFrost
+        ? cavernHash(tx, ty, 2) > 0.48
+          ? '#12233a'
+          : '#18304b'
+        : cavernHash(tx, ty, 2) > 0.48
+          ? '#182738'
+          : '#1e3147',
       x,
       y,
       size,
       size,
     );
     // Icy horizontal strata and frost cracks.
-    for (let i = 0; i < 3; i += 1) {
+    const strataCount = deepFrost ? 5 : 3;
+    for (let i = 0; i < strataCount; i += 1) {
       const bandY = Math.floor(cavernHash(tx, ty, 110 + i) * size);
       const bandW = 6 + Math.floor(cavernHash(tx, ty, 120 + i) * 9);
       fill(
         ctx,
-        i % 2 === 0 ? 'rgba(125, 211, 252, 0.10)' : 'rgba(224, 242, 254, 0.07)',
+        i % 2 === 0
+          ? deepFrost
+            ? 'rgba(125, 211, 252, 0.16)'
+            : 'rgba(125, 211, 252, 0.10)'
+          : deepFrost
+            ? 'rgba(224, 242, 254, 0.11)'
+            : 'rgba(224, 242, 254, 0.07)',
         x + Math.floor(cavernHash(tx, ty, 130 + i) * (size - bandW)),
         y + bandY,
         bandW,
         1,
       );
     }
-    for (let i = 0; i < 5; i += 1) {
+    const fleckCount = deepFrost ? 9 : 5;
+    for (let i = 0; i < fleckCount; i += 1) {
       const fleckX = Math.floor(cavernHash(tx, ty, 140 + i) * size);
       const fleckY = Math.floor(cavernHash(tx, ty, 150 + i) * size);
       fill(
         ctx,
-        i % 2 === 0 ? 'rgba(186, 230, 253, 0.28)' : 'rgba(125, 211, 252, 0.20)',
+        i % 2 === 0
+          ? deepFrost
+            ? 'rgba(224, 242, 254, 0.46)'
+            : 'rgba(186, 230, 253, 0.28)'
+          : 'rgba(125, 211, 252, 0.20)',
         x + fleckX,
         y + fleckY,
-        i === 0 ? 2 : 1,
+        i === 0 || (deepFrost && i === 3) ? 2 : 1,
         1,
       );
+    }
+    if (deepFrost) {
+      // Richer embedded crystal glints and a frozen facet seam.
+      for (let i = 0; i < 4; i += 1) {
+        const glintX = 2 + Math.floor(cavernHash(tx, ty, 155 + i) * (size - 4));
+        const glintY = 2 + Math.floor(cavernHash(tx, ty, 158 + i) * (size - 4));
+        fill(ctx, 'rgba(240, 249, 255, 0.62)', x + glintX, y + glintY, 1, 1);
+        fill(ctx, 'rgba(186, 230, 253, 0.28)', x + glintX + 1, y + glintY + 1, 1, 1);
+      }
+      fill(ctx, 'rgba(224, 242, 254, 0.20)', x + 3, y + 2, 1, 3);
+      fill(ctx, 'rgba(56, 189, 248, 0.14)', x + 11, y + 7, 1, 4);
     }
     fill(ctx, 'rgba(224, 242, 254, 0.16)', x + 3, y + 4, 1, 2);
     fill(ctx, 'rgba(8, 15, 26, 0.45)', x + 11, y + 10, 1, 4);
     return;
   }
 
-  if (biome === 'desert') {
+  if (biome === 'desert' || biome === 'underground_desert') {
+    const deepSand = biome === 'underground_desert';
     fill(
       ctx,
-      cavernHash(tx, ty, 3) > 0.5 ? '#382818' : '#42301d',
+      deepSand
+        ? cavernHash(tx, ty, 3) > 0.5
+          ? '#33200f'
+          : '#3d2914'
+        : cavernHash(tx, ty, 3) > 0.5
+          ? '#382818'
+          : '#42301d',
       x,
       y,
       size,
       size,
     );
     // Warm sedimentary bands.
-    for (let i = 0; i < 4; i += 1) {
+    const bandCount = deepSand ? 5 : 4;
+    for (let i = 0; i < bandCount; i += 1) {
       const bandY = 1 + Math.floor(cavernHash(tx, ty, 160 + i) * (size - 2));
       const bandW = 5 + Math.floor(cavernHash(tx, ty, 170 + i) * 11);
       fill(
         ctx,
-        i % 2 === 0 ? 'rgba(120, 84, 44, 0.42)' : 'rgba(52, 36, 20, 0.62)',
+        i % 2 === 0
+          ? deepSand
+            ? 'rgba(143, 89, 42, 0.52)'
+            : 'rgba(120, 84, 44, 0.42)'
+          : deepSand
+            ? 'rgba(45, 27, 12, 0.72)'
+            : 'rgba(52, 36, 20, 0.62)',
         x + Math.floor(cavernHash(tx, ty, 180 + i) * (size - bandW)),
         y + bandY,
         bandW,
@@ -353,38 +397,65 @@ function paintStratifiedCavernBackdrop(
       );
     }
     // Loose sand grains.
-    for (let i = 0; i < 7; i += 1) {
+    const grainCount = deepSand ? 10 : 7;
+    for (let i = 0; i < grainCount; i += 1) {
       const grainX = Math.floor(cavernHash(tx, ty, 190 + i) * size);
       const grainY = Math.floor(cavernHash(tx, ty, 200 + i) * size);
       fill(
         ctx,
-        i % 3 === 0 ? 'rgba(180, 132, 74, 0.32)' : 'rgba(30, 20, 11, 0.45)',
+        i % 3 === 0
+          ? deepSand
+            ? 'rgba(228, 195, 148, 0.34)'
+            : 'rgba(180, 132, 74, 0.32)'
+          : 'rgba(30, 20, 11, 0.45)',
         x + grainX,
         y + grainY,
         1,
         1,
       );
     }
+    if (deepSand) {
+      // Fossil-ochre bone/shell flecks and a winding anthill tunnel.
+      fill(ctx, 'rgba(182, 123, 66, 0.34)', x + 10, y + 2, 4, 1);
+      fill(ctx, 'rgba(228, 195, 148, 0.30)', x + 2, y + 6, 2, 1);
+      fill(ctx, 'rgba(228, 195, 148, 0.24)', x + 7, y + 11, 1, 2);
+      fill(ctx, 'rgba(94, 54, 25, 0.65)', x + 4, y + 8, 1, 5);
+      fill(ctx, 'rgba(94, 54, 25, 0.55)', x + 5, y + 12, 3, 1);
+      fill(ctx, 'rgba(94, 54, 25, 0.50)', x + 13, y + 5, 1, 4);
+      fill(ctx, 'rgba(182, 123, 66, 0.22)', x + 5, y + 9, 1, 3);
+    }
     fill(ctx, 'rgba(198, 148, 86, 0.2)', x + 12, y + 3, 2, 1);
     return;
   }
 
-  if (biome === 'jungle') {
+  if (biome === 'jungle' || biome === 'underground_jungle') {
+    const deepJungle = biome === 'underground_jungle';
     fill(
       ctx,
-      cavernHash(tx, ty, 4) > 0.5 ? '#242419' : '#2c2a1d',
+      deepJungle
+        ? cavernHash(tx, ty, 4) > 0.5
+          ? '#10281c'
+          : '#153324'
+        : cavernHash(tx, ty, 4) > 0.5
+          ? '#242419'
+          : '#2c2a1d',
       x,
       y,
       size,
       size,
     );
     // Damp mud clods.
-    for (let i = 0; i < 4; i += 1) {
+    const clodCount = deepJungle ? 5 : 4;
+    for (let i = 0; i < clodCount; i += 1) {
       const clodX = Math.floor(cavernHash(tx, ty, 210 + i) * (size - 4));
       const clodY = Math.floor(cavernHash(tx, ty, 220 + i) * (size - 3));
       fill(
         ctx,
-        i % 2 === 0 ? 'rgba(18, 18, 10, 0.45)' : 'rgba(63, 74, 36, 0.35)',
+        i % 2 === 0
+          ? 'rgba(9, 24, 16, 0.55)'
+          : deepJungle
+            ? 'rgba(34, 90, 57, 0.38)'
+            : 'rgba(63, 74, 36, 0.35)',
         x + clodX,
         y + clodY,
         3,
@@ -392,44 +463,77 @@ function paintStratifiedCavernBackdrop(
       );
     }
     // Subtle moss specks and tiny hanging roots.
-    for (let i = 0; i < 5; i += 1) {
+    const mossCount = deepJungle ? 7 : 5;
+    for (let i = 0; i < mossCount; i += 1) {
       const mossX = Math.floor(cavernHash(tx, ty, 230 + i) * size);
       const mossY = Math.floor(cavernHash(tx, ty, 240 + i) * size);
       fill(
         ctx,
-        i % 2 === 0 ? 'rgba(74, 222, 128, 0.12)' : 'rgba(132, 204, 22, 0.10)',
+        i % 2 === 0
+          ? deepJungle
+            ? 'rgba(74, 222, 128, 0.20)'
+            : 'rgba(74, 222, 128, 0.12)'
+          : 'rgba(132, 204, 22, 0.10)',
         x + mossX,
         y + mossY,
         1,
         1,
       );
     }
+    if (deepJungle) {
+      // Faint glowing jungle spore specks drifting over the vine wall.
+      for (let i = 0; i < 4; i += 1) {
+        const sporeX = 2 + Math.floor(cavernHash(tx, ty, 245 + i) * (size - 4));
+        const sporeY = 2 + Math.floor(cavernHash(tx, ty, 248 + i) * (size - 4));
+        fill(ctx, 'rgba(167, 243, 208, 0.34)', x + sporeX, y + sporeY, 1, 1);
+        fill(ctx, 'rgba(190, 242, 100, 0.20)', x + sporeX + 1, y + sporeY, 1, 1);
+      }
+      fill(ctx, 'rgba(22, 101, 52, 0.42)', x + 2, y + 2, 1, 6);
+      fill(ctx, 'rgba(34, 197, 94, 0.20)', x + 3, y + 3, 1, 4);
+      fill(ctx, 'rgba(6, 78, 59, 0.48)', x + 12, y + 7, 1, 6);
+    }
     for (let i = 0; i < 2; i += 1) {
       const rootX = 2 + Math.floor(cavernHash(tx, ty, 250 + i) * (size - 4));
-      const rootY = Math.floor(cavernHash(tx, ty, 260 + i) * (size - 6));
+      const rootY = 2 + Math.floor(cavernHash(tx, ty, 260 + i) * (size - 6));
       fill(ctx, 'rgba(74, 60, 26, 0.5)', x + rootX, y + rootY, 1, 3);
       fill(ctx, 'rgba(101, 163, 13, 0.16)', x + rootX + 1, y + rootY, 1, 2);
     }
     return;
   }
 
-  if (biome === 'corruption') {
+  if (biome === 'corruption' || biome === 'underground_corruption') {
+    const deepCorruption = biome === 'underground_corruption';
     fill(
       ctx,
-      cavernHash(tx, ty, 5) > 0.5 ? '#221930' : '#2b1f3d',
+      deepCorruption
+        ? cavernHash(tx, ty, 5) > 0.5
+          ? '#1b1129'
+          : '#241736'
+        : cavernHash(tx, ty, 5) > 0.5
+          ? '#221930'
+          : '#2b1f3d',
       x,
       y,
       size,
       size,
     );
     // Eerie violet veins and dead-matter blotches.
-    for (let i = 0; i < 3; i += 1) {
+    const veinCount = deepCorruption ? 4 : 3;
+    for (let i = 0; i < veinCount; i += 1) {
       const veinX = 1 + Math.floor(cavernHash(tx, ty, 270 + i) * (size - 3));
       const veinY = Math.floor(cavernHash(tx, ty, 280 + i) * (size - 5));
-      fill(ctx, 'rgba(59, 42, 82, 0.62)', x + veinX, y + veinY, 2, 2);
+      fill(
+        ctx,
+        deepCorruption ? 'rgba(59, 42, 84, 0.72)' : 'rgba(59, 42, 82, 0.62)',
+        x + veinX,
+        y + veinY,
+        2,
+        2,
+      );
       fill(ctx, 'rgba(15, 9, 24, 0.55)', x + veinX, y + veinY + 2, 1, 3);
     }
-    for (let i = 0; i < 4; i += 1) {
+    const speckCount = deepCorruption ? 6 : 4;
+    for (let i = 0; i < speckCount; i += 1) {
       const speckX = Math.floor(cavernHash(tx, ty, 290 + i) * size);
       const speckY = Math.floor(cavernHash(tx, ty, 300 + i) * size);
       fill(
@@ -440,6 +544,18 @@ function paintStratifiedCavernBackdrop(
         1,
         1,
       );
+    }
+    if (deepCorruption) {
+      // Subtle glowing neon-green cursed-flame fissures.
+      for (let i = 0; i < 3; i += 1) {
+        const fx = 2 + Math.floor(cavernHash(tx, ty, 305 + i) * (size - 4));
+        const fy = 1 + Math.floor(cavernHash(tx, ty, 310 + i) * (size - 6));
+        fill(ctx, 'rgba(132, 204, 22, 0.46)', x + fx, y + fy, 1, 3);
+        fill(ctx, 'rgba(190, 242, 100, 0.30)', x + fx + 1, y + fy + 1, 1, 2);
+        fill(ctx, 'rgba(77, 124, 15, 0.38)', x + fx - 1, y + fy + 3, 1, 1);
+      }
+      fill(ctx, 'rgba(132, 204, 22, 0.18)', x + 4, y + 4, 2, 1);
+      fill(ctx, 'rgba(190, 242, 100, 0.22)', x + 11, y + 9, 1, 1);
     }
     fill(ctx, 'rgba(192, 132, 252, 0.08)', x + 3, y + 2, 2, 1);
     return;
