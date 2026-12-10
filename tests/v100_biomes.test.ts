@@ -3,6 +3,7 @@ import {
   INVENTORY_SIZE,
   TILE_SIZE,
   UNDERWORLD_START_Y,
+  WORLD_WIDTH,
 } from '../src/constants';
 import {
   TileType,
@@ -53,6 +54,30 @@ function countTilesInRange(
     }
   }
   return count;
+}
+
+function isInsideMushroomMudFootprint(
+  target: WorldData,
+  x: number,
+  y: number,
+): boolean {
+  for (const zone of target.mushroomZones ?? []) {
+    // UndergroundGen lays the mud floor at `cy + halfW`-ish depth with a
+    // slightly curved span, so allow the full half-width plus thickness.
+    const floorBottom =
+      Math.floor((zone.minTy + zone.maxTy) / 2) +
+      Math.ceil((zone.maxTx - zone.minTx) / 2) +
+      4;
+    if (
+      x >= zone.minTx &&
+      x <= zone.maxTx &&
+      y >= zone.minTy &&
+      y <= floorBottom
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function makePlayer(): PlayerState {
@@ -158,16 +183,16 @@ function findChestWith(target: WorldData, itemId: ItemId) {
 describe('v1.0.0 biome metadata & determinism', () => {
   it('exports the exact biome bands and attaches them to WorldData', () => {
     expect({ SNOW_START_X, SNOW_END_X }).toEqual({
-      SNOW_START_X: 285,
-      SNOW_END_X: 487,
+      SNOW_START_X: Math.floor(WORLD_WIDTH * 0.17),
+      SNOW_END_X: Math.floor(WORLD_WIDTH * 0.29),
     });
     expect({ DESERT_START_X, DESERT_END_X }).toEqual({
-      DESERT_START_X: 705,
-      DESERT_END_X: 890,
+      DESERT_START_X: Math.floor(WORLD_WIDTH * 0.42),
+      DESERT_END_X: Math.floor(WORLD_WIDTH * 0.53),
     });
     expect({ JUNGLE_START_X, JUNGLE_END_X }).toEqual({
-      JUNGLE_START_X: 907,
-      JUNGLE_END_X: 1092,
+      JUNGLE_START_X: Math.floor(WORLD_WIDTH * 0.54),
+      JUNGLE_END_X: Math.floor(WORLD_WIDTH * 0.65),
     });
 
     expect(world.snowStartX).toBe(SNOW_START_X);
@@ -322,17 +347,27 @@ describe('v1.0.0 forest & corruption preservation', () => {
     for (const x of [SPAWN_CENTER - 8, SPAWN_CENTER, SPAWN_CENTER + 8]) {
       expect(getTile(world, x, world.surfaceHeights[x])).toBe(TileType.Grass);
     }
+    let violations = 0;
     for (let x = SNOW_END_X + 1; x <= DESERT_START_X - 1; x += 1) {
       for (let y = 0; y < UNDERWORLD_START_Y; y += 1) {
         const tile = getTile(world, x, y);
-        expect(tile).not.toBe(TileType.SnowBlock);
-        expect(tile).not.toBe(TileType.IceBlock);
-        expect(tile).not.toBe(TileType.SandBlock);
-        expect(tile).not.toBe(TileType.SandstoneBlock);
-        expect(tile).not.toBe(TileType.JungleGrass);
-        expect(tile).not.toBe(TileType.MudBlock);
+        if (
+          tile === TileType.SnowBlock ||
+          tile === TileType.IceBlock ||
+          tile === TileType.SandBlock ||
+          tile === TileType.SandstoneBlock ||
+          tile === TileType.JungleGrass
+        ) {
+          violations += 1;
+        } else if (
+          tile === TileType.MudBlock &&
+          !isInsideMushroomMudFootprint(world, x, y)
+        ) {
+          violations += 1;
+        }
       }
     }
+    expect(violations).toBe(0);
   });
 
   it('keeps corruption grass, ebonstone and demonite intact', () => {
@@ -382,7 +417,7 @@ describe('v1.0.0 biome treasure chests', () => {
   it('places the snow ice vault with ice_blade, frost_core and potions', () => {
     const chest = findChestWith(world, 'ice_blade');
     expect(chest).toBeDefined();
-    expect(chest?.tx).toBe(386);
+    expect(chest?.tx).toBe(Math.floor((SNOW_START_X + SNOW_END_X) / 2));
     expect(getTile(world, chest?.tx ?? 0, chest?.ty ?? 0)).toBe(
       TileType.ChestTile,
     );
@@ -396,7 +431,7 @@ describe('v1.0.0 biome treasure chests', () => {
   it('places the desert pyramid vault with mandible_blade and sandstone', () => {
     const chest = findChestWith(world, 'mandible_blade');
     expect(chest).toBeDefined();
-    expect(chest?.tx).toBe(797);
+    expect(chest?.tx).toBe(Math.floor((DESERT_START_X + DESERT_END_X) / 2));
     expect(getTile(world, chest?.tx ?? 0, chest?.ty ?? 0)).toBe(
       TileType.ChestTile,
     );
@@ -410,7 +445,7 @@ describe('v1.0.0 biome treasure chests', () => {
   it('places the jungle shrine vault with blade_of_grass and abeemination', () => {
     const chest = findChestWith(world, 'blade_of_grass');
     expect(chest).toBeDefined();
-    expect(chest?.tx).toBe(999);
+    expect(chest?.tx).toBe(Math.floor((JUNGLE_START_X + JUNGLE_END_X) / 2));
     expect(getTile(world, chest?.tx ?? 0, chest?.ty ?? 0)).toBe(
       TileType.ChestTile,
     );
@@ -442,9 +477,9 @@ describe('v1.0.0 getBiomeAtTile', () => {
     expect(
       getBiomeAtTile(world, (world.corruptionStartX ?? 1108) + 10, 60),
     ).toBe('corruption');
-    expect(getBiomeAtTile(world, 320, 60)).toBe('snow');
-    expect(getBiomeAtTile(world, 750, 60)).toBe('desert');
-    expect(getBiomeAtTile(world, 950, 60)).toBe('jungle');
+    expect(getBiomeAtTile(world, SNOW_START_X + 20, 60)).toBe('snow');
+    expect(getBiomeAtTile(world, DESERT_START_X + 20, 60)).toBe('desert');
+    expect(getBiomeAtTile(world, JUNGLE_START_X + 20, 60)).toBe('jungle');
     expect(getBiomeAtTile(world, SPAWN_CENTER, 60)).toBe('forest');
   });
 
@@ -505,9 +540,9 @@ describe('v1.0.0 parallax biome weights', () => {
     placeCamera(state, SNOW_END_X + 12, SURFACE_Y);
     expect(computeParallaxWeights(state).snowWeight).toBe(0);
 
-    placeCamera(state, 750, SURFACE_Y);
+    placeCamera(state, DESERT_START_X + 20, SURFACE_Y);
     expect(computeParallaxWeights(state).desertWeight).toBe(1);
-    placeCamera(state, 950, SURFACE_Y);
+    placeCamera(state, JUNGLE_START_X + 20, SURFACE_Y);
     expect(computeParallaxWeights(state).jungleWeight).toBe(1);
   });
 
@@ -521,7 +556,11 @@ describe('v1.0.0 parallax biome weights', () => {
     legacy.jungleEndX = undefined;
     const state = makeState(legacy);
 
-    for (const tx of [SNOW_START_X, 750, 950]) {
+    for (const tx of [
+      SNOW_START_X,
+      DESERT_START_X + 20,
+      JUNGLE_START_X + 20,
+    ]) {
       placeCamera(state, tx, SURFACE_Y);
       const weights = computeParallaxWeights(state);
       expect(weights.snowWeight).toBe(0);

@@ -162,7 +162,7 @@ describe('v0.2.0-M2 underworld world generation', () => {
 
   it('marks the underworld start and fills a huge ash hellscape', () => {
     expect(world.underworldStartY).toBe(UNDERWORLD_START_Y);
-    expect(world.underworldStartY).toBe(212);
+    expect(world.underworldStartY).toBe(1000);
     expect(countTile(world, TileType.Ash)).toBeGreaterThan(1000);
     expect(countTile(world, TileType.Hellstone)).toBeGreaterThan(70);
     expect(countTile(world, TileType.Hellstone)).toBeGreaterThan(90);

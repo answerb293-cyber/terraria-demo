@@ -84,7 +84,7 @@ function nonNegativeInt(value: number | undefined, fallback: number): number {
 }
 
 /**
- * 2D chunk streaming engine for the giant `1680 x 260` world.
+ * 2D chunk streaming engine for the giant `4200 x 1200` world.
  *
  * Only chunks near the camera are kept in memory. Visible / nearby dirty
  * chunks are baked progressively (closest first) through a caller-supplied

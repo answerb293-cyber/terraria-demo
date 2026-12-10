@@ -16,6 +16,8 @@ import {
   RECIPES,
   TILE_DEFS,
   TILE_SIZE,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
 } from '../constants';
 import { moveWithCollision, tileIntersectsRect } from '../physics/Collision';
 import { isEntityInActiveSimulation } from '../world/ChunkManager';
@@ -378,14 +380,33 @@ export class GameEngine {
     this.viewHeight = Math.max(1, canvas.clientHeight || fallbackHeight || 540);
     this.state = this.createInitialState(this.viewWidth, this.viewHeight);
     if (loadFromStorage(this.state)) {
-      this.recenterCamera();
-      this.autoSaveTimer = 0;
-      this.lightDirty = true;
-      this.lastLightAmbient = Number.NaN;
-      this.lastLightCameraX = Number.NaN;
-      this.lastLightCameraY = Number.NaN;
-      this.refreshLighting(true);
-      this.setStatus('已加载上次存档', 4);
+      if (
+        this.state.world.width < WORLD_WIDTH ||
+        this.state.world.height < WORLD_HEIGHT
+      ) {
+        // Legacy browser saves still carry the old 1680 x 260 world. Rebuild a
+        // fresh 4200 x 1200 world so returning players immediately get the
+        // expanded layout instead of being stranded in the shrunken one.
+        clearStorage();
+        this.state = this.createInitialState(this.viewWidth, this.viewHeight);
+        this.recenterCamera();
+        this.autoSaveTimer = 0;
+        this.lightDirty = true;
+        this.lastLightAmbient = Number.NaN;
+        this.lastLightCameraX = Number.NaN;
+        this.lastLightCameraY = Number.NaN;
+        this.refreshLighting(true);
+        this.setStatus('世界已扩展至原版小世界 4200×1200！', 4);
+      } else {
+        this.recenterCamera();
+        this.autoSaveTimer = 0;
+        this.lightDirty = true;
+        this.lastLightAmbient = Number.NaN;
+        this.lastLightCameraX = Number.NaN;
+        this.lastLightCameraY = Number.NaN;
+        this.refreshLighting(true);
+        this.setStatus('已加载上次存档', 4);
+      }
     } else {
       this.refreshLighting(true);
     }
@@ -589,7 +610,7 @@ export class GameEngine {
       1.3,
     );
     this.setStatus(
-      '已发放 v1.4.0 天界四柱与 3 倍超大世界终局礼包：按 5 召唤天界四柱，按 1-4 体验四职业天界神器，按 U 驾飞碟畅游 477 分块世界！',
+      '已发放终局测试礼包：按 5 召唤天界四柱，按 1-4 体验四职业天界神器，按 U 驾飞碟畅游 4200×1200（5016 分块）原版小世界！',
       5.2,
     );
   }
@@ -661,7 +682,7 @@ export class GameEngine {
     const world = generateWorld(Math.floor(Math.random() * 0xffffffff));
     ensureWalls(world);
     const spawnTx = Math.floor(world.width * 0.35);
-    const surface = world.surfaceHeights[spawnTx] ?? 60;
+    const surface = world.surfaceHeights[spawnTx] ?? 232;
     const spawnX = spawnTx * TILE_SIZE + (TILE_SIZE - PLAYER_WIDTH) / 2;
     const spawnY = surface * TILE_SIZE - PLAYER_HEIGHT;
     const inventory: GameState['player']['inventory'] = Array.from(

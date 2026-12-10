@@ -2,6 +2,7 @@ import {
   HOTBAR_SIZE,
   ITEMS,
   PLAYER_REACH_TILES,
+  SPACE_LAYER_MAX_Y,
   TILE_DEFS,
   TILE_SIZE,
   UNDERWORLD_START_Y,
@@ -441,8 +442,8 @@ export class GameRenderer {
     }
     this.lightCtx = lightCtx;
     this.minimapCanvas = document.createElement('canvas');
-    this.minimapCanvas.width = 140;
-    this.minimapCanvas.height = 50;
+    this.minimapCanvas.width = 160;
+    this.minimapCanvas.height = 54;
     const minimapCtx = this.minimapCanvas.getContext('2d');
     if (!minimapCtx) {
       throw new Error('Minimap Canvas 2D context is unavailable');
@@ -845,6 +846,15 @@ export class GameRenderer {
     const corruption = weights.corruptionWeight;
     const dungeon = weights.dungeonWeight;
 
+    // Camera altitude drives the space-layer atmosphere: near the surface the
+    // blend is exactly zero, while high-altitude play fades toward the cosmos.
+    const camCenterTy = (state.camera.y + height * 0.5) / TILE_SIZE;
+    const spaceBlend =
+      state.world.height >= 400
+        ? clamp((SPACE_LAYER_MAX_Y + 35 - camCenterTy) / 55, 0, 1)
+        : 0;
+    const starIntensity = Math.max(night, spaceBlend * 0.95);
+
     const weatherTx = Math.floor(
       (state.player.x + state.player.width / 2) / TILE_SIZE,
     );
@@ -931,14 +941,33 @@ export class GameRenderer {
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, width, height);
 
+    // Space-layer atmosphere: the upper dome smoothly dissolves into the deep
+    // indigo cosmos as the camera rises, while the surface (spaceBlend === 0)
+    // keeps the original daytime sky completely untouched.
+    if (spaceBlend > 0.01) {
+      const spaceAlpha = clamp01(spaceBlend * 0.86);
+      const spaceGradient = ctx.createLinearGradient(0, 0, 0, height);
+      spaceGradient.addColorStop(
+        0,
+        `rgba(5, 8, 26, ${spaceAlpha.toFixed(3)})`,
+      );
+      spaceGradient.addColorStop(
+        0.58,
+        `rgba(5, 8, 26, ${(spaceAlpha * 0.52).toFixed(3)})`,
+      );
+      spaceGradient.addColorStop(1, 'rgba(5, 8, 26, 0)');
+      ctx.fillStyle = spaceGradient;
+      ctx.fillRect(0, 0, width, height);
+    }
+
     // Night milky way ribbon, tinted twinkling stars, and deterministic shooting stars
-    if (night > 0.05) {
+    if (starIntensity > 0.05) {
       ctx.save();
       // Subtle diagonal Milky Way nebula band
       ctx.translate(width * 0.5, height * 0.28);
       ctx.rotate(-0.24);
       const milky = ctx.createLinearGradient(0, -height * 0.16, 0, height * 0.16);
-      const mwAlpha = night * (1 - corruption * 0.45) * 0.14;
+      const mwAlpha = starIntensity * (1 - corruption * 0.45) * 0.14;
       milky.addColorStop(0, 'rgba(147, 197, 253, 0)');
       milky.addColorStop(0.5, `rgba(186, 230, 253, ${mwAlpha.toFixed(3)})`);
       milky.addColorStop(1, 'rgba(147, 197, 253, 0)');
@@ -952,11 +981,11 @@ export class GameRenderer {
         const twinkle = 0.48 + 0.52 * Math.sin(now * 0.0018 + star.phase * 1.3);
         const sx = Math.floor(star.x * width);
         const sy = Math.floor(star.y * height);
-        ctx.globalAlpha = clamp01(night * twinkle * 0.95);
+        ctx.globalAlpha = clamp01(starIntensity * twinkle * 0.95);
         ctx.fillStyle = starPalette[i % starPalette.length];
         ctx.fillRect(sx, sy, star.size, star.size);
         if (star.size >= 2 && twinkle > 0.85) {
-          ctx.globalAlpha = clamp01(night * (twinkle - 0.8) * 2.2);
+          ctx.globalAlpha = clamp01(starIntensity * (twinkle - 0.8) * 2.2);
           ctx.fillRect(sx - 1, sy, star.size + 2, 1);
           ctx.fillRect(sx, sy - 1, 1, star.size + 2);
         }
@@ -971,7 +1000,7 @@ export class GameRenderer {
         const startY = height * (0.06 + hash01(cycleIndex * 5.3) * 0.22);
         const mx = startX + t * 170;
         const my = startY + t * 72;
-        const fade = Math.sin(t * Math.PI) * night;
+        const fade = Math.sin(t * Math.PI) * starIntensity;
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         const trail = ctx.createLinearGradient(mx - 48, my - 20, mx, my);
@@ -6771,11 +6800,11 @@ export class GameRenderer {
     if (viewWidth < 520) {
       return;
     }
-    const mapW = 140;
-    const mapH = 50;
-    const frameW = 148;
-    const frameH = 68;
-    const frameX = Math.round(viewWidth - 160);
+    const mapW = 160;
+    const mapH = 54;
+    const frameW = 168;
+    const frameH = 72;
+    const frameX = Math.round(viewWidth - 180);
     const frameY = 52;
     if (frameX < 8) {
       return;

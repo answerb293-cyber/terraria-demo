@@ -94,23 +94,23 @@ function activeChunkCount(
   return (maxCx - minCx + 1) * (maxCy - minCy + 1);
 }
 
-describe('v1.4.0 chunk streaming: 3x world layout', () => {
-  it('generates the exact 1680 x 260 world and 53 x 9 chunk grid', () => {
-    expect(world.width).toBe(1680);
-    expect(world.height).toBe(260);
-    expect(world.tiles).toHaveLength(1680 * 260);
-    expect(world.tiles).toHaveLength(436_800);
-    expect(UNDERWORLD_START_Y).toBe(212);
-    expect(world.underworldStartY).toBe(212);
+describe('v2.8.0 chunk streaming: Terraria small world layout', () => {
+  it('generates the exact 4200 x 1200 world and 132 x 38 chunk grid', () => {
+    expect(world.width).toBe(4200);
+    expect(world.height).toBe(1200);
+    expect(world.tiles).toHaveLength(4200 * 1200);
+    expect(world.tiles).toHaveLength(5_040_000);
+    expect(UNDERWORLD_START_Y).toBe(1000);
+    expect(world.underworldStartY).toBe(1000);
 
     const manager = new ChunkManager();
     manager.resetForWorld(world);
     const stats = manager.getStats();
 
     expect(stats.chunkSize).toBe(32);
-    expect(stats.chunksX).toBe(53);
-    expect(stats.chunksY).toBe(9);
-    expect(stats.totalChunks).toBe(477);
+    expect(stats.chunksX).toBe(132);
+    expect(stats.chunksY).toBe(38);
+    expect(stats.totalChunks).toBe(5016);
     expect(stats.loadedChunks).toBe(0);
     expect(stats.visibleChunks).toBe(0);
     expect(stats.evictedTotal).toBe(0);
@@ -118,11 +118,11 @@ describe('v1.4.0 chunk streaming: 3x world layout', () => {
 
   it('maps tiles to chunk coordinates and builds stable keys', () => {
     expect(chunkKey(0, 0)).toBe('0,0');
-    expect(chunkKey(52, 8)).toBe('52,8');
+    expect(chunkKey(131, 37)).toBe('131,37');
     expect(worldTileToChunk(0, 0)).toEqual({ cx: 0, cy: 0 });
     expect(worldTileToChunk(31, 31)).toEqual({ cx: 0, cy: 0 });
     expect(worldTileToChunk(32, 32)).toEqual({ cx: 1, cy: 1 });
-    expect(worldTileToChunk(1679, 259)).toEqual({ cx: 52, cy: 8 });
+    expect(worldTileToChunk(4199, 1199)).toEqual({ cx: 131, cy: 37 });
     expect(worldTileToChunk(64, 96, 16)).toEqual({ cx: 4, cy: 6 });
   });
 
@@ -143,7 +143,7 @@ describe('v1.4.0 chunk streaming: partial loading window', () => {
     });
     const stats = manager.getStats();
 
-    expect(stats.totalChunks).toBe(477);
+    expect(stats.totalChunks).toBe(5016);
     expect(stats.loadedChunks).toBe(activeChunkCount(camera));
     expect(stats.loadedChunks).toBe(12);
     expect(stats.loadedChunks).toBeLessThanOrEqual(24);
@@ -392,12 +392,12 @@ describe('v1.4.0 chunk streaming: simulation activity bounds', () => {
       isEntityInActiveSimulation(camera.x, camera.y - margin - 1, camera, margin),
     ).toBe(false);
 
-    // An entity on the far side of the 1680-tile world is out of simulation.
+    // An entity on the far side of the 4200-tile world is out of simulation.
     expect(
       isEntityInActiveSimulation(10 * TILE_SIZE, 10 * TILE_SIZE, camera, margin),
     ).toBe(false);
     expect(
-      isEntityInActiveSimulation(1670 * TILE_SIZE, 250 * TILE_SIZE, camera, margin),
+      isEntityInActiveSimulation(4160 * TILE_SIZE, 1190 * TILE_SIZE, camera, margin),
     ).toBe(false);
   });
 });
@@ -431,7 +431,7 @@ describe('v1.4.0 chunk streaming: bake surfaces and stats', () => {
 });
 
 describe('v1.4.0 chunk streaming: RLE persistence on the giant world', () => {
-  it('round-trips the 1680 x 260 world losslessly and compresses strongly', () => {
+  it('round-trips the 4200 x 1200 world losslessly and compresses strongly', () => {
     const encoded = encodeTilesRLE(world.tiles);
     const decoded = decodeTilesRLE(encoded, world.tiles.length);
 

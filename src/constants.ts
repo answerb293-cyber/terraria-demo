@@ -2,9 +2,13 @@ import { ItemDef, ItemId, RecipeDef, ShopOffer, TileDef, TileType, WallType } fr
 
 export const TILE_SIZE = 16;
 export const CHUNK_SIZE = 32;
-export const WORLD_WIDTH = 1680;
-export const WORLD_HEIGHT = 260;
-export const UNDERWORLD_START_Y = 212;
+export const WORLD_WIDTH = 4200;
+export const WORLD_HEIGHT = 1200;
+export const SPACE_LAYER_MAX_Y = 155;
+export const SURFACE_MIN_Y = 210;
+export const SURFACE_MAX_Y = 258;
+export const CAVERN_START_Y = 440;
+export const UNDERWORLD_START_Y = 1000;
 
 export const GRAVITY = 980;
 export const MAX_FALL_SPEED = 560;

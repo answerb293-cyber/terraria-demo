@@ -1,4 +1,8 @@
 import {
+  CAVERN_START_Y,
+  SPACE_LAYER_MAX_Y,
+  SURFACE_MAX_Y,
+  SURFACE_MIN_Y,
   TILE_DEFS,
   UNDERWORLD_START_Y,
   WORLD_HEIGHT,
@@ -30,19 +34,19 @@ const SPAWN_BLEND_RADIUS = 18;
 const DUNGEON_TEMPLE_HALF_WIDTH = 14;
 const DUNGEON_ROOM_WIDTH = 9;
 const DUNGEON_ROOM_HEIGHT = 5;
-const MIN_SURFACE = 48;
-const MAX_SURFACE = 66;
+const MIN_SURFACE = SURFACE_MIN_Y;
+const MAX_SURFACE = SURFACE_MAX_Y;
 const CORRUPTION_START_X = Math.floor(WORLD_WIDTH * 0.66);
 /** Ordinary underground features never generate at or below this row. */
-const UNDERWORLD_CUTOFF = UNDERWORLD_START_Y - 2;
-const UNDERWORLD_CEILING_END = UNDERWORLD_START_Y + 6;
-const UNDERWORLD_CAVERN_TOP = UNDERWORLD_START_Y + 7;
-const UNDERWORLD_CAVERN_BOTTOM = WORLD_HEIGHT - 15;
-const UNDERWORLD_FLOOR_TOP = WORLD_HEIGHT - 14;
-const UNDERWORLD_HELLSTONE_BOTTOM = WORLD_HEIGHT - 3;
-const RUIN_COUNT = 12;
-const RUIN_SPACING = 110;
-const HELLSTONE_TARGET = 300;
+const UNDERWORLD_CUTOFF = UNDERWORLD_START_Y - 4;
+const UNDERWORLD_CEILING_END = UNDERWORLD_START_Y + 24;
+const UNDERWORLD_CAVERN_TOP = UNDERWORLD_START_Y + 25;
+const UNDERWORLD_CAVERN_BOTTOM = WORLD_HEIGHT - 40;
+const UNDERWORLD_FLOOR_TOP = WORLD_HEIGHT - 39;
+const UNDERWORLD_HELLSTONE_BOTTOM = WORLD_HEIGHT - 4;
+const RUIN_COUNT = 24;
+const RUIN_SPACING = 155;
+const HELLSTONE_TARGET = 1200;
 
 /** Deterministic 32-bit PRNG. */
 function mulberry32(seed: number): () => number {
@@ -76,39 +80,6 @@ function createNoise1D(rng: () => number, cellSize: number): (x: number) => numb
     const a = values[i];
     const b = values[i + 1];
     return a + (b - a) * f;
-  };
-}
-
-/** Smooth 2D value noise used for cave carving. */
-function createNoise2D(
-  rng: () => number,
-  width: number,
-  height: number,
-  cellSize: number,
-): (x: number, y: number) => number {
-  const cols = Math.ceil(width / cellSize) + 2;
-  const rows = Math.ceil(height / cellSize) + 2;
-  const values = new Float32Array(cols * rows);
-  for (let i = 0; i < values.length; i++) {
-    values[i] = rng();
-  }
-
-  return (x: number, y: number): number => {
-    const gx = x / cellSize;
-    const gy = y / cellSize;
-    const ix = Math.floor(gx);
-    const iy = Math.floor(gy);
-    const fx = smoothstep(gx - ix);
-    const fy = smoothstep(gy - iy);
-
-    const i00 = iy * cols + ix;
-    const i10 = i00 + 1;
-    const i01 = i00 + cols;
-    const i11 = i01 + 1;
-
-    const top = values[i00] + (values[i10] - values[i00]) * fx;
-    const bottom = values[i01] + (values[i11] - values[i01]) * fx;
-    return top + (bottom - top) * fy;
   };
 }
 
@@ -158,8 +129,8 @@ interface SkyIslandSpec {
 }
 
 /**
- * Builds the two iconic floating sky islands in the high sky layer. The helper
- * only ever writes rows 12..28, so it can run after every surface, dungeon and
+ * Builds the four iconic floating sky islands in the high sky layer. The helper
+ * only ever writes rows 96..118, so it can run after every surface, dungeon and
  * fishing-pool pass without touching ground terrain, trees or chests.
  */
 export function generateSkyIslands(
@@ -169,15 +140,27 @@ export function generateSkyIslands(
 ): SkyIslandData[] {
   const specs: SkyIslandSpec[] = [
     {
-      cx: Math.round(width * 0.27),
-      cy: 20,
-      width: 24,
+      cx: Math.round(width * 0.19),
+      cy: 108,
+      width: 28,
       loot: ['starfury', 'lucky_horseshoe', 'cloud_block'],
     },
     {
-      cx: Math.round(width * 0.47),
-      cy: 19,
-      width: 24,
+      cx: Math.round(width * 0.38),
+      cy: 102,
+      width: 28,
+      loot: ['lucky_horseshoe', 'starfury', 'sunplate_block'],
+    },
+    {
+      cx: Math.round(width * 0.58),
+      cy: 112,
+      width: 28,
+      loot: ['starfury', 'lucky_horseshoe', 'cloud_block'],
+    },
+    {
+      cx: Math.round(width * 0.78),
+      cy: 104,
+      width: 28,
       loot: ['lucky_horseshoe', 'starfury', 'sunplate_block'],
     },
   ];
@@ -190,7 +173,9 @@ export function generateSkyIslands(
 
   return specs.map((spec) => {
     const halfW = Math.floor(spec.width / 2);
-    const { cx, cy } = spec;
+    const { cx } = spec;
+    // Keep every island safely inside the Space/Sky layer.
+    const cy = Math.min(spec.cy, SPACE_LAYER_MAX_Y - 20);
 
     // Fluffy rounded cloud underside: five rows that taper towards a soft point.
     for (let dy = 1; dy <= 5; dy += 1) {
@@ -276,7 +261,10 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
 
   // Flatten the spawn plateau so the player always has a safe patch of ground.
   const rawSpawnHeight = heights[SPAWN_CENTER];
-  const spawnHeight = Math.max(52, Math.min(60, rawSpawnHeight));
+  const spawnHeight = Math.max(
+    MIN_SURFACE + 6,
+    Math.min(MAX_SURFACE - 12, rawSpawnHeight),
+  );
   for (let x = 0; x < WORLD_WIDTH; x++) {
     const distance = Math.abs(x - SPAWN_CENTER);
     if (distance <= SPAWN_FLAT_CORE) {
@@ -297,7 +285,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     const surface = heights[x];
     // Always draw the depth randomness so the biome branches stay RNG-neutral
     // and every pre-existing cave, ore and chest layout remains identical.
-    const dirtDepth = 6 + Math.floor(rng() * 5); // 6..10
+    const dirtDepth = 14 + Math.floor(rng() * 10); // 14..23
     const dirtEnd = Math.min(WORLD_HEIGHT - 1, surface + dirtDepth);
     const snow = x >= SNOW_START_X && x <= SNOW_END_X;
     const desert = x >= DESERT_START_X && x <= DESERT_END_X;
@@ -343,23 +331,95 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
   }
 
-  // Caves: two layers of 2D value noise. Keep a solid roof below the surface so
-  // the spawn plateau is never opened up from underneath.
-  const caveLarge = createNoise2D(rng, WORLD_WIDTH, WORLD_HEIGHT, 18);
-  const caveSmall = createNoise2D(rng, WORLD_WIDTH, WORLD_HEIGHT, 8);
-  for (let x = 0; x < WORLD_WIDTH; x++) {
-    const caveStart = heights[x] + 6;
-    for (let y = caveStart; y < UNDERWORLD_CUTOFF; y++) {
-      const n = caveLarge(x, y) * 0.64 + caveSmall(x, y) * 0.36;
-      if (n > 0.615) {
-        tiles[y * WORLD_WIDTH + x] = TileType.Air;
+  // Caves: two layers of raw 2D value noise. The grids are built once as flat
+  // Float32Arrays and sampled inline in a single row-major pass, which avoids
+  // millions of per-pixel closure calls while carving the 4200x1200 world.
+  // Keep a solid roof below the surface so the spawn plateau is never opened
+  // up from underneath.
+  const buildNoise2DGrid = (
+    cellSize: number,
+  ): { values: Float32Array; cols: number } => {
+    const cols = Math.ceil(WORLD_WIDTH / cellSize) + 2;
+    const rows = Math.ceil(WORLD_HEIGHT / cellSize) + 2;
+    const values = new Float32Array(cols * rows);
+    for (let i = 0; i < values.length; i += 1) {
+      values[i] = rng();
+    }
+    return { values, cols };
+  };
+
+  const largeCellSize = 26;
+  const mediumCellSize = 11;
+  const largeGrid = buildNoise2DGrid(largeCellSize);
+  const mediumGrid = buildNoise2DGrid(mediumCellSize);
+  const largeValues = largeGrid.values;
+  const largeCols = largeGrid.cols;
+  const mediumValues = mediumGrid.values;
+  const mediumCols = mediumGrid.cols;
+  const minCaveY = MIN_SURFACE + 8;
+
+  for (let y = minCaveY; y < UNDERWORLD_CUTOFF; y += 1) {
+    const largeGy = y / largeCellSize;
+    const largeIy = Math.floor(largeGy);
+    const largeFy = smoothstep(largeGy - largeIy);
+    const largeRow0 = largeIy * largeCols;
+    const largeRow1 = largeRow0 + largeCols;
+
+    const mediumGy = y / mediumCellSize;
+    const mediumIy = Math.floor(mediumGy);
+    const mediumFy = smoothstep(mediumGy - mediumIy);
+    const mediumRow0 = mediumIy * mediumCols;
+    const mediumRow1 = mediumRow0 + mediumCols;
+
+    // Underground stays tight and classic, while the deep Cavern layer slowly
+    // opens up into expansive, interconnected Terraria-style caverns.
+    const depthProgress = smoothstep(
+      (y - CAVERN_START_Y) / (UNDERWORLD_CUTOFF - CAVERN_START_Y),
+    );
+    const threshold =
+      y < CAVERN_START_Y ? 0.625 : 0.625 - depthProgress * 0.04;
+    const rowOffset = y * WORLD_WIDTH;
+
+    for (let x = 0; x < WORLD_WIDTH; x += 1) {
+      if (y < heights[x] + 8) {
+        continue;
+      }
+
+      const largeGx = x / largeCellSize;
+      const largeIx = Math.floor(largeGx);
+      const largeFx = smoothstep(largeGx - largeIx);
+      const largeAt0 = largeRow0 + largeIx;
+      const largeAt1 = largeRow1 + largeIx;
+      const largeTop =
+        largeValues[largeAt0] +
+        (largeValues[largeAt0 + 1] - largeValues[largeAt0]) * largeFx;
+      const largeBottom =
+        largeValues[largeAt1] +
+        (largeValues[largeAt1 + 1] - largeValues[largeAt1]) * largeFx;
+      const largeValue = largeTop + (largeBottom - largeTop) * largeFy;
+
+      const mediumGx = x / mediumCellSize;
+      const mediumIx = Math.floor(mediumGx);
+      const mediumFx = smoothstep(mediumGx - mediumIx);
+      const mediumAt0 = mediumRow0 + mediumIx;
+      const mediumAt1 = mediumRow1 + mediumIx;
+      const mediumTop =
+        mediumValues[mediumAt0] +
+        (mediumValues[mediumAt0 + 1] - mediumValues[mediumAt0]) * mediumFx;
+      const mediumBottom =
+        mediumValues[mediumAt1] +
+        (mediumValues[mediumAt1 + 1] - mediumValues[mediumAt1]) * mediumFx;
+      const mediumValue = mediumTop + (mediumBottom - mediumTop) * mediumFy;
+
+      if (largeValue * 0.64 + mediumValue * 0.36 > threshold) {
+        tiles[rowOffset + x] = TileType.Air;
       }
     }
   }
 
-  // Corruption fissures: 5..6 vertical cracks with a horizontal passage at the
-  // bottom, all carved inside the corrupt region.
-  const fissureCount = 5 + (rng() < 0.5 ? 1 : 0);
+  // Corruption fissures: 10..12 vertical cracks with a horizontal passage at
+  // the bottom, all carved inside the corrupt region.
+  const fissureCount = 10 + Math.floor(rng() * 3);
   for (let i = 0; i < fissureCount; i++) {
     const maxBaseX = WORLD_WIDTH - 14;
     const baseX =
@@ -367,7 +427,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       8 +
       Math.floor(rng() * Math.max(1, maxBaseX - CORRUPTION_START_X - 8));
     const crackWidth = 2 + Math.floor(rng() * 2);
-    const depth = 24 + Math.floor(rng() * 19);
+    const depth = 44 + Math.floor(rng() * 34);
     const surface = heights[Math.min(WORLD_WIDTH - 1, Math.max(0, baseX))];
     const bottom = Math.min(WORLD_HEIGHT - 3, surface + depth);
 
@@ -403,7 +463,10 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
   };
 
-  const dungeonSurfaceY = Math.max(52, Math.min(62, heights[DUNGEON_X]));
+  const dungeonSurfaceY = Math.max(
+    MIN_SURFACE + 6,
+    Math.min(MAX_SURFACE - 10, heights[DUNGEON_X]),
+  );
   const dungeonLeft = DUNGEON_X - DUNGEON_TEMPLE_HALF_WIDTH;
   const dungeonRight = DUNGEON_X + DUNGEON_TEMPLE_HALF_WIDTH;
   // A tall stepped roof leaves a bright, open surface hall underneath.
@@ -621,7 +684,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   const biomeVaults: BiomeVaultSpec[] = [
     {
       tx: snowVaultTx,
-      ty: heights[snowVaultTx] + 22,
+      ty: heights[snowVaultTx] + 36,
       floorTile: TileType.IceBlock,
       items: [
         { itemId: 'ice_blade', count: 1 },
@@ -631,7 +694,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     },
     {
       tx: desertVaultTx,
-      ty: heights[desertVaultTx] + 20,
+      ty: heights[desertVaultTx] + 34,
       floorTile: TileType.SandstoneBlock,
       items: [
         { itemId: 'mandible_blade', count: 1 },
@@ -641,7 +704,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     },
     {
       tx: jungleVaultTx,
-      ty: heights[jungleVaultTx] + 22,
+      ty: heights[jungleVaultTx] + 36,
       floorTile: TileType.MudBlock,
       items: [
         { itemId: 'blade_of_grass', count: 1 },
@@ -705,7 +768,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       12,
       Math.min(
         UNDERWORLD_CUTOFF - 4,
-        centerSurface + 26 + Math.floor(rng() * 55),
+        centerSurface + 42 + Math.floor(rng() * 190),
       ),
     );
     let relocationAttempts = 0;
@@ -875,9 +938,9 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
 
   // Copper: shallow-to-mid underground.
   let copperCount = 0;
-  for (let i = 0; i < 140; i++) {
+  for (let i = 0; i < 420; i++) {
     const x = randomSurfaceColumn();
-    const depth = 6 + Math.floor(rng() * 40);
+    const depth = 8 + Math.floor(rng() * 153);
     const y = heights[x] + depth;
     if (y >= WORLD_HEIGHT - 2) {
       continue;
@@ -887,15 +950,15 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       x,
       y,
       3 + Math.floor(rng() * 7),
-      4,
-      55,
+      6,
+      180,
     );
   }
   let copperGuard = 0;
-  while (copperCount < 240 && copperGuard < 480) {
+  while (copperCount < 900 && copperGuard < 900) {
     copperGuard++;
     const x = randomSurfaceColumn();
-    const depth = 6 + Math.floor(rng() * 36);
+    const depth = 8 + Math.floor(rng() * 153);
     const y = heights[x] + depth;
     if (y >= WORLD_HEIGHT - 2) {
       continue;
@@ -905,71 +968,71 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
       x,
       y,
       3 + Math.floor(rng() * 7),
-      4,
-      55,
+      6,
+      180,
     );
   }
 
   // Iron: mid-to-deep underground.
   let ironCount = 0;
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 380; i++) {
     const x = randomSurfaceColumn();
-    const depth = 28 + Math.floor(rng() * 70);
+    const depth = 38 + Math.floor(rng() * 323);
     const y = Math.min(UNDERWORLD_CUTOFF - 2, heights[x] + depth);
     ironCount += placeOreVein(
       TileType.IronOre,
       x,
       y,
       3 + Math.floor(rng() * 7),
-      22,
-      125,
+      30,
+      420,
     );
   }
   let ironGuard = 0;
-  while (ironCount < 200 && ironGuard < 480) {
+  while (ironCount < 800 && ironGuard < 800) {
     ironGuard++;
     const x = randomSurfaceColumn();
-    const depth = 28 + Math.floor(rng() * 70);
+    const depth = 38 + Math.floor(rng() * 323);
     const y = Math.min(UNDERWORLD_CUTOFF - 2, heights[x] + depth);
     ironCount += placeOreVein(
       TileType.IronOre,
       x,
       y,
       3 + Math.floor(rng() * 7),
-      22,
-      125,
+      30,
+      420,
     );
   }
 
   // Demonite: rich veins embedded in the corrupt ebonstone.
   let demoniteCount = 0;
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 260; i++) {
     const x = randomCorruptColumn();
-    const depth = 12 + Math.floor(rng() * 84);
+    const depth = 16 + Math.floor(rng() * 365);
     const y = Math.min(UNDERWORLD_CUTOFF - 2, heights[x] + depth);
     demoniteCount += placeOreVein(
       TileType.DemoniteOre,
       x,
       y,
       4 + Math.floor(rng() * 9),
-      10,
-      150,
+      12,
+      440,
       TileType.Ebonstone,
     );
   }
   let demoniteGuard = 0;
-  while (demoniteCount < 250 && demoniteGuard < 640) {
+  while (demoniteCount < 800 && demoniteGuard < 800) {
     demoniteGuard++;
     const x = randomCorruptColumn();
-    const depth = 12 + Math.floor(rng() * 84);
+    const depth = 16 + Math.floor(rng() * 365);
     const y = Math.min(UNDERWORLD_CUTOFF - 2, heights[x] + depth);
     demoniteCount += placeOreVein(
       TileType.DemoniteOre,
       x,
       y,
       4 + Math.floor(rng() * 9),
-      10,
-      150,
+      12,
+      440,
       TileType.Ebonstone,
     );
   }
@@ -1041,16 +1104,17 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
   }
 
-  // Life crystals: 20..25 gems resting on solid cave floors across the 3x world.
-  const targetCrystals = 20 + Math.floor(rng() * 6);
+  // Life crystals: 55..70 gems resting on solid cave floors across the 4200x1200
+  // world.
+  const targetCrystals = 55 + Math.floor(rng() * 16);
   let crystalCount = 0;
   let crystalAttempts = 0;
-  while (crystalCount < targetCrystals && crystalAttempts < 6000) {
+  while (crystalCount < targetCrystals && crystalAttempts < 18000) {
     crystalAttempts += 1;
     const tx = 8 + Math.floor(rng() * (WORLD_WIDTH - 16));
     const surface = heights[tx];
-    const minTy = surface + 12;
-    const maxTy = UNDERWORLD_CUTOFF - 2;
+    const minTy = surface + 24;
+    const maxTy = UNDERWORLD_CUTOFF - 8;
     if (maxTy <= minTy) {
       continue;
     }
@@ -1080,7 +1144,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   // A gently undulating ash ceiling seals the hell layer, except for a handful
   // of four-tile-wide shafts that connect it to the ordinary caves above.
   const ceilingNoise = createNoise1D(rng, 17);
-  const shaftCount = 3 + (rng() < 0.65 ? 1 : 0);
+  const shaftCount = 7 + (rng() < 0.5 ? 1 : 0);
   const shaftColumns = new Set<number>();
   for (let shaft = 0; shaft < shaftCount; shaft += 1) {
     const center = Math.floor((WORLD_WIDTH * (shaft + 0.5)) / shaftCount);
@@ -1094,7 +1158,8 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
 
   for (let x = 0; x < WORLD_WIDTH; x += 1) {
     const n = ceilingNoise(x);
-    const ceilingRow = UNDERWORLD_START_Y + 2 + Math.round((n - 0.5) * 4);
+    const ceilingRow =
+      UNDERWORLD_START_Y + 4 + Math.round((n - 0.5) * 10);
     if (shaftColumns.has(x)) {
       continue;
     }
@@ -1104,7 +1169,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   }
 
   for (const shaftX of shaftColumns) {
-    const shaftTop = Math.max(heights[shaftX] + 8, UNDERWORLD_CUTOFF - 18);
+    const shaftTop = Math.max(heights[shaftX] + 16, UNDERWORLD_CUTOFF - 42);
     for (let y = shaftTop; y <= UNDERWORLD_CEILING_END; y += 1) {
       setTile(world, shaftX, y, TileType.Air);
     }
@@ -1118,11 +1183,12 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
   }
 
-  // Twelve obsidian ruin pavilions: twin pillars holding up a flat roof platform.
+  // Twenty-four obsidian ruin pavilions: twin pillars holding up a flat roof
+  // platform that spans the grand hell cavern.
   const ruinStartX = Math.floor(
     (WORLD_WIDTH - (RUIN_COUNT - 1) * RUIN_SPACING) / 2,
   );
-  const ruinRoofY = UNDERWORLD_CAVERN_TOP + 12;
+  const ruinRoofY = UNDERWORLD_CAVERN_TOP + 22;
   for (let ruin = 0; ruin < RUIN_COUNT; ruin += 1) {
     const centerX = ruinStartX + ruin * RUIN_SPACING;
     for (let dx = -5; dx <= 5; dx += 1) {
@@ -1142,12 +1208,12 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     }
   }
 
-  const poolCount = 7 + (rng() < 0.5 ? 1 : 0);
+  const poolCount = 16 + Math.floor(rng() * 5);
   const poolMargin = 8;
   const poolSlot = Math.floor((WORLD_WIDTH - poolMargin * 2) / poolCount);
   for (let pool = 0; pool < poolCount; pool += 1) {
-    const poolWidth = 12 + Math.floor(rng() * 13); // 12..24
-    const poolDepth = 2 + Math.floor(rng() * 3); // 2..4
+    const poolWidth = 18 + Math.floor(rng() * 17); // 18..34
+    const poolDepth = 4 + Math.floor(rng() * 5); // 4..8
     const slotStart = poolMargin + pool * poolSlot;
     const jitterRange = Math.max(1, poolSlot - poolWidth - 1);
     const poolX = Math.max(
@@ -1210,7 +1276,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   let hellstoneAttempts = 0;
   while (
     hellstoneCount < HELLSTONE_TARGET &&
-    hellstoneAttempts < 1200
+    hellstoneAttempts < 4800
   ) {
     hellstoneAttempts += 1;
     const startX = 2 + Math.floor(rng() * (WORLD_WIDTH - 4));
@@ -1402,7 +1468,7 @@ export function blessWorldWithHardmodeOres(world: WorldData): {
     while (placed < targetTiles && attempts < maxAttempts) {
       attempts += 1;
       const startX = 3 + Math.floor(rng() * (maxX - 3));
-      const surfaceY = world.surfaceHeights[startX] ?? 56;
+      const surfaceY = world.surfaceHeights[startX] ?? 232;
       const minY = Math.min(maxY - 2, surfaceY + minDepthBelowSurface);
       if (minY >= maxY) continue;
       const startY = minY + Math.floor(rng() * (maxY - minY));
@@ -1435,17 +1501,17 @@ export function blessWorldWithHardmodeOres(world: WorldData): {
 
   const mythrilPlaced = placeHardmodeOre(
     TileType.MythrilOre,
-    18,
-    Math.max(40, underworldStart - 10),
-    130,
+    45,
+    Math.max(60, underworldStart - 30),
+    420,
     4,
     8,
   );
   const adamantitePlaced = placeHardmodeOre(
     TileType.AdamantiteOre,
-    38,
-    Math.max(55, underworldStart - 3),
-    95,
+    140,
+    Math.max(80, underworldStart - 12),
+    320,
     4,
     7,
   );

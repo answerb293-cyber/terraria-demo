@@ -110,7 +110,8 @@ export function updateLighting(
   const worldToLocal = (x: number, y: number): number =>
     (y - startY) * boundsWidth + (x - startX);
 
-  // Sunlight: vertical propagation down to the first opaque surface tile.
+  // Sunlight pass 1: paint each vertical sky column down to the first opaque
+  // tile, exactly as before (including water attenuation).
   if (ambient > 0) {
     for (let x = startX; x <= endX; x++) {
       const surface = surfaceHeights[x];
@@ -120,15 +121,39 @@ export function updateLighting(
       const lastSkyY = Math.min(surface, endY);
       let skyLight = ambient;
       for (let y = startY; y <= lastSkyY; y++) {
-        const tile = tiles[y * width + x] as TileType;
+        const index = y * width + x;
+        const tile = tiles[index] as TileType;
         const def = TILE_DEFS[tile];
         if (tile === TileType.WaterTile) {
           skyLight = Math.max(MIN_LIGHT, skyLight - WATER_ATTENUATION);
         }
-        light[y * width + x] = skyLight;
-        enqueue(worldToLocal(x, y));
+        light[index] = skyLight;
         if (def.opaque) {
           break;
+        }
+      }
+    }
+
+    // Sunlight pass 2: enqueue only painted sky tiles that actually border a
+    // dimmer cell. Every sunlit light value is already written above, so a
+    // tile whose four neighbours are at least as bright can never improve one
+    // of them through BFS attenuation. This also catches shadows under sky
+    // islands: their neighbours have light 0 and therefore stay enqueued.
+    for (let x = startX; x <= endX; x++) {
+      const lastSkyY = Math.min(surfaceHeights[x], endY);
+      for (let y = startY; y <= lastSkyY; y++) {
+        const index = y * width + x;
+        const current = light[index];
+        if (current <= 0) {
+          continue;
+        }
+        const bordersDimmer =
+          (x > startX && light[index - 1] < current - EPSILON) ||
+          (x < endX && light[index + 1] < current - EPSILON) ||
+          (y > startY && light[index - width] < current - EPSILON) ||
+          (y < endY && light[index + width] < current - EPSILON);
+        if (bordersDimmer) {
+          enqueue(worldToLocal(x, y));
         }
       }
     }

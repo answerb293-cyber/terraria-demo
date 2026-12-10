@@ -345,10 +345,10 @@ describe('v1.8.0 underground world generation', () => {
     expect(first.chests).toEqual(second.chests);
   });
 
-  it('carves two to three glowing mushroom zones full of grass and mushrooms', () => {
+  it('carves four to five glowing mushroom zones full of grass and mushrooms', () => {
     const zones = generatedWorld.mushroomZones ?? [];
-    expect(zones.length).toBeGreaterThanOrEqual(2);
-    expect(zones.length).toBeLessThanOrEqual(3);
+    expect(zones.length).toBeGreaterThanOrEqual(4);
+    expect(zones.length).toBeLessThanOrEqual(5);
 
     for (const zone of zones) {
       const grass = countTileInBounds(
@@ -372,10 +372,10 @@ describe('v1.8.0 underground world generation', () => {
     }
   });
 
-  it('builds five to seven abandoned cave cabins with wood, torches and pots', () => {
+  it('builds twelve to sixteen abandoned cave cabins with wood, torches and pots', () => {
     const cabins = generatedWorld.caveCabins ?? [];
-    expect(cabins.length).toBeGreaterThanOrEqual(5);
-    expect(cabins.length).toBeLessThanOrEqual(7);
+    expect(cabins.length).toBeGreaterThanOrEqual(12);
+    expect(cabins.length).toBeLessThanOrEqual(16);
 
     for (const cabin of cabins) {
       const wood = countTileInBounds(

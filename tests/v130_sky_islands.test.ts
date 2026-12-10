@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   INVENTORY_SIZE,
+  SPACE_LAYER_MAX_Y,
+  SURFACE_MAX_Y,
+  SURFACE_MIN_Y,
   TILE_SIZE,
   WORLD_HEIGHT,
   WORLD_WIDTH,
@@ -174,30 +177,48 @@ describe('v1.3.0 floating sky island generation', () => {
   const world = generateWorld(2026);
   const islands = world.skyIslands ?? [];
 
-  it('generates exactly two iconic islands in the high sky', () => {
-    expect(islands).toHaveLength(2);
+  it('generates exactly four iconic islands in the high sky', () => {
+    expect(islands).toHaveLength(4);
     expect(islands[0]).toMatchObject({
-      cx: 454,
-      cy: 20,
-      width: 24,
-      shrineTx: 454,
-      shrineTy: 19,
+      cx: 798,
+      cy: 108,
+      width: 28,
+      shrineTx: 798,
+      shrineTy: 107,
       shrineOpened: false,
       loot: ['starfury', 'lucky_horseshoe', 'cloud_block'],
     });
     expect(islands[1]).toMatchObject({
-      cx: 790,
-      cy: 19,
-      width: 24,
-      shrineTx: 790,
-      shrineTy: 18,
+      cx: 1596,
+      cy: 102,
+      width: 28,
+      shrineTx: 1596,
+      shrineTy: 101,
+      shrineOpened: false,
+      loot: ['lucky_horseshoe', 'starfury', 'sunplate_block'],
+    });
+    expect(islands[2]).toMatchObject({
+      cx: 2436,
+      cy: 112,
+      width: 28,
+      shrineTx: 2436,
+      shrineTy: 111,
+      shrineOpened: false,
+      loot: ['starfury', 'lucky_horseshoe', 'cloud_block'],
+    });
+    expect(islands[3]).toMatchObject({
+      cx: 3276,
+      cy: 104,
+      width: 28,
+      shrineTx: 3276,
+      shrineTy: 103,
       shrineOpened: false,
       loot: ['lucky_horseshoe', 'starfury', 'sunplate_block'],
     });
     for (const island of islands) {
-      expect(island.cy).toBeLessThanOrEqual(24);
-      expect(island.cy - 6).toBeGreaterThanOrEqual(12);
-      expect(island.cy + 5).toBeLessThanOrEqual(28);
+      expect(island.cy).toBeLessThanOrEqual(125);
+      expect(island.cy - 6).toBeGreaterThanOrEqual(85);
+      expect(island.cy + 5).toBeLessThanOrEqual(135);
     }
   });
 
@@ -276,12 +297,12 @@ describe('v1.3.0 floating sky island generation', () => {
   });
 
   it('keeps every island tile far above the ground and tree layers', () => {
-    for (let ty = 0; ty < 34; ty += 1) {
+    for (let ty = 0; ty < SPACE_LAYER_MAX_Y; ty += 1) {
       for (let tx = 0; tx < WORLD_WIDTH; tx += 1) {
         const tile = world.tiles[ty * WORLD_WIDTH + tx];
         if (tile === TileType.CloudBlock || tile === TileType.SunplateBlock) {
-          expect(ty).toBeLessThanOrEqual(28);
-          expect(ty).toBeGreaterThanOrEqual(12);
+          expect(ty).toBeLessThanOrEqual(135);
+          expect(ty).toBeGreaterThanOrEqual(85);
         }
       }
     }
@@ -302,8 +323,8 @@ describe('v1.3.0 floating sky island generation', () => {
     generateSkyIslands(world.tiles, WORLD_WIDTH, WORLD_HEIGHT);
     expect(Array.from(world.surfaceHeights)).toEqual(before);
     for (const height of world.surfaceHeights) {
-      expect(height).toBeGreaterThanOrEqual(48);
-      expect(height).toBeLessThanOrEqual(66);
+      expect(height).toBeGreaterThanOrEqual(SURFACE_MIN_Y);
+      expect(height).toBeLessThanOrEqual(SURFACE_MAX_Y);
     }
     expect(world.height).toBe(WORLD_HEIGHT);
   });
@@ -311,10 +332,12 @@ describe('v1.3.0 floating sky island generation', () => {
 
 describe('v1.3.0 sky layer and shrine interaction', () => {
   it('detects the high sky layer and rejects the ground layer', () => {
-    expect(SKY_ALTITUDE_MAX_TY).toBe(32);
+    expect(SKY_ALTITUDE_MAX_TY).toBe(155);
     expect(isInSkyLayer(makePlayer({ y: 20 * TILE_SIZE }))).toBe(true);
     expect(isInSkyLayer(makePlayer({ y: 31 * TILE_SIZE }))).toBe(true);
-    expect(isInSkyLayer(makePlayer({ y: 55 * TILE_SIZE }))).toBe(false);
+    expect(
+      isInSkyLayer(makePlayer({ y: (SKY_ALTITUDE_MAX_TY + 10) * TILE_SIZE })),
+    ).toBe(false);
   });
 
   it('finds a shrine near the player and click, but not from far away', () => {

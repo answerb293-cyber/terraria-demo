@@ -1,4 +1,4 @@
-import { TILE_SIZE } from '../constants';
+import { SPACE_LAYER_MAX_Y, TILE_SIZE } from '../constants';
 import type {
   EnemyEntity,
   GameState,
@@ -9,7 +9,7 @@ import type { CombatCallbacks } from './CombatSystem';
 import { addItem } from './InventorySystem';
 
 /** Anything whose centre sits at or above this tile row counts as sky layer. */
-export const SKY_ALTITUDE_MAX_TY = 32;
+export const SKY_ALTITUDE_MAX_TY = SPACE_LAYER_MAX_Y;
 
 const SHRINE_CLICK_RADIUS = 60;
 const SHRINE_PLAYER_RADIUS = 140;

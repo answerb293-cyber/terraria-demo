@@ -1,4 +1,9 @@
-import { TILE_DEFS, UNDERWORLD_START_Y } from '../constants';
+import {
+  CAVERN_START_Y,
+  SPACE_LAYER_MAX_Y,
+  TILE_DEFS,
+  UNDERWORLD_START_Y,
+} from '../constants';
 import {
   TileType,
   WallType,
@@ -14,11 +19,6 @@ export interface UndergroundGenOptions {
 }
 
 type Rng = () => number;
-
-interface Point {
-  x: number;
-  y: number;
-}
 
 const GOLD_VEIN_TARGET = 42;
 const GEM_VEIN_TARGET = 38;
@@ -112,17 +112,29 @@ function assignWall(
 /** Chests get a two-tile breathing room so their little rooms stay intact. */
 function buildChestShield(world: WorldData): Set<number> {
   const shield = new Set<number>();
+  const addAround = (cx: number, cy: number): void => {
+    for (let dy = -2; dy <= 2; dy += 1) {
+      for (let dx = -2; dx <= 2; dx += 1) {
+        if (inBoundsWorld(world, cx + dx, cy + dy)) {
+          shield.add((cy + dy) * world.width + cx + dx);
+        }
+      }
+    }
+  };
+
+  // Fast path: worldgen records every chest, so no full-map scan is needed.
+  if (world.chests !== undefined) {
+    for (const chest of world.chests) {
+      addAround(chest.tx, chest.ty);
+    }
+    return shield;
+  }
+
+  // Synthetic unit-test worlds may omit the chest list; fall back to tiles.
   for (let y = 0; y < world.height; y += 1) {
     for (let x = 0; x < world.width; x += 1) {
-      if (tileAt(world, x, y) !== TileType.ChestTile) {
-        continue;
-      }
-      for (let dy = -2; dy <= 2; dy += 1) {
-        for (let dx = -2; dx <= 2; dx += 1) {
-          if (inBoundsWorld(world, x + dx, y + dy)) {
-            shield.add((y + dy) * world.width + x + dx);
-          }
-        }
+      if (tileAt(world, x, y) === TileType.ChestTile) {
+        addAround(x, y);
       }
     }
   }
@@ -375,7 +387,11 @@ function carveEntrance(
     }
   }
 
-  const depth = 46 + Math.floor(rng() * 23);
+  // Large worlds get dramatic shafts that reach the Cavern layer.
+  const depth =
+    world.height >= 600
+      ? 96 + Math.floor(rng() * 48)
+      : 46 + Math.floor(rng() * 23);
   const bottomY = Math.min(world.height - 6, surface + depth);
   const tunnelWidth = 4 + Math.floor(rng() * 2);
   const halfLeft = Math.floor((tunnelWidth - 1) / 2);
@@ -504,7 +520,10 @@ function generateMushroomZones(
 ): void {
   const zones: MushroomBiomeZone[] = [];
   world.mushroomZones = zones;
-  const slots = [0.22, 0.5, 0.78];
+  const isLargeWorld = world.width >= 2000;
+  const slots = isLargeWorld
+    ? [0.16, 0.34, 0.52, 0.70, 0.86]
+    : [0.22, 0.5, 0.78];
   const placedCenters: number[] = [];
 
   for (const slot of slots) {
@@ -522,10 +541,18 @@ function generateMushroomZones(
         continue;
       }
       const surface = surfaceAt(world, cx);
-      const halfW = 18 + Math.floor(rng() * 7);
-      const halfH = 7 + Math.floor(rng() * 3);
-      const minCy = surface + 56 + halfH;
-      const maxCy = underworldStartY - 22 - halfH;
+      const halfW = isLargeWorld
+        ? 24 + Math.floor(rng() * 10)
+        : 18 + Math.floor(rng() * 7);
+      const halfH = isLargeWorld
+        ? 10 + Math.floor(rng() * 4)
+        : 7 + Math.floor(rng() * 3);
+      const minCy = isLargeWorld
+        ? Math.max(surface + 80, CAVERN_START_Y) + halfH
+        : surface + 56 + halfH;
+      const maxCy = isLargeWorld
+        ? underworldStartY - 36 - halfH
+        : underworldStartY - 22 - halfH;
       if (minCy >= maxCy) {
         continue;
       }
@@ -659,8 +686,11 @@ function generateCabins(
   const cabins: CaveCabinBounds[] = [];
   world.caveCabins = cabins;
   let attempts = 0;
+  const isLargeWorld = world.width >= 2000;
+  const cabinTarget = isLargeWorld ? 16 : 7;
+  const maxAttempts = isLargeWorld ? 9000 : 3000;
 
-  while (cabins.length < 7 && attempts < 3000) {
+  while (cabins.length < cabinTarget && attempts < maxAttempts) {
     attempts += 1;
     const width = 11 + Math.floor(rng() * 4);
     const height = 6;
@@ -669,8 +699,10 @@ function generateCabins(
       continue;
     }
     const surface = surfaceAt(world, cx);
-    const minTop = surface + 24;
-    const maxTop = underworldStartY - 26 - (height - 1);
+    const minTop = isLargeWorld ? surface + 36 : surface + 24;
+    const maxTop = isLargeWorld
+      ? underworldStartY - 40 - (height - 1)
+      : underworldStartY - 26 - (height - 1);
     if (minTop > maxTop) {
       continue;
     }
@@ -783,9 +815,12 @@ function generateGoldAndGems(
   dungeonCenterX: number,
   shield: ReadonlySet<number>,
 ): void {
+  const isLargeWorld = world.width >= 2000;
+  const goldTarget = isLargeWorld ? 130 : GOLD_VEIN_TARGET;
+  const gemTarget = isLargeWorld ? 115 : GEM_VEIN_TARGET;
   let goldVeins = 0;
   let goldAttempts = 0;
-  while (goldVeins < GOLD_VEIN_TARGET && goldAttempts < GOLD_VEIN_TARGET * 45) {
+  while (goldVeins < goldTarget && goldAttempts < goldTarget * 45) {
     goldAttempts += 1;
     const x = 8 + Math.floor(rng() * (world.width - 16));
     if (Math.abs(x - dungeonCenterX) <= 34) {
@@ -820,7 +855,7 @@ function generateGoldAndGems(
 
   let gemVeins = 0;
   let gemAttempts = 0;
-  while (gemVeins < GEM_VEIN_TARGET && gemAttempts < GEM_VEIN_TARGET * 70) {
+  while (gemVeins < gemTarget && gemAttempts < gemTarget * 70) {
     gemAttempts += 1;
     const x = 8 + Math.floor(rng() * (world.width - 16));
     if (Math.abs(x - dungeonCenterX) <= 34) {
@@ -891,96 +926,99 @@ function generatePotsAndCobwebs(
   dungeonCenterX: number,
   shield: ReadonlySet<number>,
 ): void {
-  const floorCandidates: Point[] = [];
-  const webCandidates: Point[] = [];
+  // Fast deterministic coordinate probing: no full-world scan and no large
+  // candidate arrays. Every probe is driven by the same seeded RNG stream.
+  const isSmallTerraria = world.width >= 2000;
+  const targetPots = isSmallTerraria
+    ? 180 + Math.floor(rng() * 61)
+    : POT_CLUSTER_TARGET + Math.floor(rng() * 41);
+  const webTarget = isSmallTerraria ? 140 : 62;
 
-  for (let x = 4; x < world.width - 4; x += 1) {
+  const minX = 4;
+  const maxX = world.width - 5;
+  const xSpan = maxX - minX + 1;
+
+  // Coarse 8x8 spatial hash: one pot per cell, O(1) spacing check.
+  const potCells = new Set<number>();
+  let potCount = 0;
+  const potProbeLimit = targetPots * 120;
+  for (
+    let probe = 0;
+    probe < potProbeLimit && potCount < targetPots;
+    probe += 1
+  ) {
+    const x = minX + Math.floor(rng() * xSpan);
     if (Math.abs(x - dungeonCenterX) <= 34) {
       continue;
     }
     const minY = surfaceAt(world, x) + 10;
-    const maxY = underworldStartY - 6;
-    for (let y = minY; y < maxY; y += 1) {
-      if (tileAt(world, x, y) !== TileType.Air) {
-        continue;
-      }
-      if (
-        isProtectedCell(world, x, y) ||
-        shield.has(y * world.width + x) ||
-        pointInCabins(world, x, y, 1)
-      ) {
-        continue;
-      }
-
-      const below = tileAt(world, x, y + 1);
-      if (isSolidGround(below)) {
-        floorCandidates.push({ x, y });
-      }
-
-      const ceiling = tileAt(world, x, y - 1);
-      const left = tileAt(world, x - 1, y);
-      const right = tileAt(world, x + 1, y);
-      if (
-        TILE_DEFS[ceiling].solid &&
-        (TILE_DEFS[left].solid || TILE_DEFS[right].solid)
-      ) {
-        webCandidates.push({ x, y });
-      }
-    }
-  }
-
-  shuffleInPlace(floorCandidates, rng);
-  const targetPots =
-    POT_CLUSTER_TARGET + Math.floor(rng() * 41); // 70..110
-  const pots: Point[] = [];
-  const potIndices = new Set<number>();
-
-  const placePots = (gapX: number, gapY: number): void => {
-    for (const candidate of floorCandidates) {
-      if (pots.length >= targetPots) {
-        return;
-      }
-      const index = candidate.y * world.width + candidate.x;
-      if (potIndices.has(index)) {
-        continue;
-      }
-      if (tileAt(world, candidate.x, candidate.y) !== TileType.Air) {
-        continue;
-      }
-      if (
-        pots.some(
-          (pot) =>
-            Math.abs(pot.x - candidate.x) < gapX &&
-            Math.abs(pot.y - candidate.y) < gapY,
-        )
-      ) {
-        continue;
-      }
-      if (assignTile(world, candidate.x, candidate.y, TileType.CavePot, shield)) {
-        potIndices.add(index);
-        pots.push(candidate);
-      }
-    }
-  };
-
-  placePots(7, 5);
-  if (pots.length < targetPots) {
-    placePots(4, 3);
-  }
-  if (pots.length < targetPots) {
-    placePots(1, 1);
-  }
-
-  shuffleInPlace(webCandidates, rng);
-  let webClusters = 0;
-  const webTarget = 62;
-  for (const candidate of webCandidates) {
-    if (webClusters >= webTarget) {
-      break;
-    }
-    if (tileAt(world, candidate.x, candidate.y) !== TileType.Air) {
+    const maxY = underworldStartY - 7;
+    if (minY > maxY) {
       continue;
     }
+    const y = minY + Math.floor(rng() * (maxY - minY + 1));
+    if (tileAt(world, x, y) !== TileType.Air) {
+      continue;
+    }
+    if (
+      isProtectedCell(world, x, y) ||
+      shield.has(y * world.width + x) ||
+      pointInCabins(world, x, y, 1)
+    ) {
+      continue;
+    }
+    if (!isSolidGround(tileAt(world, x, y + 1))) {
+      continue;
+    }
+    const cellX = x >> 3;
+    const cellY = y >> 3;
+    const cellKey = (cellY << 16) | cellX;
+    if (potCells.has(cellKey)) {
+      continue;
+    }
+    if (assignTile(world, x, y, TileType.CavePot, shield)) {
+      potCells.add(cellKey);
+      potCount += 1;
+    }
+  }
+
+  let webClusters = 0;
+  const webProbeLimit = webTarget * 180;
+  for (
+    let probe = 0;
+    probe < webProbeLimit && webClusters < webTarget;
+    probe += 1
+  ) {
+    const x = minX + Math.floor(rng() * xSpan);
+    if (Math.abs(x - dungeonCenterX) <= 34) {
+      continue;
+    }
+    const minY = surfaceAt(world, x) + 10;
+    const maxY = underworldStartY - 7;
+    if (minY > maxY) {
+      continue;
+    }
+    const y = minY + Math.floor(rng() * (maxY - minY + 1));
+    if (tileAt(world, x, y) !== TileType.Air) {
+      continue;
+    }
+    if (
+      isProtectedCell(world, x, y) ||
+      shield.has(y * world.width + x) ||
+      pointInCabins(world, x, y, 1)
+    ) {
+      continue;
+    }
+    const ceiling = tileAt(world, x, y - 1);
+    if (!TILE_DEFS[ceiling].solid) {
+      continue;
+    }
+    const left = tileAt(world, x - 1, y);
+    const right = tileAt(world, x + 1, y);
+    if (!TILE_DEFS[left].solid && !TILE_DEFS[right].solid) {
+      continue;
+    }
+
     const size = 2 + Math.floor(rng() * 3);
     const offsets: Array<readonly [number, number]> = [
       [0, 0],
@@ -996,8 +1034,8 @@ function generatePotsAndCobwebs(
       if (placed >= size) {
         break;
       }
-      const wx = candidate.x + dx;
-      const wy = candidate.y + dy;
+      const wx = x + dx;
+      const wy = y + dy;
       if (tileAt(world, wx, wy) !== TileType.Air) {
         continue;
       }
@@ -1045,8 +1083,11 @@ export function getDepthLayerLabel(
   if (ty >= underworldStartY - 4) {
     return '地狱';
   }
+  if (world.height >= 400 && ty <= SPACE_LAYER_MAX_Y) {
+    return '太空';
+  }
   const surface = surfaceAt(world, tx);
-  if (ty > surface + 44) {
+  if (ty > surface + 44 || (world.height >= 600 && ty >= CAVERN_START_Y)) {
     return '深层洞穴';
   }
   if (ty > surface + 8) {

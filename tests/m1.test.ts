@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { TILE_SIZE, WORLD_HEIGHT, WORLD_WIDTH } from '../src/constants';
+import {
+  SURFACE_MAX_Y,
+  SURFACE_MIN_Y,
+  TILE_SIZE,
+  WORLD_HEIGHT,
+  WORLD_WIDTH,
+} from '../src/constants';
 import { TileType, type WorldData } from '../src/types';
 import {
   generateWorld,
@@ -52,8 +58,8 @@ describe('WorldGen', () => {
 
     for (let x = 0; x < WORLD_WIDTH; x++) {
       const h = world.surfaceHeights[x];
-      expect(h).toBeGreaterThanOrEqual(48);
-      expect(h).toBeLessThanOrEqual(66);
+      expect(h).toBeGreaterThanOrEqual(SURFACE_MIN_Y);
+      expect(h).toBeLessThanOrEqual(SURFACE_MAX_Y);
     }
   });
 

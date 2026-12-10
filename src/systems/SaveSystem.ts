@@ -97,6 +97,192 @@ export function decodeTilesRLE(rle: number[], expectedLength: number): Uint8Arra
   return tiles;
 }
 
+const BASE64_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function bytesToBase64(bytes: Uint8Array): string {
+  const chunks: string[] = [];
+  let chunk = '';
+  for (let index = 0; index < bytes.length; index += 3) {
+    const b0 = bytes[index];
+    const hasB1 = index + 1 < bytes.length;
+    const hasB2 = index + 2 < bytes.length;
+    const b1 = hasB1 ? bytes[index + 1] : 0;
+    const b2 = hasB2 ? bytes[index + 2] : 0;
+    chunk += BASE64_ALPHABET[b0 >> 2];
+    chunk += BASE64_ALPHABET[((b0 & 0x03) << 4) | (b1 >> 4)];
+    chunk += hasB1
+      ? BASE64_ALPHABET[((b1 & 0x0f) << 2) | (b2 >> 6)]
+      : '=';
+    chunk += hasB2 ? BASE64_ALPHABET[b2 & 0x3f] : '=';
+    if (chunk.length >= 8192) {
+      chunks.push(chunk);
+      chunk = '';
+    }
+  }
+  if (chunk.length > 0) {
+    chunks.push(chunk);
+  }
+  return chunks.join('');
+}
+
+/** `null` when the payload contains a non-Base64 character. */
+function base64ToBytes(encoded: string): Uint8Array | null {
+  const capacity = Math.floor((encoded.length * 3) / 4) + 3;
+  const bytes = new Uint8Array(capacity);
+  let byteLength = 0;
+  let buffer = 0;
+  let bits = 0;
+
+  for (let index = 0; index < encoded.length; index += 1) {
+    const code = encoded.charCodeAt(index);
+    // Ignore ASCII whitespace and padding so saves stay tolerant of both.
+    if (
+      code === 32 ||
+      code === 9 ||
+      code === 10 ||
+      code === 13 ||
+      code === 12 ||
+      code === 11 ||
+      code === 61
+    ) {
+      continue;
+    }
+
+    let value: number;
+    if (code >= 65 && code <= 90) {
+      value = code - 65;
+    } else if (code >= 97 && code <= 122) {
+      value = code - 97 + 26;
+    } else if (code >= 48 && code <= 57) {
+      value = code - 48 + 52;
+    } else if (code === 43) {
+      value = 62;
+    } else if (code === 47) {
+      value = 63;
+    } else {
+      return null;
+    }
+
+    buffer = (buffer << 6) | value;
+    bits += 6;
+    while (bits >= 8) {
+      bits -= 8;
+      bytes[byteLength] = (buffer >> bits) & 0xff;
+      byteLength += 1;
+    }
+    buffer &= (1 << bits) - 1;
+  }
+
+  return bytes.subarray(0, byteLength);
+}
+
+function unpackTilesRLEBytes(
+  bytes: Uint8Array,
+  expectedLength: number,
+): Uint8Array {
+  const tiles = new Uint8Array(Math.max(0, Math.floor(expectedLength)));
+  let cursor = 0;
+
+  for (let index = 0; index + 2 < bytes.length; index += 3) {
+    const tile = bytes[index];
+    const runLength = bytes[index + 1] | (bytes[index + 2] << 8);
+    if (runLength <= 0) {
+      continue;
+    }
+    const end = Math.min(tiles.length, cursor + runLength);
+    tiles.fill(tile, cursor, end);
+    cursor = end;
+    if (cursor >= tiles.length) {
+      break;
+    }
+  }
+
+  return tiles;
+}
+
+/**
+ * Compact persistence format: each run is three bytes `[tile, runLenLo,
+ * runLenHi]` (runs are split at 65535), then Base64 encoded without relying on
+ * `btoa`, `Buffer`, or stack-unsafe spread calls.
+ */
+export function encodeTilesRLEBase64(tiles: Uint8Array): string {
+  if (tiles.length === 0) {
+    return '';
+  }
+
+  let capacity = Math.max(3, Math.min(tiles.length, 4096) * 3);
+  let bytes = new Uint8Array(capacity);
+  let byteLength = 0;
+
+  const pushRun = (tile: number, runLength: number): void => {
+    if (byteLength + 3 > capacity) {
+      capacity *= 2;
+      const grown = new Uint8Array(capacity);
+      grown.set(bytes.subarray(0, byteLength));
+      bytes = grown;
+    }
+    bytes[byteLength] = tile;
+    bytes[byteLength + 1] = runLength & 0xff;
+    bytes[byteLength + 2] = (runLength >>> 8) & 0xff;
+    byteLength += 3;
+  };
+
+  let current = tiles[0];
+  let runLength = 1;
+  for (let index = 1; index < tiles.length; index += 1) {
+    const tile = tiles[index];
+    if (tile === current && runLength < 0xffff) {
+      runLength += 1;
+      continue;
+    }
+    pushRun(current, runLength);
+    current = tile;
+    runLength = 1;
+  }
+  pushRun(current, runLength);
+
+  return bytesToBase64(bytes.subarray(0, byteLength));
+}
+
+export function decodeTilesRLEBase64(
+  encoded: string,
+  expectedLength: number,
+): Uint8Array {
+  const bytes = base64ToBytes(encoded) ?? new Uint8Array(0);
+  return unpackTilesRLEBytes(bytes, expectedLength);
+}
+
+function parseTilesBase64(
+  value: unknown,
+  expectedLength: number,
+): Uint8Array | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const bytes = base64ToBytes(value);
+  if (!bytes || bytes.length % 3 !== 0) {
+    return null;
+  }
+
+  let total = 0;
+  for (let index = 0; index < bytes.length; index += 3) {
+    const runLength = bytes[index + 1] | (bytes[index + 2] << 8);
+    if (runLength <= 0) {
+      return null;
+    }
+    total += runLength;
+    if (total > expectedLength) {
+      return null;
+    }
+  }
+
+  return total === expectedLength
+    ? unpackTilesRLEBytes(bytes, expectedLength)
+    : null;
+}
+
 export function serializeGameState(state: GameState): string {
   const player = state.player;
   return JSON.stringify({
@@ -104,9 +290,9 @@ export function serializeGameState(state: GameState): string {
     seed: state.world.seed,
     width: state.world.width,
     height: state.world.height,
-    tilesRLE: encodeTilesRLE(state.world.tiles),
-    wallsRLE: state.world.walls
-      ? encodeTilesRLE(state.world.walls)
+    tilesB64: encodeTilesRLEBase64(state.world.tiles),
+    wallsB64: state.world.walls
+      ? encodeTilesRLEBase64(state.world.walls)
       : undefined,
     surfaceHeights: Array.from(state.world.surfaceHeights),
     corruptionStartX: state.world.corruptionStartX,
@@ -934,18 +1120,38 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   }
 
   const expectedLength = width * height;
-  const rle = parseTilesRLE(parsed.tilesRLE, expectedLength);
-  if (!rle) {
+
+  // New compact Base64 payload first, then fall back to the legacy decimal RLE.
+  let tiles: Uint8Array | null = null;
+  if (typeof parsed.tilesB64 === 'string') {
+    tiles = parseTilesBase64(parsed.tilesB64, expectedLength);
+  }
+  if (!tiles && parsed.tilesRLE !== undefined) {
+    const rle = parseTilesRLE(parsed.tilesRLE, expectedLength);
+    if (rle) {
+      tiles = decodeTilesRLE(rle, expectedLength);
+    }
+  }
+  if (!tiles) {
     return false;
   }
 
   let walls: Uint8Array | undefined;
-  if (parsed.wallsRLE !== undefined) {
-    const wallsRle = parseTilesRLE(parsed.wallsRLE, expectedLength);
-    if (!wallsRle) {
+  if (parsed.wallsB64 !== undefined || parsed.wallsRLE !== undefined) {
+    let restoredWalls: Uint8Array | null = null;
+    if (typeof parsed.wallsB64 === 'string') {
+      restoredWalls = parseTilesBase64(parsed.wallsB64, expectedLength);
+    }
+    if (!restoredWalls && parsed.wallsRLE !== undefined) {
+      const wallsRle = parseTilesRLE(parsed.wallsRLE, expectedLength);
+      if (wallsRle) {
+        restoredWalls = decodeTilesRLE(wallsRle, expectedLength);
+      }
+    }
+    if (!restoredWalls) {
       return false;
     }
-    walls = decodeTilesRLE(wallsRle, expectedLength);
+    walls = restoredWalls;
   }
 
   const surfaceRaw = parsed.surfaceHeights;
@@ -1477,7 +1683,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.seed = seed;
   world.width = width;
   world.height = height;
-  world.tiles = decodeTilesRLE(rle, expectedLength);
+  world.tiles = tiles;
   world.walls = walls;
   world.light = new Float32Array(expectedLength);
   world.surfaceHeights = surfaceHeights;
