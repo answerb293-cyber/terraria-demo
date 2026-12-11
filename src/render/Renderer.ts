@@ -3700,6 +3700,21 @@ export class GameRenderer {
       if (hitWhiteFlash) {
         this.ctx.restore();
       }
+      if ((enemy.ichorTimer ?? 0) > 0) {
+        // v2.20.0 Ichor shred: a faint pulsing golden rim on the enemy body.
+        const pulse = 0.18 + Math.sin(now * 0.012 + enemy.id) * 0.08;
+        this.ctx.save();
+        this.ctx.globalCompositeOperation = 'lighter';
+        this.ctx.globalAlpha = Math.max(0.08, pulse);
+        this.ctx.fillStyle = '#facc15';
+        this.ctx.fillRect(
+          Math.round(enemy.x) - 1,
+          Math.round(enemy.y) - 1,
+          Math.round(enemy.width) + 2,
+          Math.round(enemy.height) + 2,
+        );
+        this.ctx.restore();
+      }
       this.drawEnemyHealth(enemy);
     }
   }
@@ -4909,6 +4924,15 @@ export class GameRenderer {
         this.drawCursedFireballProjectile(projectile, now);
         continue;
       }
+      if (
+        projectile.kind === 'jester_arrow' ||
+        projectile.kind === 'ichor_arrow' ||
+        projectile.kind === 'musket_ball' ||
+        projectile.kind === 'chlorophyte_bullet'
+      ) {
+        this.drawSpecialAmmoProjectile(projectile, now);
+        continue;
+      }
       drawEnhancedProjectile(this.ctx, projectile, now);
     }
   }
@@ -4960,6 +4984,115 @@ export class GameRenderer {
       ctx.fillStyle = i < 3 ? '#bef264' : '#84cc16';
       ctx.fillRect(sx, sy, size, size);
     }
+    ctx.restore();
+  }
+
+  /**
+   * v2.20.0 special-ammo visuals: purple starlight jester arrow, golden ichor
+   * arrow, copper musket round and the emerald homing chlorophyte bullet.
+   */
+  private drawSpecialAmmoProjectile(
+    projectile: ProjectileEntity,
+    now: number,
+  ): void {
+    const ctx = this.ctx;
+    const kind = projectile.kind;
+    if (!kind) {
+      return;
+    }
+    const angle = Math.atan2(projectile.vy, projectile.vx);
+    const speed = Math.hypot(projectile.vx, projectile.vy) || 1;
+    const ux = projectile.vx / speed;
+    const uy = projectile.vy / speed;
+    const pulse = 0.75 + Math.sin(now * 0.02 + projectile.id) * 0.25;
+
+    ctx.save();
+    ctx.translate(Math.round(projectile.x), Math.round(projectile.y));
+    ctx.globalCompositeOperation = 'lighter';
+
+    if (kind === 'jester_arrow') {
+      // Purple starlight ribbon with a bright four-point star tip.
+      ctx.rotate(angle);
+      ctx.fillStyle = 'rgba(168, 85, 247, 0.18)';
+      ctx.fillRect(-18, -5, 18, 10);
+      for (let index = 0; index < 5; index += 1) {
+        const t = index / 5;
+        ctx.globalAlpha = 0.75 - t * 0.6;
+        ctx.fillStyle = index % 2 === 0 ? '#c084fc' : '#f5d0fe';
+        ctx.fillRect(-6 - index * 4, Math.sin(now * 0.01 + index) * 2, 3, 2);
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#f5d0fe';
+      ctx.fillRect(-1, -1, 7, 2);
+      ctx.fillRect(4, -3, 2, 6);
+      ctx.fillRect(6, -1, 2, 2);
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'ichor_arrow') {
+      // Golden arrow with a dripping ichor trail.
+      ctx.rotate(angle);
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.2)';
+      ctx.fillRect(-16, -6, 16, 12);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(-12, -1, 13, 2);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(2, -2, 4, 4);
+      ctx.fillRect(6, -1, 2, 2);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-14, -4, 1, 3);
+      ctx.fillRect(-14, 1, 1, 3);
+      for (let index = 0; index < 3; index += 1) {
+        const drip = (now * 0.004 + index * 0.33) % 1;
+        ctx.globalAlpha = 0.7 - drip * 0.5;
+        ctx.fillRect(-7 - index * 4, 2 + drip * 6, 1, 2);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      return;
+    }
+
+    if (kind === 'musket_ball') {
+      // Fast copper round with a white-hot core and short spark trail.
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.2)';
+      ctx.fillRect(-8, -4, 16, 8);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(-3, -2, 6, 4);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-2, -2, 4, 3);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.globalAlpha = 0.65;
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(Math.round(-ux * 8), Math.round(-uy * 8), 2, 2);
+      ctx.fillRect(Math.round(-ux * 13), Math.round(-uy * 13), 1, 1);
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      return;
+    }
+
+    // Chlorophyte bullet: emerald orb with orbiting leaf specks and a soft trail.
+    const radius = 4 + pulse * 1.5;
+    ctx.fillStyle = `rgba(34, 197, 94, ${0.16 + pulse * 0.08})`;
+    ctx.fillRect(-9, -9, 18, 18);
+    ctx.fillStyle = '#15803d';
+    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(-radius + 1, -radius + 1, radius * 2 - 2, radius * 2 - 2);
+    ctx.fillStyle = '#bbf7d0';
+    ctx.fillRect(-1, -1, 2, 2);
+    for (let index = 0; index < 4; index += 1) {
+      const orbit = now * 0.006 + (index * Math.PI) / 2;
+      const ox = Math.round(Math.cos(orbit) * 7);
+      const oy = Math.round(Math.sin(orbit) * 7);
+      ctx.fillStyle = index % 2 === 0 ? '#86efac' : '#22c55e';
+      ctx.fillRect(ox, oy, 2, 1);
+    }
+    ctx.globalAlpha = 0.6;
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(Math.round(-ux * 10), Math.round(-uy * 10), 2, 2);
+    ctx.globalAlpha = 1;
     ctx.restore();
   }
 

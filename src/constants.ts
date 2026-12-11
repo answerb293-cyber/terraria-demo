@@ -19,7 +19,8 @@ export const PLAYER_HEIGHT = 28;
 export const PLAYER_REACH_TILES = 5.5;
 export const PLAYER_MAX_HP_CAP = 200;
 export const PLAYER_BASE_MAX_MANA = 100;
-export const ACCESSORY_SLOTS = 3;
+export const ACCESSORY_SLOTS = 5;
+export const AMMO_SLOTS = 4;
 
 export const DAY_LENGTH_SECONDS = 240; // 4 minutes per full day-night cycle
 export const INVENTORY_SIZE = 36;
@@ -1178,13 +1179,13 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   },
   molten_armor: {
     id: 'molten_armor',
-    name: '熔岩护甲',
+    name: '狱炎盔甲',
     category: 'armor',
     maxStack: 1,
-    defense: 20,
+    defense: 25,
     color: '#ea580c',
     accentColor: '#fde047',
-    description: '肉前终极地狱战甲，提供高达 20 点防御与炽热火环！',
+    description: '狱炎套：25 点防御，套装特效近战伤害 +18%、近战暴击 +7%。',
   },
   cloud_bottle: {
     id: 'cloud_bottle',
@@ -1381,6 +1382,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     category: 'accessory',
     maxStack: 1,
     defense: 2,
+    defenseBonus: 2,
     color: '#2563eb',
     accentColor: '#93c5fd',
     description: '饰品：防御 +2，并完全免疫击退',
@@ -3067,6 +3069,238 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#bfdbfe',
     description: '恢复 100 点魔力，按 J 键快速饮用',
   },
+  // v2.20.0 boots tree
+  rocket_boots: {
+    id: 'rocket_boots',
+    name: '火箭靴',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#b45309',
+    accentColor: '#fdba74',
+    description: '饰品：空中按住跳跃键可喷射升空 0.85 秒，落地后重置燃料。',
+  },
+  aglet: {
+    id: 'aglet',
+    name: '疾风脚镯',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#f59e0b',
+    accentColor: '#fef3c7',
+    description: '饰品：移动速度 +10%，是闪电靴合成链的基础散件。',
+  },
+  ice_skates: {
+    id: 'ice_skates',
+    name: '溜冰鞋',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#93c5fd',
+    accentColor: '#e0f2fe',
+    description: '饰品：在冰面上滑行更稳，并作为泰拉闪耀靴的合成材料。',
+  },
+  spectre_boots: {
+    id: 'spectre_boots',
+    name: '幽灵靴',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#7c3aed',
+    accentColor: '#c4b5fd',
+    description: '饰品：移速 +55%，并保留火箭靴喷射升空能力（1.0 秒）。',
+  },
+  lightning_boots: {
+    id: 'lightning_boots',
+    name: '闪电靴',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#facc15',
+    accentColor: '#fef9c3',
+    description: '饰品：移速 +75%，火箭喷射延长到 1.2 秒，跑图如闪电。',
+  },
+  terraspark_boots: {
+    id: 'terraspark_boots',
+    name: '泰拉闪耀靴',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#f97316',
+    accentColor: '#fde047',
+    description: '饰品：移速 +95%、喷射升空 1.4 秒，并免疫燃烧与岩浆灼伤。',
+  },
+  // v2.20.0 balloon tree
+  shiny_red_balloon: {
+    id: 'shiny_red_balloon',
+    name: '闪亮红气球',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#ef4444',
+    accentColor: '#fecaca',
+    description: '饰品：跳跃高度 +25%，是云朵气球的合成基础。',
+  },
+  cloud_in_a_balloon: {
+    id: 'cloud_in_a_balloon',
+    name: '云朵气球',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#60a5fa',
+    accentColor: '#f8fafc',
+    description: '饰品：解锁二段跳，跳跃高度 +28%，兼具云朵瓶与红气球之力。',
+  },
+  blue_horseshoe_balloon: {
+    id: 'blue_horseshoe_balloon',
+    name: '蓝马掌气球',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#3b82f6',
+    accentColor: '#fde047',
+    description: '饰品：二段跳、跳跃高度 +30%，并完全免疫摔落伤害。',
+  },
+  // v2.20.0 shield tree
+  obsidian_shield: {
+    id: 'obsidian_shield',
+    name: '黑曜石护盾',
+    category: 'accessory',
+    maxStack: 1,
+    defenseBonus: 2,
+    color: '#4338ca',
+    accentColor: '#a5b4fc',
+    description: '饰品：防御 +2，免疫击退、燃烧与岩浆灼伤。',
+  },
+  ankh_charm: {
+    id: 'ankh_charm',
+    name: '十字章护身符',
+    category: 'accessory',
+    maxStack: 1,
+    defenseBonus: 1,
+    color: '#eab308',
+    accentColor: '#fef9c3',
+    description: '饰品：防御 +1，免疫绝大多数负面状态。',
+  },
+  ankh_shield: {
+    id: 'ankh_shield',
+    name: '十字章护盾',
+    category: 'accessory',
+    maxStack: 1,
+    defenseBonus: 4,
+    color: '#ca8a04',
+    accentColor: '#fde68a',
+    description: '饰品：防御 +4，集击退、火焰、岩浆与负面状态免疫于一体。',
+  },
+  // v2.20.0 special ammo
+  musket_ball: {
+    id: 'musket_ball',
+    name: '火枪子弹',
+    category: 'ammo',
+    maxStack: 999,
+    damage: 7,
+    color: '#b45309',
+    accentColor: '#fcd34d',
+    description: '子弹：高速炽铜弹丸，弓弩之外的枪械基础弹药（附加伤害 7）。',
+  },
+  jester_arrow: {
+    id: 'jester_arrow',
+    name: '小丑之箭',
+    category: 'ammo',
+    maxStack: 999,
+    damage: 6,
+    color: '#c084fc',
+    accentColor: '#f5d0fe',
+    description: '箭矢：拖着紫星光尾，可连续穿透 5 个敌人（附加伤害 6）。',
+  },
+  ichor_arrow: {
+    id: 'ichor_arrow',
+    name: '灵液箭',
+    category: 'ammo',
+    maxStack: 999,
+    damage: 8,
+    color: '#facc15',
+    accentColor: '#fef08a',
+    description: '箭矢：命中后施加 6 秒灵液破甲，目标受击伤害 ×1.25（附加伤害 8）。',
+  },
+  chlorophyte_bullet: {
+    id: 'chlorophyte_bullet',
+    name: '叶绿弹',
+    category: 'ammo',
+    maxStack: 999,
+    damage: 12,
+    color: '#22c55e',
+    accentColor: '#bbf7d0',
+    description: '子弹：翠绿追踪弹，会自动转向 280 像素内最近的敌人（附加伤害 12）。',
+  },
+  // v2.20.0 class emblems
+  warrior_emblem: {
+    id: 'warrior_emblem',
+    name: '战士徽章',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#dc2626',
+    accentColor: '#fca5a5',
+    description: '饰品：近战伤害 +15%。',
+  },
+  ranger_emblem: {
+    id: 'ranger_emblem',
+    name: '射手徽章',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#16a34a',
+    accentColor: '#bbf7d0',
+    description: '饰品：远程伤害 +15%。',
+  },
+  sorcerer_emblem: {
+    id: 'sorcerer_emblem',
+    name: '法师徽章',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#2563eb',
+    accentColor: '#bfdbfe',
+    description: '饰品：魔法伤害 +15%，最大魔力 +20。',
+  },
+  summoner_emblem: {
+    id: 'summoner_emblem',
+    name: '召唤师徽章',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#9333ea',
+    accentColor: '#e9d5ff',
+    description: '饰品：召唤伤害 +15%，额外召唤位 +1。',
+  },
+  avenger_emblem: {
+    id: 'avenger_emblem',
+    name: '复仇者徽章',
+    category: 'accessory',
+    maxStack: 1,
+    color: '#ea580c',
+    accentColor: '#fed7aa',
+    description: '饰品：全部职业伤害 +12%。',
+  },
+  // v2.20.0 class armor sets
+  necro_armor: {
+    id: 'necro_armor',
+    name: '死灵盔甲',
+    category: 'armor',
+    maxStack: 1,
+    defense: 19,
+    color: '#334155',
+    accentColor: '#94a3b8',
+    description: '死灵套：19 点防御，套装特效远程伤害 +15%、远程暴击 +10%、省弹 20%。',
+  },
+  jungle_armor: {
+    id: 'jungle_armor',
+    name: '丛林盔甲',
+    category: 'armor',
+    maxStack: 1,
+    defense: 18,
+    color: '#15803d',
+    accentColor: '#fde047',
+    description: '丛林套：18 点防御，套装特效魔法伤害 +16%、耗蓝 -16%、最大魔力 +20。',
+  },
+  spider_armor: {
+    id: 'spider_armor',
+    name: '蜘蛛盔甲',
+    category: 'armor',
+    maxStack: 1,
+    defense: 20,
+    color: '#4c1d95',
+    accentColor: '#c4b5fd',
+    description: '蜘蛛套：20 点防御，套装特效召唤伤害 +22%、额外召唤位 +2。',
+  },
 };
 
 export const SHOP_OFFERS: ShopOffer[] = [
@@ -3125,6 +3359,42 @@ export const SHOP_OFFERS: ShopOffer[] = [
     count: 1,
     price: 100,
     description: '在地狱召唤终极 Boss「血肉之墙」',
+  },
+  // v2.20.0 loadout staple stock: ammo and the four base accessory pieces.
+  {
+    id: 'buy_musket_ball',
+    itemId: 'musket_ball',
+    count: 50,
+    price: 18,
+    description: '火枪子弹 ×50，枪械与叶绿弹合成的基础弹药',
+  },
+  {
+    id: 'buy_rocket_boots',
+    itemId: 'rocket_boots',
+    count: 1,
+    price: 90,
+    description: '火箭靴：空中喷射升空，靴子合成树的起点',
+  },
+  {
+    id: 'buy_aglet',
+    itemId: 'aglet',
+    count: 1,
+    price: 45,
+    description: '疾风脚镯：移速 +10%，闪电靴合成材料',
+  },
+  {
+    id: 'buy_ice_skates',
+    itemId: 'ice_skates',
+    count: 1,
+    price: 60,
+    description: '溜冰鞋：泰拉闪耀靴合成材料',
+  },
+  {
+    id: 'buy_shiny_red_balloon',
+    itemId: 'shiny_red_balloon',
+    count: 1,
+    price: 55,
+    description: '闪亮红气球：跳跃高度 +25%，气球合成树起点',
   },
 ];
 
@@ -3424,10 +3694,7 @@ export const RECIPES: RecipeDef[] = [
   {
     id: 'craft_molten_armor',
     result: { itemId: 'molten_armor', count: 1 },
-    ingredients: [
-      { itemId: 'hellstone', count: 18 },
-      { itemId: 'obsidian_brick', count: 6 },
-    ],
+    ingredients: [{ itemId: 'hellstone', count: 12 }],
     requiresWorkbench: true,
     station: 'iron_anvil',
   },
@@ -4269,6 +4536,239 @@ export const RECIPES: RecipeDef[] = [
     ingredients: [
       { itemId: 'demonite_ore', count: 6 },
       { itemId: 'iron_ore', count: 4 },
+    ],
+    requiresWorkbench: true,
+    station: 'iron_anvil',
+  },
+  // v2.20.0 boots tree
+  {
+    id: 'craft_rocket_boots',
+    result: { itemId: 'rocket_boots', count: 1 },
+    ingredients: [
+      { itemId: 'iron_ore', count: 10 },
+      { itemId: 'torch', count: 2 },
+    ],
+    requiresWorkbench: true,
+    station: 'iron_anvil',
+  },
+  {
+    id: 'craft_aglet',
+    result: { itemId: 'aglet', count: 1 },
+    ingredients: [
+      { itemId: 'iron_ore', count: 3 },
+      { itemId: 'wood', count: 2 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_ice_skates',
+    result: { itemId: 'ice_skates', count: 1 },
+    ingredients: [
+      { itemId: 'ice_block', count: 8 },
+      { itemId: 'iron_ore', count: 2 },
+    ],
+    requiresWorkbench: true,
+    station: 'iron_anvil',
+  },
+  {
+    id: 'craft_spectre_boots',
+    result: { itemId: 'spectre_boots', count: 1 },
+    ingredients: [
+      { itemId: 'hermes_boots', count: 1 },
+      { itemId: 'rocket_boots', count: 1 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_lightning_boots',
+    result: { itemId: 'lightning_boots', count: 1 },
+    ingredients: [
+      { itemId: 'spectre_boots', count: 1 },
+      { itemId: 'aglet', count: 1 },
+      { itemId: 'iron_ore', count: 4 },
+    ],
+    requiresWorkbench: true,
+    station: 'iron_anvil',
+  },
+  {
+    id: 'craft_terraspark_boots',
+    result: { itemId: 'terraspark_boots', count: 1 },
+    ingredients: [
+      { itemId: 'lightning_boots', count: 1 },
+      { itemId: 'obsidian_skull', count: 1 },
+      { itemId: 'ice_skates', count: 1 },
+    ],
+    requiresWorkbench: true,
+    station: 'iron_anvil',
+  },
+  // v2.20.0 balloon tree
+  {
+    id: 'craft_shiny_red_balloon',
+    result: { itemId: 'shiny_red_balloon', count: 1 },
+    ingredients: [
+      { itemId: 'cobweb', count: 10 },
+      { itemId: 'gel', count: 3 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_cloud_in_a_balloon',
+    result: { itemId: 'cloud_in_a_balloon', count: 1 },
+    ingredients: [
+      { itemId: 'cloud_bottle', count: 1 },
+      { itemId: 'shiny_red_balloon', count: 1 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_blue_horseshoe_balloon',
+    result: { itemId: 'blue_horseshoe_balloon', count: 1 },
+    ingredients: [
+      { itemId: 'cloud_in_a_balloon', count: 1 },
+      { itemId: 'lucky_horseshoe', count: 1 },
+    ],
+    requiresWorkbench: true,
+  },
+  // v2.20.0 shield tree
+  {
+    id: 'craft_obsidian_shield',
+    result: { itemId: 'obsidian_shield', count: 1 },
+    ingredients: [
+      { itemId: 'cobalt_shield', count: 1 },
+      { itemId: 'obsidian_skull', count: 1 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_ankh_charm',
+    result: { itemId: 'ankh_charm', count: 1 },
+    ingredients: [
+      { itemId: 'crystal_shard', count: 6 },
+      { itemId: 'pixie_dust', count: 6 },
+      { itemId: 'gem_crystal', count: 4 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_ankh_shield',
+    result: { itemId: 'ankh_shield', count: 1 },
+    ingredients: [
+      { itemId: 'obsidian_shield', count: 1 },
+      { itemId: 'ankh_charm', count: 1 },
+    ],
+    requiresWorkbench: true,
+  },
+  // v2.20.0 special ammo
+  {
+    id: 'craft_musket_ball',
+    result: { itemId: 'musket_ball', count: 40 },
+    ingredients: [{ itemId: 'iron_ore', count: 1 }],
+    requiresWorkbench: true,
+    station: 'iron_anvil',
+  },
+  {
+    id: 'craft_jester_arrow',
+    result: { itemId: 'jester_arrow', count: 20 },
+    ingredients: [
+      { itemId: 'arrow', count: 20 },
+      { itemId: 'gem_crystal', count: 1 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_ichor_arrow',
+    result: { itemId: 'ichor_arrow', count: 25 },
+    ingredients: [
+      { itemId: 'arrow', count: 25 },
+      { itemId: 'cursed_flame', count: 1 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_chlorophyte_bullet',
+    result: { itemId: 'chlorophyte_bullet', count: 30 },
+    ingredients: [
+      { itemId: 'musket_ball', count: 30 },
+      { itemId: 'crystal_shard', count: 1 },
+      { itemId: 'glowing_mushroom', count: 1 },
+    ],
+    requiresWorkbench: true,
+    station: 'mythril_anvil',
+  },
+  // v2.20.0 class emblems
+  {
+    id: 'craft_warrior_emblem',
+    result: { itemId: 'warrior_emblem', count: 1 },
+    ingredients: [
+      { itemId: 'soul_of_might', count: 2 },
+      { itemId: 'hellstone', count: 5 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_ranger_emblem',
+    result: { itemId: 'ranger_emblem', count: 1 },
+    ingredients: [
+      { itemId: 'soul_of_might', count: 2 },
+      { itemId: 'bone', count: 10 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_sorcerer_emblem',
+    result: { itemId: 'sorcerer_emblem', count: 1 },
+    ingredients: [
+      { itemId: 'soul_of_fright', count: 2 },
+      { itemId: 'crystal_shard', count: 4 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_summoner_emblem',
+    result: { itemId: 'summoner_emblem', count: 1 },
+    ingredients: [
+      { itemId: 'soul_of_fright', count: 2 },
+      { itemId: 'glowing_mushroom', count: 5 },
+    ],
+    requiresWorkbench: true,
+  },
+  {
+    id: 'craft_avenger_emblem',
+    result: { itemId: 'avenger_emblem', count: 1 },
+    ingredients: [
+      { itemId: 'soul_of_might', count: 3 },
+      { itemId: 'soul_of_fright', count: 3 },
+    ],
+    requiresWorkbench: true,
+  },
+  // v2.20.0 class armor sets (molten armor already has its own recipe above)
+  {
+    id: 'craft_necro_armor',
+    result: { itemId: 'necro_armor', count: 1 },
+    ingredients: [
+      { itemId: 'cobweb', count: 12 },
+      { itemId: 'iron_ore', count: 10 },
+    ],
+    requiresWorkbench: true,
+    station: 'iron_anvil',
+  },
+  {
+    id: 'craft_jungle_armor',
+    result: { itemId: 'jungle_armor', count: 1 },
+    ingredients: [
+      { itemId: 'glowing_mushroom', count: 10 },
+      { itemId: 'gem_crystal', count: 6 },
+      { itemId: 'mud_block', count: 12 },
+    ],
+    requiresWorkbench: true,
+    station: 'iron_anvil',
+  },
+  {
+    id: 'craft_spider_armor',
+    result: { itemId: 'spider_armor', count: 1 },
+    ingredients: [
+      { itemId: 'cobweb', count: 18 },
+      { itemId: 'soul_of_night', count: 6 },
     ],
     requiresWorkbench: true,
     station: 'iron_anvil',

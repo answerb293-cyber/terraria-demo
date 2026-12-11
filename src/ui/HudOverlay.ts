@@ -1,5 +1,6 @@
 import {
   ACCESSORY_SLOTS,
+  AMMO_SLOTS,
   INVENTORY_SIZE,
   ITEMS,
   RECIPES,
@@ -56,6 +57,7 @@ import {
   getShopTitleForNpc,
 } from '../systems/TownNpcExtras';
 import { getMinionCap } from '../systems/MinionSystem';
+import { computePlayerClassStats } from '../systems/LoadoutAndClassSystem';
 import { renderPylonNetworkHtml } from '../systems/PylonSystem';
 import {
   PILLAR_META,
@@ -78,6 +80,8 @@ export interface HudActions {
   onCraft: (recipeId: string) => void;
   onSlotClick: (slotIndex: number) => void;
   onUnequipAccessory: (accIndex: number) => void;
+  onEquipAmmoSlot?: (slotIndex: number) => void;
+  onUnequipAmmoSlot?: (ammoIndex: number) => void;
   onSave: () => void;
   onNewWorld: () => void;
   onToggleMute: () => void;
@@ -773,10 +777,98 @@ button.tr-vanity-bar.is-filled:hover {
 }
 .tr-accessories {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
   margin-bottom: 9px;
 }
+.tr-ammo-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 9px;
+}
+.tr-ammo-title {
+  flex: 0 0 auto;
+  color: #fbbf24;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.tr-ammo-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  flex: 1 1 auto;
+}
+.tr-ammo-slot {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 5px;
+  border: 1px dashed rgba(251, 191, 36, 0.35);
+  border-radius: 5px;
+  background: rgba(41, 37, 16, 0.55);
+  color: #fde68a;
+  font-size: 10px;
+  text-align: left;
+  cursor: default;
+}
+.tr-ammo-slot.is-filled {
+  cursor: pointer;
+  border-style: solid;
+  background: rgba(69, 48, 12, 0.65);
+}
+.tr-ammo-slot.is-filled:hover {
+  border-color: rgba(253, 224, 71, 0.85);
+  background: rgba(92, 64, 18, 0.78);
+}
+.tr-ammo-icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fffbeb;
+  font-size: 9px;
+  font-weight: 700;
+}
+.tr-ammo-name {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tr-ammo-count { color: #fbbf24; font-size: 9px; }
+.tr-class-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 9px;
+  padding: 6px 8px;
+  border: 1px solid rgba(129, 140, 248, 0.3);
+  border-radius: 5px;
+  background: linear-gradient(90deg, rgba(30, 41, 59, 0.72), rgba(49, 46, 129, 0.35));
+  font-size: 10px;
+}
+.tr-class-summary .tr-class-set { color: #fbbf24; font-weight: 700; }
+.tr-class-summary .tr-class-damage { color: #c7d2fe; }
+.tr-class-summary .tr-class-extra { color: #94a3b8; }
+.tr-class-summary .tr-class-none { color: #64748b; }
+.tr-ammo-select-btn {
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  border-radius: 4px;
+  background: rgba(120, 53, 15, 0.55);
+  color: #fde68a;
+  padding: 3px 7px;
+  font-size: 10px;
+  cursor: pointer;
+}
+.tr-ammo-select-btn:hover { background: rgba(146, 64, 14, 0.78); }
 .tr-accessory {
   display: flex;
   align-items: center;
@@ -2400,6 +2492,30 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   minecart_track: '铁轨',
   shield_of_cthulhu: '克盾',
   mana_potion: '蓝药',
+  rocket_boots: '火箭靴',
+  aglet: '脚镯',
+  ice_skates: '冰鞋',
+  spectre_boots: '幽灵靴',
+  lightning_boots: '闪电靴',
+  terraspark_boots: '泰拉靴',
+  shiny_red_balloon: '红气球',
+  cloud_in_a_balloon: '云气球',
+  blue_horseshoe_balloon: '蓝马掌',
+  obsidian_shield: '黑盾',
+  ankh_charm: '十字章',
+  ankh_shield: '十字盾',
+  musket_ball: '火枪弹',
+  jester_arrow: '小丑箭',
+  ichor_arrow: '灵液箭',
+  chlorophyte_bullet: '叶绿弹',
+  warrior_emblem: '战徽',
+  ranger_emblem: '射徽',
+  sorcerer_emblem: '法徽',
+  summoner_emblem: '召徽',
+  avenger_emblem: '复仇徽',
+  necro_armor: '死灵甲',
+  jungle_armor: '丛林甲',
+  spider_armor: '蜘蛛甲',
 };
 
 interface InvasionCapsuleTheme {
@@ -4069,6 +4185,24 @@ export class HudOverlay {
       }
       return;
     }
+    const equipAmmoSelected = target.closest<HTMLElement>(
+      '[data-equip-ammo-selected]',
+    );
+    if (equipAmmoSelected) {
+      const index = Number(equipAmmoSelected.dataset.equipAmmoSelected);
+      if (Number.isInteger(index) && index >= 0) {
+        this.actions.onEquipAmmoSlot?.(index);
+      }
+      return;
+    }
+    const ammoButton = target.closest<HTMLElement>('[data-unequip-ammo]');
+    if (ammoButton) {
+      const index = Number(ammoButton.dataset.unequipAmmo);
+      if (Number.isInteger(index) && index >= 0) {
+        this.actions.onUnequipAmmoSlot?.(index);
+      }
+      return;
+    }
     const accessoryButton = target.closest<HTMLElement>('[data-unequip]');
     if (accessoryButton) {
       const index = Number(accessoryButton.dataset.unequip);
@@ -4521,6 +4655,31 @@ export class HudOverlay {
     for (let index = 0; index < ACCESSORY_SLOTS; index += 1) {
       accessorySlots.push(this.renderAccessory(player, index));
     }
+    const ammoSlots: string[] = [];
+    for (let index = 0; index < AMMO_SLOTS; index += 1) {
+      ammoSlots.push(this.renderAmmoSlot(player, index));
+    }
+    const classStats = computePlayerClassStats(player);
+    const classPercent = (mult: number): string =>
+      `+${Math.round((mult - 1) * 100)}%`;
+    const setBonusText =
+      classStats.activeSetBonusLabel ?? '无激活职业套装（装备套装护甲解锁）';
+    const setBonusClass = classStats.activeSetBonusLabel
+      ? 'tr-class-set'
+      : 'tr-class-none';
+    const classExtras: string[] = [];
+    if (classStats.ammoSaveChance > 0) {
+      classExtras.push(`省弹 ${Math.round(classStats.ammoSaveChance * 100)}%`);
+    }
+    if (classStats.manaCostMult < 1) {
+      classExtras.push(`耗蓝 -${Math.round((1 - classStats.manaCostMult) * 100)}%`);
+    }
+    if (classStats.bonusMaxMana > 0) {
+      classExtras.push(`魔力上限 +${classStats.bonusMaxMana}`);
+    }
+    if (classStats.bonusMinionSlots > 0) {
+      classExtras.push(`召唤位 +${classStats.bonusMinionSlots}`);
+    }
     const readyStationCount = ORDERED_PLACEABLE_STATIONS.filter(
       (kind) => stations[kind],
     ).length;
@@ -4570,6 +4729,10 @@ export class HudOverlay {
       selectedSlot && isVanityEquippableItem(selectedSlot.itemId)
         ? `<button type="button" class="tr-vanity-select-btn" data-equip-vanity-selected="${player.selectedSlot}" title="把选中的护甲/时装放入幻化栏，仅改变外观、不影响防御">👗 幻化选中</button>`
         : '';
+    const ammoSelectedButton =
+      selectedSlot && ITEMS[selectedSlot.itemId].category === 'ammo'
+        ? `<button type="button" class="tr-ammo-select-btn" data-equip-ammo-selected="${player.selectedSlot}" title="把选中的弹药整组装入独立弹药栏">🎯 装入弹药栏</button>`
+        : '';
     const searchClearButton =
       this.craftSearchQuery.length > 0
         ? '<button type="button" class="tr-craft-search-clear" data-craft-search-clear="1" title="清空搜索">×</button>'
@@ -4593,6 +4756,15 @@ export class HudOverlay {
         <div class="tr-accessories">
           ${accessorySlots.join('')}
         </div>
+        <div class="tr-ammo-bar">
+          <span class="tr-ammo-title">弹药栏</span>
+          <div class="tr-ammo-slots">${ammoSlots.join('')}</div>
+        </div>
+        <div class="tr-class-summary">
+          <span class="${setBonusClass}">职业套装：${escapeHtml(setBonusText)}</span>
+          <span class="tr-class-damage">近战 ${classPercent(classStats.meleeDamageMult)} · 远程 ${classPercent(classStats.rangedDamageMult)} · 魔法 ${classPercent(classStats.magicDamageMult)} · 召唤 ${classPercent(classStats.summonDamageMult)}</span>
+          ${classExtras.length > 0 ? `<span class="tr-class-extra">${escapeHtml(classExtras.join(' · '))}</span>` : ''}
+        </div>
         <div class="tr-inv-grid">
           ${hotbarSlots.join('')}
           ${backpackSlots.join('')}
@@ -4601,10 +4773,11 @@ export class HudOverlay {
           <button type="button" class="tr-trash-btn" data-trash-selected="${player.selectedSlot}" title="${escapeHtml(selectedTrashTitle)}"${selectedTrashDisabled}>🗑 丢弃选中</button>
           <button type="button" class="${favoriteButtonClass}" data-fav-selected="${player.selectedSlot}" title="${escapeHtml(favoriteButtonTitle)}">${favoriteButtonLabel}</button>
           ${vanitySelectedButton}
+          ${ammoSelectedButton}
           ${trashMarkup}
         </div>
         <div class="tr-inv-hint">
-          第 1 行为<b>快捷栏 1-9</b>。点击槽位：盔甲直接穿戴，饰品装入上方 3 格饰品栏，回复品直接使用，其余与当前选中快捷栏交换。<b>右键任意槽位</b>可快速装备/使用，<b>Shift + 点击</b>可秒扔进垃圾桶，<b>Alt+点击可收藏锁定（防误丢）</b>，点击垃圾桶可取回。
+          第 1 行为<b>快捷栏 1-9</b>。点击槽位：盔甲直接穿戴，饰品装入上方 5 格饰品栏，弹药装入 4 格弹药栏，回复品直接使用，其余与当前选中快捷栏交换。<b>右键任意槽位</b>可快速装备/使用，<b>Shift + 点击</b>可秒扔进垃圾桶，<b>Alt+点击可收藏锁定（防误丢）</b>，点击垃圾桶可取回。
         </div>
       </section>
       <section class="tr-right">
@@ -4817,6 +4990,28 @@ export class HudOverlay {
         <span class="tr-accessory-name"${nameStyle}>${escapeHtml(displayName)}</span>
       </span>
       ${prefixDot}
+    </button>`;
+  }
+
+  private renderAmmoSlot(player: PlayerState, index: number): string {
+    const slot = player.ammoSlots?.[index] ?? null;
+    if (!slot) {
+      return `<div class="tr-ammo-slot" data-tt-hint="独立弹药栏：在背包中选中弹药后点击「装入弹药栏」">
+        <span class="tr-ammo-icon" style="color:rgba(251,191,36,0.45)">▾</span>
+        <span class="tr-ammo-main">
+          <span class="tr-ammo-name">弹药 ${index + 1} · 空</span>
+        </span>
+      </div>`;
+    }
+    const item = ITEMS[slot.itemId];
+    const shortName = SLOT_SHORT_NAMES[slot.itemId];
+    const accent = itemAccent(slot.itemId);
+    return `<button type="button" class="tr-ammo-slot is-filled" data-unequip-ammo="${index}" data-tt-item="${escapeHtml(slot.itemId)}" data-tt-count="${slot.count}" data-tt-hint="点击卸下弹药并放回背包" aria-label="卸下弹药 ${escapeHtml(item.name)} ×${slot.count}">
+      <span class="tr-ammo-icon" style="background:linear-gradient(145deg, ${item.color}, ${accent})">${escapeHtml(shortName)}</span>
+      <span class="tr-ammo-main">
+        <span class="tr-ammo-name">${escapeHtml(item.name)}</span>
+        <span class="tr-ammo-count">×${slot.count} · 点击卸下</span>
+      </span>
     </button>`;
   }
 

@@ -5,7 +5,8 @@ import { unlockHardmodeUndergroundCorruption } from '../world/UndergroundBiomesG
 import { unlockHardmodeHallow } from '../world/HallowGen';
 import type { BossCallbacks } from './BossSystem';
 import { damagePlayer, type CombatCallbacks } from './CombatSystem';
-import { hasAccessory, removeItem } from './InventorySystem';
+import { removeItem } from './InventorySystem';
+import { hasFireBlockImmunity } from './LoadoutAndClassSystem';
 
 const WALL_NAME = '血肉之墙';
 const WALL_HP = 1400;
@@ -19,6 +20,14 @@ const WALL_LASER_LIFE = 3.5;
 const WALL_LASER_OFFSET = 24;
 const WALL_LASER_SIDE_OFFSET = 46;
 const LAVA_DAMAGE = 16;
+
+/** v2.20.0: each Wall of Flesh kill rotates through the four class emblems. */
+const WALL_EMBLEM_DROPS: readonly ItemId[] = [
+  'warrior_emblem',
+  'ranger_emblem',
+  'sorcerer_emblem',
+  'summoner_emblem',
+];
 
 function playerCenter(state: GameState): { x: number; y: number } {
   return {
@@ -178,6 +187,9 @@ export function damageWallBoss(
     spawnLoot(state, wall.x, midY, 'hellstone', 16, callbacks);
     spawnLoot(state, wall.x + 18, midY, 'healing_potion', 4, callbacks);
     spawnLoot(state, wall.x - 16, midY - 6, 'soul_of_flight', 6, callbacks);
+    const emblem =
+      WALL_EMBLEM_DROPS[(wall.defeatedCount - 1) % WALL_EMBLEM_DROPS.length];
+    spawnLoot(state, wall.x, midY + 10, emblem, 1, callbacks);
 
     callbacks?.onVictory?.();
     callbacks?.onScreenShake?.(1.0, 12);
@@ -287,7 +299,7 @@ export function updateLavaHazard(
     return;
   }
 
-  if (hasAccessory(player, 'obsidian_skull')) {
+  if (hasFireBlockImmunity(player)) {
     return;
   }
 

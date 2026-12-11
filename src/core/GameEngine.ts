@@ -39,9 +39,12 @@ import {
   depositAllToChest,
   depositToChest,
   ensureAccessories,
+  ensureAmmoSlots,
   equipAccessory,
+  equipAmmoSlot,
   equipArmor,
   equipVanityArmor,
+  unequipAmmoSlot,
   findStorageChest,
   getOrCreateStorageChest,
   hasAccessory,
@@ -171,7 +174,14 @@ import {
   getWeatherLabel,
   updateWeather,
 } from '../systems/WeatherSystem';
-import { getMaxWingFlightTime } from '../render/ZenithVfx';
+import { getMaxWingFlightTime, hasAnyWings } from '../render/ZenithVfx';
+import {
+  computePlayerClassStats,
+  getBootSpeedBonus,
+  getJumpHeightMultiplier,
+  getRocketFlightDuration,
+  hasDoubleJumpAccessory,
+} from '../systems/LoadoutAndClassSystem';
 import {
   createInitialInvasion,
   startInvasion,
@@ -455,6 +465,8 @@ export class GameEngine {
   private lastManaPrefixBonus = 0;
   /** Aether Arcane Crystal mana already baked into `player.maxMana` last sync. */
   private lastManaShimmerBonus = 0;
+  /** v2.20.0 armor/emblem bonus mana already baked into `player.maxMana`. */
+  private lastManaClassBonus = 0;
   private lastFogTx = Number.NEGATIVE_INFINITY;
   private lastFogTy = Number.NEGATIVE_INFINITY;
   private wasHardmodeCorruptionUnlocked = false;
@@ -592,10 +604,13 @@ export class GameEngine {
     this.wasHardmodeCorruptionUnlocked =
       this.state.world.hardmodeCorruptionUnlocked === true;
     ensureAccessories(this.state.player);
+    ensureAmmoSlots(this.state.player);
     // Saved `maxMana` already includes the previously applied prefix bonus, so
     // seed the tracker before the first sync to avoid stacking it twice.
     this.lastManaPrefixBonus = getAccessoryPrefixManaBonus(this.state.player);
     this.lastManaShimmerBonus = getShimmerMaxManaBonus(this.state.player);
+    this.lastManaClassBonus =
+      computePlayerClassStats(this.state.player).bonusMaxMana;
     this.refreshFogReveal(true);
     if (this.state.player.mountedSlime === undefined) {
       this.state.player.mountedSlime = false;
@@ -644,6 +659,8 @@ export class GameEngine {
       onCraft: (recipeId) => this.handleCraft(recipeId),
       onSlotClick: (slotIndex) => this.handleSlotClick(slotIndex),
       onUnequipAccessory: (accIndex) => this.handleUnequipAccessory(accIndex),
+      onEquipAmmoSlot: (slotIndex) => this.handleEquipAmmoSlot(slotIndex),
+      onUnequipAmmoSlot: (ammoIndex) => this.handleUnequipAmmoSlot(ammoIndex),
       onSave: () => this.handleManualSave(),
       onNewWorld: () => this.handleNewWorld(),
       onToggleMute: () => this.handleToggleMute(),
@@ -1121,7 +1138,9 @@ export class GameEngine {
       spawnX,
       spawnY,
       equippedArmor: null,
-      accessories: [null, null, null],
+      accessories: [null, null, null, null, null],
+      ammoSlots: [null, null, null, null],
+      rocketFlightTime: 0,
       doubleJumpAvailable: false,
       wingFlightTime: MAX_WING_FLIGHT_TIME,
       isGliding: false,
@@ -1885,6 +1904,10 @@ export class GameEngine {
         this.equipAccessoryFromSlot(slotIndex);
         return;
       }
+      if (item.category === 'ammo') {
+        this.handleEquipAmmoSlot(slotIndex);
+        return;
+      }
       if (item.category === 'consumable') {
         if (slot.itemId === 'treasure_bag') {
           if (openTreasureBag(this.state, slotIndex, this.combatCallbacks)) {
@@ -2509,9 +2532,11 @@ export class GameEngine {
       player.doubleJumpAvailable = true;
     }
 
-    const hasHermes = hasAccessory(player, 'hermes_boots');
+    const bootSpeedBonus = getBootSpeedBonus(player);
+    const hasSpeedBoots = bootSpeedBonus > 0;
     const moveSpeed =
-      (hasHermes ? PLAYER_SPEED * 1.35 : PLAYER_SPEED) *
+      PLAYER_SPEED *
+      (1 + bootSpeedBonus) *
       getSpeedMultiplier(player) *
       getAccessoryPrefixMoveSpeedMultiplier(player) *
       getShimmerMoveSpeedMultiplier(player);
@@ -2551,7 +2576,8 @@ export class GameEngine {
         : 1;
       const jumpSpeed =
         (mountedSlime ? PLAYER_JUMP_SPEED * 1.38 : PLAYER_JUMP_SPEED) *
-        pillionBonus;
+        pillionBonus *
+        getJumpHeightMultiplier(player);
       player.vy = -jumpSpeed;
       player.onGround = false;
       this.sound.playJump();
@@ -2568,9 +2594,9 @@ export class GameEngine {
       jumpPressed &&
       !player.onGround &&
       player.doubleJumpAvailable &&
-      hasAccessory(player, 'cloud_bottle')
+      hasDoubleJumpAccessory(player)
     ) {
-      player.vy = -PLAYER_JUMP_SPEED * 0.92;
+      player.vy = -PLAYER_JUMP_SPEED * 0.92 * getJumpHeightMultiplier(player);
       player.doubleJumpAvailable = false;
       player.onGround = false;
       this.sound.playJump();
@@ -2652,6 +2678,31 @@ export class GameEngine {
         solar ? 2 : 1,
         solar ? 0.55 : 0.35,
       );
+    }
+
+    // v2.20.0 rocket boots: while airborne, holding jump spends fuel for a
+    // short orange-white jet lift. Wings always take priority.
+    const rocketDuration = getRocketFlightDuration(player);
+    if (
+      !hasAnyWings(player) &&
+      rocketDuration > 0 &&
+      jumpHeld &&
+      !player.onGround
+    ) {
+      const remaining = player.rocketFlightTime ?? rocketDuration;
+      if (remaining > 0) {
+        player.rocketFlightTime = Math.max(0, remaining - dt);
+        player.vy += (-285 - player.vy) * Math.min(1, dt * 12);
+        if (Math.random() < 0.85) {
+          this.spawnParticles(
+            player.x + player.width / 2 - player.facing * 4,
+            player.y + player.height - 2,
+            Math.random() > 0.45 ? '#fb923c' : '#fef3c7',
+            Math.random() > 0.5 ? 2 : 1,
+            0.35,
+          );
+        }
+      }
     }
 
     // Capture the takeoff surface before moving so the jump puff still reads
@@ -2752,10 +2803,11 @@ export class GameEngine {
     if (player.onGround) {
       player.doubleJumpAvailable = true;
       player.wingFlightTime = getMaxWingFlightTime(player) || MAX_WING_FLIGHT_TIME;
+      player.rocketFlightTime = getRocketFlightDuration(player);
       player.isGliding = false;
     }
 
-    if (hasHermes && player.onGround && Math.abs(player.vx) > PLAYER_SPEED * 1.1) {
+    if (hasSpeedBoots && player.onGround && Math.abs(player.vx) > PLAYER_SPEED * 1.1) {
       this.hermesParticleTimer -= dt;
       if (this.hermesParticleTimer <= 0) {
         this.hermesParticleTimer = 0.12;
@@ -3580,6 +3632,36 @@ export class GameEngine {
     } else {
       this.setStatus('背包已满，无法卸下饰品', 1.8);
     }
+  }
+
+  private handleEquipAmmoSlot(slotIndex: number): void {
+    const player = this.state.player;
+    const slot = player.inventory[slotIndex];
+    if (!slot || ITEMS[slot.itemId].category !== 'ammo') {
+      this.setStatus('请选择一种弹药再装入弹药栏', 1.6);
+      return;
+    }
+    const itemId = slot.itemId;
+    if (!equipAmmoSlot(player, slotIndex)) {
+      this.setStatus('弹药栏已满（4 格）', 1.6);
+      return;
+    }
+    this.sound.playPickup();
+    this.setStatus(`已装入弹药栏：${ITEMS[itemId].name}`, 1.8);
+  }
+
+  private handleUnequipAmmoSlot(ammoIndex: number): void {
+    const player = this.state.player;
+    const before = player.ammoSlots?.[ammoIndex] ?? null;
+    if (!before) {
+      return;
+    }
+    if (!unequipAmmoSlot(player, ammoIndex)) {
+      this.setStatus('背包已满，无法卸下弹药', 1.8);
+      return;
+    }
+    this.sound.playPickup();
+    this.setStatus(`已卸下弹药 ${ITEMS[before.itemId].name}`, 1.8);
   }
 
   /**
@@ -4768,13 +4850,18 @@ export class GameEngine {
     const previousMax = player.maxMana ?? PLAYER_BASE_MAX_MANA;
     const baseMax = Math.max(
       PLAYER_BASE_MAX_MANA,
-      previousMax - this.lastManaPrefixBonus - this.lastManaShimmerBonus,
+      previousMax -
+        this.lastManaPrefixBonus -
+        this.lastManaShimmerBonus -
+        this.lastManaClassBonus,
     );
     const manaBonus = getAccessoryPrefixManaBonus(player);
     const shimmerBonus = getShimmerMaxManaBonus(player);
+    const classBonus = computePlayerClassStats(player).bonusMaxMana;
     this.lastManaPrefixBonus = manaBonus;
     this.lastManaShimmerBonus = shimmerBonus;
-    const nextMax = baseMax + manaBonus + shimmerBonus;
+    this.lastManaClassBonus = classBonus;
+    const nextMax = baseMax + manaBonus + shimmerBonus + classBonus;
     player.maxMana = nextMax;
     if ((player.mana ?? nextMax) > nextMax) {
       player.mana = nextMax;

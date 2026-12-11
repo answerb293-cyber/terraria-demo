@@ -11,7 +11,8 @@ import type {
 import { getTile } from '../world/WorldGen';
 import { hasAnyWings } from '../render/ZenithVfx';
 import type { CombatCallbacks } from './CombatSystem';
-import { addItem, hasAccessory } from './InventorySystem';
+import { addItem } from './InventorySystem';
+import { hasAccessoryFallImmunity } from './LoadoutAndClassSystem';
 
 /** Duration of every buff potion, in seconds. */
 export const BUFF_DURATION_SECONDS = 180;
@@ -228,7 +229,7 @@ export function getSpeedMultiplier(player: PlayerState): number {
 
 export function hasFallDamageImmunity(player: PlayerState): boolean {
   return (
-    hasAccessory(player, 'lucky_horseshoe') ||
+    hasAccessoryFallImmunity(player) ||
     hasAnyWings(player) ||
     player.mountedUfo === true
   );

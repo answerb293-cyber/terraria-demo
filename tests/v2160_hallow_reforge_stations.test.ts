@@ -1034,7 +1034,7 @@ describe('v2.16.0 goblin tinkerer prefixes and reforge system', () => {
     expect(returned?.prefix).toBe('warding');
   });
 
-  it('preserves both prefixes when a fourth accessory replaces the first', () => {
+  it('preserves both prefixes when a sixth accessory replaces the first', () => {
     const player = makePlayerAt(0, 0);
     player.inventory[0] = {
       itemId: 'cloud_bottle',
@@ -1056,21 +1056,38 @@ describe('v2.16.0 goblin tinkerer prefixes and reforge system', () => {
       count: 1,
       prefix: 'menacing',
     };
+    player.inventory[4] = {
+      itemId: 'shiny_red_balloon',
+      count: 1,
+      prefix: 'armored',
+    };
 
     expect(equipAccessory(player, 0)).toBe(true);
     expect(equipAccessory(player, 1)).toBe(true);
     expect(equipAccessory(player, 2)).toBe(true);
     expect(equipAccessory(player, 3)).toBe(true);
+    expect(equipAccessory(player, 4)).toBe(true);
+
+    player.inventory[5] = {
+      itemId: 'lucky_horseshoe',
+      count: 1,
+      prefix: 'menacing',
+    };
+    expect(equipAccessory(player, 5)).toBe(true);
 
     expect(player.accessories).toEqual([
-      'obsidian_skull',
+      'lucky_horseshoe',
       'hermes_boots',
       'regen_band',
+      'obsidian_skull',
+      'shiny_red_balloon',
     ]);
     expect(player.accessoryPrefixes).toEqual([
       'menacing',
       'quick',
       'lucky',
+      'menacing',
+      'armored',
     ]);
     const returned = player.inventory.find(
       (slot) => slot?.itemId === 'cloud_bottle',
@@ -1414,6 +1431,8 @@ describe('v2.16.0 tiered stations, search, favourite locks and smart cursor', ()
       'warding',
       'menacing',
       'lucky',
+      null,
+      null,
     ]);
   });
 

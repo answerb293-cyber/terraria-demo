@@ -197,6 +197,8 @@ describe('InventorySystem accessories', () => {
       'hermes_boots',
       'regen_band',
       'cloud_bottle',
+      null,
+      null,
     ]);
     expect(hasAccessory(player, 'cloud_bottle')).toBe(true);
   });
@@ -214,13 +216,21 @@ describe('InventorySystem accessories', () => {
   it('swaps the first slot back into the inventory when all slots are full', () => {
     const player = makePlayer();
     addItem(player, 'cloud_bottle', 1);
-    player.accessories = ['hermes_boots', 'regen_band', 'hermes_boots'];
+    player.accessories = [
+      'hermes_boots',
+      'regen_band',
+      'hermes_boots',
+      'obsidian_skull',
+      'regen_band',
+    ];
 
     expect(equipAccessory(player, 0)).toBe(true);
     expect(player.accessories).toEqual([
       'cloud_bottle',
       'regen_band',
       'hermes_boots',
+      'obsidian_skull',
+      'regen_band',
     ]);
     expect(countItem(player, 'hermes_boots')).toBe(1);
   });
@@ -318,6 +328,8 @@ describe('SaveSystem V2', () => {
     expect(restored.player.accessories).toEqual([
       'cloud_bottle',
       'regen_band',
+      null,
+      null,
       null,
     ]);
   });

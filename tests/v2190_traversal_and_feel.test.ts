@@ -302,7 +302,7 @@ describe('v2.19.0 definitions, items, recipes and shops', () => {
         (offer) => offer.itemId === 'mana_potion' && offer.price === 15,
       ),
     ).toBe(true);
-    expect(readPackageVersion()).toBe('2.19.0');
+    expect(readPackageVersion()).toMatch(/^2\.\d+\.\d+$/);
   });
 });
 

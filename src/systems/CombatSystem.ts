@@ -23,7 +23,7 @@ import {
   damageKingSlime,
   onSlimeKilledDuringRain,
 } from './KingSlimeSystem';
-import { getPlayerDefense, hasAccessory, removeItem } from './InventorySystem';
+import { getPlayerDefense, hasAccessory } from './InventorySystem';
 import { onInvasionEnemyKilled } from './InvasionSystem';
 import { damagePillar, onCelestialEnemyKilled } from './LunarPillarsSystem';
 import { damageWallBoss } from './WallBossSystem';
@@ -52,6 +52,11 @@ import {
   resolveWeaponSlashElement,
 } from '../render/WeaponCombatVfx';
 import { getEffectiveWeaponStats } from './ReforgeSystem';
+import {
+  computePlayerClassStats,
+  consumeBestAmmo,
+  hasKnockbackImmunity,
+} from './LoadoutAndClassSystem';
 import { isInSkyLayer } from './SkyIslandSystem';
 import {
   breakCavePot,
@@ -533,9 +538,10 @@ interface PointLike {
 function findHomingTarget(
   state: GameState,
   projectile: ProjectileEntity,
+  range = HOMING_RANGE,
 ): PointLike | null {
   let nearest: PointLike | null = null;
-  let nearestDistanceSquared = HOMING_RANGE * HOMING_RANGE;
+  let nearestDistanceSquared = range * range;
 
   for (const enemy of state.enemies) {
     if (enemy.hp <= 0) {
@@ -767,11 +773,9 @@ export function damagePlayer(
     return 0;
   }
 
-  const defense =
-    getPlayerDefense(player) +
-    (hasAccessory(player, 'cobalt_shield') ? 2 : 0);
+  const defense = getPlayerDefense(player);
   const damage = Math.max(1, rawDamage - defense);
-  const knockback = hasAccessory(player, 'cobalt_shield') ? 0 : knockbackX;
+  const knockback = hasKnockbackImmunity(player) ? 0 : knockbackX;
   player.hp = Math.max(0, player.hp - damage);
   player.invulnTimer = 0.85;
   player.vx = knockback;
@@ -1494,7 +1498,13 @@ export function hurtEnemy(
         (critChance !== undefined
           ? Math.random() < critChance
           : (enemy.id + Math.round(enemy.hp)) % 4 === 0);
-  const finalDamage = computeCombatCrit(damage, isCrit);
+  // v2.20.0 Ichor Arrow shreds armor: all incoming damage is amplified while
+  // the golden debuff timer is running.
+  const ichorMultiplier = (enemy.ichorTimer ?? 0) > 0 ? 1.25 : 1;
+  const finalDamage = computeCombatCrit(
+    Math.max(1, Math.round(damage * ichorMultiplier)),
+    isCrit,
+  );
 
   enemy.hp = Math.max(0, enemy.hp - finalDamage);
   enemy.invulnTimer = 0.22;
@@ -1678,6 +1688,9 @@ export function updateEnemies(
   for (const enemy of state.enemies) {
     enemy.invulnTimer = Math.max(0, enemy.invulnTimer - dt);
     enemy.hitFlashTimer = Math.max(0, (enemy.hitFlashTimer ?? 0) - dt);
+    if (enemy.ichorTimer !== undefined) {
+      enemy.ichorTimer = Math.max(0, enemy.ichorTimer - dt);
+    }
 
     const neutralSlime = royalGel && enemy.kind === 'slime';
     const enemyPos = enemyCenter(enemy);
@@ -2306,8 +2319,12 @@ export function performMeleeAttack(
   }
 
   const eff = getEffectiveWeaponStats(player);
+  const classStats = computePlayerClassStats(player);
   const scaledDamage = (base: number): number =>
-    Math.max(1, Math.round(base * eff.damageMultiplier));
+    Math.max(
+      1,
+      Math.round(base * eff.damageMultiplier * classStats.meleeDamageMult),
+    );
   const swingDuration = eff.swingDuration;
   player.swingDuration = swingDuration;
   player.swingTimer = swingDuration;
@@ -2789,7 +2806,10 @@ export function performMeleeAttack(
   const maxX = player.facing === 1 ? center.x + range : center.x;
   const minY = center.y - verticalHalf;
   const maxY = center.y + verticalHalf;
-  const damage = eff.damage;
+  const damage = Math.max(
+    1,
+    Math.round(eff.damage * classStats.meleeDamageMult),
+  );
 
   // Cavern props: swings smash cave pots and shred cobwebs within reach.
   const minPropTx = Math.max(0, Math.floor(minX / TILE_SIZE));
@@ -3117,7 +3137,7 @@ export function performMeleeAttack(
       player.facing * 220,
       callbacks,
       undefined,
-      eff.critChance,
+      Math.min(1, eff.critChance + classStats.meleeCritBonus),
     );
   }
 
@@ -3141,7 +3161,9 @@ export function fireBow(
     return false;
   }
 
-  if (!removeItem(player, 'arrow', 1)) {
+  const classStats = computePlayerClassStats(player);
+  const ammo = consumeBestAmmo(player, 'arrow', classStats.ammoSaveChance);
+  if (!ammo) {
     callbacks?.onStatusMessage?.('箭矢不足，请在工作台合成木箭');
     return false;
   }
@@ -3157,7 +3179,8 @@ export function fireBow(
   const eff = getEffectiveWeaponStats(player);
   const isDemonBow = item.id === 'demonite_bow';
   const isMoltenBow = item.id === 'molten_bow';
-  const speed = isMoltenBow ? 620 : isDemonBow ? 580 : PROJECTILE_SPEED;
+  const baseSpeed = isMoltenBow ? 620 : isDemonBow ? 580 : PROJECTILE_SPEED;
+  const speed = baseSpeed * ammo.speedMult;
   const vx = (dx / distance) * speed;
   const vy = (dy / distance) * speed;
 
@@ -3176,11 +3199,18 @@ export function fireBow(
     y: center.y,
     vx,
     vy,
-    damage: eff.damage + (ITEMS.arrow.damage ?? 0),
+    damage: Math.max(
+      1,
+      Math.round((eff.damage + ammo.damageBonus) * classStats.rangedDamageMult),
+    ),
     fromPlayer: true,
     life: PROJECTILE_LIFE,
-    kind: isMoltenBow ? 'hell_arrow' : 'arrow',
-    color: isMoltenBow ? '#fb923c' : isDemonBow ? '#c084fc' : undefined,
+    kind: isMoltenBow && ammo.itemId === 'arrow' ? 'hell_arrow' : ammo.projectileKind,
+    color: ammo.color,
+    pierceLeft: ammo.pierceCount,
+    homing: ammo.homing,
+    appliesIchor: ammo.appliesIchor,
+    ammoItemId: ammo.itemId,
   };
   state.nextEntityId += 1;
   state.projectiles.push(projectile);
@@ -3210,7 +3240,15 @@ export function castMagicWeapon(
     return false;
   }
 
-  const eff = getEffectiveWeaponStats(player);
+  const baseEff = getEffectiveWeaponStats(player);
+  const classStats = computePlayerClassStats(player);
+  // Fold the class magic multiplier and mana-cost reduction into the effective
+  // stats so every spell branch below inherits them consistently.
+  const eff = {
+    ...baseEff,
+    damage: Math.max(1, Math.round(baseEff.damage * classStats.magicDamageMult)),
+    manaCost: Math.max(0, Math.round(baseEff.manaCost * classStats.manaCostMult)),
+  };
   const mana = player.mana ?? PLAYER_BASE_MAX_MANA;
   const cost = eff.manaCost;
   if (mana < cost) {
@@ -3658,7 +3696,11 @@ export function updateProjectiles(
     }
 
     if (projectile.homing && projectile.fromPlayer) {
-      const target = findHomingTarget(state, projectile);
+      // Chlorophyte bullets only lock on within 280px; other homing shots keep
+      // the broader default radius.
+      const homingRange =
+        projectile.kind === 'chlorophyte_bullet' ? 280 : HOMING_RANGE;
+      const target = findHomingTarget(state, projectile, homingRange);
       if (target) {
         steerHomingProjectile(projectile, target, dt);
       }
@@ -4142,6 +4184,17 @@ export function updateProjectiles(
         const primaryCenter = enemyCenter(enemy);
         hurtEnemy(state, enemy, projectile.damage, knockback, callbacks);
         applyVampireLifesteal(state, projectile, callbacks);
+        if (projectile.appliesIchor && enemy.hp > 0) {
+          // Ichor Arrow: 6s armor shred, visually called out with golden motes.
+          enemy.ichorTimer = 6;
+          callbacks?.onSpawnParticle?.(primaryCenter.x, primaryCenter.y, '#facc15', 8);
+          callbacks?.onSpawnParticle?.(primaryCenter.x, primaryCenter.y, '#fef08a', 4);
+        }
+        if ((projectile.pierceLeft ?? 0) > 0) {
+          projectile.pierceLeft = (projectile.pierceLeft ?? 0) - 1;
+          callbacks?.onSpawnParticle?.(primaryCenter.x, primaryCenter.y, '#c084fc', 6);
+          continue;
+        }
 
         if (projectile.kind === 'influx_beam') {
           // Influx Waver: arc electricity from the primary target to one more

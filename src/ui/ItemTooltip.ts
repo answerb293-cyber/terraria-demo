@@ -282,6 +282,11 @@ export function renderItemTooltipHtml(
   if (item.defense !== undefined) {
     chips.push(`<span class="tr-tt-stat">🛡️ 防御 +${item.defense}</span>`);
   }
+  if (item.defenseBonus !== undefined) {
+    chips.push(
+      `<span class="tr-tt-stat">🛡️ 饰品防御 +${item.defenseBonus}</span>`,
+    );
+  }
   if (item.miningPower !== undefined) {
     chips.push(`<span class="tr-tt-stat">⛏️ 镐力 ${item.miningPower}</span>`);
   }

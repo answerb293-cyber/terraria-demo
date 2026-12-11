@@ -1,5 +1,6 @@
 import {
   ACCESSORY_SLOTS,
+  AMMO_SLOTS,
   HOTBAR_SIZE,
   INVENTORY_SIZE,
   ITEMS,
@@ -445,13 +446,14 @@ export function getPlayerDefense(player: PlayerState): number {
   const ironskinDef = (player.buffs?.ironskinTimer ?? 0) > 0 ? 8 : 0;
   let accessoryDef = 0;
   for (const accessory of player.accessories ?? []) {
-    if (accessory === 'mining_helmet') {
-      accessoryDef += 2;
-    } else if (accessory === 'silk_cloak') {
-      accessoryDef += 3;
-    } else if (accessory === 'shield_of_cthulhu') {
-      accessoryDef += ITEMS.shield_of_cthulhu.defenseBonus ?? 0;
+    if (!accessory) {
+      continue;
     }
+    // v2.20.0: every accessory contributes its declared defenseBonus. Legacy
+    // accessories that only used `defense` (mining helmet, silk cloak, cobalt
+    // shield, sun stone...) keep working through the fallback.
+    accessoryDef +=
+      ITEMS[accessory].defenseBonus ?? ITEMS[accessory].defense ?? 0;
   }
   return (
     armorDef +
@@ -593,8 +595,9 @@ export function consumeHealingItem(player: PlayerState, slotIndex: number): numb
 }
 
 /**
- * Ensures `player.accessories` is a three-entry array. Existing entries are
+ * Ensures `player.accessories` is a five-entry array. Existing entries are
  * preserved, missing entries are filled with `null` and extras are dropped.
+ * Legacy three-slot saves therefore expand in place without losing gear.
  */
 export function ensureAccessories(player: PlayerState): (ItemId | null)[] {
   if (player.accessories && player.accessories.length === ACCESSORY_SLOTS) {
@@ -607,6 +610,111 @@ export function ensureAccessories(player: PlayerState): (ItemId | null)[] {
   }
   player.accessories = accessories;
   return accessories;
+}
+
+/**
+ * Ensures `player.ammoSlots` is a four-entry array, migrating legacy saves
+ * (which never had an independent ammo bar) to empty slots.
+ */
+export function ensureAmmoSlots(
+  player: PlayerState,
+): (InventorySlot | null)[] {
+  if (player.ammoSlots && player.ammoSlots.length === AMMO_SLOTS) {
+    return player.ammoSlots;
+  }
+
+  const slots: (InventorySlot | null)[] = [];
+  for (let index = 0; index < AMMO_SLOTS; index += 1) {
+    slots.push(player.ammoSlots?.[index] ?? null);
+  }
+  player.ammoSlots = slots;
+  return slots;
+}
+
+/**
+ * Moves a whole ammo stack from the backpack into the first empty independent
+ * ammo slot. Returns false for non-ammo items or when the bar is full.
+ */
+export function equipAmmoSlot(
+  player: PlayerState,
+  inventorySlotIndex: number,
+): boolean {
+  if (
+    !Number.isInteger(inventorySlotIndex) ||
+    inventorySlotIndex < 0 ||
+    inventorySlotIndex >= player.inventory.length
+  ) {
+    return false;
+  }
+
+  const slot = player.inventory[inventorySlotIndex];
+  if (!slot || slot.count <= 0 || ITEMS[slot.itemId].category !== 'ammo') {
+    return false;
+  }
+
+  const ammoSlots = ensureAmmoSlots(player);
+  const emptyIndex = ammoSlots.indexOf(null);
+  if (emptyIndex === -1) {
+    return false;
+  }
+
+  ammoSlots[emptyIndex] = {
+    itemId: slot.itemId,
+    count: slot.count,
+    ...(slot.prefix !== undefined ? { prefix: slot.prefix } : {}),
+  };
+  player.inventory[inventorySlotIndex] = null;
+  return true;
+}
+
+/**
+ * Moves an independent ammo stack back into the backpack. When only part of
+ * the stack fits, the remainder stays in the ammo bar.
+ */
+export function unequipAmmoSlot(
+  player: PlayerState,
+  ammoSlotIndex: number,
+): boolean {
+  if (
+    !Number.isInteger(ammoSlotIndex) ||
+    ammoSlotIndex < 0 ||
+    ammoSlotIndex >= AMMO_SLOTS
+  ) {
+    return false;
+  }
+
+  const ammoSlots = ensureAmmoSlots(player);
+  const slot = ammoSlots[ammoSlotIndex];
+  if (!slot || slot.count <= 0) {
+    return false;
+  }
+
+  const remaining = addItem(
+    player,
+    slot.itemId,
+    slot.count,
+    slot.prefix,
+  );
+  if (remaining >= slot.count) {
+    return false;
+  }
+  if (remaining > 0) {
+    slot.count = remaining;
+  } else {
+    ammoSlots[ammoSlotIndex] = null;
+  }
+  return true;
+}
+
+/** Counts an ammo item across both the independent bar and the backpack. */
+export function countAmmo(player: PlayerState, itemId: ItemId): number {
+  let total = countInInventory(player.inventory, itemId);
+  for (const slot of player.ammoSlots ?? []) {
+    if (slot && slot.itemId === itemId) {
+      total += slot.count;
+    }
+  }
+  return total;
 }
 
 export function hasAccessory(player: PlayerState, itemId: ItemId): boolean {

@@ -1,4 +1,9 @@
-import { ACCESSORY_SLOTS, ITEMS, STORAGE_CHEST_SIZE } from '../constants';
+import {
+  ACCESSORY_SLOTS,
+  AMMO_SLOTS,
+  ITEMS,
+  STORAGE_CHEST_SIZE,
+} from '../constants';
 import type {
   AetherShimmerData,
   ChestData,
@@ -433,8 +438,15 @@ export function serializeGameState(state: GameState): string {
       spawnY: player.spawnY,
       equippedArmor: player.equippedArmor,
       equippedVanityArmor: player.equippedVanityArmor ?? null,
-      accessories: player.accessories,
+      accessories: Array.from(
+        { length: ACCESSORY_SLOTS },
+        (_, index) => player.accessories?.[index] ?? null,
+      ),
       accessoryPrefixes: serializeAccessoryPrefixes(player.accessoryPrefixes),
+      ammoSlots: Array.from(
+        { length: AMMO_SLOTS },
+        (_, index) => serializeInventorySlot(player.ammoSlots?.[index] ?? null),
+      ),
       inventory: player.inventory.map((slot) => serializeInventorySlot(slot)),
       trashSlot: player.trashSlot ?? null,
       selectedSlot: player.selectedSlot,
@@ -920,6 +932,28 @@ function parseAccessories(value: unknown): (ItemId | null)[] | null {
     accessories.push(entry);
   }
   return accessories;
+}
+
+/**
+ * v2.20.0 independent ammo bar. The whole array is optional for legacy saves;
+ * malformed present arrays are rejected. Missing/trailing entries are padded
+ * with empty slots so the bar is always usable after loading.
+ */
+function parseAmmoSlots(value: unknown): (InventorySlot | null)[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+
+  const entries: unknown[] = value;
+  const slots: (InventorySlot | null)[] = [];
+  for (let index = 0; index < AMMO_SLOTS; index += 1) {
+    const slot = parseInventorySlot(entries[index]);
+    if (slot === undefined) {
+      return null;
+    }
+    slots.push(slot);
+  }
+  return slots;
 }
 
 /**
@@ -2133,6 +2167,15 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     accessoryPrefixes = parsedAccessoryPrefixes;
   }
 
+  let ammoSlots: (InventorySlot | null)[] | undefined;
+  if (playerRaw.ammoSlots !== undefined) {
+    const parsedAmmoSlots = parseAmmoSlots(playerRaw.ammoSlots);
+    if (!parsedAmmoSlots) {
+      return false;
+    }
+    ammoSlots = parsedAmmoSlots;
+  }
+
   const timeRaw = parsed.time;
   if (!isRecord(timeRaw)) {
     return false;
@@ -2561,6 +2604,9 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     player.accessories = accessories;
   }
   player.accessoryPrefixes = accessoryPrefixes;
+  // Legacy saves have no ammo bar: always materialize four empty slots.
+  player.ammoSlots =
+    ammoSlots ?? Array.from({ length: AMMO_SLOTS }, () => null);
   player.inventory = inventory;
   player.trashSlot = trashSlot;
   player.selectedSlot = selectedSlotRaw;

@@ -345,7 +345,32 @@ export type ItemId =
   | 'rope'
   | 'minecart_track'
   | 'shield_of_cthulhu'
-  | 'mana_potion';
+  | 'mana_potion'
+  // v2.20.0 loadout depth: accessory trees, special ammo, class emblems & armor
+  | 'rocket_boots'
+  | 'aglet'
+  | 'ice_skates'
+  | 'spectre_boots'
+  | 'lightning_boots'
+  | 'terraspark_boots'
+  | 'shiny_red_balloon'
+  | 'cloud_in_a_balloon'
+  | 'blue_horseshoe_balloon'
+  | 'obsidian_shield'
+  | 'ankh_charm'
+  | 'ankh_shield'
+  | 'musket_ball'
+  | 'jester_arrow'
+  | 'ichor_arrow'
+  | 'chlorophyte_bullet'
+  | 'warrior_emblem'
+  | 'ranger_emblem'
+  | 'sorcerer_emblem'
+  | 'summoner_emblem'
+  | 'avenger_emblem'
+  | 'necro_armor'
+  | 'jungle_armor'
+  | 'spider_armor';
 
 export type ItemCategory =
   | 'block'
@@ -678,8 +703,12 @@ export interface PlayerState {
   spawnX: number;
   spawnY: number;
   equippedArmor: ItemId | null;
-  accessories?: (ItemId | null)[]; // length 3
+  accessories?: (ItemId | null)[]; // length ACCESSORY_SLOTS (legacy 3-slot saves auto-expand)
   accessoryPrefixes?: (ItemPrefixId | null)[];
+  /** v2.20.0 independent ammo slots, length AMMO_SLOTS. */
+  ammoSlots?: (InventorySlot | null)[];
+  /** Remaining rocket-boot lift time in seconds. */
+  rocketFlightTime?: number;
   doubleJumpAvailable?: boolean;
   wingFlightTime?: number;
   isGliding?: boolean;
@@ -831,6 +860,8 @@ export interface EnemyEntity {
   aiTimer: number;
   invulnTimer: number;
   hitFlashTimer?: number;
+  /** v2.20.0 Ichor arrow armor-shred timer; incoming damage ×1.25 while > 0. */
+  ichorTimer?: number;
 }
 
 export type NpcKind =
@@ -1450,7 +1481,12 @@ export type ProjectileKind =
   | 'poison_dart'
   // v2.16.0 Hallow magic projectiles
   | 'crystal_shard_bolt'
-  | 'rainbow_bolt';
+  | 'rainbow_bolt'
+  // v2.20.0 special ammo projectiles
+  | 'jester_arrow'
+  | 'ichor_arrow'
+  | 'musket_ball'
+  | 'chlorophyte_bullet';
 
 export interface ProjectileEntity {
   id: number;
@@ -1464,6 +1500,9 @@ export interface ProjectileEntity {
   kind?: ProjectileKind;
   homing?: boolean;
   color?: string;
+  pierceLeft?: number;
+  appliesIchor?: boolean;
+  ammoItemId?: ItemId;
 }
 
 export interface Particle {

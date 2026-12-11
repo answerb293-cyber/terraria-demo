@@ -191,6 +191,35 @@ const TRAVERSAL_V2190_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'mana_potion',
 ]);
 
+/** v2.20.0 loadout items: accessory trees, special ammo, emblems and armor. */
+const LOADOUT_V2200_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'rocket_boots',
+  'aglet',
+  'ice_skates',
+  'spectre_boots',
+  'lightning_boots',
+  'terraspark_boots',
+  'shiny_red_balloon',
+  'cloud_in_a_balloon',
+  'blue_horseshoe_balloon',
+  'obsidian_shield',
+  'ankh_charm',
+  'ankh_shield',
+  'musket_ball',
+  'jester_arrow',
+  'ichor_arrow',
+  'chlorophyte_bullet',
+  'warrior_emblem',
+  'ranger_emblem',
+  'sorcerer_emblem',
+  'summoner_emblem',
+  'avenger_emblem',
+  'molten_armor',
+  'necro_armor',
+  'jungle_armor',
+  'spider_armor',
+]);
+
 /** v2.17.0 Jungle Temple & Aether Shimmer landmark rewards. */
 const TEMPLE_SHIMMER_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'temple_key',
@@ -746,6 +775,12 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    if (LOADOUT_V2200_ITEM_ICONS.has(itemId)) {
+      const { canvas, ctx } = createCanvas();
+      this.paintV2200LoadoutItemIcon(ctx, itemId);
+      this.itemIcons.set(itemId, canvas);
+      return canvas;
     }
     if (TRAVERSAL_V2190_ITEM_ICONS.has(itemId)) {
       const { canvas, ctx } = createCanvas();
@@ -6295,6 +6330,329 @@ export class SpriteAtlas {
         drawPixelSparkle(ctx, 2, 3, '#ffffff', '#e879f9');
         drawPixelSparkle(ctx, 14, 9, '#fdf4ff', '#67e8f9');
         drawPixelSparkle(ctx, 5, 8, '#fef08a', '#fbbf24');
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  /**
+   * v2.20.0 16x16 icons for the three accessory trees, special ammo, the five
+   * class emblems and the four class armor sets. Every silhouette is built
+   * from hard-edged pixel blocks so it stays legible in the hotbar.
+   */
+  private paintV2200LoadoutItemIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId,
+  ): void {
+    switch (itemId) {
+      case 'rocket_boots':
+      case 'spectre_boots':
+      case 'lightning_boots':
+      case 'terraspark_boots':
+      case 'ice_skates': {
+        const body =
+          itemId === 'rocket_boots'
+            ? '#92400e'
+            : itemId === 'spectre_boots'
+              ? '#6d28d9'
+              : itemId === 'lightning_boots'
+                ? '#ca8a04'
+                : itemId === 'terraspark_boots'
+                  ? '#c2410c'
+                  : '#2563eb';
+        const accent =
+          itemId === 'rocket_boots'
+            ? '#fbbf24'
+            : itemId === 'spectre_boots'
+              ? '#c4b5fd'
+              : itemId === 'lightning_boots'
+                ? '#fef08a'
+                : itemId === 'terraspark_boots'
+                  ? '#fde047'
+                  : '#bfdbfe';
+        // Boot shaft and sole.
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(3, 3, 6, 9);
+        ctx.fillStyle = body;
+        ctx.fillRect(4, 3, 5, 8);
+        ctx.fillRect(4, 10, 8, 3);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(4, 13, 9, 1);
+        ctx.fillStyle = accent;
+        ctx.fillRect(5, 4, 1, 5);
+        if (itemId === 'rocket_boots' || itemId === 'terraspark_boots') {
+          ctx.fillStyle = '#f97316';
+          ctx.fillRect(1, 9, 3, 2);
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(2, 7, 2, 2);
+          ctx.fillStyle = '#fff7ed';
+          px(ctx, 2, 6, '#fff7ed');
+        }
+        if (itemId === 'spectre_boots') {
+          ctx.fillStyle = '#ddd6fe';
+          ctx.fillRect(1, 5, 2, 2);
+          ctx.fillRect(0, 8, 2, 1);
+        }
+        if (itemId === 'lightning_boots' || itemId === 'terraspark_boots') {
+          ctx.fillStyle = '#fef08a';
+          ctx.fillRect(11, 3, 1, 3);
+          ctx.fillRect(10, 5, 2, 1);
+          ctx.fillRect(12, 5, 1, 3);
+          ctx.fillRect(11, 8, 1, 2);
+        }
+        if (itemId === 'ice_skates') {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(3, 13, 11, 1);
+          ctx.fillRect(2, 12, 2, 1);
+        }
+        return;
+      }
+      case 'aglet': {
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(3, 6, 10, 4);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(4, 6, 8, 3);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(5, 7, 2, 1);
+        ctx.fillRect(9, 7, 2, 1);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(3, 10, 10, 1);
+        return;
+      }
+      case 'shiny_red_balloon':
+      case 'cloud_in_a_balloon':
+      case 'blue_horseshoe_balloon': {
+        const balloon =
+          itemId === 'shiny_red_balloon'
+            ? '#ef4444'
+            : itemId === 'cloud_in_a_balloon'
+              ? '#60a5fa'
+              : '#3b82f6';
+        const shine =
+          itemId === 'shiny_red_balloon'
+            ? '#fecaca'
+            : itemId === 'cloud_in_a_balloon'
+              ? '#f8fafc'
+              : '#bfdbfe';
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(5, 2, 6, 2);
+        ctx.fillRect(3, 4, 10, 6);
+        ctx.fillRect(4, 10, 8, 2);
+        ctx.fillRect(6, 12, 4, 1);
+        ctx.fillStyle = balloon;
+        ctx.fillRect(4, 3, 8, 2);
+        ctx.fillRect(3, 5, 10, 4);
+        ctx.fillRect(5, 9, 6, 2);
+        ctx.fillStyle = shine;
+        ctx.fillRect(5, 4, 2, 1);
+        ctx.fillRect(6, 5, 1, 2);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(8, 12, 1, 3);
+        if (itemId === 'cloud_in_a_balloon') {
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(9, 2, 4, 2);
+          ctx.fillRect(10, 1, 2, 1);
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillRect(12, 3, 2, 1);
+        }
+        if (itemId === 'blue_horseshoe_balloon') {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(9, 8, 2, 2);
+          ctx.fillRect(11, 7, 2, 1);
+          ctx.fillRect(12, 9, 1, 2);
+          ctx.fillRect(10, 11, 1, 1);
+        }
+        return;
+      }
+      case 'obsidian_shield':
+      case 'ankh_shield': {
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(3, 2, 10, 3);
+        ctx.fillRect(2, 5, 12, 6);
+        ctx.fillRect(4, 11, 8, 3);
+        ctx.fillRect(6, 14, 4, 1);
+        ctx.fillStyle = '#4338ca';
+        ctx.fillRect(3, 4, 10, 2);
+        ctx.fillRect(3, 6, 10, 4);
+        ctx.fillStyle = '#818cf8';
+        ctx.fillRect(4, 5, 4, 1);
+        if (itemId === 'ankh_shield') {
+          ctx.fillStyle = '#eab308';
+          ctx.fillRect(7, 4, 2, 8);
+          ctx.fillRect(5, 6, 6, 2);
+          ctx.fillRect(5, 10, 6, 1);
+          ctx.fillStyle = '#fef9c3';
+          px(ctx, 7, 4, '#fef9c3');
+        } else {
+          ctx.fillStyle = '#a5b4fc';
+          ctx.fillRect(6, 6, 4, 4);
+          ctx.fillStyle = '#312e81';
+          ctx.fillRect(7, 7, 2, 2);
+        }
+        return;
+      }
+      case 'ankh_charm': {
+        ctx.fillStyle = '#a16207';
+        ctx.fillRect(7, 2, 2, 11);
+        ctx.fillRect(4, 4, 8, 2);
+        ctx.fillRect(4, 9, 8, 2);
+        ctx.fillStyle = '#eab308';
+        ctx.fillRect(7, 3, 1, 9);
+        ctx.fillRect(5, 5, 6, 1);
+        ctx.fillRect(5, 10, 6, 1);
+        ctx.fillStyle = '#fef9c3';
+        px(ctx, 7, 3, '#fef9c3');
+        px(ctx, 5, 5, '#fef9c3');
+        return;
+      }
+      case 'musket_ball': {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(5, 5, 6, 6);
+        ctx.fillRect(4, 6, 8, 4);
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(5, 4, 6, 1);
+        ctx.fillRect(5, 6, 6, 3);
+        ctx.fillStyle = '#fcd34d';
+        ctx.fillRect(6, 5, 2, 1);
+        ctx.fillRect(7, 6, 2, 1);
+        ctx.fillStyle = '#fef3c7';
+        px(ctx, 6, 5, '#fef3c7');
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(1, 10, 2, 1);
+        ctx.fillRect(12, 4, 2, 1);
+        return;
+      }
+      case 'jester_arrow':
+      case 'ichor_arrow': {
+        const shaft = itemId === 'jester_arrow' ? '#a855f7' : '#eab308';
+        const tip = itemId === 'jester_arrow' ? '#f5d0fe' : '#fef08a';
+        ctx.fillStyle = '#4c1d95';
+        ctx.fillRect(2, 12, 10, 1);
+        ctx.fillStyle = shaft;
+        ctx.fillRect(3, 11, 9, 1);
+        ctx.fillRect(4, 10, 8, 1);
+        ctx.fillStyle = tip;
+        ctx.fillRect(12, 9, 2, 2);
+        ctx.fillRect(13, 8, 1, 1);
+        ctx.fillRect(13, 11, 1, 1);
+        ctx.fillStyle = tip;
+        ctx.fillRect(2, 11, 1, 3);
+        ctx.fillRect(1, 12, 1, 3);
+        if (itemId === 'jester_arrow') {
+          ctx.fillStyle = '#f5d0fe';
+          ctx.fillRect(7, 3, 1, 3);
+          ctx.fillRect(6, 4, 3, 1);
+        } else {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(8, 5, 2, 2);
+          ctx.fillRect(9, 7, 1, 2);
+        }
+        return;
+      }
+      case 'chlorophyte_bullet': {
+        ctx.fillStyle = '#14532d';
+        ctx.fillRect(5, 4, 6, 8);
+        ctx.fillRect(6, 3, 4, 1);
+        ctx.fillRect(6, 12, 4, 1);
+        ctx.fillStyle = '#22c55e';
+        ctx.fillRect(6, 4, 4, 7);
+        ctx.fillStyle = '#bbf7d0';
+        ctx.fillRect(7, 5, 2, 1);
+        ctx.fillRect(8, 6, 1, 2);
+        ctx.fillStyle = '#86efac';
+        ctx.fillRect(2, 5, 2, 1);
+        ctx.fillRect(12, 9, 2, 1);
+        ctx.fillRect(1, 9, 2, 1);
+        return;
+      }
+      case 'warrior_emblem':
+      case 'ranger_emblem':
+      case 'sorcerer_emblem':
+      case 'summoner_emblem':
+      case 'avenger_emblem': {
+        const colors: Record<string, [string, string, string]> = {
+          warrior_emblem: ['#7f1d1d', '#dc2626', '#fca5a5'],
+          ranger_emblem: ['#14532d', '#16a34a', '#bbf7d0'],
+          sorcerer_emblem: ['#1e3a8a', '#2563eb', '#bfdbfe'],
+          summoner_emblem: ['#4c1d95', '#9333ea', '#e9d5ff'],
+          avenger_emblem: ['#7c2d12', '#ea580c', '#fed7aa'],
+        };
+        const [dark, mid, light] = colors[itemId];
+        ctx.fillStyle = dark;
+        ctx.fillRect(3, 2, 10, 2);
+        ctx.fillRect(2, 4, 12, 7);
+        ctx.fillRect(3, 11, 10, 2);
+        ctx.fillStyle = mid;
+        ctx.fillRect(4, 3, 8, 2);
+        ctx.fillRect(3, 5, 10, 5);
+        ctx.fillStyle = light;
+        // Simple class sigil: sword / arrow / star / claw / crossed blades.
+        if (itemId === 'warrior_emblem') {
+          ctx.fillRect(7, 4, 2, 7);
+          ctx.fillRect(5, 6, 6, 1);
+        } else if (itemId === 'ranger_emblem') {
+          ctx.fillRect(5, 8, 7, 1);
+          ctx.fillRect(10, 6, 2, 2);
+          ctx.fillRect(4, 7, 2, 1);
+        } else if (itemId === 'sorcerer_emblem') {
+          ctx.fillRect(7, 5, 1, 5);
+          ctx.fillRect(5, 7, 5, 1);
+          ctx.fillRect(6, 6, 3, 3);
+        } else if (itemId === 'summoner_emblem') {
+          ctx.fillRect(5, 5, 2, 5);
+          ctx.fillRect(9, 5, 2, 5);
+          ctx.fillRect(7, 7, 2, 2);
+          ctx.fillRect(4, 10, 3, 1);
+          ctx.fillRect(9, 10, 3, 1);
+        } else {
+          ctx.fillRect(5, 4, 1, 8);
+          ctx.fillRect(10, 4, 1, 8);
+          ctx.fillRect(6, 6, 4, 1);
+          ctx.fillRect(7, 8, 2, 2);
+        }
+        return;
+      }
+      case 'molten_armor':
+      case 'necro_armor':
+      case 'jungle_armor':
+      case 'spider_armor': {
+        const palettes: Record<string, [string, string, string]> = {
+          molten_armor: ['#7c2d12', '#ea580c', '#fde047'],
+          necro_armor: ['#1e293b', '#475569', '#cbd5e1'],
+          jungle_armor: ['#14532d', '#15803d', '#fde047'],
+          spider_armor: ['#3b0764', '#6b21a8', '#d8b4fe'],
+        };
+        const [dark, mid, accent] = palettes[itemId];
+        // Chestplate: shoulders, torso, skirt.
+        ctx.fillStyle = dark;
+        ctx.fillRect(2, 3, 12, 2);
+        ctx.fillRect(3, 5, 10, 6);
+        ctx.fillRect(4, 11, 8, 3);
+        ctx.fillStyle = mid;
+        ctx.fillRect(4, 4, 8, 2);
+        ctx.fillRect(4, 6, 8, 4);
+        ctx.fillRect(5, 11, 6, 2);
+        ctx.fillStyle = accent;
+        ctx.fillRect(7, 6, 2, 5);
+        ctx.fillRect(4, 6, 1, 3);
+        ctx.fillRect(11, 6, 1, 3);
+        if (itemId === 'molten_armor') {
+          ctx.fillStyle = '#f97316';
+          ctx.fillRect(1, 8, 2, 2);
+          ctx.fillRect(13, 8, 2, 2);
+        }
+        if (itemId === 'necro_armor') {
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(6, 3, 1, 2);
+          ctx.fillRect(9, 3, 1, 2);
+        }
+        if (itemId === 'spider_armor') {
+          ctx.fillStyle = '#e9d5ff';
+          ctx.fillRect(3, 10, 1, 3);
+          ctx.fillRect(12, 10, 1, 3);
+        }
         return;
       }
       default:

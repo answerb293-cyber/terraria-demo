@@ -27,6 +27,7 @@ import { damageSkeletronPrimePart } from './SkeletronPrimeSystem';
 import { damageWallBoss } from './WallBossSystem';
 import { damageWormSegment } from './WormBossSystem';
 import { hasAccessory } from './InventorySystem';
+import { computePlayerClassStats } from './LoadoutAndClassSystem';
 
 export interface MinionStats {
   label: string;
@@ -89,8 +90,21 @@ function centerOf(entity: {
   };
 }
 
+/**
+ * Base cap of two minions, plus the Pygmy Necklace and any class-set / emblem
+ * bonus (Spider armor +2, Summoner Emblem +1).
+ */
+export function getMaxMinions(player: PlayerState): number {
+  return (
+    2 +
+    (hasAccessory(player, 'pygmy_necklace') ? 1 : 0) +
+    computePlayerClassStats(player).bonusMinionSlots
+  );
+}
+
+/** Backwards-compatible alias used by the HUD and older tests. */
 export function getMinionCap(player: PlayerState): number {
-  return 2 + (hasAccessory(player, 'pygmy_necklace') ? 1 : 0);
+  return getMaxMinions(player);
 }
 
 export function getMinionLabel(kind: MinionKind): string {
@@ -158,6 +172,8 @@ export function summonMinion(
   const spawnX = player.x + player.width / 2 - stats.width / 2;
   const spawnY = player.y - 16;
   const minion = createMinionEntity(state.nextEntityId, kind, spawnX, spawnY);
+  const summonMultiplier = computePlayerClassStats(player).summonDamageMult;
+  minion.damage = Math.max(1, Math.round(minion.damage * summonMultiplier));
   state.nextEntityId += 1;
   minions.push(minion);
 
