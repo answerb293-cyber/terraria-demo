@@ -1,4 +1,5 @@
 import { TILE_SIZE, UNDERWORLD_START_Y } from '../constants';
+import { TileType } from '../types';
 import type { BiomeId, GameState, WorldData } from '../types';
 import {
   isPointInAetherShimmer,
@@ -296,6 +297,29 @@ export function getBiomeAtTile(
     return 'ocean';
   }
 
+  // v2.22.0 Crimson worlds use the same eastern evil band and underground
+  // stripe as corruption, but classify it as the blood-red `crimson` biome.
+  if (world.evilType === 'crimson') {
+    const tile = world.tiles[ty * world.width + tx] as TileType;
+    const below =
+      ty + 1 < world.height
+        ? (world.tiles[(ty + 1) * world.width + tx] as TileType)
+        : TileType.Air;
+    const onCrimsonTile =
+      tile === TileType.CrimsonGrass ||
+      tile === TileType.Crimstone ||
+      tile === TileType.CrimtaneOre ||
+      below === TileType.CrimsonGrass ||
+      below === TileType.Crimstone ||
+      below === TileType.CrimtaneOre;
+    if (
+      onCrimsonTile ||
+      (world.corruptionStartX !== undefined && tx >= world.corruptionStartX)
+    ) {
+      return 'crimson';
+    }
+  }
+
   // Hardmode-only Underground Corruption: a diagonal V-stripe (or, as a
   // fallback, everything past the surface corruption start column).
   if (world.hardmodeCorruptionUnlocked === true && isUnderground) {
@@ -373,6 +397,7 @@ const BIOME_LABELS: Record<BiomeId, string> = {
   underground_hallow: '地下神圣',
   jungle_temple: '丛林蜥蜴神庙',
   aether: '以太微光',
+  crimson: '猩红之地',
 };
 
 /** Localised display name for HUD / weather banners. */

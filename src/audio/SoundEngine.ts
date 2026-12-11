@@ -451,6 +451,7 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
     state.moonLord?.active ||
     state.queenBee?.active ||
     state.plantera?.active ||
+    state.brainBoss?.active ||
     isAnyExtraBossActive(state)
   ) {
     return 'boss_epic';
@@ -523,6 +524,10 @@ export function selectBgmTrack(state: GameState): BgmTrackId {
   }
   if (biome === 'underground_hallow') {
     return 'underground_hallow';
+  }
+  if (biome === 'crimson') {
+    // Reuse the low, oppressive corruption cue for the Crimson ambience.
+    return 'corruption';
   }
   if (biome === 'corruption') {
     return 'corruption';

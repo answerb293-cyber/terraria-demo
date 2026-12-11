@@ -203,6 +203,22 @@ const ECOLOGY_V2210_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'pharaoh_robe',
 ]);
 
+/** v2.22.0 wiring, mechanisms and Crimson / Brain loot. */
+const WIRING_CRIMSON_V2220_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'wire',
+  'wrench',
+  'wire_cutter',
+  'lever',
+  'slime_statue',
+  'heart_statue',
+  'teleporter',
+  'crimtane_ore',
+  'bloody_spine',
+  'crimson_armor',
+  'brain_of_confusion',
+  'blood_butcherer',
+]);
+
 /** v2.20.0 loadout items: accessory trees, special ammo, emblems and armor. */
 const LOADOUT_V2200_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'rocket_boots',
@@ -748,6 +764,14 @@ export class SpriteAtlas {
       TileType.LivingWood,
       TileType.HoneyTile,
       TileType.Sunflower,
+      // v2.22.0 wiring, mechanisms & the Crimson.
+      TileType.Lever,
+      TileType.SlimeStatue,
+      TileType.HeartStatue,
+      TileType.Teleporter,
+      TileType.CrimsonGrass,
+      TileType.Crimstone,
+      TileType.CrimtaneOre,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -791,6 +815,12 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    if (WIRING_CRIMSON_V2220_ITEM_ICONS.has(itemId)) {
+      const { canvas, ctx } = createCanvas();
+      this.paintV2220WiringCrimsonItemIcon(ctx, itemId);
+      this.itemIcons.set(itemId, canvas);
+      return canvas;
     }
     if (ECOLOGY_V2210_ITEM_ICONS.has(itemId)) {
       const { canvas, ctx } = createCanvas();
@@ -5678,6 +5708,9 @@ export class SpriteAtlas {
     if (this.paintV2170LandmarkTile(ctx, tile)) {
       return canvas;
     }
+    if (this.paintV2220WiringCrimsonTile(ctx, tile)) {
+      return canvas;
+    }
     // MushroomTile
     ctx.fillStyle = '#e8d3a9';
     ctx.fillRect(6, 9, 4, 6);
@@ -5697,6 +5730,424 @@ export class SpriteAtlas {
     ctx.fillStyle = '#7d1f19';
     ctx.fillRect(3, 8, 9, 1);
     return canvas;
+  }
+
+  /** v2.22.0 16x16 textures for wiring mechanisms and Crimson terrain. */
+  private paintV2220WiringCrimsonTile(
+    ctx: CanvasRenderingContext2D,
+    tile: TileType,
+  ): boolean {
+    if (tile === TileType.Lever) {
+      // Bolted stone plate with a tilted brass handle and red grip.
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(3, 9, 10, 5);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(3, 9, 10, 2);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(4, 13, 8, 1);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(6, 8, 4, 2);
+      ctx.fillStyle = '#a16207';
+      ctx.fillRect(7, 3, 2, 6);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(6, 1, 4, 3);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(7, 1, 2, 1);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(11, 4, 2, 2);
+      px(ctx, 2, 10, '#94a3b8');
+      px(ctx, 13, 10, '#94a3b8');
+      return true;
+    }
+
+    if (tile === TileType.SlimeStatue) {
+      // Weathered stone plinth holding a glossy green slime.
+      ctx.fillStyle = '#44403c';
+      ctx.fillRect(2, 12, 12, 3);
+      ctx.fillStyle = '#78716c';
+      ctx.fillRect(2, 11, 12, 2);
+      ctx.fillStyle = '#57534e';
+      ctx.fillRect(4, 4, 8, 8);
+      ctx.fillStyle = '#a8a29e';
+      ctx.fillRect(4, 4, 8, 1);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(5, 6, 6, 5);
+      ctx.fillRect(4, 7, 8, 3);
+      ctx.fillStyle = '#86efac';
+      ctx.fillRect(6, 6, 3, 2);
+      ctx.fillStyle = '#166534';
+      ctx.fillRect(6, 9, 1, 1);
+      ctx.fillRect(9, 9, 1, 1);
+      px(ctx, 4, 5, '#bbf7d0');
+      ctx.fillStyle = '#292524';
+      ctx.fillRect(3, 4, 1, 8);
+      ctx.fillRect(12, 4, 1, 8);
+      return true;
+    }
+
+    if (tile === TileType.HeartStatue) {
+      // Stone angel plinth with a throbbing ruby heart.
+      ctx.fillStyle = '#44403c';
+      ctx.fillRect(2, 12, 12, 3);
+      ctx.fillStyle = '#78716c';
+      ctx.fillRect(2, 11, 12, 2);
+      ctx.fillStyle = '#57534e';
+      ctx.fillRect(5, 3, 6, 9);
+      ctx.fillStyle = '#a8a29e';
+      ctx.fillRect(5, 3, 1, 8);
+      ctx.fillStyle = '#f472b6';
+      ctx.fillRect(5, 5, 3, 3);
+      ctx.fillRect(8, 5, 3, 3);
+      ctx.fillRect(6, 7, 4, 2);
+      ctx.fillRect(7, 9, 2, 1);
+      ctx.fillStyle = '#fbcfe8';
+      ctx.fillRect(6, 5, 1, 1);
+      ctx.fillStyle = '#9d174d';
+      ctx.fillRect(7, 6, 1, 1);
+      px(ctx, 10, 7, '#fda4af');
+      return true;
+    }
+
+    if (tile === TileType.Teleporter) {
+      // Cyan energy pad with a dark frame, glowing rings and corner bolts.
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(1, 10, 14, 4);
+      ctx.fillStyle = '#155e75';
+      ctx.fillRect(2, 9, 12, 3);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(2, 8, 12, 2);
+      ctx.fillStyle = '#a5f3fc';
+      ctx.fillRect(4, 8, 8, 1);
+      ctx.fillStyle = '#0e7490';
+      ctx.fillRect(3, 3, 10, 5);
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillRect(4, 4, 8, 3);
+      ctx.fillStyle = '#ecfeff';
+      ctx.fillRect(6, 5, 4, 1);
+      ctx.fillStyle = '#c084fc';
+      px(ctx, 2, 3, '#c084fc');
+      px(ctx, 13, 3, '#c084fc');
+      px(ctx, 2, 12, '#22d3ee');
+      px(ctx, 13, 12, '#22d3ee');
+      return true;
+    }
+
+    if (tile === TileType.CrimsonGrass) {
+      // Blood-red topsoil with a matted crimson grass fringe.
+      const rng = mulberry32(2221);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(0, 5, 16, 11);
+      for (let i = 0; i < 26; i += 1) {
+        const x = Math.floor(rng() * 16);
+        const y = 5 + Math.floor(rng() * 11);
+        ctx.fillStyle = rng() > 0.5 ? '#b91c1c' : '#6b1010';
+        ctx.fillRect(x, y, 1, 1);
+      }
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(0, 0, 16, 4);
+      ctx.fillStyle = '#f87171';
+      for (let x = 0; x < 16; x += 2) {
+        ctx.fillRect(x, 0, 1, 2 + (x % 4 === 0 ? 1 : 0));
+      }
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(0, 4, 16, 1);
+      ctx.fillStyle = '#fca5a5';
+      px(ctx, 3, 1, '#fca5a5');
+      px(ctx, 10, 2, '#fca5a5');
+      return true;
+    }
+
+    if (tile === TileType.Crimstone) {
+      // Dense maroon stone with jagged dark fissures.
+      const rng = mulberry32(2222);
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(0, 0, 15, 15);
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(1, 1, 6, 5);
+      ctx.fillRect(8, 3, 6, 6);
+      ctx.fillRect(3, 8, 6, 6);
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(2, 1, 4, 1);
+      ctx.fillRect(9, 4, 3, 1);
+      for (let i = 0; i < 20; i += 1) {
+        const x = Math.floor(rng() * 16);
+        const y = Math.floor(rng() * 16);
+        ctx.fillStyle = rng() > 0.5 ? '#5f1010' : '#a71d1d';
+        ctx.fillRect(x, y, 1, 1);
+      }
+      ctx.strokeStyle = '#2b0505';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, 6);
+      ctx.lineTo(4, 8);
+      ctx.lineTo(3, 12);
+      ctx.moveTo(11, 0);
+      ctx.lineTo(10, 5);
+      ctx.lineTo(14, 8);
+      ctx.stroke();
+      return true;
+    }
+
+    if (tile === TileType.CrimtaneOre) {
+      // Crimstone host with glowing ruby veins.
+      const rng = mulberry32(2223);
+      ctx.fillStyle = '#4c0a0a';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(0, 0, 15, 15);
+      for (let i = 0; i < 14; i += 1) {
+        const x = Math.floor(rng() * 16);
+        const y = Math.floor(rng() * 16);
+        ctx.fillStyle = rng() > 0.5 ? '#991b1b' : '#5f1010';
+        ctx.fillRect(x, y, 2, 1);
+      }
+      const veins: ReadonlyArray<readonly [number, number, number, number]> = [
+        [2, 3, 4, 2],
+        [9, 2, 3, 3],
+        [4, 9, 5, 2],
+        [10, 10, 3, 3],
+        [6, 6, 3, 2],
+      ];
+      for (const [x, y, w, h] of veins) {
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#fecaca';
+        ctx.fillRect(x, y, 1, 1);
+        ctx.fillStyle = '#7f1d1d';
+        ctx.fillRect(x, y + h - 1, w, 1);
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  /** v2.22.0 crisp 16x16 inventory icons for the 12 new items. */
+  private paintV2220WiringCrimsonItemIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId,
+  ): void {
+    if (itemId === 'wire') {
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(1, 11);
+      ctx.lineTo(5, 11);
+      ctx.lineTo(5, 5);
+      ctx.lineTo(11, 5);
+      ctx.lineTo(11, 10);
+      ctx.lineTo(15, 10);
+      ctx.stroke();
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(4, 4, 3, 3);
+      ctx.fillRect(10, 9, 3, 3);
+      return;
+    }
+
+    if (itemId === 'wrench') {
+      // Red-handled open-end wrench with a steel jaw.
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(7, 5, 3, 9);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(7, 5, 2, 8);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(5, 1, 6, 5);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(6, 2, 4, 2);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(7, 3, 2, 2);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(8, 6, 1, 5);
+      return;
+    }
+
+    if (itemId === 'wire_cutter') {
+      // Steel pliers with red insulated grips.
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(4, 2);
+      ctx.lineTo(10, 9);
+      ctx.moveTo(12, 2);
+      ctx.lineTo(6, 9);
+      ctx.stroke();
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(4, 9, 3, 5);
+      ctx.fillRect(9, 9, 3, 5);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(5, 12, 1, 2);
+      ctx.fillRect(10, 12, 1, 2);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(5, 9, 1, 1);
+      return;
+    }
+
+    if (itemId === 'lever') {
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(3, 11, 10, 3);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(4, 13, 8, 1);
+      ctx.fillStyle = '#a16207';
+      ctx.fillRect(7, 4, 2, 8);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(6, 2, 4, 3);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(7, 2, 2, 1);
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(2, 6, 2, 2);
+      return;
+    }
+
+    if (itemId === 'slime_statue' || itemId === 'heart_statue') {
+      ctx.fillStyle = '#44403c';
+      ctx.fillRect(2, 12, 12, 3);
+      ctx.fillStyle = '#78716c';
+      ctx.fillRect(3, 9, 10, 3);
+      ctx.fillStyle = '#57534e';
+      ctx.fillRect(4, 3, 8, 6);
+      ctx.fillStyle = '#a8a29e';
+      ctx.fillRect(4, 3, 8, 1);
+      if (itemId === 'slime_statue') {
+        ctx.fillStyle = '#4ade80';
+        ctx.fillRect(5, 4, 6, 4);
+        ctx.fillStyle = '#86efac';
+        ctx.fillRect(6, 4, 3, 2);
+        ctx.fillStyle = '#166534';
+        ctx.fillRect(6, 7, 1, 1);
+        ctx.fillRect(9, 7, 1, 1);
+      } else {
+        ctx.fillStyle = '#f472b6';
+        ctx.fillRect(6, 4, 2, 2);
+        ctx.fillRect(9, 4, 2, 2);
+        ctx.fillRect(7, 6, 3, 2);
+        ctx.fillStyle = '#fbcfe8';
+        ctx.fillRect(6, 4, 1, 1);
+        ctx.fillStyle = '#9d174d';
+        ctx.fillRect(8, 5, 1, 1);
+      }
+      return;
+    }
+
+    if (itemId === 'teleporter') {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(1, 9, 14, 5);
+      ctx.fillStyle = '#155e75';
+      ctx.fillRect(2, 8, 12, 3);
+      ctx.fillStyle = '#22d3ee';
+      ctx.fillRect(3, 7, 10, 2);
+      ctx.fillStyle = '#a5f3fc';
+      ctx.fillRect(5, 7, 6, 1);
+      ctx.fillStyle = '#67e8f9';
+      ctx.fillRect(5, 2, 6, 4);
+      ctx.fillStyle = '#ecfeff';
+      ctx.fillRect(7, 3, 2, 2);
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(2, 5, 2, 2);
+      ctx.fillRect(12, 5, 2, 2);
+      return;
+    }
+
+    if (itemId === 'crimtane_ore') {
+      ctx.fillStyle = '#5f1010';
+      ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(3, 3, 10, 10);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(4, 4, 4, 3);
+      ctx.fillRect(9, 5, 3, 4);
+      ctx.fillRect(5, 9, 5, 3);
+      ctx.fillStyle = '#fecaca';
+      ctx.fillRect(4, 4, 1, 1);
+      ctx.fillRect(9, 5, 1, 1);
+      ctx.fillRect(5, 9, 1, 1);
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(8, 3, 1, 10);
+      ctx.fillRect(3, 8, 10, 1);
+      return;
+    }
+
+    if (itemId === 'bloody_spine') {
+      // Curved crimson vertebrae with two bloody tips.
+      ctx.strokeStyle = '#fecaca';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(3, 13);
+      ctx.quadraticCurveTo(6, 4, 13, 3);
+      ctx.stroke();
+      ctx.fillStyle = '#dc2626';
+      for (const [x, y] of [[4, 11], [7, 8], [10, 5]] as const) {
+        ctx.fillRect(x, y, 3, 2);
+        ctx.fillRect(x + 1, y - 1, 1, 4);
+      }
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(2, 12, 2, 2);
+      ctx.fillRect(12, 2, 2, 2);
+      return;
+    }
+
+    if (itemId === 'crimson_armor') {
+      // Blood-red breastplate with pale bone trim.
+      ctx.fillStyle = '#7f1d1d';
+      ctx.fillRect(4, 3, 8, 10);
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(5, 4, 6, 8);
+      ctx.fillStyle = '#dc2626';
+      ctx.fillRect(6, 4, 4, 2);
+      ctx.fillStyle = '#fecaca';
+      ctx.fillRect(4, 3, 2, 3);
+      ctx.fillRect(10, 3, 2, 3);
+      ctx.fillRect(5, 11, 6, 1);
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(7, 6, 2, 4);
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillRect(8, 7, 1, 1);
+      return;
+    }
+
+    if (itemId === 'brain_of_confusion') {
+      // Folded pink brain with a dark exposed core.
+      ctx.fillStyle = '#9f1239';
+      ctx.beginPath();
+      ctx.ellipse(8, 8, 6, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fda4af';
+      ctx.lineWidth = 1.2;
+      for (let row = -2; row <= 2; row += 1) {
+        ctx.beginPath();
+        ctx.ellipse(8, 8 + row * 2, 4.5, 1.2, row * 0.2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fecaca';
+      ctx.fillRect(6, 3, 4, 2);
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(7, 9, 2, 2);
+      ctx.fillStyle = '#f87171';
+      ctx.fillRect(7, 10, 1, 1);
+      return;
+    }
+
+    // blood_butcherer — oversized serrated crimson cleaver.
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(3, 2, 8, 2);
+    ctx.fillStyle = '#be123c';
+    ctx.fillRect(3, 4, 9, 7);
+    ctx.fillStyle = '#fda4af';
+    ctx.fillRect(4, 4, 7, 1);
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(5, 6, 6, 3);
+    ctx.fillStyle = '#450a0a';
+    ctx.fillRect(11, 4, 1, 7);
+    ctx.fillRect(3, 10, 9, 1);
+    ctx.fillStyle = '#6b3410';
+    ctx.fillRect(7, 11, 2, 3);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(6, 10, 4, 1);
+    px(ctx, 4, 3, '#fecaca');
+    px(ctx, 10, 2, '#fecaca');
   }
 
   /**

@@ -34,6 +34,7 @@ import type {
   UndergroundHallowZone,
   WeatherKind,
   WeatherState,
+  WorldEvilType,
 } from '../types';
 import { computeAmbientLight } from '../world/Lighting';
 import { getFogDimensions } from './WorldMapSystem';
@@ -360,6 +361,8 @@ export function serializeGameState(state: GameState): string {
     seed: state.world.seed,
     width: state.world.width,
     height: state.world.height,
+    evilType: state.world.evilType ?? 'corruption',
+    brainDefeated: state.brainDefeated === true,
     tilesB64: encodeTilesRLEBase64(state.world.tiles),
     wallsB64: state.world.walls
       ? encodeTilesRLEBase64(state.world.walls)
@@ -1868,6 +1871,23 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     undergroundCorruptionZone = parsedZone;
   }
 
+  // v2.22.0 world evil is optional and defaults to classic corruption.
+  let evilType: WorldEvilType = 'corruption';
+  if (parsed.evilType !== undefined) {
+    if (parsed.evilType !== 'corruption' && parsed.evilType !== 'crimson') {
+      return false;
+    }
+    evilType = parsed.evilType;
+  }
+
+  let brainDefeated = false;
+  if (parsed.brainDefeated !== undefined) {
+    if (typeof parsed.brainDefeated !== 'boolean') {
+      return false;
+    }
+    brainDefeated = parsed.brainDefeated;
+  }
+
   // v3.x hardmode Hallow metadata is optional so older saves still load.
   let hardmodeHallowUnlocked: boolean | undefined;
   if (parsed.hardmodeHallowUnlocked !== undefined) {
@@ -2561,6 +2581,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.seed = seed;
   world.width = width;
   world.height = height;
+  world.evilType = evilType;
   world.tiles = tiles;
   world.walls = walls;
   world.tileSlopes = tileSlopes;
@@ -2661,6 +2682,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   state.fallingSands = [];
   state.rollingBoulders = [];
 
+  state.brainDefeated = brainDefeated;
   state.expertMode = expertMode;
   state.treasureBagsOpened = treasureBagsOpened;
   state.smartCursorEnabled = smartCursorEnabled;

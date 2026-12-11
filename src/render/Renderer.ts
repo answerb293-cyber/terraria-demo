@@ -71,6 +71,10 @@ import {
 } from '../systems/TraversalAndFeelSystem';
 import { MAX_WING_FLIGHT_TIME } from '../systems/CombatSystem';
 import {
+  drawBrainOfCthulhu,
+} from '../systems/CrimsonAndBrainSystem';
+import { hasWire, isWiringTool } from '../systems/WiringSystem';
+import {
   computeLayerOffset,
   computeParallaxWeights,
   getBiomeAtTile,
@@ -517,6 +521,14 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [128, 82, 46, 255], // LivingWood
   [245, 176, 36, 255], // HoneyTile
   [250, 204, 21, 255], // Sunflower
+  // v2.22.0 wiring, mechanisms & the Crimson.
+  [217, 119, 6, 255], // Lever
+  [74, 222, 128, 255], // SlimeStatue
+  [244, 114, 182, 255], // HeartStatue
+  [34, 211, 238, 255], // Teleporter
+  [190, 18, 60, 255], // CrimsonGrass
+  [127, 29, 29, 255], // Crimstone
+  [239, 68, 68, 255], // CrimtaneOre
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -979,6 +991,7 @@ export class GameRenderer {
     // smoothing after the rounded translate removes half-pixel shimmer.
     this.ctx.imageSmoothingEnabled = false;
     const worldPass = this.drawWorldTiles(state);
+    this.drawWireOverlay(state);
     this.drawDrops(state, now);
     drawPylons(this.ctx, state, now);
     drawSkyIslandsShrines(this.ctx, state, now);
@@ -1006,6 +1019,7 @@ export class GameRenderer {
     drawPlantera(this.ctx, state, now);
     drawExtraBosses(this.ctx, state, now);
     drawMoonLord(this.ctx, state, now);
+    drawBrainOfCthulhu(this.ctx, state, now);
     this.drawWormBoss(state);
     this.drawWallBoss(state);
 
@@ -3264,6 +3278,61 @@ export class GameRenderer {
     }
 
     return canvas;
+  }
+
+  /**
+   * v2.22.0: while a wrench or wire cutter is held, paint the red circuit grid
+   * over visible tiles with node dots and 1px connection lines.
+   */
+  private drawWireOverlay(state: GameState): void {
+    const world = state.world;
+    if (!world.wires) {
+      return;
+    }
+    const activeSlot = state.player.shiftAutoToolSlot ?? state.player.selectedSlot;
+    const held = state.player.inventory[activeSlot];
+    if (!held || !isWiringTool(held.itemId)) {
+      return;
+    }
+    const camera = state.camera;
+    const startTx = Math.max(0, Math.floor(camera.x / TILE_SIZE) - 1);
+    const endTx = Math.min(
+      world.width - 1,
+      Math.floor((camera.x + camera.width) / TILE_SIZE) + 1,
+    );
+    const startTy = Math.max(0, Math.floor(camera.y / TILE_SIZE) - 1);
+    const endTy = Math.min(
+      world.height - 1,
+      Math.floor((camera.y + camera.height) / TILE_SIZE) + 1,
+    );
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.78)';
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.78)';
+    ctx.lineWidth = 1.6;
+    for (let ty = startTy; ty <= endTy; ty += 1) {
+      for (let tx = startTx; tx <= endTx; tx += 1) {
+        if (!hasWire(world, tx, ty)) {
+          continue;
+        }
+        const centerX = tx * TILE_SIZE + TILE_SIZE / 2;
+        const centerY = ty * TILE_SIZE + TILE_SIZE / 2;
+        if (hasWire(world, tx + 1, ty)) {
+          ctx.beginPath();
+          ctx.moveTo(centerX, centerY);
+          ctx.lineTo(centerX + TILE_SIZE, centerY);
+          ctx.stroke();
+        }
+        if (hasWire(world, tx, ty + 1)) {
+          ctx.beginPath();
+          ctx.moveTo(centerX, centerY);
+          ctx.lineTo(centerX, centerY + TILE_SIZE);
+          ctx.stroke();
+        }
+        ctx.fillRect(centerX - 2, centerY - 2, 4, 4);
+      }
+    }
+    ctx.restore();
   }
 
   private drawWorldTiles(state: GameState): WorldPassInfo {
@@ -8456,6 +8525,8 @@ export class GameRenderer {
     const queenBeeActive = queenBee !== undefined && queenBee.active;
     const plantera = state.plantera;
     const planteraActive = plantera !== undefined && plantera.active;
+    const brain = state.brainBoss;
+    const brainActive = brain !== undefined && brain.active;
     const extraBossActive = isAnyExtraBossActive(state);
     if (
       !eyeActive &&
@@ -8469,6 +8540,7 @@ export class GameRenderer {
       !moonLordActive &&
       !queenBeeActive &&
       !planteraActive &&
+      !brainActive &&
       !extraBossActive
     ) {
       return;
@@ -8517,12 +8589,53 @@ export class GameRenderer {
       drawPlanteraBossBar(this.ctx, plantera, viewWidth, barWidth, baseY - stackIndex * 54);
       stackIndex += 1;
     }
+    if (brainActive && brain) {
+      this.drawBrainBossBar(state, barWidth, baseY - stackIndex * 54);
+      stackIndex += 1;
+    }
     stackIndex = drawExtraBossBars(this.ctx, state, viewWidth, barWidth, baseY, stackIndex);
     if (moonLordActive && moonLord) {
       drawMoonLordBossBar(this.ctx, moonLord, viewWidth, barWidth, baseY - 18 - stackIndex * 54);
       stackIndex += 1;
     }
     this.ctx.textAlign = 'left';
+  }
+
+  private drawBrainBossBar(
+    state: GameState,
+    barWidth: number,
+    y: number,
+  ): void {
+    const brain = state.brainBoss;
+    if (!brain?.active) {
+      return;
+    }
+    const ctx = this.ctx;
+    const viewWidth = this.canvas.width / this.pixelRatio();
+    const x = Math.round((viewWidth - barWidth) / 2);
+    const ratio = Math.max(0, Math.min(1, brain.hp / Math.max(1, brain.maxHp)));
+    const aliveCreepers = brain.creepers.filter((creeper) => creeper.alive).length;
+    ctx.fillStyle = 'rgba(30, 8, 16, 0.88)';
+    ctx.fillRect(x - 3, y - 3, barWidth + 6, 22);
+    const gradient = ctx.createLinearGradient(x, y, x + barWidth, y);
+    gradient.addColorStop(0, '#450a0a');
+    gradient.addColorStop(0.55, '#be123c');
+    gradient.addColorStop(1, '#fda4af');
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x, y, Math.round(barWidth * ratio), 16);
+    ctx.strokeStyle = 'rgba(254, 205, 211, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - 1.5, y - 1.5, barWidth + 3, 19);
+    ctx.font = 'bold 11px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fecaca';
+    const phaseLabel = brain.phase === 1 ? `·护卫 ${aliveCreepers}/12` : '·狂暴核心';
+    ctx.fillText(
+      `${brain.name}${phaseLabel} ${Math.ceil(brain.hp)}/${brain.maxHp}`,
+      x + barWidth / 2,
+      y - 6,
+    );
+    ctx.textAlign = 'left';
   }
 
   private drawTwinsBossBar(

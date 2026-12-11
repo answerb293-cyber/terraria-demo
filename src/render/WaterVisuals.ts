@@ -72,6 +72,11 @@ const WATER_PALETTES: Record<BiomeId, BiomeWaterPalette> = {
     deep: [46, 16, 101],
     foam: [233, 213, 255],
   },
+  crimson: {
+    shallow: [220, 38, 38],
+    deep: [76, 5, 25],
+    foam: [254, 202, 202],
+  },
   dungeon: {
     shallow: [51, 92, 138],
     deep: [15, 29, 54],
@@ -152,6 +157,7 @@ const BIOME_INDEX: Record<BiomeId, number> = {
   underground_hallow: 13,
   jungle_temple: 14,
   aether: 15,
+  crimson: 16,
 };
 
 interface CachedWaterAppearance extends WaterColorAppearance {

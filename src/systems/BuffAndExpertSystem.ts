@@ -197,7 +197,9 @@ export function updatePlayerBuffs(
   }
 
   const extraRate =
-    (buffs.regenTimer > 0 ? 3 : 0) + (buffs.campfireActive ? 2 : 0);
+    (buffs.regenTimer > 0 ? 3 : 0) +
+    (buffs.campfireActive ? 2 : 0) +
+    (player.equippedArmor === 'crimson_armor' ? 2 : 0);
   if (extraRate <= 0) {
     return;
   }

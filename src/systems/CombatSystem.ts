@@ -35,6 +35,7 @@ import { damageSkeletronPrimePart } from './SkeletronPrimeSystem';
 import { damageMoonLordPart } from './MoonLordSystem';
 import { damageQueenBee } from './QueenBeeSystem';
 import { damagePlantera, damagePlanteraTentacle } from './PlanteraSystem';
+import { damageBrainOfCthulhu } from './CrimsonAndBrainSystem';
 import {
   damageExtraBossesAtCircle,
   findNearestActiveExtraBoss,
@@ -770,6 +771,33 @@ export function damagePlayer(
     const center = playerCenter(player);
     callbacks?.onSpawnParticle?.(center.x, center.y, '#fef08a', 18);
     callbacks?.onFloatingText?.(center.x, player.y - 8, '神圣庇护！', '#fef08a');
+    return 0;
+  }
+
+  // Brain of Confusion: 16% chance to phase through the hit and reflect a
+  // crimson shockwave into nearby enemies.
+  if (
+    hasAccessory(player, 'brain_of_confusion') &&
+    Math.random() < 0.16
+  ) {
+    player.invulnTimer = 0.7;
+    const center = playerCenter(player);
+    callbacks?.onSpawnParticle?.(center.x, center.y, '#be123c', 18);
+    callbacks?.onSpawnParticle?.(center.x, center.y, '#fda4af', 10);
+    callbacks?.onFloatingText?.(center.x, player.y - 8, '混乱闪避！', '#fda4af');
+    for (const enemy of state.enemies) {
+      const enemyCenterX = enemy.x + enemy.width / 2;
+      const enemyCenterY = enemy.y + enemy.height / 2;
+      if (Math.hypot(enemyCenterX - center.x, enemyCenterY - center.y) > 96) {
+        continue;
+      }
+      enemy.hp = Math.max(0, enemy.hp - 20);
+      enemy.invulnTimer = Math.max(enemy.invulnTimer, 0.2);
+      enemy.vx = enemyCenterX < center.x ? -180 : 180;
+      enemy.vy = -90;
+      enemy.onGround = false;
+    }
+    state.enemies = state.enemies.filter((enemy) => enemy.hp > 0);
     return 0;
   }
 
@@ -3067,6 +3095,48 @@ export function performMeleeAttack(
     }
   }
 
+  // v2.22.0 Brain of Cthulhu: phase 1 redirects hits to the nearest Creeper,
+  // phase 2 lets the blade bite into the exposed core.
+  const brain = state.brainBoss;
+  if (brain?.active) {
+    if (brain.phase === 1) {
+      for (const creeper of brain.creepers) {
+        if (
+          creeper.alive &&
+          circleIntersectsRect(
+            creeper.x,
+            creeper.y,
+            creeper.radius + 6,
+            minX,
+            minY,
+            maxX - minX,
+            maxY - minY,
+          )
+        ) {
+          damageBrainOfCthulhu(
+            state,
+            damage,
+            creeper.x,
+            creeper.y,
+            callbacks,
+          );
+        }
+      }
+    } else if (
+      circleIntersectsRect(
+        brain.x,
+        brain.y,
+        brain.radius + 8,
+        minX,
+        minY,
+        maxX - minX,
+        maxY - minY,
+      )
+    ) {
+      damageBrainOfCthulhu(state, damage, brain.x, brain.y, callbacks);
+    }
+  }
+
   // v2.13.0 boss weapons: a melee arc reaches every extra boss inside its swing.
   const attackCenterX = (minX + maxX) / 2;
   const attackCenterY = (minY + maxY) / 2;
@@ -4114,6 +4184,61 @@ export function updateProjectiles(
           }
         }
         if (destroyed) break;
+      }
+
+      const brain = state.brainBoss;
+      if (brain?.active) {
+        let brainHit = false;
+        if (brain.phase === 1) {
+          for (const creeper of brain.creepers) {
+            if (!creeper.alive) continue;
+            const dxC = projectile.x - creeper.x;
+            const dyC = projectile.y - creeper.y;
+            const rC = creeper.radius + 4;
+            if (dxC * dxC + dyC * dyC <= rC * rC) {
+              if (
+                damageBrainOfCthulhu(
+                  state,
+                  projectile.damage,
+                  creeper.x,
+                  creeper.y,
+                  callbacks,
+                )
+              ) {
+                applyVampireLifesteal(state, projectile, callbacks);
+                brainHit = true;
+                if (!isPiercing) {
+                  destroyed = true;
+                }
+                break;
+              }
+            }
+          }
+        } else {
+          const dxB = projectile.x - brain.x;
+          const dyB = projectile.y - brain.y;
+          const rB = brain.radius + 5;
+          if (dxB * dxB + dyB * dyB <= rB * rB) {
+            if (
+              damageBrainOfCthulhu(
+                state,
+                projectile.damage,
+                projectile.x,
+                projectile.y,
+                callbacks,
+              )
+            ) {
+              applyVampireLifesteal(state, projectile, callbacks);
+              brainHit = true;
+              if (!isPiercing) {
+                destroyed = true;
+              }
+            }
+          }
+        }
+        if (brainHit && destroyed) {
+          break;
+        }
       }
 
       // v2.13.0 extra bosses: bullets check a compact 10px circle, then either

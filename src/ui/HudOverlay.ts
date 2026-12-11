@@ -18,6 +18,7 @@ import type {
   RecipeDef,
   StorageChestData,
   WeatherKind,
+  WorldEvilType,
 } from '../types';
 import {
   BGM_TRACK_LABELS,
@@ -84,6 +85,7 @@ export interface HudActions {
   onUnequipAmmoSlot?: (ammoIndex: number) => void;
   onSave: () => void;
   onNewWorld: () => void;
+  onNewWorldWithEvil?: (evilType: WorldEvilType) => void;
   onToggleMute: () => void;
   onToggleBgm: () => void;
   onCycleWeather?: () => void;
@@ -2524,6 +2526,19 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   purple_solution: '紫液',
   red_solution: '红液',
   pharaoh_robe: '法老袍',
+  // v2.22.0 wiring & Crimson items.
+  wire: '电线',
+  wrench: '红扳手',
+  wire_cutter: '钢丝钳',
+  lever: '拉杆',
+  slime_statue: '史雕像',
+  heart_statue: '心雕像',
+  teleporter: '传送机',
+  crimtane_ore: '猩红矿',
+  bloody_spine: '血腥脊',
+  crimson_armor: '猩红甲',
+  brain_of_confusion: '混乱脑',
+  blood_butcherer: '血腥刀',
 };
 
 interface InvasionCapsuleTheme {
@@ -2779,6 +2794,32 @@ export class HudOverlay {
     saveButton.addEventListener('click', this.actions.onSave);
     const newWorldButton = this.createToolbarButton('新世界', 'new-world');
     newWorldButton.addEventListener('click', this.actions.onNewWorld);
+    const crimsonWorldButton = this.createToolbarButton(
+      '新建猩红世界',
+      'new-crimson-world',
+    );
+    crimsonWorldButton.title = '生成猩红之地世界，挑战双阶段克苏鲁之脑';
+    crimsonWorldButton.addEventListener('click', () => {
+      this.closeMenu();
+      if (this.actions.onNewWorldWithEvil) {
+        this.actions.onNewWorldWithEvil('crimson');
+      } else {
+        this.actions.onNewWorld();
+      }
+    });
+    const corruptionWorldButton = this.createToolbarButton(
+      '新建腐化世界',
+      'new-corruption-world',
+    );
+    corruptionWorldButton.title = '生成经典腐化之地世界';
+    corruptionWorldButton.addEventListener('click', () => {
+      this.closeMenu();
+      if (this.actions.onNewWorldWithEvil) {
+        this.actions.onNewWorldWithEvil('corruption');
+      } else {
+        this.actions.onNewWorld();
+      }
+    });
     this.muteButton = this.createToolbarButton('音效', 'mute');
     this.muteButton.addEventListener('click', this.actions.onToggleMute);
     this.bgmButton = this.createToolbarButton('音乐 开', 'bgm');
@@ -2810,6 +2851,8 @@ export class HudOverlay {
       kitButton,
       saveButton,
       newWorldButton,
+      crimsonWorldButton,
+      corruptionWorldButton,
       this.muteButton,
       this.bgmButton,
       this.graphicsButton,

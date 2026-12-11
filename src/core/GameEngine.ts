@@ -156,6 +156,18 @@ import {
   updatePlantera,
 } from '../systems/PlanteraSystem';
 import {
+  createInitialBrainBoss,
+  summonBrainOfCthulhu,
+  updateBrainOfCthulhu,
+} from '../systems/CrimsonAndBrainSystem';
+import {
+  hasWire,
+  isWiringTool,
+  placeWire,
+  removeWire,
+  triggerWireNetwork,
+} from '../systems/WiringSystem';
+import {
   createInitialDukeFishron,
   createInitialEmpressOfLight,
   createInitialGolem,
@@ -314,7 +326,12 @@ import {
 } from '../systems/TrapSystem';
 import type { TrapCallbacks } from '../systems/TrapSystem';
 import { TileSlope, TileType, WallType } from '../types';
-import type { GameState, ItemId, PylonBiome } from '../types';
+import type {
+  GameState,
+  ItemId,
+  PylonBiome,
+  WorldEvilType,
+} from '../types';
 import { HudOverlay } from '../ui/HudOverlay';
 import { computeAmbientLight, updateLighting } from '../world/Lighting';
 import { generateWorld, getTile, inBounds, setTile } from '../world/WorldGen';
@@ -482,6 +499,7 @@ export class GameEngine {
   private playerWasOnGround = true;
   private playerInHoney = false;
   private footstepDustTimer = 0;
+  private wiredPlateCooldown = 0;
 
   private readonly handleFirstInteraction = (): void => {
     window.removeEventListener('keydown', this.handleFirstInteraction);
@@ -670,6 +688,7 @@ export class GameEngine {
       onUnequipAmmoSlot: (ammoIndex) => this.handleUnequipAmmoSlot(ammoIndex),
       onSave: () => this.handleManualSave(),
       onNewWorld: () => this.handleNewWorld(),
+      onNewWorldWithEvil: (evilType) => this.handleNewWorld(evilType),
       onToggleMute: () => this.handleToggleMute(),
       onToggleBgm: () => this.handleToggleBgm(),
       onCycleWeather: () => this.handleCycleWeather(),
@@ -1088,8 +1107,14 @@ export class GameEngine {
     }
   };
 
-  private createInitialState(viewWidth: number, viewHeight: number): GameState {
-    const world = generateWorld(Math.floor(Math.random() * 0xffffffff));
+  private createInitialState(
+    viewWidth: number,
+    viewHeight: number,
+    evilType: WorldEvilType = 'corruption',
+  ): GameState {
+    const world = generateWorld(Math.floor(Math.random() * 0xffffffff), {
+      evilType,
+    });
     ensureWalls(world);
     const spawnTx = Math.floor(world.width * 0.35);
     const surface = world.surfaceHeights[spawnTx] ?? 232;
@@ -1231,6 +1256,8 @@ export class GameEngine {
       golem: createInitialGolem(),
       dukeFishron: createInitialDukeFishron(),
       empressOfLight: createInitialEmpressOfLight(),
+      brainBoss: createInitialBrainBoss(),
+      brainDefeated: false,
       invasion: createInitialInvasion(),
       lunarEvent: createInitialLunarEvent(),
       grapple: null,
@@ -1966,9 +1993,13 @@ export class GameEngine {
     }
   }
 
-  private handleNewWorld(): void {
+  private handleNewWorld(evilType: WorldEvilType = 'corruption'): void {
     clearStorage();
-    this.state = this.createInitialState(this.viewWidth, this.viewHeight);
+    this.state = this.createInitialState(
+      this.viewWidth,
+      this.viewHeight,
+      evilType,
+    );
     this.renderer.resetChunkCache(this.state.world);
     this.wasHardmodeCorruptionUnlocked = false;
     this.autoSaveTimer = 0;
@@ -1979,6 +2010,7 @@ export class GameEngine {
     this.wasUnderwater = false;
     this.playerWasOnGround = true;
     this.footstepDustTimer = 0;
+    this.wiredPlateCooldown = 0;
     this.lightingTimer = 0;
     this.lastLightAmbient = Number.NaN;
     this.lastLightCameraX = Number.NaN;
@@ -1989,7 +2021,12 @@ export class GameEngine {
     this.refreshLighting(true);
     this.mouseWorldX = this.state.player.spawnX + this.state.player.width / 2;
     this.mouseWorldY = this.state.player.spawnY + this.state.player.height / 2;
-    this.setStatus('已创建新世界', 3);
+    this.setStatus(
+      evilType === 'crimson'
+        ? '已创建猩红世界：向右探索猩红之地，用血腥脊椎召唤克苏鲁之脑'
+        : '已创建新世界',
+      3,
+    );
     this.hud.sync(this.state, this.sound.muted, this.sound.bgmMuted, this.sound.currentTrack);
   }
 
@@ -2137,6 +2174,38 @@ export class GameEngine {
     updateLiquidSimulation(this.state, dt, this.buildLiquidCallbacks());
     updateFallingSands(this.state, dt, this.buildSandboxCallbacks());
     checkPressurePlates(this.state, dt, this.buildTrapCallbacks());
+    // v2.22.0 wired pressure plates fire the connected mechanism circuit.
+    this.wiredPlateCooldown = Math.max(0, this.wiredPlateCooldown - dt);
+    if (this.wiredPlateCooldown <= 0 && !this.state.player.dead) {
+      const platePlayer = this.state.player;
+      const minTx = Math.floor(platePlayer.x / TILE_SIZE) - 1;
+      const maxTx = Math.floor((platePlayer.x + platePlayer.width) / TILE_SIZE) + 1;
+      const minTy = Math.floor((platePlayer.y + platePlayer.height - 4) / TILE_SIZE) - 1;
+      const maxTy = Math.floor((platePlayer.y + platePlayer.height + 4) / TILE_SIZE) + 1;
+      let fired = false;
+      for (let ty = minTy; ty <= maxTy && !fired; ty += 1) {
+        for (let tx = minTx; tx <= maxTx; tx += 1) {
+          if (
+            getTile(this.state.world, tx, ty) !== TileType.PressurePlate ||
+            !hasWire(this.state.world, tx, ty)
+          ) {
+            continue;
+          }
+          triggerWireNetwork(
+            this.state,
+            tx,
+            ty,
+            this.combatCallbacks,
+            performance.now(),
+          );
+          this.renderer.markRegionDirty(tx - 2, ty - 2, tx + 2, ty + 2);
+          this.lightDirty = true;
+          this.wiredPlateCooldown = 0.9;
+          fired = true;
+          break;
+        }
+      }
+    }
     updateRollingBoulders(this.state, dt, this.buildTrapCallbacks());
     updateMinions(this.state, dt, this.combatCallbacks);
     updateLavaHazard(this.state, dt, this.combatCallbacks);
@@ -2254,6 +2323,7 @@ export class GameEngine {
     updatePlantera(this.state, dt, this.buildBossCallbacks());
     updateExtraBosses(this.state, dt, this.buildBossCallbacks());
     updateMoonLord(this.state, dt, this.buildBossCallbacks());
+    updateBrainOfCthulhu(this.state, dt, this.combatCallbacks);
     updateDryadBlessing(this.state, dt);
     updatePlayerBuffs(this.state, dt, this.combatCallbacks);
     updateSporeSac(this.state, dt, this.combatCallbacks);
@@ -3078,6 +3148,29 @@ export class GameEngine {
       }
     }
 
+    // v2.22.0 levers fire the connected red-wire network on left/right click.
+    if (
+      (leftJust || rightJust) &&
+      inBounds(state.world, targetTx, targetTy) &&
+      getTile(state.world, targetTx, targetTy) === TileType.Lever &&
+      this.withinReach(targetTx, targetTy)
+    ) {
+      const leverX = targetTx * TILE_SIZE + TILE_SIZE / 2;
+      const leverY = targetTy * TILE_SIZE + TILE_SIZE / 2;
+      triggerWireNetwork(
+        state,
+        targetTx,
+        targetTy,
+        this.combatCallbacks,
+        performance.now(),
+      );
+      this.spawnParticles(leverX, leverY, '#facc15', 10, 0.8);
+      this.sound.playHit();
+      player.miningTarget = null;
+      player.useCooldown = 0.3;
+      return;
+    }
+
     if (wantPlace && player.useCooldown <= 0) {
       if (item?.category === 'wall') {
         this.tryPlaceWall();
@@ -3258,6 +3351,34 @@ export class GameEngine {
         return;
       case 'tool': {
         player.miningTarget = null;
+        if (selected && isWiringTool(selected.itemId)) {
+          const wireTx = cursor.tx;
+          const wireTy = cursor.ty;
+          if (
+            (leftHeld || leftJust) &&
+            inBounds(state.world, wireTx, wireTy) &&
+            this.withinReach(wireTx, wireTy)
+          ) {
+            if (selected.itemId === 'wrench') {
+              if (hasWire(state.world, wireTx, wireTy)) {
+                this.setStatus('这里已经铺好了红电线', 1.2);
+              } else if (countItem(player, 'wire') <= 0) {
+                this.setStatus('背包里没有电线（机械师商店 / 铜矿合成）', 1.8);
+              } else if (placeWire(state.world, wireTx, wireTy)) {
+                removeItem(player, 'wire', 1);
+                this.renderer.markTileDirty(wireTx, wireTy);
+                this.sound.playPlace();
+                player.useCooldown = 0.08;
+              }
+            } else if (removeWire(state.world, wireTx, wireTy)) {
+              addItem(player, 'wire', 1);
+              this.renderer.markTileDirty(wireTx, wireTy);
+              this.sound.playBreak();
+              player.useCooldown = 0.08;
+            }
+          }
+          return;
+        }
         if (
           selected?.itemId === 'clentaminator' &&
           (leftJust || leftHeld) &&
@@ -3522,6 +3643,10 @@ export class GameEngine {
             summonPlantera(state, this.buildBossCallbacks(), {
               consumeItem: true,
             });
+          } else if (selected?.itemId === 'bloody_spine') {
+            if (summonBrainOfCthulhu(state, this.combatCallbacks)) {
+              this.sound.playBossRoar();
+            }
           } else if (selected?.itemId === 'gelatin_crystal') {
             summonExtraBoss(state, 'queen_slime', this.buildBossCallbacks(), {
               consumeItem: true,

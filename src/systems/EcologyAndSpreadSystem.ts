@@ -297,7 +297,15 @@ function spreadSourceNeighbor(
     source === TileType.Pearlgrass ||
     source === TileType.Pearlstone ||
     source === TileType.Pearlsand;
+  const crimsonSource =
+    source === TileType.CrimsonGrass || source === TileType.Crimstone;
 
+  if (crimsonSource) {
+    if (target === TileType.Grass) return TileType.CrimsonGrass;
+    if (target === TileType.Stone) return TileType.Crimstone;
+    if (target === TileType.SandBlock) return TileType.Crimstone;
+    return null;
+  }
   if (corruptSource) {
     if (target === TileType.Grass) return TileType.CorruptGrass;
     if (target === TileType.Stone) return TileType.Ebonstone;
@@ -326,7 +334,8 @@ export function spreadBiomeStep(
 ): number {
   const hardmodeActive =
     world.hardmodeCorruptionUnlocked === true ||
-    world.hardmodeHallowUnlocked === true;
+    world.hardmodeHallowUnlocked === true ||
+    world.evilType === 'crimson';
   if (!hardmodeActive) {
     return 0;
   }
@@ -345,7 +354,9 @@ export function spreadBiomeStep(
       source !== TileType.CursedEbonstone &&
       source !== TileType.Pearlgrass &&
       source !== TileType.Pearlstone &&
-      source !== TileType.Pearlsand
+      source !== TileType.Pearlsand &&
+      source !== TileType.CrimsonGrass &&
+      source !== TileType.Crimstone
     ) {
       continue;
     }
@@ -465,11 +476,13 @@ export function applySolutionToTile(
   if (solution === 'green_solution') {
     if (
       current === TileType.CorruptGrass ||
+      current === TileType.CrimsonGrass ||
       current === TileType.Pearlgrass
     ) {
       replacement = TileType.Grass;
     } else if (
       current === TileType.Ebonstone ||
+      current === TileType.Crimstone ||
       current === TileType.Pearlstone ||
       current === TileType.CursedEbonstone
     ) {
@@ -492,13 +505,19 @@ export function applySolutionToTile(
       replacement = TileType.Ebonstone;
     }
   } else if (solution === 'red_solution') {
-    // v2.21.0 purifies the Hallow; crimson conversion is reserved for v2.22.0.
-    if (current === TileType.Pearlgrass) {
-      replacement = TileType.Grass;
-    } else if (current === TileType.Pearlstone) {
-      replacement = TileType.Stone;
-    } else if (current === TileType.Pearlsand) {
-      replacement = TileType.SandBlock;
+    // v2.22.0 red solution seeds the Crimson biome over pure / corrupt / hallow.
+    if (
+      current === TileType.Grass ||
+      current === TileType.CorruptGrass ||
+      current === TileType.Pearlgrass
+    ) {
+      replacement = TileType.CrimsonGrass;
+    } else if (
+      current === TileType.Stone ||
+      current === TileType.Ebonstone ||
+      current === TileType.Pearlstone
+    ) {
+      replacement = TileType.Crimstone;
     }
   }
 

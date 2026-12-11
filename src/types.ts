@@ -90,7 +90,17 @@ export const enum TileType {
   LivingWood = 72,
   HoneyTile = 73,
   Sunflower = 74,
+  // v2.22.0 wiring, mechanisms & the Crimson.
+  Lever = 75,
+  SlimeStatue = 76,
+  HeartStatue = 77,
+  Teleporter = 78,
+  CrimsonGrass = 79,
+  Crimstone = 80,
+  CrimtaneOre = 81,
 }
+
+export type WorldEvilType = 'corruption' | 'crimson';
 
 export const enum WallType {
   None = 0,
@@ -383,7 +393,21 @@ export type ItemId =
   | 'blue_solution'
   | 'purple_solution'
   | 'red_solution'
-  | 'pharaoh_robe';
+  | 'pharaoh_robe'
+  // v2.22.0 wiring & mechanisms (7)
+  | 'wire'
+  | 'wrench'
+  | 'wire_cutter'
+  | 'lever'
+  | 'slime_statue'
+  | 'heart_statue'
+  | 'teleporter'
+  // v2.22.0 Crimson & Brain of Cthulhu (5)
+  | 'crimtane_ore'
+  | 'bloody_spine'
+  | 'crimson_armor'
+  | 'brain_of_confusion'
+  | 'blood_butcherer';
 
 export type ItemCategory =
   | 'block'
@@ -719,6 +743,10 @@ export interface WorldData {
   spiderCaveBounds?: StructureBounds[];
   honeyPoolCenter?: { tx: number; ty: number };
   boundNpcs?: BoundNpcEntity[];
+  // v2.22.0 selectable world evil and lazily allocated red-wire layer.
+  evilType?: WorldEvilType;
+  /** One byte per tile: 0 = no wire, 1 = red wire. Allocated on first use. */
+  wires?: Uint8Array;
 }
 
 export interface MiningTarget {
@@ -1473,6 +1501,54 @@ export interface EmpressOfLightState {
   defeatedCount: number;
 }
 
+/** v2.22.0 one orbiting Creeper eye of the Brain of Cthulhu. */
+export interface BrainCreeperEntity {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  /** Orbit angle around the brain in radians. */
+  angle: number;
+  orbitRadius: number;
+  alive: boolean;
+  invulnTimer: number;
+}
+
+export interface BrainIllusion {
+  x: number;
+  y: number;
+  alpha: number;
+}
+
+export interface BrainOfCthulhuState {
+  active: boolean;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  phase: 1 | 2;
+  aiTimer: number;
+  teleportTimer: number;
+  dashTimer: number;
+  shootTimer: number;
+  invulnTimer: number;
+  /** 12 orbiting Creepers; the phase-1 shield drops when every one is dead. */
+  creepers: BrainCreeperEntity[];
+  illusions: BrainIllusion[];
+  trail: Array<{ x: number; y: number; alpha: number }>;
+  defeated: boolean;
+  defeatedCount: number;
+}
+
 export type ProjectileKind =
   | 'arrow'
   | 'fireball'
@@ -1623,7 +1699,9 @@ export type BiomeId =
   | 'underground_hallow'
   // v2.17.0 Landmark biomes
   | 'jungle_temple'
-  | 'aether';
+  | 'aether'
+  // v2.22.0 Crimson variant of the corruption biome.
+  | 'crimson';
 
 export type WeatherKind = 'clear' | 'rain' | 'blizzard' | 'sandstorm';
 
@@ -1822,6 +1900,8 @@ export interface GameState {
   golem?: GolemState;
   dukeFishron?: DukeFishronState;
   empressOfLight?: EmpressOfLightState;
+  brainBoss?: BrainOfCthulhuState;
+  brainDefeated?: boolean;
   grapple?: GrappleHookState | null;
   projectiles: ProjectileEntity[];
   particles: Particle[];

@@ -241,6 +241,56 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       price: 25,
       description: '工程照明火把大捆 ×50',
     },
+    // v2.22.0 wiring & mechanisms.
+    {
+      id: 'mech_wrench',
+      itemId: 'wrench',
+      count: 1,
+      price: 60,
+      description: '红扳手：左键铺设红电线并高亮显示整张电路',
+    },
+    {
+      id: 'mech_wire_cutter',
+      itemId: 'wire_cutter',
+      count: 1,
+      price: 55,
+      description: '钢丝钳：拆除红电线并返还 1 根电线',
+    },
+    {
+      id: 'mech_wire',
+      itemId: 'wire',
+      count: 50,
+      price: 20,
+      description: '红电线 ×50：连接拉杆、雕像与传送机',
+    },
+    {
+      id: 'mech_lever',
+      itemId: 'lever',
+      count: 1,
+      price: 30,
+      description: '拉杆开关：手动触发相连电路',
+    },
+    {
+      id: 'mech_teleporter',
+      itemId: 'teleporter',
+      count: 1,
+      price: 150,
+      description: '传送机：两台同网传送机可瞬间双向传送',
+    },
+    {
+      id: 'mech_slime_statue',
+      itemId: 'slime_statue',
+      count: 1,
+      price: 80,
+      description: '史莱姆雕像：通电后刷新绿色史莱姆',
+    },
+    {
+      id: 'mech_heart_statue',
+      itemId: 'heart_statue',
+      count: 1,
+      price: 90,
+      description: '爱心雕像：通电后立即回复 20 点生命',
+    },
   ],
   angler: [
     {

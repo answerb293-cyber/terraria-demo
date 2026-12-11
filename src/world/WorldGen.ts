@@ -15,6 +15,7 @@ import {
   type ItemId,
   type SkyIslandData,
   type WorldData,
+  type WorldEvilType,
 } from '../types';
 import { generateUndergroundFeatures } from './UndergroundGen';
 import { generateUndergroundBiomes } from './UndergroundBiomesGen';
@@ -317,8 +318,12 @@ export function generateSkyIslands(
   });
 }
 
-export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
+export function generateWorld(
+  seed: number = Date.now() >>> 0,
+  options?: { evilType?: WorldEvilType },
+): WorldData {
   const actualSeed = seed >>> 0;
+  const evilType: WorldEvilType = options?.evilType ?? 'corruption';
   const rng = mulberry32(actualSeed);
   const tiles = new Uint8Array(WORLD_WIDTH * WORLD_HEIGHT);
   const chests: ChestData[] = [];
@@ -326,6 +331,7 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
     width: WORLD_WIDTH,
     height: WORLD_HEIGHT,
     seed: actualSeed,
+    evilType,
     tiles,
     walls: new Uint8Array(WORLD_WIDTH * WORLD_HEIGHT),
     light: new Float32Array(WORLD_WIDTH * WORLD_HEIGHT),
@@ -1566,6 +1572,22 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   // disembodied canopies or a floating trunk stack behind. Sweep them before the
   // world is handed to the simulation so no seed renders orphan tree pixels.
   sweepOrphanTreeLeaves(world);
+
+  // v2.22.0 Crimson variant: run a final, RNG-free tile remap *after* every
+  // existing generation pass. The default corruption world never enters this
+  // branch, so old seeds stay byte-for-byte identical.
+  if (evilType === 'crimson') {
+    for (let index = 0; index < tiles.length; index += 1) {
+      const tile = tiles[index];
+      if (tile === TileType.CorruptGrass) {
+        tiles[index] = TileType.CrimsonGrass;
+      } else if (tile === TileType.Ebonstone) {
+        tiles[index] = TileType.Crimstone;
+      } else if (tile === TileType.DemoniteOre) {
+        tiles[index] = TileType.CrimtaneOre;
+      }
+    }
+  }
 
   return world;
 }
