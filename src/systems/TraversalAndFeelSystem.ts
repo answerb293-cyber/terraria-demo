@@ -585,6 +585,7 @@ export function updatePlayerFallDamage(
   inWater: boolean,
   inCobweb: boolean,
   callbacks?: CombatCallbacks,
+  inHoney = false,
 ): number {
   const player = state.player;
   if (player.dead) {
@@ -606,15 +607,18 @@ export function updatePlayerFallDamage(
     const immune =
       inWater ||
       inCobweb ||
+      inHoney ||
       hasFallDamageImmunity(player) ||
       player.isGliding === true;
     if (immune) {
       const centerX = player.x + player.width / 2;
-      const label = inWater
-        ? '安全入水'
-        : inCobweb
-          ? '蛛网缓冲'
-          : fallDamageImmunityLabel(player);
+      const label = inHoney
+        ? '蜂蜜缓冲'
+        : inWater
+          ? '安全入水'
+          : inCobweb
+            ? '蛛网缓冲'
+            : fallDamageImmunityLabel(player);
       callbacks?.onFloatingText?.(centerX, player.y - 8, label, '#7dd3fc');
       callbacks?.onSpawnParticle?.(centerX, player.y + player.height - 2, '#bae6fd', 8);
       return 0;
@@ -647,6 +651,7 @@ export function updatePlayerFallDamage(
     const safeInAir =
       inWater ||
       inCobweb ||
+      inHoney ||
       state.grapple?.active === true ||
       player.isGliding === true ||
       player.vy < 0;

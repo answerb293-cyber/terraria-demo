@@ -833,6 +833,42 @@ export const TILE_DEFS: Record<TileType, TileDef> = {
     minPickaxePower: 0,
     dropItem: 'minecart_track',
   },
+  // v2.21.0 Living ecology & exploration landmarks.
+  [TileType.LivingWood]: {
+    type: TileType.LivingWood,
+    name: '生命木',
+    solid: true,
+    platform: false,
+    opaque: true,
+    lightEmit: 0,
+    hardness: 0.85,
+    minPickaxePower: 1,
+    dropItem: 'living_wood',
+  },
+  [TileType.HoneyTile]: {
+    type: TileType.HoneyTile,
+    name: '蜂蜜',
+    solid: false,
+    platform: false,
+    opaque: false,
+    breakable: false,
+    lightEmit: 0.12,
+    hardness: 0,
+    minPickaxePower: 99,
+    dropItem: null,
+  },
+  [TileType.Sunflower]: {
+    type: TileType.Sunflower,
+    name: '向日葵',
+    solid: false,
+    platform: false,
+    opaque: false,
+    breakable: true,
+    lightEmit: 0.08,
+    hardness: 0.12,
+    minPickaxePower: 0,
+    dropItem: 'sunflower',
+  },
 };
 
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -3301,6 +3337,82 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#c4b5fd',
     description: '蜘蛛套：20 点防御，套装特效召唤伤害 +22%、额外召唤位 +2。',
   },
+  // v2.21.0 living ecology & exploration landmarks.
+  living_wood: {
+    id: 'living_wood',
+    name: '生命木',
+    category: 'block',
+    maxStack: 999,
+    tileType: TileType.LivingWood,
+    color: '#80522e',
+    accentColor: '#b98048',
+    description: '巨型生命树的温暖木块，纹理中仍流动着自然生机。',
+  },
+  sunflower: {
+    id: 'sunflower',
+    name: '向日葵',
+    category: 'block',
+    maxStack: 99,
+    tileType: TileType.Sunflower,
+    color: '#facc15',
+    accentColor: '#fef08a',
+    description: '阻隔周围 5 格腐化/神圣蔓延，附近移速 +10%',
+  },
+  clentaminator: {
+    id: 'clentaminator',
+    name: '环境改造枪',
+    category: 'tool',
+    maxStack: 1,
+    range: 224,
+    color: '#64748b',
+    accentColor: '#38bdf8',
+    description: '喷射溶液瞬间净化或改造大片地形生态',
+  },
+  green_solution: {
+    id: 'green_solution',
+    name: '绿溶液',
+    category: 'ammo',
+    maxStack: 999,
+    color: '#22c55e',
+    accentColor: '#86efac',
+    description: '配合环境改造枪净化腐化/神圣回归纯净森林',
+  },
+  blue_solution: {
+    id: 'blue_solution',
+    name: '蓝溶液',
+    category: 'ammo',
+    maxStack: 999,
+    color: '#3b82f6',
+    accentColor: '#93c5fd',
+    description: '配合环境改造枪将地形转化为神圣之地',
+  },
+  purple_solution: {
+    id: 'purple_solution',
+    name: '紫溶液',
+    category: 'ammo',
+    maxStack: 999,
+    color: '#9333ea',
+    accentColor: '#d8b4fe',
+    description: '配合环境改造枪将地形转化为腐化之地',
+  },
+  red_solution: {
+    id: 'red_solution',
+    name: '红溶液',
+    category: 'ammo',
+    maxStack: 999,
+    color: '#dc2626',
+    accentColor: '#fca5a5',
+    description: '配合环境改造枪播撒猩红生态（为猩红之地预留）',
+  },
+  pharaoh_robe: {
+    id: 'pharaoh_robe',
+    name: '法老长袍',
+    category: 'vanity',
+    maxStack: 1,
+    color: '#eab308',
+    accentColor: '#1d4ed8',
+    description: '沙漠金字塔藏宝室专属时装，金线织物散发着古老王朝的威仪。',
+  },
 };
 
 export const SHOP_OFFERS: ShopOffer[] = [
@@ -3471,6 +3583,13 @@ export const DRYAD_SHOP_OFFERS: ShopOffer[] = [
     count: 5,
     price: 55,
     description: '草药提炼治疗药水 ×5',
+  },
+  {
+    id: 'dryad_sunflower',
+    itemId: 'sunflower',
+    count: 5,
+    price: 20,
+    description: '向日葵 ×5：阻隔周围 5 格腐化/神圣蔓延，附近移速 +10%',
   },
 ];
 
@@ -4772,5 +4891,53 @@ export const RECIPES: RecipeDef[] = [
     ],
     requiresWorkbench: true,
     station: 'iron_anvil',
+  },
+  // v2.21.0 living ecology & exploration landmarks.
+  {
+    id: 'craft_sunflower',
+    result: { itemId: 'sunflower', count: 1 },
+    ingredients: [
+      { itemId: 'wood', count: 2 },
+      { itemId: 'mushroom', count: 1 },
+    ],
+    requiresWorkbench: false,
+  },
+  {
+    id: 'craft_clentaminator',
+    result: { itemId: 'clentaminator', count: 1 },
+    ingredients: [
+      { itemId: 'iron_ore', count: 10 },
+      { itemId: 'hallowed_bar', count: 5 },
+      { itemId: 'crystal_shard', count: 4 },
+    ],
+    requiresWorkbench: true,
+    station: 'mythril_anvil',
+  },
+  {
+    id: 'craft_green_solution',
+    result: { itemId: 'green_solution', count: 25 },
+    ingredients: [
+      { itemId: 'glowing_mushroom', count: 1 },
+      { itemId: 'pixie_dust', count: 1 },
+    ],
+    requiresWorkbench: false,
+  },
+  {
+    id: 'craft_blue_solution',
+    result: { itemId: 'blue_solution', count: 25 },
+    ingredients: [
+      { itemId: 'crystal_shard', count: 1 },
+      { itemId: 'pixie_dust', count: 1 },
+    ],
+    requiresWorkbench: false,
+  },
+  {
+    id: 'craft_purple_solution',
+    result: { itemId: 'purple_solution', count: 25 },
+    ingredients: [
+      { itemId: 'demonite_ore', count: 1 },
+      { itemId: 'cursed_flame', count: 1 },
+    ],
+    requiresWorkbench: false,
   },
 ];

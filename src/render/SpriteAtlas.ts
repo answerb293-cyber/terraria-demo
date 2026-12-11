@@ -191,6 +191,18 @@ const TRAVERSAL_V2190_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'mana_potion',
 ]);
 
+/** v2.21.0 living ecology, solutions and the pyramid vanity reward. */
+const ECOLOGY_V2210_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'living_wood',
+  'sunflower',
+  'clentaminator',
+  'green_solution',
+  'blue_solution',
+  'purple_solution',
+  'red_solution',
+  'pharaoh_robe',
+]);
+
 /** v2.20.0 loadout items: accessory trees, special ammo, emblems and armor. */
 const LOADOUT_V2200_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'rocket_boots',
@@ -732,6 +744,10 @@ export class SpriteAtlas {
       // v2.19.0 traversal blocks.
       TileType.Rope,
       TileType.MinecartTrack,
+      // v2.21.0 living ecology landmarks.
+      TileType.LivingWood,
+      TileType.HoneyTile,
+      TileType.Sunflower,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -775,6 +791,12 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    if (ECOLOGY_V2210_ITEM_ICONS.has(itemId)) {
+      const { canvas, ctx } = createCanvas();
+      this.paintV2210EcologyItemIcon(ctx, itemId);
+      this.itemIcons.set(itemId, canvas);
+      return canvas;
     }
     if (LOADOUT_V2200_ITEM_ICONS.has(itemId)) {
       const { canvas, ctx } = createCanvas();
@@ -5989,7 +6011,246 @@ export class SpriteAtlas {
       return true;
     }
 
+    if (tile === TileType.LivingWood) {
+      // Warm living heartwood: deep amber grain with glowing sap flecks.
+      const rng = mulberry32(2210);
+      ctx.fillStyle = '#80522e';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      for (let band = 0; band < 4; band += 1) {
+        const y = band * 4;
+        ctx.fillStyle = band % 2 === 0 ? '#946037' : '#744928';
+        ctx.fillRect(0, y, SPRITE_SIZE, 3);
+        ctx.fillStyle = '#5a371d';
+        ctx.fillRect(0, y + 3, SPRITE_SIZE, 1);
+      }
+      for (let i = 0; i < 12; i += 1) {
+        const x = Math.floor(rng() * SPRITE_SIZE);
+        const y = Math.floor(rng() * SPRITE_SIZE);
+        ctx.fillStyle = rng() > 0.55 ? '#b98048' : '#6b4224';
+        ctx.fillRect(x, y, 1, 2 + Math.floor(rng() * 3));
+      }
+      ctx.fillStyle = '#d8a35f';
+      ctx.fillRect(3, 2, 5, 1);
+      ctx.fillRect(8, 9, 4, 1);
+      ctx.fillStyle = '#f2d08a';
+      px(ctx, 5, 6, '#f2d08a');
+      px(ctx, 12, 12, '#f2d08a');
+      px(ctx, 2, 13, '#9cffb0');
+      px(ctx, 13, 4, '#9cffb0');
+      ctx.fillStyle = 'rgba(255, 224, 150, 0.22)';
+      ctx.fillRect(0, 0, 2, SPRITE_SIZE);
+      return true;
+    }
+
+    if (tile === TileType.HoneyTile) {
+      // Amber honey with a bright top meniscus and slow golden swirls.
+      const rng = mulberry32(2211);
+      ctx.fillStyle = '#f5b024';
+      ctx.fillRect(0, 0, SPRITE_SIZE, SPRITE_SIZE);
+      for (let y = 0; y < SPRITE_SIZE; y += 1) {
+        const shade =
+          y < 3
+            ? '#ffd35a'
+            : y < 8
+              ? '#f5b024'
+              : y < 12
+                ? '#e39a16'
+                : '#c97f10';
+        ctx.fillStyle = shade;
+        ctx.fillRect(0, y, SPRITE_SIZE, 1);
+      }
+      ctx.fillStyle = '#ffe28a';
+      ctx.fillRect(1, 0, 14, 2);
+      ctx.fillStyle = '#fff3c4';
+      ctx.fillRect(3, 0, 5, 1);
+      ctx.fillRect(11, 1, 3, 1);
+      for (let i = 0; i < 16; i += 1) {
+        const x = Math.floor(rng() * SPRITE_SIZE);
+        const y = 3 + Math.floor(rng() * 12);
+        ctx.fillStyle = rng() > 0.5 ? '#ffcf58' : '#b96f0d';
+        ctx.fillRect(x, y, 2, 1);
+      }
+      ctx.fillStyle = 'rgba(255, 247, 200, 0.55)';
+      ctx.fillRect(4, 5, 3, 1);
+      ctx.fillRect(10, 10, 2, 1);
+      return true;
+    }
+
+    if (tile === TileType.Sunflower) {
+      // Cheerful golden sunflower on a green stalk.
+      ctx.fillStyle = '#2f7d32';
+      ctx.fillRect(7, 7, 2, 9);
+      ctx.fillStyle = '#4fa64a';
+      ctx.fillRect(4, 10, 4, 2);
+      ctx.fillRect(8, 12, 4, 2);
+      const petals: ReadonlyArray<readonly [number, number]> = [
+        [7, 1],
+        [4, 2],
+        [10, 2],
+        [2, 5],
+        [12, 5],
+        [3, 8],
+        [11, 8],
+        [6, 9],
+        [9, 9],
+      ];
+      for (const [pxX, pxY] of petals) {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(pxX, pxY, 2, 2);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(pxX, pxY, 1, 1);
+      }
+      ctx.fillStyle = '#a16207';
+      ctx.fillRect(6, 5, 4, 4);
+      ctx.fillStyle = '#713f12';
+      ctx.fillRect(7, 6, 2, 2);
+      ctx.fillStyle = '#fef9c3';
+      px(ctx, 6, 4, '#fef9c3');
+      px(ctx, 9, 4, '#fef9c3');
+      return true;
+    }
+
     return false;
+  }
+
+  /**
+   * v2.21.0 16x16 icons for living wood, sunflowers, the Clentaminator, its
+   * four glass solution bottles and the pyramid's pharaoh robe.
+   */
+  private paintV2210EcologyItemIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId,
+  ): void {
+    if (itemId === 'living_wood') {
+      ctx.fillStyle = '#5a371d';
+      ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = '#946037';
+      ctx.fillRect(3, 3, 10, 10);
+      for (let y = 4; y < 12; y += 2) {
+        ctx.fillStyle = y % 4 === 0 ? '#b98048' : '#744928';
+        ctx.fillRect(4, y, 8, 1);
+      }
+      ctx.fillStyle = '#d8a35f';
+      ctx.fillRect(4, 4, 3, 1);
+      ctx.fillRect(8, 10, 3, 1);
+      px(ctx, 6, 7, '#9cffb0');
+      px(ctx, 10, 5, '#9cffb0');
+      return;
+    }
+
+    if (itemId === 'sunflower') {
+      ctx.fillStyle = '#2f7d32';
+      ctx.fillRect(7, 7, 2, 8);
+      ctx.fillStyle = '#3f9142';
+      ctx.fillRect(4, 10, 4, 2);
+      ctx.fillRect(8, 12, 4, 2);
+      const petals: ReadonlyArray<readonly [number, number]> = [
+        [7, 1],
+        [4, 3],
+        [10, 3],
+        [2, 5],
+        [12, 5],
+        [3, 8],
+        [11, 8],
+        [6, 9],
+        [9, 9],
+      ];
+      for (const [x, y] of petals) {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(x, y, 2, 2);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(x, y, 1, 1);
+      }
+      ctx.fillStyle = '#a16207';
+      ctx.fillRect(6, 5, 4, 4);
+      ctx.fillStyle = '#713f12';
+      ctx.fillRect(7, 6, 2, 2);
+      px(ctx, 6, 4, '#fef9c3');
+      px(ctx, 9, 4, '#fef9c3');
+      return;
+    }
+
+    if (itemId === 'clentaminator') {
+      // Steam-metal spray gun with a cyan pressure tank and brass nozzle.
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(2, 6, 11, 4);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(2, 6, 11, 2);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(3, 6, 8, 1);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(12, 5, 3, 3);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(13, 5, 2, 1);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(4, 10, 3, 4);
+      ctx.fillRect(8, 10, 2, 3);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(3, 2, 7, 5);
+      ctx.fillStyle = '#7dd3fc';
+      ctx.fillRect(4, 2, 5, 2);
+      ctx.fillStyle = '#0ea5e9';
+      ctx.fillRect(4, 5, 5, 1);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(2, 1, 2, 2);
+      px(ctx, 14, 4, '#fde047');
+      return;
+    }
+
+    const solutionColors: Partial<
+      Record<ItemId, { glass: string; liquid: string; shine: string }>
+    > = {
+      green_solution: { glass: '#86efac', liquid: '#22c55e', shine: '#dcfce7' },
+      blue_solution: { glass: '#93c5fd', liquid: '#3b82f6', shine: '#dbeafe' },
+      purple_solution: { glass: '#d8b4fe', liquid: '#9333ea', shine: '#f3e8ff' },
+      red_solution: { glass: '#fca5a5', liquid: '#dc2626', shine: '#fee2e2' },
+    };
+    const solution = solutionColors[itemId];
+    if (solution) {
+      // Four-color stoppered glass bottle, each with its own luminous liquid.
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(6, 1, 4, 2);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(6, 1, 3, 1);
+      ctx.fillStyle = solution.glass;
+      ctx.fillRect(5, 3, 6, 2);
+      ctx.fillRect(3, 5, 10, 9);
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.35)';
+      ctx.fillRect(4, 6, 2, 7);
+      ctx.fillStyle = solution.liquid;
+      ctx.fillRect(4, 8, 8, 5);
+      ctx.fillRect(5, 6, 6, 2);
+      ctx.fillStyle = solution.shine;
+      ctx.fillRect(5, 7, 2, 1);
+      px(ctx, 11, 9, solution.shine);
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(3, 13, 10, 1);
+      return;
+    }
+
+    if (itemId === 'pharaoh_robe') {
+      // Gold-trimmed white robe with a lapis collar and nemes headcloth clue.
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(5, 5, 6, 9);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(4, 7, 8, 7);
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(6, 2, 4, 3);
+      ctx.fillRect(5, 1, 6, 1);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.fillRect(5, 5, 6, 2);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(4, 6, 1, 8);
+      ctx.fillRect(11, 6, 1, 8);
+      ctx.fillRect(5, 14, 6, 1);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(6, 4, 1, 1);
+      ctx.fillRect(9, 4, 1, 1);
+      px(ctx, 8, 3, '#fef08a');
+      px(ctx, 7, 10, '#1d4ed8');
+      px(ctx, 8, 11, '#facc15');
+      return;
+    }
   }
 
   /**

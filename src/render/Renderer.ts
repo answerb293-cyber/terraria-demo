@@ -513,6 +513,10 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   // v2.19.0 traversal: hemp rope and steel rails.
   [176, 134, 78, 255], // Rope
   [148, 163, 184, 255], // MinecartTrack
+  // v2.21.0 living ecology landmarks.
+  [128, 82, 46, 255], // LivingWood
+  [245, 176, 36, 255], // HoneyTile
+  [250, 204, 21, 255], // Sunflower
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -983,6 +987,7 @@ export class GameRenderer {
     drawFallingSands(this.ctx, state);
     drawRollingBoulders(this.ctx, state);
     this.drawNpcs(state, now, worldPass.emitters);
+    this.drawBoundNpcs(state, now);
     this.drawBombs(state, now);
     this.drawProjectiles(state);
     drawSignatureWeapons(this.ctx, state, now);
@@ -2959,6 +2964,33 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  /** v2.21.0 warm flowing golden highlights over the baked honey tile. */
+  private drawHoneyTileOverlay(
+    ctx: CanvasRenderingContext2D,
+    tx: number,
+    ty: number,
+    screenX: number,
+    screenY: number,
+    nowMs: number,
+  ): void {
+    const wave = Math.sin(nowMs * 0.0016 + tx * 0.7 + ty * 0.31);
+    const shimmer = Math.sin(nowMs * 0.0022 + tx * 0.43 - ty * 0.57);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(255, 226, 138, 0.18)';
+    ctx.fillRect(screenX, screenY + ((wave + 1) * 3) | 0, TILE_SIZE, 2);
+    ctx.fillStyle = 'rgba(255, 205, 80, 0.16)';
+    ctx.fillRect(
+      screenX + (((shimmer + 1) * 6) | 0),
+      screenY + 9,
+      4,
+      1,
+    );
+    ctx.fillStyle = 'rgba(255, 248, 214, 0.34)';
+    ctx.fillRect(screenX + 3 + ((wave + 1) * 2 | 0), screenY + 3, 3, 1);
+    ctx.restore();
+  }
+
   /**
    * v2.19.0 abandoned-rail baker. Flat rails use two bright steel lines over
    * timber sleepers; neighbours one row up/down become pixel-stepped 45°
@@ -3333,6 +3365,17 @@ export class GameRenderer {
             screenY + ((ty * 19 + tx * 23) % 12),
             3,
             2,
+          );
+        }
+
+        if (tile === TileType.HoneyTile) {
+          this.drawHoneyTileOverlay(
+            ctx,
+            tx,
+            ty,
+            screenX,
+            screenY,
+            nowMs,
           );
         }
 
@@ -3904,6 +3947,98 @@ export class GameRenderer {
       if (plate) {
         this.drawNpcNameplate(plate.npc, box.x, box.y, plate.alpha);
       }
+    }
+  }
+
+  /** v2.21.0 bound underground NPCs with rope bindings and a rescue bubble. */
+  private drawBoundNpcs(state: GameState, now: number): void {
+    const bound = state.world.boundNpcs;
+    if (!bound || bound.length === 0) {
+      return;
+    }
+    const camera = state.camera;
+    const ctx = this.ctx;
+    for (const npc of bound) {
+      if (npc.rescued) {
+        continue;
+      }
+      if (
+        npc.x + 24 < camera.x - 64 ||
+        npc.x - 24 > camera.x + camera.width + 64 ||
+        npc.y + 40 < camera.y - 64 ||
+        npc.y - 40 > camera.y + camera.height + 64
+      ) {
+        continue;
+      }
+      const bob = Math.sin(now * 0.003 + npc.id * 1.7) * 1.2;
+      const x = Math.round(npc.x);
+      const y = Math.round(npc.y + bob);
+      const width = 12;
+      const height = 28;
+      const goblin = npc.kind === 'goblin_tinkerer';
+
+      ctx.save();
+      // Grounding shadow.
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(x + width / 2, y + height + 1, 8, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Feet and bound legs.
+      ctx.fillStyle = '#3b2413';
+      ctx.fillRect(x + 2, y + height - 3, 4, 3);
+      ctx.fillRect(x + width - 6, y + height - 3, 4, 3);
+      ctx.fillStyle = goblin ? '#3f6212' : '#7c2d12';
+      ctx.fillRect(x + 3, y + height - 9, 3, 6);
+      ctx.fillRect(x + width - 6, y + height - 9, 3, 6);
+
+      // Torso and arms pinned to the sides.
+      ctx.fillStyle = goblin ? '#4d7c0f' : '#b45309';
+      ctx.fillRect(x + 1, y + 9, width - 2, 12);
+      ctx.fillStyle = goblin ? '#65a30d' : '#d97706';
+      ctx.fillRect(x + 2, y + 9, width - 4, 3);
+      ctx.fillStyle = goblin ? '#84cc16' : '#f59e0b';
+      ctx.fillRect(x + 2, y + 13, 2, 6);
+      ctx.fillRect(x + width - 4, y + 13, 2, 6);
+
+      // Head with bright eyes.
+      ctx.fillStyle = goblin ? '#4d7c0f' : '#b45309';
+      ctx.fillRect(x + 2, y + 1, width - 4, 8);
+      ctx.fillStyle = goblin ? '#a3e635' : '#fbbf24';
+      ctx.fillRect(x + 3, y + 3, 2, 1);
+      ctx.fillRect(x + width - 5, y + 3, 2, 1);
+      ctx.fillStyle = '#1c1917';
+      ctx.fillRect(x + 4, y + 7, width - 8, 1);
+
+      // Rope bindings circled around chest and ankles.
+      ctx.strokeStyle = '#d6b06b';
+      ctx.lineWidth = 1;
+      for (const bandY of [y + 12, y + 16, y + height - 5]) {
+        ctx.beginPath();
+        ctx.moveTo(x, bandY);
+        ctx.lineTo(x + width, bandY + 1);
+        ctx.stroke();
+        ctx.strokeStyle = '#8a5a2b';
+        ctx.beginPath();
+        ctx.moveTo(x, bandY + 2);
+        ctx.lineTo(x + width, bandY + 3);
+        ctx.stroke();
+        ctx.strokeStyle = '#d6b06b';
+      }
+
+      // Soft pulsing golden rescue bubble.
+      const pulse = 0.75 + Math.sin(now * 0.005 + npc.id) * 0.18;
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+      ctx.fillRect(x - 16, y - 30, 44, 14);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.strokeRect(x - 16.5, y - 30.5, 44, 14);
+      ctx.fillStyle = '#fde68a';
+      ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('点击解救', x + width / 2, y - 20);
+      ctx.textAlign = 'start';
+      ctx.restore();
     }
   }
 
@@ -9105,7 +9240,11 @@ export class GameRenderer {
     const fogEnabled = world.exploredFog !== undefined;
     const openedChests = new Set<number>();
     const closedChests = new Set<number>();
-    for (const chest of world.chests ?? []) {
+    const allChests = [
+      ...(world.chests ?? []),
+      ...(world.ecologyChests ?? []),
+    ];
+    for (const chest of allChests) {
       const key = chest.ty * world.width + chest.tx;
       if (chest.opened) {
         openedChests.add(key);

@@ -86,6 +86,10 @@ export const enum TileType {
   // v2.19.0 Traversal & feel
   Rope = 70,
   MinecartTrack = 71,
+  // v2.21.0 Living ecology & exploration landmarks.
+  LivingWood = 72,
+  HoneyTile = 73,
+  Sunflower = 74,
 }
 
 export const enum WallType {
@@ -370,7 +374,16 @@ export type ItemId =
   | 'avenger_emblem'
   | 'necro_armor'
   | 'jungle_armor'
-  | 'spider_armor';
+  | 'spider_armor'
+  // v2.21.0 living ecology & exploration landmarks
+  | 'living_wood'
+  | 'sunflower'
+  | 'clentaminator'
+  | 'green_solution'
+  | 'blue_solution'
+  | 'purple_solution'
+  | 'red_solution'
+  | 'pharaoh_robe';
 
 export type ItemCategory =
   | 'block'
@@ -491,6 +504,26 @@ export interface StorageChestData {
   slots: (InventorySlot | null)[]; // length 20
 }
 
+/** v2.21.0 underground NPC still tied up and waiting to be rescued. */
+export interface BoundNpcEntity {
+  id: number;
+  kind: 'goblin_tinkerer' | 'mechanic';
+  name: string;
+  x: number;
+  y: number;
+  rescued: boolean;
+}
+
+/** v2.21.0 generated landmark footprint plus its treasure chest. */
+export interface StructureBounds {
+  minTx: number;
+  maxTx: number;
+  minTy: number;
+  maxTy: number;
+  chestTx: number;
+  chestTy: number;
+}
+
 export interface SkyIslandData {
   cx: number;
   cy: number;
@@ -553,6 +586,10 @@ export interface PlayerBuffs {
   swiftnessTimer: number;
   regenTimer: number;
   campfireActive: boolean;
+  /** v2.21.0 honey's Well Fed regeneration, refreshed while touching honey. */
+  honeyTimer?: number;
+  /** v2.21.0 sunflower cheer, refreshed near a sunflower. */
+  happyTimer?: number;
 }
 
 export interface OceanWorldData {
@@ -649,6 +686,8 @@ export interface WorldData {
   corruptionStartX?: number;
   underworldStartY?: number;
   chests?: ChestData[];
+  /** v2.21.0 landmark loot kept out of the legacy 6..8 `world.chests` contract. */
+  ecologyChests?: ChestData[];
   storageChests?: StorageChestData[];
   dungeonEntranceX?: number;
   dungeonEntranceY?: number;
@@ -674,6 +713,12 @@ export interface WorldData {
   exploredFog?: Uint8Array;
   templeData?: JungleTempleData;
   shimmerData?: AetherShimmerData;
+  // v2.21.0 living ecology & exploration landmarks.
+  livingTreeBounds?: StructureBounds;
+  pyramidBounds?: StructureBounds;
+  spiderCaveBounds?: StructureBounds[];
+  honeyPoolCenter?: { tx: number; ty: number };
+  boundNpcs?: BoundNpcEntity[];
 }
 
 export interface MiningTarget {
@@ -1825,4 +1870,6 @@ export interface GameState {
   activeBoomerangs?: ActiveBoomerangEntity[];
   activeFlail?: ActiveFlailEntity | null;
   chestFlights?: ChestFlightEffect[];
+  /** v2.21.0 bound underground NPC kinds that have already been freed. */
+  rescuedBoundNpcs?: string[];
 }

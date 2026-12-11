@@ -626,6 +626,10 @@ export function serializeGameState(state: GameState): string {
     expertMode: state.expertMode ?? false,
     treasureBagsOpened: state.treasureBagsOpened ?? 0,
     smartCursorEnabled: state.smartCursorEnabled ?? false,
+    rescuedBoundNpcs:
+      state.rescuedBoundNpcs && state.rescuedBoundNpcs.length > 0
+        ? [...state.rescuedBoundNpcs]
+        : undefined,
     skyIslandShrinesOpened: state.world.skyIslands
       ? state.world.skyIslands.map((island) => island.shrineOpened === true)
       : undefined,
@@ -2513,6 +2517,22 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     smartCursorEnabled = parsed.smartCursorEnabled;
   }
 
+  // v2.21.0 rescued bound NPCs. Legacy saves simply omit the key.
+  let rescuedBoundNpcs: string[] | undefined;
+  if (parsed.rescuedBoundNpcs !== undefined) {
+    if (!Array.isArray(parsed.rescuedBoundNpcs)) {
+      return false;
+    }
+    const rescued: string[] = [];
+    for (const entry of parsed.rescuedBoundNpcs) {
+      if (typeof entry !== 'string') {
+        return false;
+      }
+      rescued.push(entry);
+    }
+    rescuedBoundNpcs = rescued;
+  }
+
   const treasureBagsRaw = parsed.treasureBagsOpened;
   const treasureBagsOpened =
     isFiniteNumber(treasureBagsRaw) && treasureBagsRaw >= 0
@@ -2644,6 +2664,12 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   state.expertMode = expertMode;
   state.treasureBagsOpened = treasureBagsOpened;
   state.smartCursorEnabled = smartCursorEnabled;
+  state.rescuedBoundNpcs = rescuedBoundNpcs ?? [];
+  if (state.world.boundNpcs) {
+    for (const npc of state.world.boundNpcs) {
+      npc.rescued = state.rescuedBoundNpcs.includes(npc.kind);
+    }
+  }
   state.pylons = pylons ?? [];
   state.lunarEvent = lunarEvent;
   if (minionKinds !== undefined) {

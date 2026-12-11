@@ -380,6 +380,35 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       price: 120,
       description: '雪原晶塔：放置后可加入晶塔网络快速传送',
     },
+    // v2.21.0 Clentaminator and its four biome solutions.
+    {
+      id: 'steam_clentaminator',
+      itemId: 'clentaminator',
+      count: 1,
+      price: 320,
+      description: '环境改造枪：喷射溶液瞬间净化或改造大片地形生态',
+    },
+    {
+      id: 'steam_green_solution',
+      itemId: 'green_solution',
+      count: 25,
+      price: 30,
+      description: '绿溶液 ×25：净化腐化/神圣，回归纯净森林',
+    },
+    {
+      id: 'steam_blue_solution',
+      itemId: 'blue_solution',
+      count: 25,
+      price: 30,
+      description: '蓝溶液 ×25：将地形转化为神圣之地',
+    },
+    {
+      id: 'steam_purple_solution',
+      itemId: 'purple_solution',
+      count: 25,
+      price: 30,
+      description: '紫溶液 ×25：将地形转化为腐化之地',
+    },
   ],
   dye_trader: [
     {

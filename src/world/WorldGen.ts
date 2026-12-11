@@ -21,6 +21,7 @@ import { generateUndergroundBiomes } from './UndergroundBiomesGen';
 import { generateUndergroundTraps } from './TrapGen';
 import { generateWorldLandmarks } from './LandmarksGen';
 import { generateAbandonedMinecartTracks } from './MinecartTrackGen';
+import { generateEcologyLandmarks } from './EcologyLandmarksGen';
 import {
   EAST_OCEAN_START_X,
   OCEAN_WIDTH,
@@ -36,6 +37,7 @@ export {
   generateUndergroundTraps,
   generateWorldLandmarks,
   generateAbandonedMinecartTracks,
+  generateEcologyLandmarks,
 };
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
@@ -1549,6 +1551,12 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   // protects landmarks/chests/crystals, so every earlier generated feature is
   // kept byte-for-byte deterministic.
   generateAbandonedMinecartTracks(world, actualSeed);
+
+  // v2.21.0 living ecology & exploration landmarks: giant living tree, desert
+  // pyramid, spider caves, honey pools and two bound underground NPCs. The
+  // pass owns an independent PRNG and protects every pre-existing chest,
+  // dungeon/temple/shimmer tile, ocean and fishing pool.
+  generateEcologyLandmarks(world, actualSeed);
 
   // Floating sky islands are written last, far above the surface, so they never
   // disturb the established ground, tree, pool, dungeon or chest layout.

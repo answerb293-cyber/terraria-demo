@@ -224,7 +224,11 @@ export function updatePlayerBuffs(
 }
 
 export function getSpeedMultiplier(player: PlayerState): number {
-  return (player.buffs?.swiftnessTimer ?? 0) > 0 ? 1.25 : 1;
+  const swiftness =
+    (player.buffs?.swiftnessTimer ?? 0) > 0 ? 1.25 : 1;
+  const sunflowerCheer =
+    (player.buffs?.happyTimer ?? 0) > 0 ? 1.1 : 1;
+  return swiftness * sunflowerCheer;
 }
 
 export function hasFallDamageImmunity(player: PlayerState): boolean {

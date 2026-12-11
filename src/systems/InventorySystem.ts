@@ -911,13 +911,13 @@ export function openChestAt(
   tx: number,
   ty: number,
 ): { itemId: ItemId; count: number }[] | null {
-  if (!world.chests) {
-    return null;
-  }
-
-  const chest = world.chests.find(
-    (entry) => entry.tx === tx && entry.ty === ty && !entry.opened,
-  );
+  const chest =
+    world.chests?.find(
+      (entry) => entry.tx === tx && entry.ty === ty && !entry.opened,
+    ) ??
+    world.ecologyChests?.find(
+      (entry) => entry.tx === tx && entry.ty === ty && !entry.opened,
+    );
   if (!chest) {
     return null;
   }

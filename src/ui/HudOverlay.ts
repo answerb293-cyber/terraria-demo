@@ -2516,6 +2516,14 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   necro_armor: '死灵甲',
   jungle_armor: '丛林甲',
   spider_armor: '蜘蛛甲',
+  living_wood: '生命木',
+  sunflower: '向日葵',
+  clentaminator: '改造枪',
+  green_solution: '绿液',
+  blue_solution: '蓝液',
+  purple_solution: '紫液',
+  red_solution: '红液',
+  pharaoh_robe: '法老袍',
 };
 
 interface InvasionCapsuleTheme {

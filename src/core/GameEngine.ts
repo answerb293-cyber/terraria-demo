@@ -219,6 +219,12 @@ import {
   updatePlayerBuffs,
 } from '../systems/BuffAndExpertSystem';
 import {
+  fireClentaminator,
+  tryRescueBoundNpc,
+  updateBiomeSpread,
+  updateHoneyAndSunflowerEffects,
+} from '../systems/EcologyAndSpreadSystem';
+import {
   breakCavePot,
   consumeSpelunkerPotion,
   isPlayerInCobweb,
@@ -474,6 +480,7 @@ export class GameEngine {
   private wasUnderwater = false;
   private waterBubbleTimer = 0;
   private playerWasOnGround = true;
+  private playerInHoney = false;
   private footstepDustTimer = 0;
 
   private readonly handleFirstInteraction = (): void => {
@@ -1426,7 +1433,9 @@ export class GameEngine {
       this.toggleUfoMount();
     }
     if (this.input.wasPressed('KeyF') && !uiOpen && !player.dead) {
-      if (countItem(player, 'grappling_hook') > 0) {
+      if (tryRescueBoundNpc(this.state, undefined, undefined, this.combatCallbacks)) {
+        this.sound.playPickup();
+      } else if (countItem(player, 'grappling_hook') > 0) {
         if (this.state.grapple?.active && this.state.grapple.latched) {
           releaseGrappleHook(this.state, false);
         } else {
@@ -2058,6 +2067,13 @@ export class GameEngine {
     }
 
     this.updateMouseWorld();
+    // Honey and sunflower contact are evaluated before movement so the same
+    // frame already uses honey drag and the sunflower cheer speed bonus.
+    this.playerInHoney = updateHoneyAndSunflowerEffects(
+      this.state,
+      dt,
+      this.combatCallbacks,
+    ).inHoney;
     this.updatePlayer(dt);
     const headUnderwater = isPlayerHeadUnderwater(this.state);
     this.sound.setUnderwaterMuffle(headUnderwater);
@@ -2204,6 +2220,19 @@ export class GameEngine {
       this.lightDirty = true;
     }
     this.wasHardmodeCorruptionUnlocked = corruptionUnlocked;
+    // v2.21.0 hardmode biome creep: throttled to 2.5s and blocked by any
+    // sunflower within five tiles. Only changed rectangles are rebaked.
+    updateBiomeSpread(this.state, dt, {
+      onTilesChanged: (minTx, minTy, maxTx, maxTy) => {
+        this.renderer.markRegionDirty(
+          minTx - 1,
+          minTy - 1,
+          maxTx + 1,
+          maxTy + 1,
+        );
+        this.lightDirty = true;
+      },
+    });
     if (!hardmodeOresBlessedBefore && this.state.hardmodeOresBlessed) {
       this.renderer.markRegionDirty(
         0,
@@ -2534,12 +2563,16 @@ export class GameEngine {
 
     const bootSpeedBonus = getBootSpeedBonus(player);
     const hasSpeedBoots = bootSpeedBonus > 0;
-    const moveSpeed =
+    let moveSpeed =
       PLAYER_SPEED *
       (1 + bootSpeedBonus) *
       getSpeedMultiplier(player) *
       getAccessoryPrefixMoveSpeedMultiplier(player) *
       getShimmerMoveSpeedMultiplier(player);
+    if (this.playerInHoney) {
+      // Honey is thick: roughly 58% walking speed and a gentle 42% fall.
+      moveSpeed *= 0.58;
+    }
     const left = this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
     const right = this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
     if ((player.dashTimer ?? 0) > 0) {
@@ -2654,6 +2687,10 @@ export class GameEngine {
       gravityScale *= 0.42;
       fallSpeedCap *= 0.42;
     }
+    if (this.playerInHoney) {
+      gravityScale *= 0.42;
+      fallSpeedCap *= 0.42;
+    }
     player.vy = Math.min(
       fallSpeedCap,
       player.vy + GRAVITY * gravityScale * dt,
@@ -2725,6 +2762,7 @@ export class GameEngine {
       submersion.inWater,
       inCobweb,
       this.combatCallbacks,
+      this.playerInHoney,
     );
 
     if (!submersion.inWater) {
@@ -2905,6 +2943,19 @@ export class GameEngine {
       (leftJust || rightJust) &&
       interactWithNpc(state, this.mouseWorldX, this.mouseWorldY, this.combatCallbacks) !== null
     ) {
+      player.miningTarget = null;
+      return;
+    }
+    if (
+      (leftJust || rightJust) &&
+      tryRescueBoundNpc(
+        state,
+        this.mouseWorldX,
+        this.mouseWorldY,
+        this.combatCallbacks,
+      )
+    ) {
+      this.sound.playPickup();
       player.miningTarget = null;
       return;
     }
@@ -3207,6 +3258,38 @@ export class GameEngine {
         return;
       case 'tool': {
         player.miningTarget = null;
+        if (
+          selected?.itemId === 'clentaminator' &&
+          (leftJust || leftHeld) &&
+          player.useCooldown <= 0
+        ) {
+          const spray = fireClentaminator(
+            state,
+            this.mouseWorldX,
+            this.mouseWorldY,
+            this.combatCallbacks,
+          );
+          if (spray.solution) {
+            if (spray.converted > 0) {
+              this.renderer.markRegionDirty(
+                spray.minTx - 1,
+                spray.minTy - 1,
+                spray.maxTx + 1,
+                spray.maxTy + 1,
+              );
+              this.lightDirty = true;
+            }
+            player.useCooldown = 0.32;
+            this.sound.playBow();
+          } else {
+            this.setStatus(
+              '环境改造枪需要绿/蓝/紫/红溶液（可放入弹药栏或背包）',
+              2.4,
+            );
+            player.useCooldown = 0.5;
+          }
+          return;
+        }
         if (
           selected &&
           isHammerItem(selected.itemId) &&
@@ -3990,6 +4073,18 @@ export class GameEngine {
   private tryOpenChest(tx: number, ty: number): boolean {
     const state = this.state;
     const player = state.player;
+    // v2.21.0 landmark loot lives in world.ecologyChests while legacy chests
+    // stay in world.chests; both must remain openable.
+    const registered =
+      state.world.chests?.some(
+        (chest) => chest.tx === tx && chest.ty === ty && !chest.opened,
+      ) === true ||
+      state.world.ecologyChests?.some(
+        (chest) => chest.tx === tx && chest.ty === ty && !chest.opened,
+      ) === true;
+    if (!registered) {
+      return false;
+    }
     const loot = openChestAt(state.world, player, tx, ty);
     if (!loot) {
       return false;
