@@ -1,4 +1,4 @@
-import { GRAVITY } from '../constants';
+import { GRAVITY, TILE_SIZE } from '../constants';
 import type {
   GameState,
   ItemId,
@@ -9,6 +9,7 @@ import type {
 import type { BossCallbacks } from './BossSystem';
 import { damagePlayer } from './CombatSystem';
 import { removeItem } from './InventorySystem';
+import { getBiomeAtTile } from '../render/parallax';
 
 const PLANTERA_NAME = '世纪之花';
 const PLANTERA_MAX_HP = 2600;
@@ -42,6 +43,37 @@ const THORN_BALL_COLOR = '#ec4899';
 const THORN_BALL_INTERVAL = 2.8;
 
 const INVULN_DURATION = 0.12;
+
+// v2.23.0 jungle enrage tuning.
+const ENRAGE_SPEED_MULTIPLIER = 1.75;
+const ENRAGE_COOLDOWN_MULTIPLIER = 0.62;
+const ENRAGE_DAMAGE_MULTIPLIER = 1.8;
+
+function planteraBaseDamage(phase: 1 | 2): number {
+  return phase === 2 ? PLANTERA_PHASE2_DAMAGE : PLANTERA_PHASE1_DAMAGE;
+}
+
+function planteraDamageScale(p: PlanteraState): number {
+  return p.enraged === true ? ENRAGE_DAMAGE_MULTIPLIER : 1;
+}
+
+function isPlanteraJungleBiome(state: GameState): boolean {
+  const world = state.world;
+  // Legacy/custom worlds predate the surface jungle band metadata. Treat that
+  // absence as "still the jungle" so older saves and unit-test worlds don't
+  // suddenly enrage; generated worlds always carry both bounds.
+  if (world.jungleStartX === undefined && world.jungleEndX === undefined) {
+    return true;
+  }
+  const tx = Math.floor(playerCenterX(state) / TILE_SIZE);
+  const ty = Math.floor(playerCenterY(state) / TILE_SIZE);
+  const biome = getBiomeAtTile(world, tx, ty);
+  return (
+    biome === 'jungle' ||
+    biome === 'underground_jungle' ||
+    biome === 'jungle_temple'
+  );
+}
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -144,6 +176,7 @@ function firePlanteraSeed(
   originY: number,
   angle: number,
   callbacks?: BossCallbacks,
+  damageScale = 1,
 ): void {
   const muzzle = PLANTERA_RADIUS * 0.72;
   const sx = originX + Math.cos(angle) * muzzle;
@@ -155,7 +188,7 @@ function firePlanteraSeed(
     y: sy,
     vx: Math.cos(angle) * SEED_SPEED,
     vy: Math.sin(angle) * SEED_SPEED,
-    damage: SEED_DAMAGE,
+    damage: SEED_DAMAGE * damageScale,
     fromPlayer: false,
     life: 3.0,
     kind: 'plantera_seed',
@@ -172,6 +205,7 @@ function lobThornBall(
   targetX: number,
   targetY: number,
   callbacks?: BossCallbacks,
+  damageScale = 1,
 ): void {
   const dx = targetX - originX;
   const dy = targetY - originY;
@@ -189,7 +223,7 @@ function lobThornBall(
     y: sy,
     vx,
     vy,
-    damage: THORN_BALL_DAMAGE,
+    damage: THORN_BALL_DAMAGE * damageScale,
     fromPlayer: false,
     life: 4.5,
     kind: 'thorn_ball',
@@ -221,6 +255,7 @@ export function createInitialPlantera(): PlanteraState {
     invulnTimer: 0,
     hooks: [],
     tentacles: [],
+    enraged: false,
     defeated: false,
     defeatedCount: 0,
   };
@@ -269,6 +304,7 @@ export function summonPlantera(
   p.invulnTimer = 0;
   p.hooks = createInitialHooks(spawnX, spawnY);
   p.tentacles = [];
+  p.enraged = false;
 
   state.plantera = p;
 
@@ -309,7 +345,7 @@ export function damagePlantera(
   // Phase 2 transition at <= 50% HP
   if (p.hp > 0 && p.phase === 1 && p.hp <= p.maxHp * 0.5) {
     p.phase = 2;
-    p.damage = PLANTERA_PHASE2_DAMAGE;
+    p.damage = PLANTERA_PHASE2_DAMAGE * planteraDamageScale(p);
     p.jawOpen = 0.65;
     p.shootTimer = Math.min(p.shootTimer, 0.8);
     p.tentacles = createPhase2Tentacles(p.x, p.y);
@@ -434,6 +470,25 @@ export function updatePlantera(
 
   p.aiTimer += dt;
 
+  const inJungle = isPlanteraJungleBiome(state);
+  const wasEnraged = p.enraged === true;
+  p.enraged = !inJungle;
+  if (p.enraged && !wasEnraged) {
+    callbacks?.onStatusMessage?.('世纪之花离开丛林陷入了狂暴！');
+    callbacks?.onBossRoar?.();
+    callbacks?.onScreenShake?.(0.6, 8);
+    callbacks?.onSpawnParticle?.(p.x, p.y, '#be123c', 28);
+    callbacks?.onSpawnParticle?.(p.x, p.y, '#fda4af', 18);
+  } else if (!p.enraged && wasEnraged) {
+    callbacks?.onStatusMessage?.('世纪之花重新扎根丛林，狂暴逐渐平息…');
+  }
+
+  const damageScale = planteraDamageScale(p);
+  p.damage = planteraBaseDamage(p.phase) * damageScale;
+
+  const speedScale = p.enraged ? ENRAGE_SPEED_MULTIPLIER : 1;
+  const cooldownScale = p.enraged ? ENRAGE_COOLDOWN_MULTIPLIER : 1;
+
   const targetX = playerCenterX(state);
   const targetY = playerCenterY(state);
 
@@ -463,7 +518,8 @@ export function updatePlantera(
 
       hook.targetX = targetX + Math.cos(anchorAngle) * anchorRadius;
       hook.targetY = targetY + Math.sin(anchorAngle) * anchorRadius;
-      hook.reanchorTimer = p.phase === 2 ? 0.95 + i * 0.14 : 1.45 + i * 0.2;
+      hook.reanchorTimer =
+        (p.phase === 2 ? 0.95 + i * 0.14 : 1.45 + i * 0.2) * cooldownScale;
     }
 
     hook.x += (hook.targetX - hook.x) * hookLerp;
@@ -480,7 +536,9 @@ export function updatePlantera(
   const hookBias = 1 - chaseBias;
   const moveGoalX = avgHookX * hookBias + targetX * chaseBias;
   const moveGoalY = avgHookY * hookBias + targetY * chaseBias;
-  const maxSpeed = p.phase === 2 ? PLANTERA_PHASE2_SPEED : PLANTERA_PHASE1_SPEED;
+  const maxSpeed =
+    (p.phase === 2 ? PLANTERA_PHASE2_SPEED : PLANTERA_PHASE1_SPEED) *
+    speedScale;
 
   const dxGoal = moveGoalX - p.x;
   const dyGoal = moveGoalY - p.y;
@@ -522,14 +580,14 @@ export function updatePlantera(
     p.shootTimer -= dt;
     if (p.shootTimer <= 0) {
       const aim = Math.atan2(targetY - p.y, targetX - p.x);
-      firePlanteraSeed(state, p.x, p.y, aim, callbacks);
-      p.shootTimer = PHASE1_SEED_INTERVAL;
+      firePlanteraSeed(state, p.x, p.y, aim, callbacks, damageScale);
+      p.shootTimer = PHASE1_SEED_INTERVAL * cooldownScale;
     }
 
     p.thornTimer -= dt;
     if (p.thornTimer <= 0) {
-      lobThornBall(state, p.x, p.y, targetX, targetY, callbacks);
-      p.thornTimer = THORN_BALL_INTERVAL;
+      lobThornBall(state, p.x, p.y, targetX, targetY, callbacks, damageScale);
+      p.thornTimer = THORN_BALL_INTERVAL * cooldownScale;
     }
   } else {
     p.shootTimer -= dt;
@@ -537,9 +595,9 @@ export function updatePlantera(
       const aim = Math.atan2(targetY - p.y, targetX - p.x);
       const fanOffsets = [-0.22, 0, 0.22];
       for (const offset of fanOffsets) {
-        firePlanteraSeed(state, p.x, p.y, aim + offset, callbacks);
+        firePlanteraSeed(state, p.x, p.y, aim + offset, callbacks, damageScale);
       }
-      p.shootTimer = PHASE2_SEED_INTERVAL;
+      p.shootTimer = PHASE2_SEED_INTERVAL * cooldownScale;
     }
 
     // Update 4 whipping tentacles around body
@@ -574,7 +632,12 @@ export function updatePlantera(
         )
       ) {
         const knockbackX = targetX < tentacle.x ? -240 : 240;
-        damagePlayer(state, TENTACLE_CONTACT_DAMAGE, knockbackX, callbacks);
+        damagePlayer(
+          state,
+          TENTACLE_CONTACT_DAMAGE * damageScale,
+          knockbackX,
+          callbacks,
+        );
       }
     }
   }
@@ -855,6 +918,37 @@ function drawPlanteraTentacle(
     ctx.fillRect(-barW / 2 + 1, -r - 10, (barW - 2) * ratio, barH - 2);
   }
 
+  ctx.restore();
+}
+
+/** v2.23.0 crimson petals that flare around an out-of-jungle Plantera. */
+function drawPlanteraEnrageAura(
+  ctx: CanvasRenderingContext2D,
+  p: PlanteraState,
+  now: number,
+): void {
+  const pulse = 1 + Math.sin(now * 0.011) * 0.12;
+  const r = p.radius;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const aura = ctx.createRadialGradient(p.x, p.y, r * 0.5, p.x, p.y, r * 2.3 * pulse);
+  aura.addColorStop(0, 'rgba(220, 38, 38, 0.38)');
+  aura.addColorStop(0.55, 'rgba(190, 18, 60, 0.22)');
+  aura.addColorStop(1, 'rgba(127, 29, 29, 0)');
+  ctx.fillStyle = aura;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r * 2.3 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  for (let i = 0; i < 8; i += 1) {
+    const angle = now * 0.0022 + (i * Math.PI * 2) / 8;
+    const petalX = p.x + Math.cos(angle) * r * 1.55;
+    const petalY = p.y + Math.sin(angle) * r * 1.55;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(248, 113, 113, 0.55)' : 'rgba(190, 18, 60, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(petalX, petalY, 7, 3.2, angle, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -1187,7 +1281,10 @@ export function drawPlantera(
     drawThornyVine(ctx, p.x, p.y, hook.x, hook.y, i, now);
   }
 
-  // 2. Phase 2 feral aura behind body
+  // 2. Enrage / phase 2 auras behind body
+  if (p.enraged) {
+    drawPlanteraEnrageAura(ctx, p, now);
+  }
   if (p.phase === 2) {
     drawPhase2Aura(ctx, p, now);
   }

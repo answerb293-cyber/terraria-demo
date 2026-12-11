@@ -2539,6 +2539,21 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   crimson_armor: '猩红甲',
   brain_of_confusion: '混乱脑',
   blood_butcherer: '血腥刀',
+  // v2.23.0 expert accessories, angler fish & herb farming.
+  worm_scarf: '蠕虫巾',
+  soaring_insignia: '翱翔徽',
+  iron_crate: '铁匣',
+  golden_crate: '金匣',
+  cloud_fish: '云鱼',
+  slime_fish: '史鱼',
+  crimson_tigerfish: '虎鱼',
+  jungle_catfish: '鲶鱼',
+  planter_box: '种植盆',
+  herb_seeds: '草种',
+  daybloom: '太阳花',
+  moonglow: '月光草',
+  blinkroot: '闪耀根',
+  fireblossom: '火焰花',
 };
 
 interface InvasionCapsuleTheme {
@@ -3278,6 +3293,10 @@ export class HudOverlay {
     const ironskinSec = Math.ceil(state.player.buffs?.ironskinTimer ?? 0);
     const swiftnessSec = Math.ceil(state.player.buffs?.swiftnessTimer ?? 0);
     const regenSec = Math.ceil(state.player.buffs?.regenTimer ?? 0);
+    const moonBiteSecs = Math.ceil(Math.max(0, player.moonBiteTimer ?? 0));
+    const anglerQuest = state.anglerQuest;
+    const anglerCompleted = anglerQuest?.completed === true;
+    const anglerQuestsDone = state.anglerQuestsCompleted ?? 0;
     const minionCount = state.minions?.length ?? 0;
     const minionCap = getMinionCap(state.player);
     const lunarEvent = state.lunarEvent;
@@ -3305,6 +3324,9 @@ export class HudOverlay {
       ironskinSec,
       swiftnessSec,
       regenSec,
+      moonBiteSecs,
+      anglerQuest ? `${anglerQuest.dayNumber}:${anglerQuest.fishId}:${anglerCompleted ? 1 : 0}` : 'no-quest',
+      anglerQuestsDone,
       player.sleeping === true ? 'sleeping' : 'awake',
       lunarActive ? 'lunar' : 'no-lunar',
       alivePillars,
@@ -3433,6 +3455,16 @@ export class HudOverlay {
       if (regenSec > 0) {
         capsules.push(
           `<div class="tr-mount-badge" style="border-color:rgba(244,63,94,0.68);background:rgba(76,5,25,0.9);color:#fecdd3">❤️ 再生 +3/s (${regenSec}s)</div>`,
+        );
+      }
+      if (moonBiteSecs > 0) {
+        capsules.push(
+          `<div class="tr-mount-badge" style="border-color:rgba(168,85,247,0.75);background:linear-gradient(180deg, rgba(76,29,149,0.94), rgba(30,27,75,0.92));color:#e9d5ff;box-shadow:0 0 12px rgba(168,85,247,0.42)">🌑 月噬 · 吸血与再生受阻 (${moonBiteSecs}s)</div>`,
+        );
+      }
+      if (anglerQuest) {
+        capsules.push(
+          `<div class="tr-mount-badge" style="border-color:rgba(34,211,238,0.66);background:rgba(8,51,68,0.92);color:#a5f3fc">🎣 渔夫任务 · ${anglerCompleted ? '今日已完成' : `钓取 ${anglerQuest.fishName}（${anglerQuest.biomeHint}）`} · 累计 ${anglerQuestsDone} 次</div>`,
         );
       }
       if (player.sleeping === true) {

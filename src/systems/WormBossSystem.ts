@@ -211,6 +211,10 @@ export function damageWormSegment(
 
     spawnLoot(state, segment.x, segment.y, 'demonite_ore', 12, callbacks);
     spawnLoot(state, segment.x + 14, segment.y + 4, 'healing_potion', 3, callbacks);
+    if (state.expertMode === true) {
+      // v2.23.0 expert-exclusive damage reduction accessory.
+      spawnLoot(state, segment.x - 18, segment.y + 4, 'worm_scarf', 1, callbacks);
+    }
 
     callbacks?.onSpawnParticle?.(segment.x, segment.y, '#a855f7', 52);
     callbacks?.onSpawnParticle?.(segment.x, segment.y, '#fbbf24', 36);

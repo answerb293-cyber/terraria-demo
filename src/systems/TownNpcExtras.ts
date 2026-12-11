@@ -433,6 +433,9 @@ export function updateDryadBlessing(state: GameState, dt: number): void {
   }
 
   player.dryadBlessingTimer = Math.max(0, remaining - dt);
+  if ((player.moonBiteTimer ?? 0) > 0) {
+    return;
+  }
   if (player.hp < player.maxHp) {
     player.regenAccumulator = (player.regenAccumulator ?? 0) + dt * DRYAD_REGEN_PER_SECOND;
     while ((player.regenAccumulator ?? 0) >= 1 && player.hp < player.maxHp) {

@@ -152,7 +152,8 @@ export function updateHoneyAndSunflowerEffects(
     buffs.honeyTimer > 0 &&
     !player.dead &&
     player.hp > 0 &&
-    player.hp < player.maxHp
+    player.hp < player.maxHp &&
+    (player.moonBiteTimer ?? 0) <= 0
   ) {
     let accumulator =
       (player.regenAccumulator ?? 0) + delta * HONEY_HEAL_PER_SECOND;

@@ -4,6 +4,7 @@ import type {
   MoonLordEyePart,
   MoonLordPartId,
   MoonLordState,
+  PlayerState,
 } from '../types';
 import type { BossCallbacks } from './BossSystem';
 import { damagePlayer } from './CombatSystem';
@@ -53,6 +54,11 @@ const CORE_SHOOT_INTERVAL = 2.1;
 const HOVER_OFFSET_Y = 95;
 const FOLLOW_MAX_SPEED = 290;
 
+// v2.23.0 Moon Bite cycle: a purple anti-heal debuff every 14 seconds.
+const MOON_BITE_INTERVAL = 14;
+const MOON_BITE_DURATION = 14;
+const MOON_BITE_SIGHT_RANGE = 1800;
+
 // Living animation constants
 const EYELID_TRANSITION_TIME = 0.25;
 const CORE_SHUTTER_TRANSITION_TIME = 0.35;
@@ -96,6 +102,8 @@ export interface MoonLordRuntime {
   jawFlare: number;
   // Spectral True Eye of Cthulhu phantoms for destroyed sockets
   detachedEyes: DetachedTrueEyeWisp[];
+  // v2.23.0 seconds until the next Moon Bite application.
+  moonBiteCooldown: number;
 }
 
 const runtimeMap = new WeakMap<GameState, MoonLordRuntime>();
@@ -118,6 +126,7 @@ function createInitialRuntime(ml?: MoonLordState): MoonLordRuntime {
     breathPhase: 0,
     jawFlare: 0,
     detachedEyes: [],
+    moonBiteCooldown: MOON_BITE_INTERVAL,
   };
 }
 
@@ -456,6 +465,17 @@ function distanceSegmentToRect(
 
 function getRayOrigin(ml: MoonLordState): MoonLordEyePart {
   return ml.forehead.alive ? ml.forehead : ml.core;
+}
+
+/**
+ * v2.23.0 player-update tick for Moon Bite. Returns the remaining seconds.
+ * GameEngine calls this once per frame; keeping it pure makes the debuff easy
+ * to unit-test without spinning up the renderer.
+ */
+export function tickMoonBite(player: PlayerState, dt: number): number {
+  const remaining = Math.max(0, (player.moonBiteTimer ?? 0) - dt);
+  player.moonBiteTimer = remaining;
+  return remaining;
 }
 
 export function createInitialMoonLord(): MoonLordState {
@@ -919,6 +939,28 @@ export function updateMoonLord(
       rt.coreShotIndex += 1;
       ml.core.shootTimer = CORE_SHOOT_INTERVAL;
     }
+  }
+
+  // v2.23.0 Moon Bite cycle: every 14s the player in sight is cut off from
+  // lifesteal and natural regeneration for another 14s.
+  rt.moonBiteCooldown -= dt;
+  if (
+    rt.moonBiteCooldown <= 0 &&
+    Math.hypot(pX - ml.x, pY - ml.y) <= MOON_BITE_SIGHT_RANGE
+  ) {
+    player.moonBiteTimer = MOON_BITE_DURATION;
+    rt.moonBiteCooldown = MOON_BITE_INTERVAL;
+    callbacks?.onFloatingText?.(
+      pX,
+      player.y - 16,
+      '月噬！吸血与再生受阻',
+      '#c084fc',
+    );
+    callbacks?.onStatusMessage?.(
+      '月亮领主降下月噬诅咒！14 秒内吸血与自然再生被阻断！',
+    );
+    callbacks?.onSpawnParticle?.(pX, pY, '#a855f7', 20);
+    callbacks?.onScreenShake?.(0.25, 3);
   }
 
   // Phantasmal Deathray state machine (active while forehead alive or core exposed)

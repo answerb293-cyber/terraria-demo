@@ -91,7 +91,6 @@ import {
 import type { CombatCallbacks } from '../systems/CombatSystem';
 import {
   castOrReelFishingRod,
-  openWoodenCrate,
   redeemGoldenCarp,
   updateFishingBobber,
 } from '../systems/FishingSystem';
@@ -143,6 +142,7 @@ import {
 import {
   createInitialMoonLord,
   summonMoonLord,
+  tickMoonBite,
   updateMoonLord,
 } from '../systems/MoonLordSystem';
 import {
@@ -236,6 +236,13 @@ import {
   updateBiomeSpread,
   updateHoneyAndSunflowerEffects,
 } from '../systems/EcologyAndSpreadSystem';
+import {
+  ensureDailyAnglerQuest,
+  harvestHerbCrop,
+  openFishingCrate,
+  plantHerbOnPlanter,
+  updateHerbGrowth,
+} from '../systems/FishingAndHerbSystem';
 import {
   breakCavePot,
   consumeSpelunkerPotion,
@@ -1957,10 +1964,13 @@ export class GameEngine {
           // Permanent Aether crystal consumption is handled by the helper.
         } else if (slot.itemId === 'life_crystal') {
           this.useLifeCrystal(slotIndex);
-        } else if (slot.itemId === 'wooden_crate') {
-          openWoodenCrate(this.state, slotIndex, this.fishingCallbacks);
-        } else if (slot.itemId === 'ocean_crate') {
-          this.useOceanCrate(slotIndex);
+        } else if (
+          slot.itemId === 'wooden_crate' ||
+          slot.itemId === 'iron_crate' ||
+          slot.itemId === 'golden_crate' ||
+          slot.itemId === 'ocean_crate'
+        ) {
+          openFishingCrate(this.state, slotIndex, this.combatCallbacks);
         } else if (slot.itemId === 'golden_carp') {
           redeemGoldenCarp(this.state, slotIndex, this.fishingCallbacks);
         } else {
@@ -2324,6 +2334,10 @@ export class GameEngine {
     updateExtraBosses(this.state, dt, this.buildBossCallbacks());
     updateMoonLord(this.state, dt, this.buildBossCallbacks());
     updateBrainOfCthulhu(this.state, dt, this.combatCallbacks);
+    // v2.23.0 angler daily rotation, herb farm growth and Moon Bite tick.
+    ensureDailyAnglerQuest(this.state);
+    updateHerbGrowth(this.state, dt);
+    tickMoonBite(this.state.player, dt);
     updateDryadBlessing(this.state, dt);
     updatePlayerBuffs(this.state, dt, this.combatCallbacks);
     updateSporeSac(this.state, dt, this.combatCallbacks);
@@ -2544,7 +2558,11 @@ export class GameEngine {
         );
       }
 
-      if (hasAccessory(player, 'regen_band') && player.hp < player.maxHp) {
+      if (
+        hasAccessory(player, 'regen_band') &&
+        player.hp < player.maxHp &&
+        (player.moonBiteTimer ?? 0) <= 0
+      ) {
         player.regenAccumulator = (player.regenAccumulator ?? 0) + dt * 1.5;
         while ((player.regenAccumulator ?? 0) >= 1 && player.hp < player.maxHp) {
           player.hp = Math.min(player.maxHp, player.hp + 1);
@@ -2937,7 +2955,12 @@ export class GameEngine {
         ? 2.5
         : 0) +
       getShimmerRegenBonus(player);
-    if (regenRate > 0 && !player.dead && player.hp < player.maxHp) {
+    if (
+      regenRate > 0 &&
+      !player.dead &&
+      player.hp < player.maxHp &&
+      (player.moonBiteTimer ?? 0) <= 0
+    ) {
       player.regenAccumulator = (player.regenAccumulator ?? 0) + dt * regenRate;
       while ((player.regenAccumulator ?? 0) >= 1 && player.hp < player.maxHp) {
         player.hp = Math.min(player.maxHp, player.hp + 1);
@@ -3319,6 +3342,25 @@ export class GameEngine {
         return;
       case 'consumable':
         player.miningTarget = null;
+        if (leftJust && selected?.itemId === 'herb_seeds') {
+          const plot = plantHerbOnPlanter(state, targetTx, targetTy);
+          if (plot) {
+            this.renderer.markTileDirty(targetTx, targetTy);
+            this.lightDirty = true;
+            player.useCooldown = 0.15;
+            this.sound.playPlace();
+            this.spawnParticles(
+              targetTx * TILE_SIZE + TILE_SIZE / 2,
+              targetTy * TILE_SIZE + TILE_SIZE / 2,
+              '#bef264',
+              5,
+              0.6,
+            );
+          } else {
+            this.setStatus('草药种子只能种在种植盆正上方', 1.6);
+          }
+          return;
+        }
         if (leftJust) {
           if (selected?.itemId === 'treasure_bag') {
             if (openTreasureBag(state, player.selectedSlot, this.combatCallbacks)) {
@@ -3332,10 +3374,13 @@ export class GameEngine {
             // Permanent Aether crystal consumption is handled by the helper.
           } else if (selected?.itemId === 'life_crystal') {
             this.useLifeCrystal(player.selectedSlot);
-          } else if (selected?.itemId === 'wooden_crate') {
-            openWoodenCrate(state, player.selectedSlot, this.fishingCallbacks);
-          } else if (selected?.itemId === 'ocean_crate') {
-            this.useOceanCrate(player.selectedSlot);
+          } else if (
+            selected?.itemId === 'wooden_crate' ||
+            selected?.itemId === 'iron_crate' ||
+            selected?.itemId === 'golden_crate' ||
+            selected?.itemId === 'ocean_crate'
+          ) {
+            openFishingCrate(state, player.selectedSlot, this.combatCallbacks);
           } else if (selected?.itemId === 'golden_carp') {
             redeemGoldenCarp(state, player.selectedSlot, this.fishingCallbacks);
           } else {
@@ -3922,76 +3967,6 @@ export class GameEngine {
     this.setStatus(`生命上限提升至 ${player.maxHp}！`, 2.6);
   }
 
-  /** Adds crate loot, spilling any backpack overflow at the player's feet. */
-  private grantOceanCrateLoot(itemId: ItemId, count: number): void {
-    const player = this.state.player;
-    const remaining = addItem(player, itemId, count);
-    if (remaining > 0) {
-      this.spawnDropAt(
-        player.x + player.width / 2,
-        player.y + player.height,
-        itemId,
-        remaining,
-      );
-    }
-  }
-
-  /** Opens one ocean crate: coins, coral, seashells and a rare ocean bonus. */
-  private useOceanCrate(slotIndex: number): boolean {
-    const player = this.state.player;
-    if (
-      !Number.isInteger(slotIndex) ||
-      slotIndex < 0 ||
-      slotIndex >= player.inventory.length
-    ) {
-      return false;
-    }
-    const slot = player.inventory[slotIndex];
-    if (!slot || slot.itemId !== 'ocean_crate' || slot.count <= 0) {
-      return false;
-    }
-
-    slot.count -= 1;
-    if (slot.count <= 0) {
-      player.inventory[slotIndex] = null;
-    }
-
-    const coins = 70 + Math.floor(Math.random() * 51); // 70..120
-    player.coins = (player.coins ?? 0) + coins;
-    this.grantOceanCrateLoot('coral', 3);
-    this.grantOceanCrateLoot('seashell', 3);
-    this.grantOceanCrateLoot('healing_potion', 2);
-
-    let bonusId: ItemId;
-    let bonusCount: number;
-    const bonusRoll = Math.random();
-    if (bonusRoll < 0.4) {
-      bonusId = 'shark_fin';
-      bonusCount = 1;
-    } else if (bonusRoll < 0.6) {
-      bonusId = 'reaver_shark';
-      bonusCount = 1;
-    } else {
-      bonusId = 'iron_ore';
-      bonusCount = 6;
-    }
-    this.grantOceanCrateLoot(bonusId, bonusCount);
-
-    const centerX = player.x + player.width / 2;
-    this.sound.playPickup();
-    this.addFloatingText(centerX, player.y - 8, `+${coins} 金币`, '#fbbf24');
-    this.addFloatingText(
-      centerX,
-      player.y - 24,
-      `${ITEMS[bonusId].name} ×${bonusCount}`,
-      '#7dd3fc',
-    );
-    this.fishingCallbacks.onStatusMessage?.(
-      `打开海洋匣：获得 ${coins} 金币、珊瑚 ×3、海贝壳 ×3、治疗药水 ×2 与 ${ITEMS[bonusId].name} ×${bonusCount}`,
-    );
-    return true;
-  }
-
   private useMagicMirror(): void {
     const player = this.state.player;
     player.x = player.spawnX;
@@ -4319,11 +4294,6 @@ export class GameEngine {
     if (!selected || selected.count <= 0) {
       return;
     }
-    const item = ITEMS[selected.itemId];
-    const tile = item.tileType;
-    if (tile === undefined) {
-      return;
-    }
     const cursor = getEffectiveTileCursor(
       state,
       this.mouseWorldX,
@@ -4332,6 +4302,36 @@ export class GameEngine {
     const tx = cursor.tx;
     const ty = cursor.ty;
     if (!inBounds(state.world, tx, ty) || !this.withinReach(tx, ty)) {
+      return;
+    }
+
+    // v2.23.0 herb seeds are planted directly above a planter box. Seeds have
+    // no tileType, so this branch must run before the generic placement guard.
+    if (selected.itemId === 'herb_seeds') {
+      const plot = plantHerbOnPlanter(state, tx, ty);
+      if (!plot) {
+        this.setStatus('草药种子只能种在种植盆正上方，且需要 1 颗种子', 1.8);
+        return;
+      }
+      this.renderer.markTileDirty(tx, ty);
+      this.lightDirty = true;
+      player.useCooldown = 0.15;
+      player.swingDuration = 0.18;
+      player.swingTimer = 0.18;
+      this.sound.playPlace();
+      this.spawnParticles(
+        tx * TILE_SIZE + TILE_SIZE / 2,
+        ty * TILE_SIZE + TILE_SIZE / 2,
+        '#bef264',
+        5,
+        0.6,
+      );
+      return;
+    }
+
+    const item = ITEMS[selected.itemId];
+    const tile = item.tileType;
+    if (tile === undefined) {
       return;
     }
 
@@ -4548,6 +4548,30 @@ export class GameEngine {
         this.setStatus('木箱内还有物品，请先取出再拆走！', 2.4);
         return;
       }
+    }
+    if (tile === TileType.HerbCrop) {
+      // v2.23.0 harvested herbs own their drops and clear the plot entry.
+      const harvested = harvestHerbCrop(
+        state,
+        tx,
+        ty,
+        this.combatCallbacks,
+      );
+      if (harvested) {
+        setTileSlope(world, tx, ty, TileSlope.Full);
+        enqueueLiquidRegion(world, tx, ty, 2);
+        this.renderer.markTileDirty(tx, ty);
+        this.spawnParticles(
+          tx * TILE_SIZE + TILE_SIZE / 2,
+          ty * TILE_SIZE + TILE_SIZE / 2,
+          ITEMS[harvested.herbId].color,
+          9,
+          0.9,
+        );
+        this.lightDirty = true;
+        this.sound.playBreak();
+      }
+      return;
     }
     if (tile === TileType.CavePot) {
       // Cave pots own their smashing loot table and set the tile to air.

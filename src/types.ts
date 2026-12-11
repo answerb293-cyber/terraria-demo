@@ -98,6 +98,9 @@ export const enum TileType {
   CrimsonGrass = 79,
   Crimstone = 80,
   CrimtaneOre = 81,
+  // v2.23.0 herb farming.
+  PlanterBox = 82,
+  HerbCrop = 83,
 }
 
 export type WorldEvilType = 'corruption' | 'crimson';
@@ -407,7 +410,43 @@ export type ItemId =
   | 'bloody_spine'
   | 'crimson_armor'
   | 'brain_of_confusion'
-  | 'blood_butcherer';
+  | 'blood_butcherer'
+  // v2.23.0 expert accessories, angler quest fish, crates & herb farming.
+  | 'worm_scarf'
+  | 'soaring_insignia'
+  | 'iron_crate'
+  | 'golden_crate'
+  | 'cloud_fish'
+  | 'slime_fish'
+  | 'crimson_tigerfish'
+  | 'jungle_catfish'
+  | 'planter_box'
+  | 'herb_seeds'
+  | 'daybloom'
+  | 'moonglow'
+  | 'blinkroot'
+  | 'fireblossom';
+
+/** v2.23.0 the four plantable alchemy herbs. */
+export type HerbKind = 'daybloom' | 'moonglow' | 'blinkroot' | 'fireblossom';
+
+/** v2.23.0 one planted herb growing above a planter box. */
+export interface HerbPlotData {
+  tx: number;
+  ty: number;
+  kind: HerbKind;
+  growth: number;
+  bloomed: boolean;
+}
+
+/** v2.23.0 the angler's deterministic daily request. */
+export interface AnglerQuestState {
+  dayNumber: number;
+  fishId: ItemId;
+  fishName: string;
+  biomeHint: string;
+  completed: boolean;
+}
 
 export type ItemCategory =
   | 'block'
@@ -747,6 +786,8 @@ export interface WorldData {
   evilType?: WorldEvilType;
   /** One byte per tile: 0 = no wire, 1 = red wire. Allocated on first use. */
   wires?: Uint8Array;
+  /** v2.23.0 planted herbs keyed by `"tx,ty"`. */
+  herbPlots?: Record<string, HerbPlotData>;
 }
 
 export interface MiningTarget {
@@ -824,6 +865,8 @@ export interface PlayerState {
   lastTapTimer?: number;
   fallStartY?: number;
   shiftAutoToolSlot?: number | null;
+  /** v2.23.0 Moon Bite debuff remaining seconds (blocks lifesteal & regen). */
+  moonBiteTimer?: number;
 }
 
 export interface DropEntity {
@@ -1376,6 +1419,8 @@ export interface PlanteraState {
   invulnTimer: number;
   hooks: PlanteraHookState[];
   tentacles: PlanteraTentacleState[];
+  /** v2.23.0 true while Plantera has left the jungle. */
+  enraged?: boolean;
   defeated: boolean;
   defeatedCount: number;
 }
@@ -1952,4 +1997,8 @@ export interface GameState {
   chestFlights?: ChestFlightEffect[];
   /** v2.21.0 bound underground NPC kinds that have already been freed. */
   rescuedBoundNpcs?: string[];
+  /** v2.23.0 the angler's current daily fish request. */
+  anglerQuest?: AnglerQuestState;
+  /** v2.23.0 lifetime number of completed angler quests. */
+  anglerQuestsCompleted?: number;
 }

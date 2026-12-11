@@ -529,6 +529,9 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [190, 18, 60, 255], // CrimsonGrass
   [127, 29, 29, 255], // Crimstone
   [239, 68, 68, 255], // CrimtaneOre
+  // v2.23.0 herb farming.
+  [146, 64, 14, 255], // PlanterBox (#92400e)
+  [74, 222, 128, 255], // HerbCrop (#4ade80)
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -3435,6 +3438,45 @@ export class GameRenderer {
             3,
             2,
           );
+        }
+
+        if (tile === TileType.HerbCrop) {
+          const plot = world.herbPlots?.[`${tx},${ty}`];
+          if (plot?.bloomed) {
+            const herbColor =
+              plot.kind === 'daybloom'
+                ? '#facc15'
+                : plot.kind === 'moonglow'
+                  ? '#38bdf8'
+                  : plot.kind === 'blinkroot'
+                    ? '#f59e0b'
+                    : '#f97316';
+            const pulse = 0.45 + 0.25 * Math.sin(nowMs * 0.006 + tx * 0.7 + ty * 0.4);
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const glow = ctx.createRadialGradient(
+              screenX + TILE_SIZE / 2,
+              screenY + TILE_SIZE / 2,
+              1,
+              screenX + TILE_SIZE / 2,
+              screenY + TILE_SIZE / 2,
+              14,
+            );
+            glow.addColorStop(0, herbColor);
+            glow.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.globalAlpha = pulse;
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(
+              screenX + TILE_SIZE / 2,
+              screenY + TILE_SIZE / 2,
+              14,
+              0,
+              Math.PI * 2,
+            );
+            ctx.fill();
+            ctx.restore();
+          }
         }
 
         if (tile === TileType.HoneyTile) {

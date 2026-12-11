@@ -15,6 +15,10 @@ import {
   type ValidHouse,
 } from './HousingSystem';
 import { addItem, removeItem } from './InventorySystem';
+import {
+  ensureDailyAnglerQuest,
+  turnInAnglerQuest,
+} from './FishingAndHerbSystem';
 
 export type RosterNpcKind =
   | 'arms_dealer'
@@ -306,6 +310,13 @@ export const ROSTER_SHOP_OFFERS: Record<RosterNpcKind, ShopOffer[]> = {
       count: 2,
       price: 70,
       description: '神秘木匣 ×2：点击开启随机矿石与珍宝',
+    },
+    {
+      id: 'angler_iron_crate',
+      itemId: 'iron_crate',
+      count: 1,
+      price: 110,
+      description: '铁匣：开启后获得矿锭、药水、金币，有机会开出稀有饰品',
     },
     {
       id: 'angler_worm_bait',
@@ -973,6 +984,16 @@ export function interactWithRosterNpc(
   const py = player.y + player.height / 2;
 
   if (npc.kind === 'angler') {
+    ensureDailyAnglerQuest(state);
+    if (turnInAnglerQuest(state, callbacks)) {
+      state.activeDialogue = {
+        npcName: '渔夫',
+        text: '干得不错！今天的任务鱼正是这一条。奖励收好，明天再来领新任务吧！',
+      };
+      state.shopOpen = false;
+      state.inventoryOpen = false;
+      return true;
+    }
     if (removeItem(player, 'bass', 1)) {
       player.coins = (player.coins ?? 0) + 45;
       addItem(player, 'wooden_crate', 1);

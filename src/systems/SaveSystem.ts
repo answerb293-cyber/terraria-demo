@@ -6,8 +6,11 @@ import {
 } from '../constants';
 import type {
   AetherShimmerData,
+  AnglerQuestState,
   ChestData,
   GameState,
+  HerbKind,
+  HerbPlotData,
   InventorySlot,
   ItemId,
   ItemPrefixId,
@@ -384,6 +387,12 @@ export function serializeGameState(state: GameState): string {
     traps: state.world.traps
       ? state.world.traps.map((trap) => ({ ...trap }))
       : undefined,
+    // v2.23.0 herb farm plots and angler daily quest progress.
+    herbPlots: state.world.herbPlots
+      ? { ...state.world.herbPlots }
+      : undefined,
+    anglerQuest: state.anglerQuest ? { ...state.anglerQuest } : undefined,
+    anglerQuestsCompleted: state.anglerQuestsCompleted ?? 0,
     surfaceHeights: Array.from(state.world.surfaceHeights),
     corruptionStartX: state.world.corruptionStartX,
     snowStartX: state.world.snowStartX,
@@ -797,6 +806,83 @@ function parseTraps(value: unknown): TrapLinkData[] | null {
     });
   }
   return traps;
+}
+
+const VALID_HERB_KINDS: ReadonlySet<string> = new Set<HerbKind>([
+  'daybloom',
+  'moonglow',
+  'blinkroot',
+  'fireblossom',
+]);
+
+/** v2.23.0 accepts either an array or a `"tx,ty"` keyed object. */
+function parseHerbPlots(value: unknown): Record<string, HerbPlotData> | null {
+  const plots: Record<string, HerbPlotData> = {};
+  const entries: unknown[] = Array.isArray(value)
+    ? value
+    : isRecord(value)
+      ? Object.values(value)
+      : [];
+  if (!Array.isArray(value) && !isRecord(value)) {
+    return null;
+  }
+
+  for (const entry of entries) {
+    if (!isRecord(entry)) {
+      return null;
+    }
+    const tx = readNumber(entry, 'tx');
+    const ty = readNumber(entry, 'ty');
+    const growth = readNumber(entry, 'growth');
+    const kind = entry.kind;
+    const bloomed = entry.bloomed;
+    if (
+      tx === null ||
+      ty === null ||
+      growth === null ||
+      !Number.isInteger(tx) ||
+      !Number.isInteger(ty) ||
+      tx < 0 ||
+      ty < 0 ||
+      growth < 0 ||
+      typeof kind !== 'string' ||
+      !VALID_HERB_KINDS.has(kind) ||
+      typeof bloomed !== 'boolean'
+    ) {
+      return null;
+    }
+    plots[`${tx},${ty}`] = {
+      tx,
+      ty,
+      kind: kind as HerbKind,
+      growth: Math.min(1, growth),
+      bloomed,
+    };
+  }
+  return plots;
+}
+
+function parseAnglerQuest(value: unknown): AnglerQuestState | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const dayNumber = readNumber(value, 'dayNumber');
+  const fishId = value.fishId;
+  const fishName = value.fishName;
+  const biomeHint = value.biomeHint;
+  const completed = value.completed;
+  if (
+    dayNumber === null ||
+    !Number.isInteger(dayNumber) ||
+    dayNumber < 1 ||
+    !isItemId(fishId) ||
+    typeof fishName !== 'string' ||
+    typeof biomeHint !== 'string' ||
+    typeof completed !== 'boolean'
+  ) {
+    return null;
+  }
+  return { dayNumber, fishId, fishName, biomeHint, completed };
 }
 
 const VALID_NPC_KINDS: ReadonlySet<string> = new Set<NpcKind>([
@@ -2030,6 +2116,34 @@ export function deserializeGameState(json: string, state: GameState): boolean {
     traps = parsedTraps;
   }
 
+  // v2.23.0 herb farm plots & angler progress are optional for legacy saves.
+  let herbPlots: Record<string, HerbPlotData> | undefined;
+  if (parsed.herbPlots !== undefined) {
+    const parsedHerbPlots = parseHerbPlots(parsed.herbPlots);
+    if (!parsedHerbPlots) {
+      return false;
+    }
+    herbPlots = parsedHerbPlots;
+  }
+
+  let anglerQuest: AnglerQuestState | undefined;
+  if (parsed.anglerQuest !== undefined) {
+    const parsedAnglerQuest = parseAnglerQuest(parsed.anglerQuest);
+    if (!parsedAnglerQuest) {
+      return false;
+    }
+    anglerQuest = parsedAnglerQuest;
+  }
+
+  let anglerQuestsCompleted = 0;
+  if (parsed.anglerQuestsCompleted !== undefined) {
+    const value = readNumber(parsed, 'anglerQuestsCompleted');
+    if (value === null || value < 0) {
+      return false;
+    }
+    anglerQuestsCompleted = Math.floor(value);
+  }
+
   const playerRaw = parsed.player;
   if (!isRecord(playerRaw)) {
     return false;
@@ -2609,6 +2723,7 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   world.hallowStartX = hallowStartX;
   world.hallowEndX = hallowEndX;
   world.undergroundBiomes = undergroundBiomes;
+  world.herbPlots = herbPlots;
   world.chests = chests;
   world.storageChests = storageChests;
   world.dungeonEntranceX = dungeonEntranceX;
@@ -2686,6 +2801,8 @@ export function deserializeGameState(json: string, state: GameState): boolean {
   state.expertMode = expertMode;
   state.treasureBagsOpened = treasureBagsOpened;
   state.smartCursorEnabled = smartCursorEnabled;
+  state.anglerQuest = anglerQuest;
+  state.anglerQuestsCompleted = anglerQuestsCompleted;
   state.rescuedBoundNpcs = rescuedBoundNpcs ?? [];
   if (state.world.boundNpcs) {
     for (const npc of state.world.boundNpcs) {

@@ -267,15 +267,16 @@ export function updateBedSleepStep(
   player.vy = 0;
 
   if (Number.isFinite(dt) && dt > 0) {
-    player.regenAccumulator =
-      (player.regenAccumulator ?? 0) + BED_SLEEP_REGEN_PER_SEC * dt;
-
-    if (player.hp < player.maxHp) {
-      const wholeHp = Math.floor(player.regenAccumulator);
+    if ((player.moonBiteTimer ?? 0) <= 0) {
+      const acc =
+        (player.regenAccumulator ?? 0) + BED_SLEEP_REGEN_PER_SEC * dt;
+      const wholeHp = player.hp < player.maxHp ? Math.floor(acc) : 0;
       if (wholeHp > 0) {
         const healed = Math.min(wholeHp, player.maxHp - player.hp);
         player.hp += healed;
-        player.regenAccumulator -= wholeHp;
+        player.regenAccumulator = acc - wholeHp;
+      } else {
+        player.regenAccumulator = acc;
       }
     }
 

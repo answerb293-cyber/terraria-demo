@@ -61,6 +61,11 @@ const RARE_PRIZES: readonly RarePrize[] = [
   { itemId: 'lucky_horseshoe', count: 1 },
   { itemId: 'hallowed_bar', count: 5 },
   { itemId: 'luminite_bar', count: 5 },
+  // v2.23.0 expert-exclusive accessories join the deterministic prize pool.
+  { itemId: 'worm_scarf', count: 1 },
+  { itemId: 'soaring_insignia', count: 1 },
+  { itemId: 'shield_of_cthulhu', count: 1 },
+  { itemId: 'brain_of_confusion', count: 1 },
 ];
 
 function announce(
@@ -193,6 +198,11 @@ export function updatePlayerBuffs(
     !player.dead && isNearCampfire(state.world, player);
 
   if (player.dead || player.hp >= player.maxHp) {
+    return;
+  }
+
+  // v2.23.0 Moon Bite suppresses all natural / buff-driven regeneration.
+  if ((player.moonBiteTimer ?? 0) > 0) {
     return;
   }
 

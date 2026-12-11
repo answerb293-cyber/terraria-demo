@@ -707,7 +707,7 @@ export function summonExtraBoss(
       empress.radius = EMPRESS_RADIUS;
       empress.hp = EMPRESS_MAX_HP;
       empress.maxHp = EMPRESS_MAX_HP;
-      empress.damage = EMPRESS_DAMAGE;
+      empress.damage = daytime ? 9999 : EMPRESS_DAMAGE;
       empress.phase = 1;
       empress.daytimeEnraged = daytime;
       empress.aiState = 'bolts';
@@ -1507,12 +1507,13 @@ function empressProjectileDamage(
   empress: EmpressOfLightState,
   baseDamage: number,
 ): number {
+  // Daytime Empress is a genuine one-hit kill in Terraria.
+  if (empress.daytimeEnraged) {
+    return 9999;
+  }
   let multiplier = 1;
   if (empress.phase === 2) {
     multiplier *= 1.25;
-  }
-  if (empress.daytimeEnraged) {
-    multiplier *= 1.8;
   }
   return Math.max(1, Math.round(baseDamage * multiplier));
 }
@@ -1707,9 +1708,7 @@ function updateEmpressOfLight(
 
   const baseContactDamage =
     empress.phase === 2 ? EMPRESS_PHASE2_DAMAGE : EMPRESS_DAMAGE;
-  empress.damage = empress.daytimeEnraged
-    ? Math.round(baseContactDamage * 1.55)
-    : baseContactDamage;
+  empress.damage = empress.daytimeEnraged ? 9999 : baseContactDamage;
 
   empress.trail.push({
     x: empress.x,
@@ -1858,6 +1857,10 @@ function handleExtraBossDefeat(
       if (daytimeEnraged || Math.random() < 0.5) {
         spawnReward(state, dropX + 24, dropY - 4, 'terraprisma', 1, callbacks);
         terraprismaDropped = true;
+      }
+      if (state.expertMode === true) {
+        // v2.23.0 expert-exclusive wing mobility accessory.
+        spawnReward(state, dropX - 10, dropY + 30, 'soaring_insignia', 1, callbacks);
       }
       if (hallowHome) {
         spawnReward(state, dropX - 20, dropY + 26, 'soul_of_light', 5, callbacks);

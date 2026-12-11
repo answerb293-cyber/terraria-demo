@@ -219,6 +219,24 @@ const WIRING_CRIMSON_V2220_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'blood_butcherer',
 ]);
 
+/** v2.23.0 expert accessories, crates, quest fish and herb-farm items. */
+const EXPERT_FISHING_HERBS_V2230_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'worm_scarf',
+  'soaring_insignia',
+  'iron_crate',
+  'golden_crate',
+  'cloud_fish',
+  'slime_fish',
+  'crimson_tigerfish',
+  'jungle_catfish',
+  'planter_box',
+  'herb_seeds',
+  'daybloom',
+  'moonglow',
+  'blinkroot',
+  'fireblossom',
+]);
+
 /** v2.20.0 loadout items: accessory trees, special ammo, emblems and armor. */
 const LOADOUT_V2200_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'rocket_boots',
@@ -772,6 +790,9 @@ export class SpriteAtlas {
       TileType.CrimsonGrass,
       TileType.Crimstone,
       TileType.CrimtaneOre,
+      // v2.23.0 herb farming.
+      TileType.PlanterBox,
+      TileType.HerbCrop,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -815,6 +836,12 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    if (EXPERT_FISHING_HERBS_V2230_ITEM_ICONS.has(itemId)) {
+      const { canvas, ctx } = createCanvas();
+      this.paintV2230ExpertFishingHerbItemIcon(ctx, itemId);
+      this.itemIcons.set(itemId, canvas);
+      return canvas;
     }
     if (WIRING_CRIMSON_V2220_ITEM_ICONS.has(itemId)) {
       const { canvas, ctx } = createCanvas();
@@ -5708,6 +5735,9 @@ export class SpriteAtlas {
     if (this.paintV2170LandmarkTile(ctx, tile)) {
       return canvas;
     }
+    if (this.paintV2230HerbFarmTile(ctx, tile)) {
+      return canvas;
+    }
     if (this.paintV2220WiringCrimsonTile(ctx, tile)) {
       return canvas;
     }
@@ -5730,6 +5760,63 @@ export class SpriteAtlas {
     ctx.fillStyle = '#7d1f19';
     ctx.fillRect(3, 8, 9, 1);
     return canvas;
+  }
+
+  /** v2.23.0 planter box and growing herb crop tiles. */
+  private paintV2230HerbFarmTile(
+    ctx: CanvasRenderingContext2D,
+    tile: TileType,
+  ): boolean {
+    if (tile === TileType.PlanterBox) {
+      // Weathered wooden planter with a rich soil bed and golden rim.
+      ctx.fillStyle = '#5b3418';
+      ctx.fillRect(0, 7, 16, 9);
+      ctx.fillStyle = '#8b5a2b';
+      ctx.fillRect(1, 8, 14, 6);
+      ctx.fillStyle = '#a8713e';
+      ctx.fillRect(2, 9, 12, 2);
+      ctx.fillStyle = '#3f2410';
+      ctx.fillRect(1, 13, 14, 2);
+      ctx.fillStyle = '#6b4a25';
+      ctx.fillRect(1, 5, 14, 3);
+      ctx.fillStyle = '#4b2d12';
+      ctx.fillRect(2, 4, 12, 2);
+      ctx.fillStyle = '#3b2a16';
+      ctx.fillRect(3, 6, 10, 2);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(0, 4, 16, 1);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(1, 4, 5, 1);
+      px(ctx, 2, 10, '#d97706');
+      px(ctx, 13, 10, '#d97706');
+      return true;
+    }
+
+    if (tile === TileType.HerbCrop) {
+      // Sprouting green alchemy herb with two seed leaves.
+      ctx.fillStyle = '#166534';
+      ctx.fillRect(7, 5, 2, 11);
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(8, 6, 1, 9);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(4, 7, 4, 2);
+      ctx.fillRect(9, 9, 4, 2);
+      ctx.fillStyle = '#86efac';
+      ctx.fillRect(5, 6, 3, 2);
+      ctx.fillRect(9, 8, 3, 1);
+      ctx.fillStyle = '#65a30d';
+      ctx.fillRect(3, 11, 3, 1);
+      ctx.fillRect(11, 12, 3, 1);
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(6, 2, 4, 3);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(7, 1, 2, 2);
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(6, 4, 4, 1);
+      return true;
+    }
+
+    return false;
   }
 
   /** v2.22.0 16x16 textures for wiring mechanisms and Crimson terrain. */
@@ -5924,6 +6011,218 @@ export class SpriteAtlas {
     }
 
     return false;
+  }
+
+  /** v2.23.0 16x16 icons for expert loot, crates, quest fish & herbs. */
+  private paintV2230ExpertFishingHerbItemIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId,
+  ): void {
+    if (itemId === 'worm_scarf') {
+      // Coiled violet scarf with a devourer-eye clasp.
+      ctx.strokeStyle = '#4c1d95';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(8, 7, 5, 0.2, Math.PI * 1.7);
+      ctx.stroke();
+      ctx.strokeStyle = '#a855f7';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(8, 7, 5, 0.2, Math.PI * 1.7);
+      ctx.stroke();
+      ctx.fillStyle = '#7c3aed';
+      ctx.fillRect(10, 10, 3, 5);
+      ctx.fillStyle = '#c4b5fd';
+      ctx.fillRect(11, 11, 1, 3);
+      ctx.fillStyle = '#f5d0fe';
+      ctx.fillRect(7, 4, 2, 2);
+      ctx.fillStyle = '#3b0764';
+      ctx.fillRect(8, 4, 1, 1);
+      return;
+    }
+
+    if (itemId === 'soaring_insignia') {
+      // Golden winged medallion.
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.arc(8, 8, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(8, 8, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      for (const side of [-1, 1] as const) {
+        ctx.beginPath();
+        ctx.moveTo(8 + side * 4, 5);
+        ctx.lineTo(8 + side * 8, 2);
+        ctx.lineTo(8 + side * 7, 8);
+        ctx.lineTo(8 + side * 4, 10);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#7c2d12';
+      ctx.fillRect(7, 6, 2, 4);
+      ctx.fillRect(6, 7, 4, 1);
+      return;
+    }
+
+    if (itemId === 'iron_crate' || itemId === 'golden_crate') {
+      const golden = itemId === 'golden_crate';
+      const dark = golden ? '#854d0e' : '#334155';
+      const mid = golden ? '#eab308' : '#64748b';
+      const light = golden ? '#fef08a' : '#e2e8f0';
+      ctx.fillStyle = dark;
+      ctx.fillRect(1, 3, 14, 11);
+      ctx.fillStyle = mid;
+      ctx.fillRect(2, 4, 12, 9);
+      ctx.fillStyle = light;
+      ctx.fillRect(2, 4, 12, 1);
+      ctx.fillRect(2, 12, 12, 1);
+      ctx.fillStyle = dark;
+      ctx.fillRect(7, 4, 2, 9);
+      ctx.fillRect(2, 7, 12, 2);
+      ctx.fillStyle = light;
+      ctx.fillRect(4, 6, 2, 2);
+      ctx.fillRect(10, 6, 2, 2);
+      ctx.fillStyle = dark;
+      ctx.fillRect(7, 8, 2, 2);
+      return;
+    }
+
+    if (
+      itemId === 'cloud_fish' ||
+      itemId === 'slime_fish' ||
+      itemId === 'crimson_tigerfish' ||
+      itemId === 'jungle_catfish'
+    ) {
+      const colors: Record<string, [string, string, string]> = {
+        cloud_fish: ['#bae6fd', '#e0f2fe', '#0c4a6e'],
+        slime_fish: ['#22c55e', '#86efac', '#14532d'],
+        crimson_tigerfish: ['#dc2626', '#fca5a5', '#450a0a'],
+        jungle_catfish: ['#65a30d', '#bef264', '#1a2e05'],
+      };
+      const [body, shine, eye] = colors[itemId];
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.ellipse(8, 8, 5.5, 3.5, 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = shine;
+      ctx.beginPath();
+      ctx.ellipse(7, 7, 3.6, 1.6, 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.moveTo(2.5, 8);
+      ctx.lineTo(0.5, 4.5);
+      ctx.lineTo(1.5, 11.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = shine;
+      ctx.beginPath();
+      ctx.moveTo(12, 5);
+      ctx.lineTo(15.5, 3);
+      ctx.lineTo(13.5, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = eye;
+      ctx.fillRect(10, 6, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(10, 6, 1, 1);
+      return;
+    }
+
+    if (itemId === 'planter_box') {
+      ctx.fillStyle = '#5b3418';
+      ctx.fillRect(1, 5, 14, 9);
+      ctx.fillStyle = '#925c2c';
+      ctx.fillRect(2, 6, 12, 6);
+      ctx.fillStyle = '#3b2a16';
+      ctx.fillRect(3, 4, 10, 3);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(1, 3, 14, 1);
+      ctx.fillStyle = '#65a30d';
+      ctx.fillRect(4, 2, 3, 3);
+      ctx.fillRect(9, 1, 3, 4);
+      ctx.fillStyle = '#bef264';
+      ctx.fillRect(4, 2, 1, 1);
+      ctx.fillRect(9, 1, 1, 1);
+      return;
+    }
+
+    if (itemId === 'herb_seeds') {
+      // Burlap seed pouch with three lime seeds spilling out.
+      ctx.fillStyle = '#78350f';
+      ctx.fillRect(3, 2, 10, 12);
+      ctx.fillStyle = '#a16207';
+      ctx.fillRect(4, 3, 8, 9);
+      ctx.fillStyle = '#fde68a';
+      ctx.fillRect(4, 8, 8, 2);
+      ctx.fillStyle = '#14532d';
+      ctx.fillRect(5, 9, 1, 2);
+      ctx.fillRect(8, 9, 1, 2);
+      ctx.fillRect(11, 9, 1, 2);
+      ctx.fillStyle = '#a3e635';
+      ctx.fillRect(3, 12, 2, 2);
+      ctx.fillRect(7, 13, 2, 2);
+      ctx.fillRect(11, 12, 2, 2);
+      return;
+    }
+
+    // Four alchemy herbs share a stem silhouette with distinct blossoms.
+    const palette: Record<string, [string, string, string]> = {
+      daybloom: ['#facc15', '#fef08a', '#166534'],
+      moonglow: ['#38bdf8', '#e0f2fe', '#1e3a8a'],
+      blinkroot: ['#f59e0b', '#fde68a', '#7c2d12'],
+      fireblossom: ['#f97316', '#fed7aa', '#7f1d1d'],
+    };
+    const herb = palette[itemId] ?? palette.daybloom;
+    ctx.fillStyle = '#166534';
+    ctx.fillRect(7, 7, 2, 8);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(4, 9, 3, 2);
+    ctx.fillRect(9, 11, 3, 2);
+    if (itemId === 'daybloom') {
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (i * Math.PI) / 4;
+        ctx.fillStyle = i % 2 === 0 ? herb[0] : herb[1];
+        ctx.fillRect(8 + Math.cos(angle) * 4 - 1, 5 + Math.sin(angle) * 4 - 1, 3, 3);
+      }
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(7, 4, 2, 2);
+    } else if (itemId === 'moonglow') {
+      ctx.fillStyle = herb[0];
+      ctx.beginPath();
+      ctx.arc(8, 4, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = herb[1];
+      ctx.fillRect(6, 2, 2, 2);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(8, 4, 2, 2);
+      ctx.fillStyle = herb[1];
+      ctx.fillRect(3, 5, 1, 1);
+      ctx.fillRect(12, 5, 1, 1);
+    } else if (itemId === 'blinkroot') {
+      ctx.fillStyle = herb[0];
+      ctx.fillRect(5, 2, 6, 4);
+      ctx.fillStyle = herb[1];
+      ctx.fillRect(6, 2, 4, 1);
+      ctx.fillStyle = herb[2];
+      ctx.fillRect(4, 3, 1, 2);
+      ctx.fillRect(11, 3, 1, 2);
+      ctx.fillStyle = '#fef3c7';
+      ctx.fillRect(7, 3, 1, 1);
+      ctx.fillRect(9, 4, 1, 1);
+    } else {
+      for (let i = 0; i < 4; i += 1) {
+        ctx.fillStyle = i % 2 === 0 ? herb[0] : herb[1];
+        ctx.fillRect(4 + i * 2, 1 + (i % 2), 2, 5);
+      }
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(7, 4, 2, 2);
+      ctx.fillStyle = herb[2];
+      ctx.fillRect(5, 6, 6, 1);
+    }
   }
 
   /** v2.22.0 crisp 16x16 inventory icons for the 12 new items. */

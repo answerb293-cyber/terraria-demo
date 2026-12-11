@@ -101,9 +101,14 @@ export function applyWingFlightStep(
   }
 
   const remaining = player.wingFlightTime ?? maxFlight;
-  if (remaining > 0) {
-    player.wingFlightTime = Math.max(0, remaining - dt);
-    const targetVy = hasAccessory(player, 'solar_wings') ? -290 : -245;
+  const soaring = hasAccessory(player, 'soaring_insignia');
+  if (remaining > 0 || soaring) {
+    // Soaring Insignia grants unlimited wing time and 20% stronger lift.
+    if (!soaring) {
+      player.wingFlightTime = Math.max(0, remaining - dt);
+    }
+    const baseThrust = hasAccessory(player, 'solar_wings') ? -290 : -245;
+    const targetVy = baseThrust * (soaring ? 1.2 : 1);
     player.vy += (targetVy - player.vy) * Math.min(1, dt * 11);
     player.isGliding = true;
     return true;
@@ -525,6 +530,10 @@ function applyVampireLifesteal(
   if (player.dead || player.hp >= player.maxHp) {
     return;
   }
+  // v2.23.0 Moon Bite blocks all lifesteal, Vampire Knives included.
+  if ((player.moonBiteTimer ?? 0) > 0) {
+    return;
+  }
   const heal = Math.min(3, player.maxHp - player.hp);
   player.hp += heal;
   const center = playerCenter(player);
@@ -802,7 +811,11 @@ export function damagePlayer(
   }
 
   const defense = getPlayerDefense(player);
-  const damage = Math.max(1, rawDamage - defense);
+  let damage = Math.max(1, rawDamage - defense);
+  // v2.23.0 Worm Scarf: 17% final damage reduction.
+  if (hasAccessory(player, 'worm_scarf')) {
+    damage = Math.max(1, Math.round(damage * 0.83));
+  }
   const knockback = hasKnockbackImmunity(player) ? 0 : knockbackX;
   player.hp = Math.max(0, player.hp - damage);
   player.invulnTimer = 0.85;

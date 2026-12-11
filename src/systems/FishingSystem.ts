@@ -1,7 +1,7 @@
 import { GRAVITY, ITEMS, TILE_DEFS, TILE_SIZE } from '../constants';
 import type { DropEntity, GameState, ItemId } from '../types';
 import { TileType } from '../types';
-import { addItem } from './InventorySystem';
+import { addItem, countItem } from './InventorySystem';
 import { getTile } from '../world/WorldGen';
 import { getBiomeAtTile } from '../render/parallax';
 
@@ -163,9 +163,27 @@ export function castOrReelFishingRod(
       Math.floor(catchX / TILE_SIZE),
       Math.floor(catchY / TILE_SIZE),
     );
-    const itemId: ItemId =
-      biome === 'ocean'
-        ? roll < 0.38
+
+    // v2.23.0 angler quest fish: when a daily quest is active and the player
+    // does not already carry that fish, it has a 35% chance to be caught.
+    const quest = state.anglerQuest;
+    let questCatch: ItemId | null = null;
+    if (
+      quest &&
+      !quest.completed &&
+      countItem(state.player, quest.fishId) <= 0 &&
+      Math.random() < 0.35
+    ) {
+      questCatch = quest.fishId;
+    }
+
+    let itemId: ItemId;
+    if (questCatch) {
+      itemId = questCatch;
+    } else if (biome === 'ocean') {
+      // Preserve the established ocean table, including its exact rolls.
+      itemId =
+        roll < 0.38
           ? 'bass'
           : roll < 0.66
             ? 'ocean_crate'
@@ -173,12 +191,33 @@ export function castOrReelFishingRod(
               ? 'coral'
               : roll < 0.92
                 ? 'golden_carp'
-                : 'reaver_shark'
-        : roll < 0.6
-          ? 'bass'
-          : roll < 0.88
-            ? 'wooden_crate'
-            : 'golden_carp';
+                : 'reaver_shark';
+    } else {
+      // Iron/golden crates join the standard table once fishing progression is
+      // active (a daily quest exists) or hardmode has begun. The original
+      // forest rolls remain byte-for-byte compatible for legacy saves.
+      const expandedCrates =
+        state.anglerQuest !== undefined || state.hardmodeUnlocked === true;
+      if (expandedCrates) {
+        itemId =
+          roll < 0.55
+            ? 'bass'
+            : roll < 0.8
+              ? 'wooden_crate'
+              : roll < 0.88
+                ? 'iron_crate'
+                : roll < 0.95
+                  ? 'golden_crate'
+                  : 'golden_carp';
+      } else {
+        itemId =
+          roll < 0.6
+            ? 'bass'
+            : roll < 0.88
+              ? 'wooden_crate'
+              : 'golden_carp';
+      }
+    }
     state.fishingBobber = null;
     grantItem(state, itemId, 1, callbacks);
     splash(state, catchX, catchY, callbacks);
