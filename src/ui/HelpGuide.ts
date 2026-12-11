@@ -16,9 +16,10 @@ const HELP_SECTIONS: readonly HelpSection[] = [
     accent: '#38bdf8',
     icon: '⚔️',
     shortcuts: [
-      { keys: 'A / D', action: '移动' },
-      { keys: 'Space / W', action: '跳跃 / 滑翔' },
-      { keys: 'S', action: '穿下平台' },
+      { keys: 'A / D', action: '移动（双击触发克苏鲁护盾冲刺）' },
+      { keys: 'Space / W', action: '跳跃 / 滑翔 / 绳索起跳' },
+      { keys: 'W / S', action: '绳索攀爬 / 按住穿下平台' },
+      { keys: 'Shift', action: '智能切换火把 / 镐子 / 斧头' },
       { keys: '左键', action: '挖掘 / 攻击 / 使用' },
       { keys: '右键', action: '放置 / 交互' },
       { keys: '1–9 / 滚轮', action: '切换快捷栏' },
@@ -30,7 +31,7 @@ const HELP_SECTIONS: readonly HelpSection[] = [
     icon: '🛸',
     shortcuts: [
       { keys: 'F', action: '发射抓钩' },
-      { keys: 'R', action: '史莱姆坐骑' },
+      { keys: 'R', action: '铁轨上乘/下矿车，否则史莱姆坐骑' },
       { keys: 'U', action: '宇宙飞碟 UFO 全向悬停' },
       { keys: 'X', action: '解散全部随从' },
     ],
@@ -41,9 +42,12 @@ const HELP_SECTIONS: readonly HelpSection[] = [
     icon: '🎒',
     shortcuts: [
       { keys: 'E', action: '背包与分类合成' },
-      { keys: 'B', action: '11 Boss 与 16 NPC 图鉴' },
+      { keys: 'H', action: '一键喝红药' },
+      { keys: 'J', action: '一键喝蓝药' },
+      { keys: 'B', action: '一键全 Buff' },
+      { keys: 'K', action: '检测当前房屋是否合格' },
+      { keys: 'L', action: '11 Boss 与 16 NPC 图鉴' },
       { keys: 'P', action: '四大群落晶塔传送' },
-      { keys: 'H', action: '检测当前房屋是否合格' },
     ],
   },
   {

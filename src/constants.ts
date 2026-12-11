@@ -807,6 +807,31 @@ export const TILE_DEFS: Record<TileType, TileDef> = {
     minPickaxePower: 1,
     dropItem: 'bed',
   },
+  // v2.19.0 Traversal: climbable rope & abandoned minecart rails.
+  [TileType.Rope]: {
+    type: TileType.Rope,
+    name: '绳索',
+    solid: false,
+    platform: false,
+    opaque: false,
+    breakable: true,
+    lightEmit: 0,
+    hardness: 0.2,
+    minPickaxePower: 0,
+    dropItem: 'rope',
+  },
+  [TileType.MinecartTrack]: {
+    type: TileType.MinecartTrack,
+    name: '矿车轨道',
+    solid: false,
+    platform: false,
+    opaque: false,
+    breakable: true,
+    lightEmit: 0,
+    hardness: 0.4,
+    minPickaxePower: 0,
+    dropItem: 'minecart_track',
+  },
 };
 
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -3000,6 +3025,48 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#fde047',
     description: '时装外观：梦幻金冠与星光粉裙，放入时装栏幻化',
   },
+  // v2.19.0 Traversal & feel items
+  rope: {
+    id: 'rope',
+    name: '绳索',
+    category: 'block',
+    maxStack: 999,
+    tileType: TileType.Rope,
+    color: '#b0864e',
+    accentColor: '#e3c08a',
+    description: '点击已有绳索可自动向下延伸，按 W/S 攀爬',
+  },
+  minecart_track: {
+    id: 'minecart_track',
+    name: '矿车轨道',
+    category: 'block',
+    maxStack: 999,
+    tileType: TileType.MinecartTrack,
+    color: '#94a3b8',
+    accentColor: '#8b5a2b',
+    description: '铺设铁轨后按 R 乘矿车高速驰骋',
+  },
+  shield_of_cthulhu: {
+    id: 'shield_of_cthulhu',
+    name: '克苏鲁护盾',
+    category: 'accessory',
+    defense: 2,
+    defenseBonus: 2,
+    maxStack: 1,
+    color: '#0ea5e9',
+    accentColor: '#a5f3fc',
+    description: '双击 A/D 向前冲刺并撞击敌人，造成 30 伤害并弹开',
+  },
+  mana_potion: {
+    id: 'mana_potion',
+    name: '魔力药水',
+    category: 'consumable',
+    manaAmount: 100,
+    maxStack: 99,
+    color: '#3b82f6',
+    accentColor: '#bfdbfe',
+    description: '恢复 100 点魔力，按 J 键快速饮用',
+  },
 };
 
 export const SHOP_OFFERS: ShopOffer[] = [
@@ -3023,6 +3090,20 @@ export const SHOP_OFFERS: ShopOffer[] = [
     count: 20,
     price: 15,
     description: '下矿照明火把包',
+  },
+  {
+    id: 'buy_rope',
+    itemId: 'rope',
+    count: 20,
+    price: 2,
+    description: '攀爬矿洞的结实麻绳 ×20',
+  },
+  {
+    id: 'buy_mana_potion',
+    itemId: 'mana_potion',
+    count: 1,
+    price: 15,
+    description: '瞬间恢复 100 点魔力的蓝色药剂',
   },
   {
     id: 'buy_bombs',
@@ -4149,5 +4230,47 @@ export const RECIPES: RecipeDef[] = [
     ingredients: [{ itemId: 'cobweb', count: 8 }],
     requiresWorkbench: true,
     station: 'workbench',
+  },
+  // v2.19.0 Traversal & feel recipes.
+  {
+    id: 'craft_rope',
+    result: { itemId: 'rope', count: 4 },
+    ingredients: [{ itemId: 'wood', count: 1 }],
+    requiresWorkbench: false,
+  },
+  {
+    id: 'craft_rope_cobweb',
+    result: { itemId: 'rope', count: 6 },
+    ingredients: [{ itemId: 'cobweb', count: 1 }],
+    requiresWorkbench: false,
+  },
+  {
+    id: 'craft_minecart_track',
+    result: { itemId: 'minecart_track', count: 50 },
+    ingredients: [
+      { itemId: 'iron_ore', count: 1 },
+      { itemId: 'wood', count: 1 },
+    ],
+    requiresWorkbench: true,
+    station: 'iron_anvil',
+  },
+  {
+    id: 'craft_mana_potion',
+    result: { itemId: 'mana_potion', count: 2 },
+    ingredients: [
+      { itemId: 'glowing_mushroom', count: 1 },
+      { itemId: 'gem_crystal', count: 1 },
+    ],
+    requiresWorkbench: false,
+  },
+  {
+    id: 'craft_shield_of_cthulhu',
+    result: { itemId: 'shield_of_cthulhu', count: 1 },
+    ingredients: [
+      { itemId: 'demonite_ore', count: 6 },
+      { itemId: 'iron_ore', count: 4 },
+    ],
+    requiresWorkbench: true,
+    station: 'iron_anvil',
   },
 ];

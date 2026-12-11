@@ -399,8 +399,8 @@ const recipeByResult = new Map<ItemId, (typeof RECIPES)[number]>(
 );
 
 describe('v2.18.0 manifest, furniture and signature catalogue', () => {
-  it('advertises package version 2.18.0', () => {
-    expect(readPackageManifest().version).toBe('2.18.0');
+  it('advertises the current package version', () => {
+    expect(readPackageManifest().version).toBe('2.19.0');
   });
 
   it('registers a non-solid, mineable bed tile that drops the bed item', () => {

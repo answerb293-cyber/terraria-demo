@@ -449,6 +449,8 @@ export function getPlayerDefense(player: PlayerState): number {
       accessoryDef += 2;
     } else if (accessory === 'silk_cloak') {
       accessoryDef += 3;
+    } else if (accessory === 'shield_of_cthulhu') {
+      accessoryDef += ITEMS.shield_of_cthulhu.defenseBonus ?? 0;
     }
   }
   return (

@@ -183,6 +183,14 @@ const COMBAT_FURNITURE_V2180_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'princess_dress',
 ]);
 
+/** v2.19.0 rope / rail traversal items and the Cthulhu shield dash. */
+const TRAVERSAL_V2190_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
+  'rope',
+  'minecart_track',
+  'shield_of_cthulhu',
+  'mana_potion',
+]);
+
 /** v2.17.0 Jungle Temple & Aether Shimmer landmark rewards. */
 const TEMPLE_SHIMMER_ITEM_ICONS: ReadonlySet<ItemId> = new Set<ItemId>([
   'temple_key',
@@ -692,6 +700,9 @@ export class SpriteAtlas {
       TileType.ShimmerLiquid,
       // v2.18.0 interactive furniture.
       TileType.Bed,
+      // v2.19.0 traversal blocks.
+      TileType.Rope,
+      TileType.MinecartTrack,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -735,6 +746,12 @@ export class SpriteAtlas {
     const cached = this.itemIcons.get(itemId);
     if (cached) {
       return cached;
+    }
+    if (TRAVERSAL_V2190_ITEM_ICONS.has(itemId)) {
+      const { canvas, ctx } = createCanvas();
+      this.paintV2190TraversalItemIcon(ctx, itemId);
+      this.itemIcons.set(itemId, canvas);
+      return canvas;
     }
     if (COMBAT_FURNITURE_V2180_ITEM_ICONS.has(itemId)) {
       const { canvas, ctx } = createCanvas();
@@ -5484,6 +5501,57 @@ export class SpriteAtlas {
       px(ctx, 5, 1, '#bbf7d0');
       return canvas;
     }
+    if (tile === TileType.Rope) {
+      // Hemp rope: two interwoven strands with a lit left edge and dark gap.
+      ctx.fillStyle = 'rgba(52, 35, 18, 0.35)';
+      ctx.fillRect(6, 1, 4, 14);
+      for (let y = 0; y < SPRITE_SIZE; y += 1) {
+        const phase = y % 4;
+        ctx.fillStyle = '#7a542c';
+        ctx.fillRect(5, y, 2, 1);
+        ctx.fillStyle = '#b0864e';
+        ctx.fillRect(7, y, 2, 1);
+        ctx.fillStyle = '#d8b47a';
+        ctx.fillRect(9, y, 1, 1);
+        ctx.fillStyle = '#5f3f20';
+        ctx.fillRect(5 + (phase < 2 ? 0 : 2), y, 1, 1);
+        ctx.fillStyle = '#e3c08a';
+        ctx.fillRect(6 + (phase % 2), y, 1, 1);
+        if (phase === 0) {
+          ctx.fillStyle = '#8f6737';
+          ctx.fillRect(4, y, 1, 1);
+          ctx.fillRect(10, y, 1, 1);
+        }
+      }
+      // Knots every four rows give the clamp a hand-painted pixel feel.
+      ctx.fillStyle = '#4a321a';
+      ctx.fillRect(6, 3, 4, 1);
+      ctx.fillRect(6, 11, 4, 1);
+      return canvas;
+    }
+    if (tile === TileType.MinecartTrack) {
+      // Steel rails over dark timber sleepers; the baker adds 45° variants.
+      ctx.fillStyle = '#4a321a';
+      ctx.fillRect(1, 11, 14, 2);
+      ctx.fillStyle = '#8b5a2b';
+      ctx.fillRect(2, 11, 4, 1);
+      ctx.fillRect(9, 11, 4, 1);
+      ctx.fillStyle = '#3b2a1a';
+      ctx.fillRect(5, 10, 2, 4);
+      ctx.fillRect(9, 10, 2, 4);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(1, 6, 14, 1);
+      ctx.fillRect(1, 9, 14, 1);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(1, 5, 14, 1);
+      ctx.fillRect(1, 8, 14, 1);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(2, 5, 4, 1);
+      ctx.fillRect(9, 8, 3, 1);
+      px(ctx, 13, 5, '#cbd5e1');
+      px(ctx, 1, 8, '#cbd5e1');
+      return canvas;
+    }
     if (tile === TileType.Bed) {
       // v2.18.0 wooden bed: tall headboard post, low footboard post, a soft white
       // pillow and a plump crimson quilt with folded highlights and a dark rim.
@@ -6227,6 +6295,115 @@ export class SpriteAtlas {
         drawPixelSparkle(ctx, 2, 3, '#ffffff', '#e879f9');
         drawPixelSparkle(ctx, 14, 9, '#fdf4ff', '#67e8f9');
         drawPixelSparkle(ctx, 5, 8, '#fef08a', '#fbbf24');
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  /**
+   * v2.19.0 traversal icons: coiled hemp rope, a rail sleeper pair, the cyan
+   * Cthulhu shield and a corked blue mana flask.
+   */
+  private paintV2190TraversalItemIcon(
+    ctx: CanvasRenderingContext2D,
+    itemId: ItemId,
+  ): void {
+    switch (itemId) {
+      case 'rope': {
+        // Coiled rope with a loose hanging tail.
+        ctx.fillStyle = '#4a321a';
+        ctx.fillRect(2, 3, 12, 8);
+        ctx.fillStyle = '#8f6737';
+        ctx.fillRect(3, 2, 10, 8);
+        for (let row = 0; row < 7; row += 1) {
+          ctx.fillStyle = row % 2 === 0 ? '#b0864e' : '#d8b47a';
+          ctx.fillRect(4, 3 + row, 8, 1);
+          ctx.fillStyle = '#6b4a24';
+          ctx.fillRect(4 + (row % 4), 3 + row, 2, 1);
+        }
+        ctx.fillStyle = '#b0864e';
+        ctx.fillRect(10, 9, 2, 5);
+        ctx.fillStyle = '#d8b47a';
+        ctx.fillRect(9, 10, 1, 4);
+        ctx.fillStyle = '#4a321a';
+        ctx.fillRect(10, 14, 2, 1);
+        return;
+      }
+      case 'minecart_track': {
+        // Two rails over three sleepers.
+        ctx.fillStyle = '#4a321a';
+        ctx.fillRect(1, 10, 14, 2);
+        ctx.fillStyle = '#8b5a2b';
+        for (const sleeperX of [2, 7, 12]) {
+          ctx.fillRect(sleeperX, 9, 2, 5);
+        }
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(1, 4, 14, 1);
+        ctx.fillRect(1, 8, 14, 1);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(1, 3, 14, 1);
+        ctx.fillRect(1, 7, 14, 1);
+        ctx.fillStyle = '#cbd5e1';
+        px(ctx, 1, 3, '#ffffff');
+        px(ctx, 14, 7, '#ffffff');
+        return;
+      }
+      case 'shield_of_cthulhu': {
+        // Bulwark with a brooding eye and twin cyan wings.
+        ctx.fillStyle = '#0c4a6e';
+        ctx.fillRect(3, 2, 10, 2);
+        ctx.fillRect(2, 4, 12, 6);
+        ctx.fillRect(4, 10, 8, 3);
+        ctx.fillRect(6, 13, 4, 1);
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(4, 3, 8, 2);
+        ctx.fillRect(3, 5, 10, 4);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(4, 5, 8, 1);
+        ctx.fillStyle = '#a5f3fc';
+        ctx.fillRect(5, 4, 3, 1);
+        // Eye sigil.
+        ctx.fillStyle = '#082f49';
+        ctx.fillRect(5, 6, 6, 3);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(6, 6, 4, 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(7, 6, 2, 2);
+        ctx.fillStyle = '#67e8f9';
+        px(ctx, 7, 6, '#67e8f9');
+        // Wing tips.
+        ctx.fillStyle = '#22d3ee';
+        ctx.fillRect(0, 4, 2, 2);
+        ctx.fillRect(14, 4, 2, 2);
+        ctx.fillRect(1, 7, 1, 1);
+        ctx.fillRect(14, 7, 1, 1);
+        return;
+      }
+      case 'mana_potion': {
+        // Round blue flask with a cork and a star-shaped highlight.
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(5, 2, 6, 2);
+        ctx.fillRect(6, 4, 4, 2);
+        ctx.fillRect(4, 6, 8, 7);
+        ctx.fillRect(5, 13, 6, 1);
+        ctx.fillStyle = '#3b82f6';
+        ctx.fillRect(5, 7, 6, 5);
+        ctx.fillRect(4, 8, 8, 3);
+        ctx.fillStyle = '#60a5fa';
+        ctx.fillRect(6, 8, 3, 2);
+        ctx.fillStyle = '#bfdbfe';
+        ctx.fillRect(6, 7, 1, 3);
+        px(ctx, 7, 6, '#dbeafe');
+        ctx.fillStyle = '#fde68a';
+        ctx.fillRect(6, 2, 4, 1);
+        ctx.fillStyle = '#a16207';
+        ctx.fillRect(7, 1, 2, 1);
+        // Sparkle.
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(11, 8, 1, 3);
+        ctx.fillRect(10, 9, 3, 1);
         return;
       }
       default:

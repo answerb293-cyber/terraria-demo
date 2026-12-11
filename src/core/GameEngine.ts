@@ -253,6 +253,19 @@ import {
   resolveSmartCursorTarget,
 } from '../systems/SmartCursorSystem';
 import {
+  DASH_SPEED,
+  quickBuff,
+  quickHeal,
+  quickMana,
+  resolveShiftAutoTool,
+  tryMountMinecart,
+  tryPlaceRopeExtendDown,
+  updateMinecartPhysics,
+  updatePlayerDash,
+  updatePlayerFallDamage,
+  updateRopeClimbing,
+} from '../systems/TraversalAndFeelSystem';
+import {
   isHammerItem,
   setTileSlope,
   triggerSandCollapse,
@@ -1074,6 +1087,11 @@ export class GameEngine {
     starter.forEach(([itemId, count], index) => {
       inventory[index] = { itemId, count };
     });
+    // v2.19.0 traversal taste-test supplies: appended after the starter tools
+    // so slots 0..6 (and all legacy startup assumptions) stay untouched.
+    inventory[7] = { itemId: 'rope', count: 30 };
+    inventory[8] = { itemId: 'minecart_track', count: 25 };
+    inventory[9] = { itemId: 'mana_potion', count: 3 };
 
     const dayTime = START_DAY_TIME;
     const ambient = computeAmbientLight(dayTime);
@@ -1128,6 +1146,13 @@ export class GameEngine {
       breath: MAX_PLAYER_BREATH,
       maxBreath: MAX_PLAYER_BREATH,
       drownTimer: 0,
+      onRope: false,
+      inMinecart: false,
+      minecartSpeed: 0,
+      dashTimer: 0,
+      dashCooldown: 0,
+      fallStartY: spawnY,
+      shiftAutoToolSlot: null,
     };
 
     const boss: GameState['boss'] = {
@@ -1280,7 +1305,7 @@ export class GameEngine {
     if (this.input.wasPressed('KeyM')) {
       this.toggleWorldMap();
     }
-    if (this.input.wasPressed('KeyB')) {
+    if (this.input.wasPressed('KeyL')) {
       this.toggleChecklist();
     }
     if (this.input.wasPressed('KeyE')) {
@@ -1332,6 +1357,39 @@ export class GameEngine {
     ) {
       this.toggleSmartCursor();
     }
+    if (this.input.wasPressed('KeyH') && !uiOpen && !player.dead) {
+      if (quickHeal(this.state, this.combatCallbacks)) {
+        this.sound.playPickup();
+      } else {
+        this.setStatus(
+          player.hp >= player.maxHp ? '生命值已满' : '背包里没有可用的回复品',
+          1.6,
+        );
+      }
+    }
+    if (this.input.wasPressed('KeyJ') && !uiOpen && !player.dead) {
+      if (quickMana(this.state, this.combatCallbacks)) {
+        this.sound.playPickup();
+      } else {
+        this.setStatus(
+          (player.mana ?? 0) >= (player.maxMana ?? 200)
+            ? '魔力已满'
+            : '背包里没有魔力药水',
+          1.6,
+        );
+      }
+    }
+    if (this.input.wasPressed('KeyB') && !uiOpen && !player.dead) {
+      const buffCount = quickBuff(this.state, this.combatCallbacks);
+      if (buffCount > 0) {
+        this.sound.playPickup();
+      } else {
+        this.setStatus('没有可补充的增益药水', 1.6);
+      }
+    }
+    if (this.input.wasPressed('KeyK') && !uiOpen && !player.dead) {
+      this.handleHousingQuery();
+    }
     if (this.input.wasPressed('KeyX') && !uiOpen && !player.dead) {
       const dismissed = dismissAllMinions(this.state, this.combatCallbacks);
       if (dismissed > 0) {
@@ -1339,7 +1397,11 @@ export class GameEngine {
       }
     }
     if (this.input.wasPressed('KeyR') && !uiOpen && !player.dead) {
-      this.toggleSlimeMount();
+      if (tryMountMinecart(this.state, this.combatCallbacks)) {
+        this.sound.playPickup();
+      } else {
+        this.toggleSlimeMount();
+      }
     }
     if (this.input.wasPressed('KeyU') && !uiOpen && !player.dead) {
       this.toggleUfoMount();
@@ -1358,9 +1420,7 @@ export class GameEngine {
         }
       }
     }
-    if (this.input.wasPressed('KeyH') && !uiOpen && !player.dead) {
-      this.handleHousingQuery();
-    }
+
     if (this.input.wasPressed('KeyQ') && !uiOpen && !player.dead) {
       // Quick throw toward the cursor so loot can be dropped straight into a
       // nearby shimmer pool without opening the inventory.
@@ -2249,6 +2309,72 @@ export class GameEngine {
       player.holyDodgeReady = false;
     }
 
+    const wasOnGroundBeforeMove = this.playerWasOnGround;
+    updatePlayerDash(
+      this.state,
+      dt,
+      {
+        leftPressed:
+          this.input.wasPressed('KeyA') || this.input.wasPressed('ArrowLeft'),
+        rightPressed:
+          this.input.wasPressed('KeyD') || this.input.wasPressed('ArrowRight'),
+      },
+      this.combatCallbacks,
+    );
+
+    if (player.inMinecart === true) {
+      const riding = updateMinecartPhysics(
+        this.state,
+        dt,
+        {
+          left: this.input.isDown('KeyA') || this.input.isDown('ArrowLeft'),
+          right: this.input.isDown('KeyD') || this.input.isDown('ArrowRight'),
+          jumpPressed: this.input.wasPressed('Space'),
+        },
+        this.combatCallbacks,
+      );
+      if (riding) {
+        updatePlayerFallDamage(
+          this.state,
+          wasOnGroundBeforeMove,
+          false,
+          false,
+          this.combatCallbacks,
+        );
+        if (Math.abs(player.vx) > 1) {
+          player.animTimer += dt;
+        }
+        this.playerWasOnGround = player.onGround;
+        return;
+      }
+      // Space launched the player out of the cart: keep processing regular
+      // walking/jump physics this same frame for a seamless leap.
+    }
+
+    if (
+      updateRopeClimbing(
+        this.state,
+        dt,
+        {
+          up: this.input.isDown('KeyW') || this.input.isDown('ArrowUp'),
+          down: this.input.isDown('KeyS') || this.input.isDown('ArrowDown'),
+          left: this.input.isDown('KeyA') || this.input.isDown('ArrowLeft'),
+          right: this.input.isDown('KeyD') || this.input.isDown('ArrowRight'),
+          jumpPressed: this.input.wasPressed('Space'),
+        },
+      )
+    ) {
+      updatePlayerFallDamage(
+        this.state,
+        wasOnGroundBeforeMove,
+        false,
+        false,
+        this.combatCallbacks,
+      );
+      this.playerWasOnGround = player.onGround;
+      return;
+    }
+
     if (player.mountedUfo === true) {
       const left = this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
       const right = this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
@@ -2391,7 +2517,12 @@ export class GameEngine {
       getShimmerMoveSpeedMultiplier(player);
     const left = this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
     const right = this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
-    if (left && !right) {
+    if ((player.dashTimer ?? 0) > 0) {
+      // The shield owns horizontal velocity for its full 0.18s window.
+      const dashDir = player.dashDir ?? player.facing;
+      player.vx = dashDir * DASH_SPEED;
+      player.facing = dashDir;
+    } else if (left && !right) {
       player.vx = -moveSpeed;
       player.facing = -1;
     } else if (right && !left) {
@@ -2451,12 +2582,26 @@ export class GameEngine {
 
     const downHeld =
       this.input.isDown('KeyS') || this.input.isDown('ArrowDown');
-    if (
-      player.onGround &&
-      (this.input.wasPressed('KeyS') || this.input.wasPressed('ArrowDown'))
-    ) {
-      player.dropThroughTimer = 0.22;
-      player.onGround = false;
+    if (player.onGround && downHeld) {
+      // v2.19.0 hold-S: refresh the one-way platform timer every frame while
+      // standing on a platform, so holding S chains through stacked arenas.
+      const footTy = Math.floor(
+        (player.y + player.height + 2) / TILE_SIZE,
+      );
+      const footCenterTx = Math.floor(
+        (player.x + player.width / 2) / TILE_SIZE,
+      );
+      const onPlatform =
+        getTile(this.state.world, footCenterTx, footTy) ===
+          TileType.Platform ||
+        getTile(this.state.world, footCenterTx - 1, footTy) ===
+          TileType.Platform ||
+        getTile(this.state.world, footCenterTx + 1, footTy) ===
+          TileType.Platform;
+      if (onPlatform) {
+        player.dropThroughTimer = 0.16;
+        player.onGround = false;
+      }
     }
 
     const dropThrough = player.dropThroughTimer > 0;
@@ -2519,7 +2664,17 @@ export class GameEngine {
       ),
     );
 
-    moveWithCollision(this.state.world, player, dt, dropThrough);
+    moveWithCollision(this.state.world, player, dt, dropThrough, {
+      autoStep: true,
+    });
+
+    updatePlayerFallDamage(
+      this.state,
+      wasOnGroundBeforeMove,
+      submersion.inWater,
+      inCobweb,
+      this.combatCallbacks,
+    );
 
     if (!submersion.inWater) {
       const footTx = Math.floor(
@@ -2663,9 +2818,26 @@ export class GameEngine {
       state.planteraVictoryShown
     ) {
       player.miningTarget = null;
+      player.shiftAutoToolSlot = null;
       return;
     }
-    const selected = player.inventory[player.selectedSlot];
+    // v2.19.0 hold-Shift smart tool: resolve against the cursor and temporarily
+    // treat the resolved backpack slot as active without changing the hotbar.
+    const shiftHeld =
+      this.input.isDown('ShiftLeft') || this.input.isDown('ShiftRight');
+    if (shiftHeld) {
+      const autoTool = resolveShiftAutoTool(
+        state,
+        this.mouseWorldX,
+        this.mouseWorldY,
+      );
+      player.shiftAutoToolSlot = autoTool?.slotIndex ?? null;
+    } else {
+      player.shiftAutoToolSlot = null;
+    }
+    const activeSlotIndex =
+      player.shiftAutoToolSlot ?? player.selectedSlot;
+    const selected = player.inventory[activeSlotIndex];
     const item = selected ? ITEMS[selected.itemId] : null;
     this.cancelFishingOnHotbarChange();
     const wantPlace = this.input.mouseRight || this.input.mouseRightJustPressed;
@@ -3778,7 +3950,9 @@ export class GameEngine {
       return;
     }
     const def = TILE_DEFS[tile];
-    const selected = player.inventory[player.selectedSlot];
+    const activeSlotIndex =
+      player.shiftAutoToolSlot ?? player.selectedSlot;
+    const selected = player.inventory[activeSlotIndex];
     const item = selected ? ITEMS[selected.itemId] : null;
     const miningPower = item?.miningPower ?? 1;
     if (miningPower + 1e-6 < def.minPickaxePower) {
@@ -3837,7 +4011,9 @@ export class GameEngine {
   private tryPlaceBlock(): void {
     const state = this.state;
     const player = state.player;
-    const selected = player.inventory[player.selectedSlot];
+    const activeSlotIndex =
+      player.shiftAutoToolSlot ?? player.selectedSlot;
+    const selected = player.inventory[activeSlotIndex];
     if (!selected || selected.count <= 0) {
       return;
     }
@@ -3856,6 +4032,44 @@ export class GameEngine {
     if (!inBounds(state.world, tx, ty) || !this.withinReach(tx, ty)) {
       return;
     }
+
+    // v2.19.0 rope: clicking an existing rope extends it downward; clicking
+    // empty space places the first segment when it has any support.
+    if (tile === TileType.Rope) {
+      const existing = getTile(state.world, tx, ty);
+      if (existing === TileType.Rope || existing === TileType.Air) {
+        const placed = tryPlaceRopeExtendDown(state.world, tx, ty);
+        if (!placed) {
+          return;
+        }
+        this.renderer.markTileDirty(placed.tx, placed.ty);
+        // Extending a rope can span many tiles; invalidate the column cache.
+        this.renderer.markRegionDirty(
+          placed.tx - 1,
+          Math.min(ty, placed.ty) - 1,
+          placed.tx + 1,
+          Math.max(ty, placed.ty) + 1,
+        );
+        selected.count -= 1;
+        if (selected.count <= 0) {
+          player.inventory[activeSlotIndex] = null;
+        }
+        player.useCooldown = 0.11;
+        player.swingDuration = 0.18;
+        player.swingTimer = 0.18;
+        this.lightDirty = true;
+        this.sound.playPlace();
+        this.spawnParticles(
+          placed.tx * TILE_SIZE + TILE_SIZE / 2,
+          placed.ty * TILE_SIZE + TILE_SIZE / 2,
+          item.color,
+          5,
+          0.6,
+        );
+        return;
+      }
+    }
+
     if (getTile(state.world, tx, ty) !== TileType.Air) {
       return;
     }
@@ -3883,6 +4097,28 @@ export class GameEngine {
         break;
       }
     }
+    // Platforms and rails snap to same-kind neighbours on all four diagonals,
+    // enabling fast stair/diagonal rail runs without needing solid support.
+    if (
+      !adjacent &&
+      (tile === TileType.Platform || tile === TileType.MinecartTrack)
+    ) {
+      const diagonals: Array<[number, number]> = [
+        [tx - 1, ty - 1],
+        [tx + 1, ty - 1],
+        [tx - 1, ty + 1],
+        [tx + 1, ty + 1],
+      ];
+      for (const [nx, ny] of diagonals) {
+        if (
+          inBounds(state.world, nx, ny) &&
+          getTile(state.world, nx, ny) === tile
+        ) {
+          adjacent = true;
+          break;
+        }
+      }
+    }
     if (!underground && !adjacent) {
       return;
     }
@@ -3896,7 +4132,7 @@ export class GameEngine {
     }
     selected.count -= 1;
     if (selected.count <= 0) {
-      player.inventory[player.selectedSlot] = null;
+      player.inventory[activeSlotIndex] = null;
     }
     player.useCooldown = 0.11;
     player.swingDuration = 0.18;
@@ -3915,7 +4151,9 @@ export class GameEngine {
   private tryPlaceWall(): void {
     const state = this.state;
     const player = state.player;
-    const selected = player.inventory[player.selectedSlot];
+    const activeSlotIndex =
+      player.shiftAutoToolSlot ?? player.selectedSlot;
+    const selected = player.inventory[activeSlotIndex];
     if (!selected || selected.count <= 0) {
       return;
     }
@@ -3942,7 +4180,7 @@ export class GameEngine {
     this.renderer.markTileDirty(tx, ty);
     selected.count -= 1;
     if (selected.count <= 0) {
-      player.inventory[player.selectedSlot] = null;
+      player.inventory[activeSlotIndex] = null;
     }
     player.useCooldown = 0.09;
     player.swingDuration = 0.16;

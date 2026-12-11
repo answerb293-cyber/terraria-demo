@@ -209,6 +209,8 @@ export function damageBoss(
 
     spawnReward(state, boss.x, boss.y, 'healing_potion', 2, callbacks);
     spawnReward(state, boss.x + 14, boss.y + 4, 'iron_ore', 8, callbacks);
+    // v2.19.0 guaranteed traversal reward: the Shield of Cthulhu dash.
+    spawnReward(state, boss.x - 14, boss.y + 4, 'shield_of_cthulhu', 1, callbacks);
 
     callbacks?.onSpawnParticle?.(boss.x, boss.y, '#fbbf24', 48);
     callbacks?.onSpawnParticle?.(boss.x, boss.y, '#ef4444', 36);

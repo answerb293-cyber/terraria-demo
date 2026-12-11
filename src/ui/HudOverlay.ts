@@ -2396,6 +2396,10 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   hero_outfit: '勇者',
   archaeologist_suit: '考古',
   princess_dress: '礼服',
+  rope: '绳索',
+  minecart_track: '铁轨',
+  shield_of_cthulhu: '克盾',
+  mana_potion: '蓝药',
 };
 
 interface InvasionCapsuleTheme {
@@ -2614,7 +2618,7 @@ export class HudOverlay {
     this.inventoryButton = this.createToolbarButton('背包', 'inventory');
     this.inventoryButton.addEventListener('click', this.actions.onToggleInventory);
     this.checklistButton = this.createToolbarButton('图鉴', 'checklist');
-    this.checklistButton.title = '查看 Boss 与 16 NPC 入住条件/住房状态 (B)';
+    this.checklistButton.title = '查看 Boss 与 16 NPC 入住条件/住房状态 (L)';
     this.checklistButton.addEventListener('click', () => this.actions.onToggleChecklist?.());
     this.pylonButton = this.createToolbarButton('晶塔', 'pylons');
     this.pylonButton.title = '打开四大生物群落晶塔传送网络 (P)';
@@ -2624,7 +2628,7 @@ export class HudOverlay {
     this.mapButton.title = '全屏探索大地图 (M)';
     this.mapButton.addEventListener('click', () => this.actions.onToggleWorldMap?.());
     const housingButton = this.createToolbarButton('查房', 'housing-query');
-    housingButton.title = '检测当前房屋是否合格并查询 NPC 入住条件 (H)';
+    housingButton.title = '检测当前房屋是否合格并查询 NPC 入住条件 (K)';
     housingButton.addEventListener('click', () => this.actions.onHousingQuery?.());
     this.smartCursorButton = this.createToolbarButton('光标', 'smart-cursor');
     this.smartCursorButton.setAttribute('data-smart-cursor', '1');
@@ -2961,12 +2965,12 @@ export class HudOverlay {
     checklistHead.className = 'tr-checklist-head';
     const checklistTitle = document.createElement('div');
     checklistTitle.className = 'tr-checklist-title';
-    checklistTitle.innerHTML = '冒险进度图鉴 · 15 大 BOSS & 16 城镇居民<small>CHECKLIST & DIRECTORY (B)</small>';
+    checklistTitle.innerHTML = '冒险进度图鉴 · 15 大 BOSS & 16 城镇居民<small>CHECKLIST & DIRECTORY (L)</small>';
     const checklistClose = document.createElement('button');
     checklistClose.type = 'button';
     checklistClose.className = 'tr-close';
     checklistClose.textContent = '×';
-    checklistClose.title = '关闭图鉴 (B / Esc)';
+    checklistClose.title = '关闭图鉴 (L / Esc)';
     checklistClose.addEventListener('click', () => this.actions.onCloseChecklist?.());
     checklistHead.append(checklistTitle, checklistClose);
     this.checklistBody = document.createElement('div');
@@ -3675,7 +3679,7 @@ export class HudOverlay {
                             ? '击败骷髅王 · 地牢诅咒解除！'
                             : '击败暗夜之眼 · 通关达成！';
         this.victorySub.textContent = moonLordVictory
-          ? '星界陨落，你获得了夜明锭与日耀之翼！快去锻造终极神兵「天顶剑」，按 B 查看全 Boss 图鉴！'
+          ? '星界陨落，你获得了夜明锭与日耀之翼！快去锻造终极神兵「天顶剑」，按 L 查看全 Boss 图鉴！'
           : planteraVictory
             ? '丛林的怒火已平息，你获得了「种子弯刀」与「孢子囊」饰品！'
             : queenBeeVictory

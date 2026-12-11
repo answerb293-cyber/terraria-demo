@@ -83,6 +83,9 @@ export const enum TileType {
   ShimmerLiquid = 68,
   // v2.18.0 Interactive Furniture
   Bed = 69,
+  // v2.19.0 Traversal & feel
+  Rope = 70,
+  MinecartTrack = 71,
 }
 
 export const enum WallType {
@@ -337,7 +340,12 @@ export type ItemId =
   | 'familiar_wig'
   | 'hero_outfit'
   | 'archaeologist_suit'
-  | 'princess_dress';
+  | 'princess_dress'
+  // v2.19.0 Traversal & feel
+  | 'rope'
+  | 'minecart_track'
+  | 'shield_of_cthulhu'
+  | 'mana_potion';
 
 export type ItemCategory =
   | 'block'
@@ -397,7 +405,9 @@ export interface ItemDef {
   swingDuration?: number;
   range?: number;
   defense?: number;
+  defenseBonus?: number;
   healAmount?: number;
+  manaAmount?: number;
   manaCost?: number;
   maxHpBonus?: number;
   color: string;
@@ -411,6 +421,7 @@ export interface TileDef {
   solid: boolean;
   platform: boolean;
   opaque: boolean;
+  breakable?: boolean;
   lightEmit: number; // 0..1
   hardness: number; // seconds with power 1
   minPickaxePower: number;
@@ -700,6 +711,17 @@ export interface PlayerState {
   sleeping?: boolean;
   bedTileX?: number;
   bedTileY?: number;
+  // v2.19.0 traversal & feel
+  onRope?: boolean;
+  inMinecart?: boolean;
+  minecartSpeed?: number;
+  dashTimer?: number;
+  dashCooldown?: number;
+  dashDir?: 1 | -1;
+  lastTapDir?: 1 | -1;
+  lastTapTimer?: number;
+  fallStartY?: number;
+  shiftAutoToolSlot?: number | null;
 }
 
 export interface DropEntity {

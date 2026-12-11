@@ -729,7 +729,7 @@ function notifyRosterMissingHousingOnce(
   }
   notified.add(spec.kind);
   callbacks?.onStatusMessage?.(
-    `💡 ${spec.name} 已满足解锁条件（${NPC_CONDITION_HINTS[spec.kind]}），但缺少合格空房！请建造新房间（按 H 可查房）。`,
+    `💡 ${spec.name} 已满足解锁条件（${NPC_CONDITION_HINTS[spec.kind]}），但缺少合格空房！请建造新房间（按 K 可查房）。`,
   );
 }
 

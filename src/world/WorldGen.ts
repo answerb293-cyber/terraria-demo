@@ -20,6 +20,7 @@ import { generateUndergroundFeatures } from './UndergroundGen';
 import { generateUndergroundBiomes } from './UndergroundBiomesGen';
 import { generateUndergroundTraps } from './TrapGen';
 import { generateWorldLandmarks } from './LandmarksGen';
+import { generateAbandonedMinecartTracks } from './MinecartTrackGen';
 import {
   EAST_OCEAN_START_X,
   OCEAN_WIDTH,
@@ -34,6 +35,7 @@ export {
   generateOceanBiomes,
   generateUndergroundTraps,
   generateWorldLandmarks,
+  generateAbandonedMinecartTracks,
 };
 
 export const SPAWN_CENTER = Math.floor(WORLD_WIDTH * 0.35);
@@ -1542,6 +1544,11 @@ export function generateWorld(seed: number = Date.now() >>> 0): WorldData {
   // lake use their own deterministic PRNG and protect every pre-existing ocean,
   // water, chest, hive and dungeon tile.
   generateWorldLandmarks(world, actualSeed);
+
+  // v2.19.0 Abandoned minecart rails. This pass uses its own PRNG stream and
+  // protects landmarks/chests/crystals, so every earlier generated feature is
+  // kept byte-for-byte deterministic.
+  generateAbandonedMinecartTracks(world, actualSeed);
 
   // Floating sky islands are written last, far above the surface, so they never
   // disturb the established ground, tree, pool, dungeon or chest layout.

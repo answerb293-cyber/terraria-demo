@@ -65,6 +65,10 @@ import {
 import { getPlayerDefense, hasAccessory } from '../systems/InventorySystem';
 import { getVisualArmorItem } from '../systems/FurnitureAndVanitySystem';
 import { drawSignatureWeapons } from '../systems/SignatureWeaponsSystem';
+import {
+  getTrackNeighborInfo,
+  resolveShiftAutoTool,
+} from '../systems/TraversalAndFeelSystem';
 import { MAX_WING_FLIGHT_TIME } from '../systems/CombatSystem';
 import {
   computeLayerOffset,
@@ -506,6 +510,9 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [232, 121, 249, 255], // ShimmerLiquid (#e879f9)
   // v2.18.0 crimson-wood bed.
   [185, 28, 28, 255], // Bed
+  // v2.19.0 traversal: hemp rope and steel rails.
+  [176, 134, 78, 255], // Rope
+  [148, 163, 184, 255], // MinecartTrack
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
@@ -1112,6 +1119,7 @@ export class GameRenderer {
     this.drawParticles(state);
     this.drawFloatingTexts(state);
     this.drawHover(state, mouseWorldX, mouseWorldY, activeSmartCursor, now);
+    this.drawShiftAutoToolBadge(state, mouseWorldX, mouseWorldY);
     this.ctx.restore();
 
     renderAtmosphericPostLighting(this.ctx, state, viewWidth, viewHeight, now);
@@ -2952,6 +2960,93 @@ export class GameRenderer {
   }
 
   /**
+   * v2.19.0 abandoned-rail baker. Flat rails use two bright steel lines over
+   * timber sleepers; neighbours one row up/down become pixel-stepped 45°
+   * ramps, and a missing neighbour on either side paints a wooden end bumper.
+   */
+  private drawBakedMinecartTrack(
+    ctx: CanvasRenderingContext2D,
+    world: WorldData,
+    tx: number,
+    ty: number,
+    screenX: number,
+    screenY: number,
+  ): void {
+    const info = getTrackNeighborInfo(world, tx, ty);
+    const leftX = screenX;
+    const rightX = screenX + TILE_SIZE - 1;
+
+    // Sleepers and dark underside.
+    ctx.fillStyle = '#3b2a1a';
+    ctx.fillRect(screenX + 1, screenY + 12, TILE_SIZE - 2, 3);
+    ctx.fillStyle = '#6b4728';
+    for (const sleeperX of [2, 7, 12]) {
+      ctx.fillRect(screenX + sleeperX, screenY + 10, 2, 4);
+      ctx.fillStyle = '#8b5a2b';
+      ctx.fillRect(screenX + sleeperX, screenY + 10, 1, 3);
+      ctx.fillStyle = '#6b4728';
+    }
+
+    // Twin horizontal rails.
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(screenX, screenY + 7, TILE_SIZE, 2);
+    ctx.fillRect(screenX, screenY + 10, TILE_SIZE, 2);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(screenX, screenY + 6, TILE_SIZE, 1);
+    ctx.fillRect(screenX, screenY + 9, TILE_SIZE, 1);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(screenX + 1, screenY + 6, 5, 1);
+    ctx.fillRect(screenX + 9, screenY + 9, 4, 1);
+
+    const drawRamp = (direction: 1 | -1, rise: 1 | -1): void => {
+      const edgeX = direction === 1 ? rightX : leftX;
+      for (let step = 0; step <= 8; step += 1) {
+        const t = step / 8;
+        const x = Math.round(
+          screenX + TILE_SIZE / 2 + direction * t * (TILE_SIZE / 2 - 1),
+        );
+        const railY = Math.round(
+          screenY + 9 + rise * -t * (TILE_SIZE / 2 - 1),
+        );
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(x, railY, 2, 1);
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(x, railY + 2, 1, 1);
+      }
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(edgeX, screenY + (rise === -1 ? 0 : TILE_SIZE - 1), 1, 1);
+    };
+
+    if (info.rightUp) {
+      drawRamp(1, -1);
+    } else if (info.rightDown) {
+      drawRamp(1, 1);
+    }
+    if (info.leftUp) {
+      drawRamp(-1, -1);
+    } else if (info.leftDown) {
+      drawRamp(-1, 1);
+    }
+
+    if (info.isEndLeft) {
+      ctx.fillStyle = '#3b2114';
+      ctx.fillRect(screenX, screenY + 3, 3, 11);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(screenX + 1, screenY + 4, 2, 9);
+      ctx.fillStyle = '#d6a84a';
+      ctx.fillRect(screenX + 1, screenY + 4, 1, 2);
+    }
+    if (info.isEndRight) {
+      ctx.fillStyle = '#3b2114';
+      ctx.fillRect(rightX - 2, screenY + 3, 3, 11);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(rightX - 2, screenY + 4, 2, 9);
+      ctx.fillStyle = '#d6a84a';
+      ctx.fillRect(rightX - 1, screenY + 4, 1, 2);
+    }
+  }
+
+  /**
    * Bakes the immutable terrain of one chunk into an offscreen canvas so the
    * render loop can stream the giant world with one `drawImage` per chunk.
    */
@@ -3095,6 +3190,8 @@ export class GameRenderer {
         // never blitted; trunks use the dedicated pixel-art trunk renderer.
         if (tile === TileType.TreeTrunk) {
           drawTerrariaTreeTrunkTile(ctx, world, tx, ty, screenX, screenY);
+        } else if (tile === TileType.MinecartTrack) {
+          this.drawBakedMinecartTrack(ctx, world, tx, ty, screenX, screenY);
         } else if (
           tile !== TileType.Air &&
           tile !== TileType.WaterTile &&
@@ -5075,6 +5172,60 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  /**
+   * Tiny screen-space label beside the cursor while Shift has temporarily
+   * selected a torch/pickaxe/axe from anywhere in the backpack.
+   */
+  private drawShiftAutoToolBadge(
+    state: GameState,
+    mouseWorldX: number,
+    mouseWorldY: number,
+  ): void {
+    const player = state.player;
+    if (
+      player.shiftAutoToolSlot === null ||
+      player.shiftAutoToolSlot === undefined ||
+      state.inventoryOpen ||
+      state.shopOpen ||
+      state.checklistOpen ||
+      state.pylonOpen ||
+      state.openStorageChest ||
+      state.worldMapOpen
+    ) {
+      return;
+    }
+    const result = resolveShiftAutoTool(state, mouseWorldX, mouseWorldY);
+    if (!result) {
+      return;
+    }
+    const labels: Record<'pickaxe' | 'axe' | 'torch', string> = {
+      torch: '🔥火把',
+      pickaxe: '⛏镐子',
+      axe: '🪓斧头',
+    };
+    const label = labels[result.kind];
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.font = 'bold 10px "Segoe UI", "Microsoft YaHei", sans-serif';
+    const paddingX = 6;
+    const width = ctx.measureText(label).width + paddingX * 2;
+    const height = 16;
+    const x = mouseWorldX + 10;
+    const y = mouseWorldY - 22;
+    ctx.fillStyle = 'rgba(5, 12, 22, 0.88)';
+    roundedRect(ctx, x, y, width, height, 5);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(103, 232, 249, 0.72)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + paddingX, y + height / 2 + 0.5);
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+  }
+
   private drawPlayer(
     state: GameState,
     emitters?: readonly LightEmitterTile[],
@@ -5119,6 +5270,82 @@ export class GameRenderer {
       drawUfoMount(ctx, x + p.width / 2, footY, p, performance.now());
     } else if (mounted) {
       this.drawSlimeMount(x + p.width / 2, footY, p);
+    }
+
+    if (p.inMinecart === true) {
+      // Pixel minecart: dark steel tub, timber rim and two rolling spoked
+      // wheels. High speed adds a warm spark trail behind the rear axle.
+      const cartCX = x + p.width / 2;
+      const cartTop = footY - 9;
+      ctx.save();
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(cartCX - 9, cartTop + 1, 18, 7);
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(cartCX - 8, cartTop, 16, 7);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(cartCX - 7, cartTop + 1, 14, 2);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(cartCX - 8, cartTop + 6, 16, 3);
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(cartCX - 7, cartTop + 6, 14, 1);
+      ctx.fillStyle = '#fbbf24';
+      ctx.fillRect(cartCX + p.facing * 7, cartTop + 3, 2, 1);
+      const wheelSpin = (performance.now() * 0.02 + p.x * 0.08) % 8;
+      for (const wheelX of [cartCX - 5, cartCX + 5]) {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(wheelX - 2, cartTop + 9, 4, 4);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(wheelX - 1, cartTop + 10, 2, 2);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(
+          wheelX + (Math.floor(wheelSpin) % 2 === 0 ? -1 : 1),
+          cartTop + 10,
+          1,
+          1,
+        );
+      }
+      if (Math.abs(p.minecartSpeed ?? 0) >= 420) {
+        for (let spark = 0; spark < 3; spark += 1) {
+          const sparkX = cartCX - p.facing * (10 + spark * 4);
+          ctx.fillStyle = spark % 2 === 0 ? '#fde047' : '#fb923c';
+          ctx.fillRect(
+            sparkX,
+            cartTop + 4 + (spark % 2),
+            1 + (spark % 2),
+            1,
+          );
+        }
+      }
+      ctx.restore();
+    }
+
+    if ((p.dashTimer ?? 0) > 0) {
+      // Two translucent cyan afterimages plus a shield arc sell the burst.
+      const dashDir = p.dashDir ?? p.facing;
+      const dashCX = x + p.width / 2;
+      ctx.save();
+      for (let layer = 0; layer < 2; layer += 1) {
+        const offset = dashDir * (7 + layer * 7);
+        ctx.globalAlpha = 0.2 - layer * 0.07;
+        ctx.fillStyle = layer === 0 ? '#22d3ee' : '#67e8f9';
+        ctx.fillRect(dashCX - 5 + offset, y + 3, 10, 8);
+        ctx.fillRect(dashCX - 4 + offset, y + 11, 8, 10);
+        ctx.fillRect(dashCX - 3 + offset, y + 21, 6, 6);
+      }
+      ctx.globalAlpha = 1;
+      const pulse = 0.5 + Math.sin(performance.now() * 0.03) * 0.5;
+      ctx.strokeStyle = `rgba(103, 232, 249, ${(0.5 + pulse * 0.25).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(
+        dashCX - dashDir * 3,
+        y + p.height / 2,
+        15 + pulse * 2,
+        -Math.PI * 0.55,
+        Math.PI * 0.55,
+      );
+      ctx.stroke();
+      ctx.restore();
     }
 
     if (hasAccessory(p, 'solar_wings')) {

@@ -180,7 +180,17 @@ function verticalTileRange(body: PhysicsBody): [number, number] {
   ];
 }
 
-function moveX(world: WorldData, body: PhysicsBody, dt: number): void {
+interface MoveXOptions {
+  autoStep?: boolean;
+  wasOnGround?: boolean;
+}
+
+function moveX(
+  world: WorldData,
+  body: PhysicsBody,
+  dt: number,
+  options?: MoveXOptions,
+): void {
   if (body.vx === 0) {
     return;
   }
@@ -254,6 +264,28 @@ function moveX(world: WorldData, body: PhysicsBody, dt: number): void {
                 continue;
               }
             }
+          }
+        }
+      }
+
+      // v2.19.0 Terraria auto-step: while running along the ground, a solid
+      // full block exactly one tile taller than the feet is climbed smoothly.
+      // Horizontal velocity is intentionally preserved so the player never
+      // loses momentum, and a 2-tile wall / low ceiling fails the clearance
+      // probe and still blocks as a wall.
+      if (
+        options?.autoStep === true &&
+        (body.onGround || options.wasOnGround === true) &&
+        getSlopeAt(world, tx, ty) === TileSlope.Full
+      ) {
+        const stepHeight = body.y + body.height - ty * TILE_SIZE;
+        if (stepHeight > 0 && stepHeight <= TILE_SIZE + 1) {
+          const newY = ty * TILE_SIZE - body.height;
+          if (hasStepClearance(world, body, newY, tx, ty)) {
+            body.y = newY;
+            body.vy = Math.min(0, body.vy);
+            body.onGround = true;
+            continue;
           }
         }
       }
@@ -463,7 +495,9 @@ export function moveWithCollision(
   body: PhysicsBody,
   dt: number,
   dropThroughPlatforms: boolean = false,
+  options?: { autoStep?: boolean },
 ): void {
+  const wasOnGround = body.onGround;
   body.onGround = false;
 
   if (!Number.isFinite(dt) || dt <= 0) {
@@ -478,7 +512,10 @@ export function moveWithCollision(
   const stepDt = dt / steps;
 
   for (let i = 0; i < steps; i++) {
-    moveX(world, body, stepDt);
+    moveX(world, body, stepDt, {
+      autoStep: options?.autoStep,
+      wasOnGround,
+    });
     moveY(world, body, stepDt, dropThroughPlatforms);
   }
 

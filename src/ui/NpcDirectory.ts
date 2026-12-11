@@ -409,7 +409,7 @@ export function renderNpcDirectoryHtml(state: GameState): string {
   <div class="tr-nd-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${summary.percent}">
     <div class="tr-nd-bar-fill" style="width:${summary.percent}%;"></div>
   </div>
-  <div class="tr-nd-housing">🏠 合格房屋：<strong>已住 ${housing.occupiedHouses} / 共 ${housing.totalHouses} 间</strong>（空房 ${housing.vacantHouses} 间） · 标准：屋顶 + 背景墙≥12 + 木门 + 火把/篝火 + 工作台（按 H 查房）</div>
+  <div class="tr-nd-housing">🏠 合格房屋：<strong>已住 ${housing.occupiedHouses} / 共 ${housing.totalHouses} 间</strong>（空房 ${housing.vacantHouses} 间） · 标准：屋顶 + 背景墙≥12 + 木门 + 火把/篝火 + 工作台（按 K 查房）</div>
   <div class="tr-nd-grid">
 ${cardsHtml}
   </div>

@@ -291,6 +291,9 @@ export function renderItemTooltipHtml(
   if (item.healAmount !== undefined) {
     chips.push(`<span class="tr-tt-stat">❤️ 回复 +${item.healAmount}</span>`);
   }
+  if (item.manaAmount !== undefined) {
+    chips.push(`<span class="tr-tt-stat">💧 魔力 +${item.manaAmount}</span>`);
+  }
   if (item.maxHpBonus !== undefined) {
     chips.push(`<span class="tr-tt-stat">💗 上限 +${item.maxHpBonus}</span>`);
   }
