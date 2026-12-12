@@ -9,6 +9,10 @@ import {
   drawGorePieces,
   drawPlayerEquipmentLayers,
 } from './VisualPolishAndGoreSystem';
+import {
+  drawAnimatedPlayerCape,
+  drawNpcEmoteBubbles,
+} from '../systems/NpcEmotesAndAnimationSystem';
 
 /**
  * v2.32.0 Live Canvas Rendering Integration for v2.26.0–v2.31.0 entities:
@@ -158,7 +162,8 @@ export function drawPlayerV232Overlays(
 ): void {
   if (player.dead) return;
 
-  // 1) Visible layered equipment (cape, boots, shield)
+  // 1) Visible layered equipment (cape, boots, shield) + 6-node flowing cape
+  drawAnimatedPlayerCape(ctx, player);
   drawPlayerEquipmentLayers(ctx, player, player.x, player.y);
 
   // 2) Active dye tint overlay
@@ -205,6 +210,7 @@ export function drawWorldGoreAndEntities(
   drawSummonerSentries(ctx, state, nowMs);
   drawEventBosses(ctx, state, nowMs);
   drawGorePieces(ctx, state.gorePieces);
+  drawNpcEmoteBubbles(ctx, state, nowMs);
 }
 
 /** Renders golden achievement unlock toast banners in screen-space HUD. */

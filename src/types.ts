@@ -564,6 +564,38 @@ export interface AchievementToast {
 
 /** v2.31.0 Classic Terraria Title Screen: separate Character & World profiles. */
 export type CharacterDifficulty = 'journey' | 'classic' | 'mediumcore' | 'hardcore';
+
+/** v2.33.0 multi-tile furniture anchor & dimensions. */
+export interface MultiTileFurnitureEntry {
+  anchorTx: number;
+  anchorTy: number;
+  tileType: TileType;
+  width: number;
+  height: number;
+}
+
+/** v2.33.0 NPC social emote bubble. */
+export type NpcEmoteKind =
+  | 'chat'
+  | 'rock'
+  | 'paper'
+  | 'scissors'
+  | 'heart'
+  | 'anger'
+  | 'music'
+  | 'alert';
+
+export interface NpcEmoteBubble {
+  kind: NpcEmoteKind;
+  timer: number;
+  maxTimer: number;
+}
+
+/** v2.33.0 chain node for flowing player cape/scarf physics. */
+export interface CapeNode {
+  x: number;
+  y: number;
+}
 export type WorldSizeKind = 'small' | 'medium' | 'large';
 export type WorldDifficultyKind = 'journey' | 'classic' | 'expert' | 'master';
 export type SpecialWorldSeedKind =
@@ -1155,6 +1187,10 @@ export interface WorldData {
   graniteCaveBounds?: StructureBounds;
   shadowChests?: ShadowChestData[];
   enchantedSwordShrine?: EnchantedSwordShrineData;
+  /** v2.33.0 multi-tile furniture occupancy records keyed by anchor `"tx,ty"`. */
+  multiTileObjects?: Record<string, MultiTileFurnitureEntry>;
+  /** v2.33.0 fine-grained liquid levels (0..255 per tile) for hydrostatic balancing. */
+  liquidLevels?: Uint8Array;
 }
 
 export interface MiningTarget {
@@ -1259,6 +1295,9 @@ export interface PlayerState {
   characterName?: string;
   characterDifficulty?: CharacterDifficulty;
   appearance?: PlayerAppearance;
+  /** v2.33.0 20-frame walk cycle phase (0..19) & 6-node cape physics chain. */
+  walkCycleFrame?: number;
+  capeNodes?: CapeNode[];
 }
 
 export interface DropEntity {
@@ -1440,6 +1479,9 @@ export interface NpcEntity {
   chairTy?: number;
   /** v2.26.0 cached happiness price multiplier (0.75..1.5). */
   happinessMultiplier?: number;
+  /** v2.33.0 active pixel emote bubble above NPC head. */
+  emoteBubble?: NpcEmoteBubble | null;
+  emoteCooldown?: number;
 }
 
 export interface BombEntity {

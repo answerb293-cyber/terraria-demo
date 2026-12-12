@@ -98,6 +98,11 @@ import {
   updateAchievementToasts,
 } from '../systems/BestiaryAndAchievementsSystem';
 import {
+  compute20FrameWalkPose,
+  updateNpcSocialEmotes,
+  updatePlayerCapePhysics,
+} from '../systems/NpcEmotesAndAnimationSystem';
+import {
   applyCharacterProfileToPlayer,
   extractCharacterProfileFromPlayer,
   saveCharacterProfile,
@@ -2200,6 +2205,13 @@ export class GameEngine {
     updateGorePieces(this.state, dt);
     evaluateAchievements(this.state);
     updateAchievementToasts(this.state, dt);
+    updateNpcSocialEmotes(this.state, dt);
+    compute20FrameWalkPose(this.state.player, dt);
+    updatePlayerCapePhysics(
+      this.state.player,
+      this.state.weather?.windSpeed ?? 0,
+      dt,
+    );
     if (this.input.wasPressed('F1')) {
       if (switchPlayerLoadout(this.state.player, 0)) {
         this.setStatus('🛡 已切换至配装 1（F1）', 1.8);
