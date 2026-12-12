@@ -32,6 +32,7 @@ import {
   maybeRollCraftedPrefix,
 } from './ReforgeSystem';
 import { isVanityEquippableItem } from './FurnitureAndVanitySystem';
+import { getBastDefenseBonus } from './BuildingDepthSystem';
 
 type Inventory = PlayerState['inventory'];
 
@@ -460,7 +461,8 @@ export function getPlayerDefense(player: PlayerState): number {
     blessingDef +
     ironskinDef +
     accessoryDef +
-    getAccessoryPrefixDefenseBonus(player)
+    getAccessoryPrefixDefenseBonus(player) +
+    getBastDefenseBonus(player)
   );
 }
 

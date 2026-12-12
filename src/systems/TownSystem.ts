@@ -39,6 +39,8 @@ import {
   updateRosterNpcArrivals,
   updateRosterNpcCombat,
 } from './TownNpcRoster';
+import { updateAllNpcDefenseAndRoutine } from './NpcHappinessAndAiSystem';
+import { markPlayerWall } from './BuildingDepthSystem';
 
 const NPC_WIDTH = 12;
 const NPC_HEIGHT = 28;
@@ -115,6 +117,7 @@ export function setWall(
     return;
   }
   ensureWalls(world)[ty * world.width + tx] = wall;
+  markPlayerWall(world, tx, ty, wall === WallType.WoodWall);
 }
 
 export function createInitialNpcs(
@@ -460,6 +463,7 @@ export function updateNpcs(
 
   updateExtraNpcArrivals(state, callbacks);
   updateRosterNpcArrivals(state, callbacks);
+  updateAllNpcDefenseAndRoutine(state, dt, callbacks);
 
   for (const npc of npcs) {
     updateNpcMovement(state, npc, dt);

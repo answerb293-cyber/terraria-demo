@@ -534,6 +534,17 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   // v2.23.0 herb farming.
   [146, 64, 14, 255], // PlanterBox (#92400e)
   [74, 222, 128, 255], // HerbCrop (#4ade80)
+  // v2.26.0 chairs, arena buff furniture, personal storage, displays & banners.
+  [154, 98, 52, 255], // Chair
+  [244, 63, 94, 255], // HeartLantern
+  [56, 189, 248, 255], // StarInABottle
+  [217, 119, 6, 255], // BastStatue
+  [244, 114, 182, 255], // PiggyBank
+  [100, 116, 139, 255], // Safe
+  [109, 40, 217, 255], // VoidVault
+  [120, 53, 15, 255], // WeaponRack
+  [180, 83, 9, 255], // Mannequin
+  [34, 197, 94, 255], // EnemyBanner
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [

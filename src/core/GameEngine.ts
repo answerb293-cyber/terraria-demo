@@ -78,6 +78,11 @@ import {
   wakePlayerFromBed,
 } from '../systems/FurnitureAndVanitySystem';
 import {
+  updateArenaFurnitureBuffs,
+  updateDoorsAndBloodMoonBreach,
+} from '../systems/BuildingDepthSystem';
+import { switchPlayerLoadout } from '../systems/ExtendedInventorySystem';
+import {
   MAX_WING_FLIGHT_TIME,
   applyWingFlightStep,
   castMagicWeapon,
@@ -2092,6 +2097,21 @@ export class GameEngine {
       }
     }
     updateBedSleepStep(this.state, dt, this.combatCallbacks);
+    updateDoorsAndBloodMoonBreach(this.state, dt, this.combatCallbacks);
+    updateArenaFurnitureBuffs(this.state, dt);
+    if (this.input.wasPressed('F1')) {
+      if (switchPlayerLoadout(this.state.player, 0)) {
+        this.setStatus('🛡 已切换至配装 1（F1）', 1.8);
+      }
+    } else if (this.input.wasPressed('F2')) {
+      if (switchPlayerLoadout(this.state.player, 1)) {
+        this.setStatus('⚔ 已切换至配装 2（F2）', 1.8);
+      }
+    } else if (this.input.wasPressed('F3')) {
+      if (switchPlayerLoadout(this.state.player, 2)) {
+        this.setStatus('✨ 已切换至配装 3（F3）', 1.8);
+      }
+    }
     const prevDayTime = time.dayTime;
     // The bed sleep loop makes day/night flow at a precise 5x.
     time.dayTime +=

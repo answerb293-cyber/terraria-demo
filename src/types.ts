@@ -101,6 +101,17 @@ export const enum TileType {
   // v2.23.0 herb farming.
   PlanterBox = 82,
   HerbCrop = 83,
+  // v2.26.0 chairs, arena buff furniture, personal storage, displays & banners.
+  Chair = 84,
+  HeartLantern = 85,
+  StarInABottle = 86,
+  BastStatue = 87,
+  PiggyBank = 88,
+  Safe = 89,
+  VoidVault = 90,
+  WeaponRack = 91,
+  Mannequin = 92,
+  EnemyBanner = 93,
 }
 
 export type WorldEvilType = 'corruption' | 'crimson';
@@ -425,7 +436,70 @@ export type ItemId =
   | 'daybloom'
   | 'moonglow'
   | 'blinkroot'
-  | 'fireblossom';
+  | 'fireblossom'
+  // v2.26.0 coins, equipment slots, dyes, arena furniture, portable storage, banners, paint & actuators.
+  | 'copper_coin'
+  | 'silver_coin'
+  | 'gold_coin'
+  | 'platinum_coin'
+  | 'iron_minecart'
+  | 'mechanical_cart'
+  | 'bunny_carrot'
+  | 'shadow_orb'
+  | 'wisp_in_a_bottle'
+  | 'red_dye'
+  | 'blue_dye'
+  | 'gold_dye'
+  | 'shadow_dye'
+  | 'rainbow_dye'
+  | 'chair'
+  | 'heart_lantern'
+  | 'star_in_a_bottle'
+  | 'bast_statue'
+  | 'piggy_bank'
+  | 'safe'
+  | 'void_bag'
+  | 'weapon_rack'
+  | 'mannequin'
+  | 'enemy_banner'
+  | 'paint_brush'
+  | 'actuator';
+
+/** v2.26.0 paint color indices stored per tile (0 = unpainted). */
+export type PaintColorId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
+
+/** v2.26.0 five dedicated utility equipment slots. */
+export interface PlayerEquipmentSlots {
+  mount: ItemId | null;
+  minecart: ItemId | null;
+  hook: ItemId | null;
+  pet: ItemId | null;
+  lightPet: ItemId | null;
+}
+
+/** v2.26.0 one saved loadout snapshot (1 of 3). */
+export interface PlayerLoadoutSnapshot {
+  equippedArmor: ItemId | null;
+  equippedVanityArmor: ItemId | null;
+  accessories: (ItemId | null)[];
+  accessoryPrefixes: (ItemPrefixId | null)[];
+  dyeSlots: (ItemId | null)[];
+}
+
+/** v2.26.0 placed weapon rack or mannequin holding one displayed item. */
+export interface DisplayRackEntry {
+  tx: number;
+  ty: number;
+  kind: 'weapon_rack' | 'mannequin';
+  itemId: ItemId | null;
+}
+
+/** v2.26.0 placed monster banner providing arena bonus vs that enemy kind. */
+export interface PlacedBannerEntry {
+  tx: number;
+  ty: number;
+  enemyKind: EnemyKind;
+}
 
 /** v2.23.0 the four plantable alchemy herbs. */
 export type HerbKind = 'daybloom' | 'moonglow' | 'blinkroot' | 'fireblossom';
@@ -653,6 +727,11 @@ export interface PlayerBuffs {
   honeyTimer?: number;
   /** v2.21.0 sunflower cheer, refreshed near a sunflower. */
   happyTimer?: number;
+  /** v2.26.0 arena furniture buffs. */
+  heartLanternActive?: boolean;
+  starInABottleActive?: boolean;
+  bastDefenseActive?: boolean;
+  activeBannerKinds?: EnemyKind[];
 }
 
 export interface OceanWorldData {
@@ -788,6 +867,18 @@ export interface WorldData {
   wires?: Uint8Array;
   /** v2.23.0 planted herbs keyed by `"tx,ty"`. */
   herbPlots?: Record<string, HerbPlotData>;
+  /** v2.26.0 1 = player-placed wall (blocks spawns & qualifies housing), 0 = natural wall. */
+  playerPlacedWalls?: Uint8Array;
+  /** v2.26.0 paint color id per tile (0..8). */
+  tilePaints?: Uint8Array;
+  /** v2.26.0 1 = actuator installed on this tile. */
+  actuators?: Uint8Array;
+  /** v2.26.0 1 = solid tile currently actuated (non-solid / passable). */
+  actuatedTiles?: Uint8Array;
+  /** v2.26.0 weapon racks & mannequins keyed by `"tx,ty"`. */
+  displayRacks?: Record<string, DisplayRackEntry>;
+  /** v2.26.0 placed enemy banners keyed by `"tx,ty"`. */
+  placedBanners?: Record<string, PlacedBannerEntry>;
 }
 
 export interface MiningTarget {
@@ -867,6 +958,22 @@ export interface PlayerState {
   shiftAutoToolSlot?: number | null;
   /** v2.23.0 Moon Bite debuff remaining seconds (blocks lifesteal & regen). */
   moonBiteTimer?: number;
+  /** v2.26.0 4 dedicated coin slots (copper / silver / gold / platinum). */
+  coinSlots?: (InventorySlot | null)[];
+  /** v2.26.0 5 dedicated equipment slots (mount, minecart, hook, pet, lightPet). */
+  equipmentSlots?: PlayerEquipmentSlots;
+  /** v2.26.0 5 dye slots for armor & accessories. */
+  dyeSlots?: (ItemId | null)[];
+  /** v2.26.0 3 swappable equipment loadouts (F1 / F2 / F3). */
+  loadouts?: PlayerLoadoutSnapshot[];
+  /** v2.26.0 active loadout index (0, 1, or 2). */
+  activeLoadoutIndex?: 0 | 1 | 2;
+  /** v2.26.0 personal portable storage banks (20 slots each). */
+  piggyBankSlots?: (InventorySlot | null)[];
+  safeSlots?: (InventorySlot | null)[];
+  voidVaultSlots?: (InventorySlot | null)[];
+  /** v2.26.0 active paint brush color (1..8). */
+  selectedPaintColor?: PaintColorId;
 }
 
 export interface DropEntity {
@@ -1032,6 +1139,12 @@ export interface NpcEntity {
   aiTimer: number;
   attackCooldown: number;
   dialogueIndex: number;
+  /** v2.26.0 true while the NPC is seated on a chair at night. */
+  sitting?: boolean;
+  chairTx?: number;
+  chairTy?: number;
+  /** v2.26.0 cached happiness price multiplier (0.75..1.5). */
+  happinessMultiplier?: number;
 }
 
 export interface BombEntity {
@@ -2001,4 +2114,10 @@ export interface GameState {
   anglerQuest?: AnglerQuestState;
   /** v2.23.0 lifetime number of completed angler quests. */
   anglerQuestsCompleted?: number;
+  /** v2.26.0 cumulative kills per enemy kind (every 50 awards a banner). */
+  enemyKillCounts?: Partial<Record<EnemyKind, number>>;
+  /** v2.26.0 active portable storage bank open in UI. */
+  openPersonalBank?: 'piggy_bank' | 'safe' | 'void_vault' | null;
+  /** v2.26.0 item currently placed in Guide's material crafting lookup slot. */
+  guideLookupItem?: ItemId | null;
 }

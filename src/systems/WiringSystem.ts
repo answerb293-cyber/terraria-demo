@@ -6,6 +6,7 @@ import {
   type WorldData,
 } from '../types';
 import type { CombatCallbacks } from './CombatSystem';
+import { hasActuator, toggleActuatedTile } from './BuildingDepthSystem';
 
 /** Maximum connected circuit tiles one trigger may visit (loop guard). */
 const MAX_WIRE_VISIT = 2048;
@@ -27,6 +28,7 @@ export interface WireTriggerResult {
   teleported: boolean;
   destTx?: number;
   destTy?: number;
+  actuatedToggled?: number;
 }
 
 function inBounds(world: WorldData, tx: number, ty: number): boolean {
@@ -237,6 +239,11 @@ export function triggerWireNetwork(
       }
     } else if (tile === TileType.Teleporter) {
       teleporters.push({ tx, ty });
+    }
+
+    if (hasActuator(world, tx, ty)) {
+      toggleActuatedTile(world, tx, ty);
+      result.actuatedToggled = (result.actuatedToggled ?? 0) + 1;
     }
 
     if (hasWire(world, tx - 1, ty)) {

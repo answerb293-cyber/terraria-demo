@@ -24,6 +24,10 @@ import {
   onSlimeKilledDuringRain,
 } from './KingSlimeSystem';
 import { getPlayerDefense, hasAccessory } from './InventorySystem';
+import {
+  getBannerDamageDealtMultiplier,
+  recordEnemyKillForBanner,
+} from './BuildingDepthSystem';
 import { onInvasionEnemyKilled } from './InvasionSystem';
 import { damagePillar, onCelestialEnemyKilled } from './LunarPillarsSystem';
 import { damageWallBoss } from './WallBossSystem';
@@ -1542,8 +1546,12 @@ export function hurtEnemy(
   // v2.20.0 Ichor Arrow shreds armor: all incoming damage is amplified while
   // the golden debuff timer is running.
   const ichorMultiplier = (enemy.ichorTimer ?? 0) > 0 ? 1.25 : 1;
+  const bannerMultiplier = getBannerDamageDealtMultiplier(
+    state.player,
+    enemy.kind,
+  );
   const finalDamage = computeCombatCrit(
-    Math.max(1, Math.round(damage * ichorMultiplier)),
+    Math.max(1, Math.round(damage * ichorMultiplier * bannerMultiplier)),
     isCrit,
   );
 
@@ -1591,6 +1599,7 @@ export function hurtEnemy(
     isCrit,
   );
   if (enemy.hp <= 0) {
+    recordEnemyKillForBanner(state, enemy.kind, callbacks);
     killEnemy(state, enemy, callbacks);
   }
 }

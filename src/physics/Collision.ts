@@ -33,6 +33,16 @@ export function tileIntersectsRect(
 }
 
 function isSolid(world: WorldData, tx: number, ty: number): boolean {
+  if (
+    world.actuatedTiles &&
+    tx >= 0 &&
+    ty >= 0 &&
+    tx < world.width &&
+    ty < world.height &&
+    world.actuatedTiles[ty * world.width + tx] === 1
+  ) {
+    return false;
+  }
   return TILE_DEFS[getTile(world, tx, ty)].solid;
 }
 
