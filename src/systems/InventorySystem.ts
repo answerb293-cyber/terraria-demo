@@ -33,6 +33,7 @@ import {
 } from './ReforgeSystem';
 import { isVanityEquippableItem } from './FurnitureAndVanitySystem';
 import { getBastDefenseBonus } from './BuildingDepthSystem';
+import { getFoodDefenseBonus } from './ClassWeaponsAndPotionsSystem';
 
 type Inventory = PlayerState['inventory'];
 
@@ -462,7 +463,8 @@ export function getPlayerDefense(player: PlayerState): number {
     ironskinDef +
     accessoryDef +
     getAccessoryPrefixDefenseBonus(player) +
-    getBastDefenseBonus(player)
+    getBastDefenseBonus(player) +
+    getFoodDefenseBonus(player)
   );
 }
 

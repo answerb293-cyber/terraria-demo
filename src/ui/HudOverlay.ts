@@ -2581,6 +2581,28 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   enemy_banner: '怪旗帜',
   paint_brush: '油漆刷',
   actuator: '致动器',
+  // v2.27.0 whips, sentries, signature weapons, food, potions, meteorite & event summons.
+  leather_whip: '皮鞭',
+  snapthorn: '荆棘鞭',
+  kaleidoscope: '万花筒',
+  ballista_rod: '弩车杖',
+  frost_hydra_staff: '九头蛇',
+  last_prism: '终棱镜',
+  daedalus_stormbow: '风暴弓',
+  yoyo_bag: '悠悠袋',
+  cooked_fish: '熟鱼',
+  pho: '河粉',
+  golden_delight: '金美味',
+  gravity_potion: '重力药',
+  recall_potion: '回忆药',
+  teleportation_potion: '传送药',
+  endurance_potion: '耐力药',
+  wrath_potion: '怒气药',
+  lifeforce_potion: '生命药',
+  meteorite_ore: '陨石矿',
+  eternia_crystal_stand: '水晶座',
+  eternia_crystal: '永恒晶',
+  deer_thing: '鹿华',
 };
 
 interface InvasionCapsuleTheme {

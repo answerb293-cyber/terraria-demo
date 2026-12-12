@@ -804,6 +804,9 @@ export class SpriteAtlas {
       TileType.WeaponRack,
       TileType.Mannequin,
       TileType.EnemyBanner,
+      // v2.27.0 meteorite & eternia crystal stand.
+      TileType.Meteorite,
+      TileType.EterniaCrystalStand,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -5954,6 +5957,30 @@ export class SpriteAtlas {
       ctx.fillRect(4, 3, 8, 10);
       ctx.fillStyle = '#fef08a';
       ctx.fillRect(6, 5, 4, 4);
+      return true;
+    }
+    if (tile === TileType.Meteorite) {
+      ctx.fillStyle = '#450a0a';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#991b1b';
+      ctx.fillRect(1, 1, 14, 14);
+      ctx.fillStyle = '#f97316';
+      ctx.fillRect(3, 3, 4, 3);
+      ctx.fillRect(9, 8, 4, 4);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(4, 4, 2, 1);
+      ctx.fillRect(10, 9, 2, 2);
+      return true;
+    }
+    if (tile === TileType.EterniaCrystalStand) {
+      ctx.fillStyle = '#134e4a';
+      ctx.fillRect(2, 12, 12, 4);
+      ctx.fillStyle = '#0d9488';
+      ctx.fillRect(3, 10, 10, 4);
+      ctx.fillStyle = '#2dd4bf';
+      ctx.fillRect(6, 3, 4, 8);
+      ctx.fillStyle = '#ccfbf1';
+      ctx.fillRect(7, 4, 2, 5);
       return true;
     }
     return false;

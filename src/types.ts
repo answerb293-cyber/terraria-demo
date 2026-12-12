@@ -112,6 +112,9 @@ export const enum TileType {
   WeaponRack = 91,
   Mannequin = 92,
   EnemyBanner = 93,
+  // v2.27.0 meteorite ore & eternia crystal stand.
+  Meteorite = 94,
+  EterniaCrystalStand = 95,
 }
 
 export type WorldEvilType = 'corruption' | 'crimson';
@@ -463,7 +466,96 @@ export type ItemId =
   | 'mannequin'
   | 'enemy_banner'
   | 'paint_brush'
-  | 'actuator';
+  | 'actuator'
+  // v2.27.0 whips, sentries, signature weapons, food tiers, potions, meteorite & event boss summons.
+  | 'leather_whip'
+  | 'snapthorn'
+  | 'kaleidoscope'
+  | 'ballista_rod'
+  | 'frost_hydra_staff'
+  | 'last_prism'
+  | 'daedalus_stormbow'
+  | 'yoyo_bag'
+  | 'cooked_fish'
+  | 'pho'
+  | 'golden_delight'
+  | 'gravity_potion'
+  | 'recall_potion'
+  | 'teleportation_potion'
+  | 'endurance_potion'
+  | 'wrath_potion'
+  | 'lifeforce_potion'
+  | 'meteorite_ore'
+  | 'eternia_crystal_stand'
+  | 'eternia_crystal'
+  | 'deer_thing';
+
+/** v2.27.0 3-tier food fullness level (0 = none, 1 = Well Fed, 2 = Plenty Satisfied, 3 = Exquisitely Stuffed). */
+export type FoodBuffTier = 0 | 1 | 2 | 3;
+
+/** v2.27.0 stationary summoner sentry turret entity. */
+export interface SentryEntity {
+  id: number;
+  kind: 'ballista' | 'frost_hydra';
+  x: number;
+  y: number;
+  damage: number;
+  attackCooldown: number;
+  life: number;
+  maxLife: number;
+  facing: 1 | -1;
+}
+
+/** v2.27.0 7 classic Terraria event & biome bosses. */
+export type EventBossKind =
+  | 'deerclops'
+  | 'betsy'
+  | 'mourning_wood'
+  | 'pumpking'
+  | 'santa_nk1'
+  | 'ice_queen'
+  | 'martian_saucer_boss';
+
+export interface EventBossEntity {
+  id: number;
+  kind: EventBossKind;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  phase: 1 | 2;
+  aiTimer: number;
+  attackCooldown: number;
+  invulnTimer: number;
+}
+
+/** v2.27.0 Old One's Army tower-defense crystal state. */
+export interface OldOnesArmyState {
+  active: boolean;
+  wave: number; // 1..7
+  maxWaves: number;
+  waveKills: number;
+  waveTargetKills: number;
+  crystalTx: number;
+  crystalTy: number;
+  crystalHp: number;
+  crystalMaxHp: number;
+  betsySpawned: boolean;
+  clearedCount: number;
+}
+
+/** v2.27.0 Meteorite crash site metadata. */
+export interface MeteorSiteData {
+  centerTx: number;
+  centerTy: number;
+  radius: number;
+  oreCount: number;
+}
 
 /** v2.26.0 paint color indices stored per tile (0 = unpainted). */
 export type PaintColorId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -732,6 +824,13 @@ export interface PlayerBuffs {
   starInABottleActive?: boolean;
   bastDefenseActive?: boolean;
   activeBannerKinds?: EnemyKind[];
+  /** v2.27.0 3-tier food fullness & combat/utility potions. */
+  foodTier?: FoodBuffTier;
+  foodTimer?: number;
+  gravityTimer?: number;
+  enduranceTimer?: number;
+  wrathTimer?: number;
+  lifeforceTimer?: number;
 }
 
 export interface OceanWorldData {
@@ -879,6 +978,8 @@ export interface WorldData {
   displayRacks?: Record<string, DisplayRackEntry>;
   /** v2.26.0 placed enemy banners keyed by `"tx,ty"`. */
   placedBanners?: Record<string, PlacedBannerEntry>;
+  /** v2.27.0 meteorite crash sites. */
+  meteorSites?: MeteorSiteData[];
 }
 
 export interface MiningTarget {
@@ -974,6 +1075,10 @@ export interface PlayerState {
   voidVaultSlots?: (InventorySlot | null)[];
   /** v2.26.0 active paint brush color (1..8). */
   selectedPaintColor?: PaintColorId;
+  /** v2.27.0 inverted gravity state when Gravity Potion is active. */
+  gravityInverted?: boolean;
+  /** v2.27.0 Last Prism continuous beam charge time (seconds). */
+  lastPrismCharge?: number;
 }
 
 export interface DropEntity {
@@ -1085,6 +1190,10 @@ export interface EnemyEntity {
   hitFlashTimer?: number;
   /** v2.20.0 Ichor arrow armor-shred timer; incoming damage ×1.25 while > 0. */
   ichorTimer?: number;
+  /** v2.27.0 Summoner whip tag debuff (flat minion bonus dmg + crit bonus). */
+  whipTagTimer?: number;
+  whipTagBonusDamage?: number;
+  whipTagCritBonus?: number;
 }
 
 export type NpcKind =
@@ -1861,7 +1970,13 @@ export type BiomeId =
   // v2.22.0 Crimson variant of the corruption biome.
   | 'crimson';
 
-export type WeatherKind = 'clear' | 'rain' | 'blizzard' | 'sandstorm';
+export type WeatherKind =
+  | 'clear'
+  | 'rain'
+  | 'blizzard'
+  | 'sandstorm'
+  | 'windy_day'
+  | 'thunderstorm';
 
 export interface WeatherState {
   kind: WeatherKind;
@@ -2120,4 +2235,12 @@ export interface GameState {
   openPersonalBank?: 'piggy_bank' | 'safe' | 'void_vault' | null;
   /** v2.26.0 item currently placed in Guide's material crafting lookup slot. */
   guideLookupItem?: ItemId | null;
+  /** v2.27.0 summoner sentries & right-click minion focus target enemy ID. */
+  sentries?: SentryEntity[];
+  minionFocusTargetId?: number | null;
+  /** v2.27.0 active event bosses (Deerclops, Betsy, Pumpking, Ice Queen, etc.). */
+  eventBosses?: EventBossEntity[];
+  defeatedEventBosses?: Partial<Record<EventBossKind, number>>;
+  /** v2.27.0 Old One's Army tower-defense event state. */
+  oldOnesArmy?: OldOnesArmyState;
 }

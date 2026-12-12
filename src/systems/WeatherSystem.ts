@@ -7,6 +7,8 @@ const WEATHER_LABELS: Record<WeatherKind, string> = {
   rain: '暴雨',
   blizzard: '暴风雪',
   sandstorm: '沙尘暴',
+  windy_day: '大风天',
+  thunderstorm: '雷暴',
 };
 
 const NEXT_WEATHER: Record<WeatherKind, WeatherKind> = {
@@ -14,6 +16,8 @@ const NEXT_WEATHER: Record<WeatherKind, WeatherKind> = {
   rain: 'blizzard',
   blizzard: 'sandstorm',
   sandstorm: 'clear',
+  windy_day: 'thunderstorm',
+  thunderstorm: 'clear',
 };
 
 /** Deterministic 0..1 hash. Keeps every visual particle stateless and allocation-free. */

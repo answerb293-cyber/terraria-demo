@@ -545,6 +545,9 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [120, 53, 15, 255], // WeaponRack
   [180, 83, 9, 255], // Mannequin
   [34, 197, 94, 255], // EnemyBanner
+  // v2.27.0 meteorite & eternia crystal stand.
+  [185, 28, 28, 255], // Meteorite
+  [45, 212, 191, 255], // EterniaCrystalStand
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [

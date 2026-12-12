@@ -1203,6 +1203,8 @@ const VALID_WEATHER_KINDS: ReadonlySet<string> = new Set<WeatherKind>([
   'rain',
   'blizzard',
   'sandstorm',
+  'windy_day',
+  'thunderstorm',
 ]);
 
 function isWeatherKind(value: unknown): value is WeatherKind {
