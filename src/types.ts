@@ -554,6 +554,14 @@ export interface GorePiece {
   maxLife: number;
 }
 
+/** v2.30.0 achievement toast popup queued when the player unlocks an achievement. */
+export interface AchievementToast {
+  id: string;
+  title: string;
+  description: string;
+  timer: number;
+}
+
 /** v2.28.0 the 6 Plantera-locked biome chest keys. */
 export type BiomeChestKind =
   | 'jungle'
@@ -2368,4 +2376,7 @@ export interface GameState {
   truffleArrived?: boolean;
   /** v2.29.0 active pixel gore fragments from slain mobs & bosses. */
   gorePieces?: GorePiece[];
+  /** v2.30.0 unlocked achievement IDs & active popup toasts. */
+  unlockedAchievements?: string[];
+  achievementToasts?: AchievementToast[];
 }
