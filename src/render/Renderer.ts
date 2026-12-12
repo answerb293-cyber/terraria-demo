@@ -95,9 +95,10 @@ import {
   type LightEmitterTile,
 } from './DynamicLighting';
 import {
-  drawPixelArticulatedHumanoid,
-  drawPixelShadedProceduralCharacter,
-} from './CharacterPixelShader';
+  drawTerrariaPixelNpc,
+  drawTerrariaPixelPlayer,
+} from './TerrariaHumanoidSprites';
+import { drawTerrariaPixelMob } from './TerrariaMobPixelSprites';
 import {
   drawEnhancedParticles,
   drawEnhancedProjectile,
@@ -1002,14 +1003,14 @@ export class GameRenderer {
     this.drawEnemies(state, now);
     drawFallingSands(this.ctx, state);
     drawRollingBoulders(this.ctx, state);
-    this.drawNpcs(state, now, worldPass.emitters);
+    this.drawNpcs(state, now);
     this.drawBoundNpcs(state, now);
     this.drawBombs(state, now);
     this.drawProjectiles(state);
     drawSignatureWeapons(this.ctx, state, now);
     this.drawChestFlights(this.ctx, state);
     drawGrappleHook(this.ctx, state);
-    this.drawPlayer(state, worldPass.emitters);
+    this.drawPlayer(state);
     drawMinions(this.ctx, state, now);
     this.drawFishingBobber(state, now);
     this.drawBoss(state);
@@ -3814,7 +3815,9 @@ export class GameRenderer {
       }
 
       let bodyDrawn = false;
-      if (drawCavernEnemy(this.ctx, enemy, now)) {
+      if (drawTerrariaPixelMob(this.ctx, enemy, now)) {
+        bodyDrawn = true;
+      } else if (drawCavernEnemy(this.ctx, enemy, now)) {
         bodyDrawn = true;
       } else if (drawBiomeMob(this.ctx, enemy, now)) {
         bodyDrawn = true;
@@ -3876,7 +3879,6 @@ export class GameRenderer {
   private drawNpcs(
     state: GameState,
     now: number,
-    emitters?: readonly LightEmitterTile[],
   ): void {
     const npcs = state.npcs;
     if (!npcs) {
@@ -3907,15 +3909,6 @@ export class GameRenderer {
       const y = Math.round(npc.y);
       const width = Math.max(10, Math.round(npc.width));
       const height = Math.max(20, Math.round(npc.height));
-      const sprite =
-        npc.kind === 'guide' || npc.kind === 'merchant' || npc.kind === 'old_man'
-          ? this.atlas.getEntitySprite(npc.kind)
-          : null;
-      const proceduralSprite =
-        npc.kind === 'guide' || npc.kind === 'merchant' || npc.kind === 'old_man'
-          ? this.atlas.getEntitySpriteCanvas(npc.kind)
-          : null;
-      const npcSprite: CanvasImageSource | null = sprite ?? proceduralSprite;
 
       ctx.save();
       drawEntityGroundingAO(
@@ -3929,74 +3922,13 @@ export class GameRenderer {
         gfx.aoStrength,
       );
 
-      if (npcSprite) {
-        const spriteWidth = sprite ? sprite.naturalWidth : proceduralSprite?.width ?? 0;
-        const spriteHeight = sprite
-          ? sprite.naturalHeight
-          : proceduralSprite?.height ?? 0;
-        const drawHeight = Math.max(30, Math.round(height * 1.16));
-        const drawWidth = Math.max(
-          1,
-          Math.round(drawHeight * (spriteWidth / spriteHeight)),
-        );
-        const moving = npc.onGround && Math.abs(npc.vx) > 4;
-        const drewPixel = drawPixelArticulatedHumanoid(
-          ctx,
-          npcSprite,
-          spriteWidth,
-          spriteHeight,
-          x + width / 2,
-          y + height,
-          drawWidth,
-          drawHeight,
-          npc.facing,
-          moving,
-          npc.onGround,
-          npc.vy,
-          npc.aiTimer,
-          state,
-          emitters,
-          gfx,
-        );
-        if (!drewPixel) {
-          this.drawArticulatedHumanoid(
-            npcSprite,
-            spriteWidth,
-            spriteHeight,
-            x + width / 2,
-            y + height,
-            drawWidth,
-            drawHeight,
-            npc.facing,
-            moving,
-            npc.onGround,
-            npc.vy,
-            npc.aiTimer,
-          );
-        }
-      } else {
-        let drewProcedural = false;
-        const shaded = drawPixelShadedProceduralCharacter(
-          ctx,
-          (offCtx, localX, localY) => {
-            drewProcedural =
-              drawExtraNpc(offCtx, npc, localX, localY, width, height, now) ||
-              drawRosterNpcSprite(offCtx, npc, localX, localY, width, height, now);
-          },
-          x,
-          y,
-          width,
-          height,
-          state,
-          emitters,
-          gfx,
-        );
-        if (!shaded) {
-          drewProcedural =
-            drawExtraNpc(ctx, npc, x, y, width, height, now) ||
-            drawRosterNpcSprite(ctx, npc, x, y, width, height, now);
-        }
-        if (!drewProcedural) {
+      // All sixteen town NPCs use the shared 18×26 Terraria pixel humanoid.
+      // The legacy procedural draws remain as a graceful future-kind fallback.
+      if (!drawTerrariaPixelNpc(ctx, npc, x, y, width, height, now)) {
+        const drewLegacy =
+          drawExtraNpc(ctx, npc, x, y, width, height, now) ||
+          drawRosterNpcSprite(ctx, npc, x, y, width, height, now);
+        if (!drewLegacy) {
           this.drawNpcFallback(npc, x, y, width, height, now);
         }
       }
@@ -5605,10 +5537,7 @@ export class GameRenderer {
     ctx.restore();
   }
 
-  private drawPlayer(
-    state: GameState,
-    emitters?: readonly LightEmitterTile[],
-  ): void {
+  private drawPlayer(state: GameState): void {
     const p = state.player;
     if (p.dead) {
       return;
@@ -5849,124 +5778,18 @@ export class GameRenderer {
       ctx.restore();
     }
 
-    if (sprite) {
-      const drawHeight = Math.max(30, Math.round(p.height * 1.16));
-      const drawWidth = Math.max(
-        1,
-        Math.round(drawHeight * (sprite.naturalWidth / sprite.naturalHeight)),
-      );
-      ctx.imageSmoothingEnabled = false;
-      const drewPixel = drawPixelArticulatedHumanoid(
-        ctx,
-        sprite,
-        sprite.naturalWidth,
-        sprite.naturalHeight,
-        x + p.width / 2,
-        y + p.height,
-        drawWidth,
-        drawHeight,
-        p.facing,
-        moving,
-        p.onGround,
-        p.vy,
-        p.animTimer,
-        state,
-        emitters,
-        gfx,
-      );
-      if (!drewPixel) {
-        this.drawArticulatedHumanoid(
-          sprite,
-          sprite.naturalWidth,
-          sprite.naturalHeight,
-          x + p.width / 2,
-          y + p.height,
-          drawWidth,
-          drawHeight,
-          p.facing,
-          moving,
-          p.onGround,
-          p.vy,
-          p.animTimer,
-        );
-      }
-    } else {
-      const stride = moving ? Math.sin(p.animTimer * 13) * 2 : 0;
-      const airborne = !p.onGround;
-      const legLeft = airborne ? 2 : Math.round(stride);
-      const legRight = airborne ? -2 : -Math.round(stride);
-
-      // Legs and boots.
-      ctx.fillStyle = '#33415c';
-      ctx.fillRect(x + 3, y + 20 + legLeft, 3, 7);
-      ctx.fillRect(x + 7, y + 20 + legRight, 3, 7);
-      ctx.fillStyle = '#25324a';
-      ctx.fillRect(x + 2 + legLeft, y + 25 + legLeft, 4, 3);
-      ctx.fillRect(x + 7 + legRight, y + 25 + legRight, 4, 3);
-      ctx.fillStyle = '#1b2538';
-      ctx.fillRect(x + 2 + legLeft, y + 27 + legLeft, 4, 1);
-      ctx.fillRect(x + 7 + legRight, y + 27 + legRight, 4, 1);
-
-      // Torso and belt. Armor upgrades visibly recolor the shirt and sleeves.
-      let shirt = '#2f7f8c';
-      let shirtLight = '#3c98a6';
-      let sleeve = '#276b76';
-      if (visualArmor === 'copper_armor') {
-        shirt = '#a9572b';
-        shirtLight = '#d47c3e';
-        sleeve = '#7f3f1f';
-      } else if (visualArmor === 'iron_armor') {
-        shirt = '#8e9caf';
-        shirtLight = '#d6e2f0';
-        sleeve = '#64748b';
-      } else if (visualArmor === 'demonite_armor') {
-        shirt = '#4c1d95';
-        shirtLight = '#a855f7';
-        sleeve = '#2e1065';
-      }
-      ctx.fillStyle = shirt;
-      ctx.fillRect(x + 1, y + 10, 10, 8);
-      ctx.fillStyle = shirtLight;
-      ctx.fillRect(x + 2, y + 10, 7, 2);
-      if (visualArmor !== null) {
-        // Simple shoulder plates make the armor silhouette readable at 16px.
-        ctx.fillStyle = shirtLight;
-        ctx.fillRect(x, y + 10, 3, 2);
-        ctx.fillRect(x + 9, y + 10, 3, 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
-        ctx.fillRect(x + 1, y + 10, 2, 1);
-        ctx.fillRect(x + 9, y + 10, 2, 1);
-      }
-      ctx.fillStyle = '#8a5a2b';
-      ctx.fillRect(x + 1, y + 17, 10, 2);
-      ctx.fillStyle = '#d4a24c';
-      ctx.fillRect(x + 5, y + 17, 2, 2);
-
-      // Arms.
-      ctx.fillStyle = '#e0b184';
-      ctx.fillRect(x + (p.facing === 1 ? 10 : 0), y + 12, 2, 5);
-      ctx.fillStyle = sleeve;
-      ctx.fillRect(x + (p.facing === 1 ? 9 : 1), y + 10, 2, 4);
-
-      // Head, hair and face.
-      ctx.fillStyle = '#4a2f1d';
-      ctx.fillRect(x + 2, y, 8, 3);
-      ctx.fillRect(x + 1, y + 1, 2, 7);
-      ctx.fillRect(x + 9, y + 1, 2, 7);
-      ctx.fillStyle = '#e8bb8b';
-      ctx.fillRect(x + 2, y + 2, 8, 7);
-      ctx.fillStyle = '#d7a578';
-      ctx.fillRect(x + 2, y + 8, 8, 1);
-      ctx.fillStyle = '#f2cda3';
-      ctx.fillRect(x + 3, y + 3, 5, 1);
-      const eyeX = p.facing === 1 ? x + 7 : x + 4;
-      ctx.fillStyle = '#1f2937';
-      ctx.fillRect(eyeX, y + 5, 1, 2);
-      ctx.fillStyle = '#7c4a2b';
-      ctx.fillRect(p.facing === 1 ? x + 8 : x + 3, y + 5, 1, 1);
-      ctx.fillStyle = '#c98f63';
-      ctx.fillRect(x + (p.facing === 1 ? 9 : 2), y + 6, 1, 2);
-    }
+    // 16-bit Terraria body. Armour/vanity, four-frame gait and the airborne
+    // key are all resolved inside the shared humanoid sprite module, while the
+    // weapon/wings/minecart/dash/lighting layers below keep their exact pivots.
+    drawTerrariaPixelPlayer(
+      ctx,
+      state,
+      x,
+      y,
+      p.width,
+      p.height,
+      performance.now(),
+    );
 
     // Worn vanity outfits sit on top of either character body so the transmog
     // is visible immediately, even while the armored silhouette is unchanged.
