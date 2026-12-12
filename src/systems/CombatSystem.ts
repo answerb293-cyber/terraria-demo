@@ -280,6 +280,12 @@ export const ENEMY_STATS: Record<EnemyKind, EnemyStats> = {
   pumpking: { hp: 380, damage: 52, width: 32, height: 32 },
   gingerbread_man: { hp: 160, damage: 34, width: 14, height: 24 },
   ice_queen: { hp: 390, damage: 54, width: 30, height: 32 },
+  // v2.28.0 Hardmode Dungeon & Marble/Granite mini-biome enemies.
+  paladin: { hp: 5000, damage: 75, width: 22, height: 34 },
+  skeleton_sniper: { hp: 620, damage: 85, width: 16, height: 28 },
+  necromancer: { hp: 540, damage: 64, width: 16, height: 28 },
+  medusa: { hp: 200, damage: 40, width: 16, height: 28 },
+  granite_golem: { hp: 240, damage: 45, width: 20, height: 32 },
 };
 
 /** Coin reward: a fixed amount, or an inclusive random range for newer mobs. */
@@ -360,6 +366,12 @@ export const ENEMY_COINS: Record<EnemyKind, EnemyCoinReward> = {
   pumpking: 65,
   gingerbread_man: 24,
   ice_queen: 68,
+  // v2.28.0 Hardmode Dungeon & Marble/Granite mini-biome enemies.
+  paladin: 120,
+  skeleton_sniper: 55,
+  necromancer: 50,
+  medusa: 30,
+  granite_golem: 32,
 };
 
 /** Celestial guard fragments, with a healing potion as the consolation drop. */

@@ -807,6 +807,18 @@ export class SpriteAtlas {
       // v2.27.0 meteorite & eternia crystal stand.
       TileType.Meteorite,
       TileType.EterniaCrystalStand,
+      // v2.28.0 marble/granite, shadow chest, sword shrine, loom, terrarium, liquid blocks & pumps.
+      TileType.MarbleBlock,
+      TileType.GraniteBlock,
+      TileType.ShadowChest,
+      TileType.EnchantedSwordShrine,
+      TileType.Loom,
+      TileType.Terrarium,
+      TileType.HoneyBlock,
+      TileType.CrispyHoneyBlock,
+      TileType.AetheriumBlock,
+      TileType.InletPump,
+      TileType.OutletPump,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -5981,6 +5993,104 @@ export class SpriteAtlas {
       ctx.fillRect(6, 3, 4, 8);
       ctx.fillStyle = '#ccfbf1';
       ctx.fillRect(7, 4, 2, 5);
+      return true;
+    }
+    if (tile === TileType.MarbleBlock) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(1, 1, 14, 14);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(3, 4, 10, 2);
+      ctx.fillRect(2, 10, 8, 2);
+      return true;
+    }
+    if (tile === TileType.GraniteBlock) {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(1, 1, 14, 14);
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(3, 3, 3, 2);
+      ctx.fillRect(10, 9, 3, 2);
+      return true;
+    }
+    if (tile === TileType.ShadowChest) {
+      ctx.fillStyle = '#2e1065';
+      ctx.fillRect(1, 3, 14, 13);
+      ctx.fillStyle = '#581c87';
+      ctx.fillRect(2, 4, 12, 11);
+      ctx.fillStyle = '#c084fc';
+      ctx.fillRect(2, 8, 12, 2);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(7, 8, 2, 3);
+      return true;
+    }
+    if (tile === TileType.EnchantedSwordShrine) {
+      ctx.fillStyle = '#475569';
+      ctx.fillRect(2, 10, 12, 6);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(7, 2, 2, 9);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(5, 4, 6, 2);
+      return true;
+    }
+    if (tile === TileType.Loom) {
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(2, 4, 12, 12);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(3, 5, 10, 10);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(5, 6, 6, 5);
+      return true;
+    }
+    if (tile === TileType.Terrarium) {
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(1, 3, 14, 13);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillRect(2, 4, 12, 10);
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(2, 12, 12, 3);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(6, 9, 4, 3);
+      return true;
+    }
+    if (tile === TileType.HoneyBlock) {
+      ctx.fillStyle = '#b45309';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(1, 1, 14, 14);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(2, 2, 5, 3);
+      return true;
+    }
+    if (tile === TileType.CrispyHoneyBlock) {
+      ctx.fillStyle = '#451a03';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#92400e';
+      ctx.fillRect(1, 1, 14, 14);
+      ctx.fillStyle = '#ea580c';
+      ctx.fillRect(3, 4, 4, 3);
+      ctx.fillRect(9, 9, 4, 3);
+      return true;
+    }
+    if (tile === TileType.AetheriumBlock) {
+      ctx.fillStyle = '#4c1d95';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#a855f7';
+      ctx.fillRect(1, 1, 14, 14);
+      ctx.fillStyle = '#f5d0fe';
+      ctx.fillRect(3, 3, 4, 2);
+      ctx.fillRect(9, 10, 4, 2);
+      return true;
+    }
+    if (tile === TileType.InletPump || tile === TileType.OutletPump) {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(2, 2, 12, 14);
+      ctx.fillStyle = tile === TileType.InletPump ? '#3b82f6' : '#06b6d4';
+      ctx.fillRect(3, 3, 10, 11);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(6, 5, 4, 6);
       return true;
     }
     return false;

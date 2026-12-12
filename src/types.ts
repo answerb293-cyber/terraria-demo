@@ -115,6 +115,18 @@ export const enum TileType {
   // v2.27.0 meteorite ore & eternia crystal stand.
   Meteorite = 94,
   EterniaCrystalStand = 95,
+  // v2.28.0 marble/granite caves, shadow chest, sword shrine, cabin furniture, terrarium, liquid blocks & pumps.
+  MarbleBlock = 96,
+  GraniteBlock = 97,
+  ShadowChest = 98,
+  EnchantedSwordShrine = 99,
+  Loom = 100,
+  Terrarium = 101,
+  HoneyBlock = 102,
+  CrispyHoneyBlock = 103,
+  AetheriumBlock = 104,
+  InletPump = 105,
+  OutletPump = 106,
 }
 
 export type WorldEvilType = 'corruption' | 'crimson';
@@ -488,7 +500,76 @@ export type ItemId =
   | 'meteorite_ore'
   | 'eternia_crystal_stand'
   | 'eternia_crystal'
-  | 'deer_thing';
+  | 'deer_thing'
+  // v2.28.0 biome keys & chests, marble/granite, shadow key, enchanted sword, critters, pumps & infinite bucket/sponge.
+  | 'jungle_key'
+  | 'corruption_key'
+  | 'crimson_key'
+  | 'hallowed_key'
+  | 'frozen_key'
+  | 'desert_key'
+  | 'piranha_gun'
+  | 'scourge_of_the_corruptor'
+  | 'rainbow_gun'
+  | 'desert_tiger_staff'
+  | 'marble_block'
+  | 'granite_block'
+  | 'shadow_key'
+  | 'enchanted_sword'
+  | 'loom'
+  | 'bug_net'
+  | 'terrarium'
+  | 'critter_bait'
+  | 'honey_block'
+  | 'crispy_honey_block'
+  | 'inlet_pump'
+  | 'outlet_pump'
+  | 'bottomless_water_bucket'
+  | 'super_absorbent_sponge';
+
+/** v2.28.0 the 6 Plantera-locked biome chest keys. */
+export type BiomeChestKind =
+  | 'jungle'
+  | 'corruption'
+  | 'crimson'
+  | 'hallow'
+  | 'frozen'
+  | 'desert';
+
+/** v2.28.0 catchable wildlife critter species. */
+export type CritterKind =
+  | 'bunny'
+  | 'squirrel'
+  | 'bird'
+  | 'butterfly'
+  | 'firefly'
+  | 'snail'
+  | 'worm';
+
+export interface CritterEntity {
+  id: number;
+  kind: CritterKind;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: 1 | -1;
+  aiTimer: number;
+  baitPower: number;
+}
+
+export interface ShadowChestData {
+  tx: number;
+  ty: number;
+  opened: boolean;
+  loot: ItemId;
+}
+
+export interface EnchantedSwordShrineData {
+  tx: number;
+  ty: number;
+  claimed: boolean;
+}
 
 /** v2.27.0 3-tier food fullness level (0 = none, 1 = Well Fed, 2 = Plenty Satisfied, 3 = Exquisitely Stuffed). */
 export type FoodBuffTier = 0 | 1 | 2 | 3;
@@ -980,6 +1061,11 @@ export interface WorldData {
   placedBanners?: Record<string, PlacedBannerEntry>;
   /** v2.27.0 meteorite crash sites. */
   meteorSites?: MeteorSiteData[];
+  /** v2.28.0 marble/granite mini-biomes, underworld shadow chests & enchanted sword shrine. */
+  marbleCaveBounds?: StructureBounds;
+  graniteCaveBounds?: StructureBounds;
+  shadowChests?: ShadowChestData[];
+  enchantedSwordShrine?: EnchantedSwordShrineData;
 }
 
 export interface MiningTarget {
@@ -1169,7 +1255,13 @@ export type EnemyKind =
   | 'chaos_elemental'
   // v2.17.0 Jungle Temple guards
   | 'lihzahrd'
-  | 'flying_snake';
+  | 'flying_snake'
+  // v2.28.0 Hardmode Dungeon & Marble/Granite mini-biome enemies
+  | 'paladin'
+  | 'skeleton_sniper'
+  | 'necromancer'
+  | 'medusa'
+  | 'granite_golem';
 
 export interface EnemyEntity {
   id: number;
@@ -2243,4 +2335,8 @@ export interface GameState {
   defeatedEventBosses?: Partial<Record<EventBossKind, number>>;
   /** v2.27.0 Old One's Army tower-defense event state. */
   oldOnesArmy?: OldOnesArmyState;
+  /** v2.28.0 opened biome chests, living critters & truffle arrival flag. */
+  openedBiomeChests?: Partial<Record<BiomeChestKind, boolean>>;
+  critters?: CritterEntity[];
+  truffleArrived?: boolean;
 }

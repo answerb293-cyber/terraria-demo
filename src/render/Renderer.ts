@@ -548,6 +548,18 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   // v2.27.0 meteorite & eternia crystal stand.
   [185, 28, 28, 255], // Meteorite
   [45, 212, 191, 255], // EterniaCrystalStand
+  // v2.28.0 marble/granite, shadow chest, sword shrine, loom, terrarium, liquid blocks & pumps.
+  [241, 245, 249, 255], // MarbleBlock
+  [30, 58, 138, 255], // GraniteBlock
+  [88, 28, 135, 255], // ShadowChest
+  [56, 189, 248, 255], // EnchantedSwordShrine
+  [146, 64, 14, 255], // Loom
+  [125, 211, 252, 255], // Terrarium
+  [245, 158, 11, 255], // HoneyBlock
+  [146, 64, 14, 255], // CrispyHoneyBlock
+  [192, 132, 252, 255], // AetheriumBlock
+  [59, 130, 246, 255], // InletPump
+  [6, 182, 212, 255], // OutletPump
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [

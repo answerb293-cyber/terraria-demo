@@ -7,6 +7,7 @@ import {
 } from '../types';
 import type { CombatCallbacks } from './CombatSystem';
 import { hasActuator, toggleActuatedTile } from './BuildingDepthSystem';
+import { transferLiquidBetweenPumps } from './CritterAndLiquidDepthSystem';
 
 /** Maximum connected circuit tiles one trigger may visit (loop guard). */
 const MAX_WIRE_VISIT = 2048;
@@ -29,6 +30,7 @@ export interface WireTriggerResult {
   destTx?: number;
   destTy?: number;
   actuatedToggled?: number;
+  liquidsPumped?: number;
 }
 
 function inBounds(world: WorldData, tx: number, ty: number): boolean {
@@ -168,6 +170,8 @@ export function triggerWireNetwork(
 
   const cooldowns = getCooldowns(world);
   const teleporters: TeleporterPoint[] = [];
+  const inletPumps: TeleporterPoint[] = [];
+  const outletPumps: TeleporterPoint[] = [];
   const triggeredStatues = new Set<number>();
 
   for (let head = 0; head < queue.length; head += 1) {
@@ -239,6 +243,10 @@ export function triggerWireNetwork(
       }
     } else if (tile === TileType.Teleporter) {
       teleporters.push({ tx, ty });
+    } else if (tile === TileType.InletPump) {
+      inletPumps.push({ tx, ty });
+    } else if (tile === TileType.OutletPump) {
+      outletPumps.push({ tx, ty });
     }
 
     if (hasActuator(world, tx, ty)) {
@@ -257,6 +265,24 @@ export function triggerWireNetwork(
     }
     if (hasWire(world, tx, ty + 1)) {
       seed(tx, ty + 1);
+    }
+  }
+
+  if (inletPumps.length > 0 && outletPumps.length > 0) {
+    let pumped = 0;
+    const pairs = Math.min(inletPumps.length, outletPumps.length);
+    for (let i = 0; i < pairs; i += 1) {
+      const res = transferLiquidBetweenPumps(
+        world,
+        inletPumps[i].tx,
+        inletPumps[i].ty,
+        outletPumps[i].tx,
+        outletPumps[i].ty,
+      );
+      if (res.transferred) pumped += 1;
+    }
+    if (pumped > 0) {
+      result.liquidsPumped = pumped;
     }
   }
 
