@@ -94,6 +94,12 @@ import {
   updateAchievementToasts,
 } from '../systems/BestiaryAndAchievementsSystem';
 import {
+  applyCharacterProfileToPlayer,
+  extractCharacterProfileFromPlayer,
+  saveCharacterProfile,
+} from '../systems/ProfileAndTitleSystem';
+import type { CharacterProfile, WorldProfile } from '../types';
+import {
   MAX_WING_FLIGHT_TIME,
   applyWingFlightStep,
   castMagicWeapon,
@@ -1130,14 +1136,53 @@ export class GameEngine {
     }
   };
 
+  private activeCharacterProfile: CharacterProfile | null = null;
+
+  public loadCharacterAndWorld(
+    character: CharacterProfile,
+    worldProfile: WorldProfile,
+  ): void {
+    this.activeCharacterProfile = character;
+    this.state = this.createInitialState(
+      this.state.camera.width,
+      this.state.camera.height,
+      worldProfile.evilType,
+      worldProfile.seed,
+    );
+    applyCharacterProfileToPlayer(this.state.player, character);
+    this.state.worldProfileId = worldProfile.id;
+    this.state.worldName = worldProfile.name;
+    this.state.worldSize = worldProfile.size;
+    this.state.worldDifficulty = worldProfile.difficulty;
+    this.state.specialSeed = worldProfile.specialSeed;
+    this.state.expertMode =
+      worldProfile.difficulty === 'expert' || worldProfile.difficulty === 'master';
+    this.setStatus(
+      `🌍 ${character.name} 进入了【${worldProfile.name}】`,
+      3.0,
+    );
+  }
+
+  public syncActiveCharacterProfile(): void {
+    if (!this.activeCharacterProfile) return;
+    const updated = extractCharacterProfileFromPlayer(
+      this.state.player,
+      this.activeCharacterProfile,
+    );
+    this.activeCharacterProfile = updated;
+    saveCharacterProfile(updated);
+  }
+
   private createInitialState(
     viewWidth: number,
     viewHeight: number,
     evilType: WorldEvilType = 'corruption',
+    customSeed?: number,
   ): GameState {
-    const world = generateWorld(Math.floor(Math.random() * 0xffffffff), {
-      evilType,
-    });
+    const world = generateWorld(
+      customSeed ?? Math.floor(Math.random() * 0xffffffff),
+      { evilType },
+    );
     ensureWalls(world);
     const spawnTx = Math.floor(world.width * 0.35);
     const surface = world.surfaceHeights[spawnTx] ?? 232;

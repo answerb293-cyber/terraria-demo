@@ -562,6 +562,60 @@ export interface AchievementToast {
   timer: number;
 }
 
+/** v2.31.0 Classic Terraria Title Screen: separate Character & World profiles. */
+export type CharacterDifficulty = 'journey' | 'classic' | 'mediumcore' | 'hardcore';
+export type WorldSizeKind = 'small' | 'medium' | 'large';
+export type WorldDifficultyKind = 'journey' | 'classic' | 'expert' | 'master';
+export type SpecialWorldSeedKind =
+  | 'normal'
+  | 'drunk_world'
+  | 'for_the_worthy'
+  | 'celebrationmk10'
+  | 'getfixedboi';
+
+export interface PlayerAppearance {
+  hairStyle: number; // 0..4
+  hairColor: string;
+  skinColor: string;
+  eyeColor: string;
+  shirtColor: string;
+  pantsColor: string;
+  shoeColor: string;
+}
+
+export interface CharacterProfile {
+  id: string;
+  name: string;
+  difficulty: CharacterDifficulty;
+  appearance: PlayerAppearance;
+  createdAt: number;
+  lastPlayedAt: number;
+  maxHp: number;
+  maxMana: number;
+  coins: number;
+  equippedArmor: ItemId | null;
+  equippedVanityArmor: ItemId | null;
+  accessories: (ItemId | null)[];
+  inventory: (InventorySlot | null)[];
+  piggyBankSlots?: (InventorySlot | null)[];
+  safeSlots?: (InventorySlot | null)[];
+  voidVaultSlots?: (InventorySlot | null)[];
+}
+
+export interface WorldProfile {
+  id: string;
+  name: string;
+  seed: number;
+  seedText: string;
+  specialSeed: SpecialWorldSeedKind;
+  size: WorldSizeKind;
+  evilType: WorldEvilType;
+  difficulty: WorldDifficultyKind;
+  createdAt: number;
+  lastPlayedAt: number;
+  hardmodeUnlocked: boolean;
+}
+
 /** v2.28.0 the 6 Plantera-locked biome chest keys. */
 export type BiomeChestKind =
   | 'jungle'
@@ -1200,6 +1254,11 @@ export interface PlayerState {
   gravityInverted?: boolean;
   /** v2.27.0 Last Prism continuous beam charge time (seconds). */
   lastPrismCharge?: number;
+  /** v2.31.0 independent character profile metadata & custom appearance. */
+  characterId?: string;
+  characterName?: string;
+  characterDifficulty?: CharacterDifficulty;
+  appearance?: PlayerAppearance;
 }
 
 export interface DropEntity {
@@ -2379,4 +2438,10 @@ export interface GameState {
   /** v2.30.0 unlocked achievement IDs & active popup toasts. */
   unlockedAchievements?: string[];
   achievementToasts?: AchievementToast[];
+  /** v2.31.0 active world profile metadata. */
+  worldProfileId?: string;
+  worldName?: string;
+  worldSize?: WorldSizeKind;
+  worldDifficulty?: WorldDifficultyKind;
+  specialSeed?: SpecialWorldSeedKind;
 }

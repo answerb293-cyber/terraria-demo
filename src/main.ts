@@ -1,4 +1,5 @@
 import { GameEngine } from './core/GameEngine';
+import { TitleScreenOverlay } from './ui/TitleScreenOverlay';
 
 const canvasElement = document.getElementById('game-canvas');
 if (!(canvasElement instanceof HTMLCanvasElement)) {
@@ -21,5 +22,15 @@ function applyViewportSize(): void {
 }
 
 window.addEventListener('resize', applyViewportSize);
+window.addEventListener('beforeunload', () => {
+  engine.syncActiveCharacterProfile();
+});
 applyViewportSize();
 engine.start();
+
+// v2.31.0 Classic Terraria Title Screen (separate Character & World profiles)
+const titleScreen = new TitleScreenOverlay(({ character, world }) => {
+  engine.loadCharacterAndWorld(character, world);
+});
+(window as unknown as { __TITLE_SCREEN__?: TitleScreenOverlay }).__TITLE_SCREEN__ =
+  titleScreen;
