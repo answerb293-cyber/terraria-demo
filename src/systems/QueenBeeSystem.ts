@@ -2,6 +2,7 @@ import type { GameState, ItemId, QueenBeeState } from '../types';
 import type { BossCallbacks } from './BossSystem';
 import { damagePlayer } from './CombatSystem';
 import { removeItem } from './InventorySystem';
+import { drawBossPixelSprite } from '../render/TerrariaBossPixelArt';
 
 const QUEEN_BEE_NAME = '蜂后';
 const QUEEN_BEE_HP = 760;
@@ -886,6 +887,18 @@ export function drawQueenBee(
     ctx.stroke();
     ctx.restore();
   }
+
+  // v2.25.0 — 16-bit striped bee body with two-frame pixel wings.
+  drawBossPixelSprite(
+    ctx,
+    'queen_bee',
+    Math.sin(qb.wingPhase) >= 0 ? 'wing_a' : 'wing_b',
+    0,
+    0,
+    r * 2.75,
+    r * 2.3,
+    { hitFlash: qb.invulnTimer > 0 },
+  );
 
   // White hit-flash overlay when invulnerable
   if (qb.invulnTimer > 0) {

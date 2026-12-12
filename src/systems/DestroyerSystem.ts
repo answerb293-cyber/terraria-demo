@@ -8,6 +8,7 @@ import type {
 import type { BossCallbacks } from './BossSystem';
 import { damagePlayer } from './CombatSystem';
 import { removeItem } from './InventorySystem';
+import { drawBossPixelSprite } from '../render/TerrariaBossPixelArt';
 
 const DESTROYER_NAME = '毁灭者';
 const DESTROYER_MAX_HP = 2200;
@@ -830,6 +831,18 @@ export function drawDestroyerBoss(
       }
     }
 
+    // v2.25.0 — armored pixel head / body / tail segments.
+    drawBossPixelSprite(
+      ctx,
+      'destroyer',
+      isHead ? 'head' : isTail ? 'tail' : 'body',
+      0,
+      0,
+      r * 2.75,
+      r * 2.75,
+      { hitFlash: flash },
+    );
+
     ctx.restore();
   }
 
@@ -913,6 +926,18 @@ export function drawDestroyerBoss(
     ctx.beginPath();
     ctx.arc(pr * 0.35, 0, pr * 0.36, 0, Math.PI * 2);
     ctx.fill();
+
+    // v2.25.0 — pixel Probe drone.
+    drawBossPixelSprite(
+      ctx,
+      'destroyer',
+      'probe',
+      0,
+      0,
+      pr * 2.5,
+      pr * 2.5,
+      { hitFlash: probeFlash },
+    );
 
     ctx.restore();
 

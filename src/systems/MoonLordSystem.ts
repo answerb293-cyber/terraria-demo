@@ -9,6 +9,7 @@ import type {
 import type { BossCallbacks } from './BossSystem';
 import { damagePlayer } from './CombatSystem';
 import { removeItem } from './InventorySystem';
+import { drawBossPixelSprite } from '../render/TerrariaBossPixelArt';
 
 const MOON_LORD_NAME = '月亮领主';
 
@@ -2960,6 +2961,56 @@ export function drawMoonLord(
     rt.rightRecoil,
   );
   drawEldritchHead(ctx, ml, rt, targetX, targetY, now, foreheadOpenness);
+
+  // v2.25.0 — pixel astral ribcage, clawed palms, eldritch head and True Eye.
+  drawBossPixelSprite(ctx, 'moon_lord', 'torso', ml.x, ml.y, 230, 250, {
+    hitFlash: ml.leftHand.invulnTimer > 0 || ml.rightHand.invulnTimer > 0,
+  });
+  if (ml.leftHand.alive) {
+    drawBossPixelSprite(
+      ctx,
+      'moon_lord',
+      'hand',
+      ml.leftHand.x,
+      ml.leftHand.y,
+      160,
+      160,
+      { hitFlash: ml.leftHand.invulnTimer > 0 },
+    );
+  }
+  if (ml.rightHand.alive) {
+    drawBossPixelSprite(
+      ctx,
+      'moon_lord',
+      'hand',
+      ml.rightHand.x,
+      ml.rightHand.y,
+      160,
+      160,
+      { hitFlash: ml.rightHand.invulnTimer > 0 },
+    );
+  }
+  drawBossPixelSprite(
+    ctx,
+    'moon_lord',
+    'head',
+    ml.forehead.x,
+    ml.forehead.y + 10,
+    215,
+    215,
+    { rotation: rt.headTilt, hitFlash: ml.forehead.invulnTimer > 0 },
+  );
+  drawBossPixelSprite(
+    ctx,
+    'moon_lord',
+    'true_eye',
+    ml.forehead.x,
+    ml.forehead.y,
+    82,
+    82,
+    { hitFlash: ml.forehead.invulnTimer > 0, alpha: ml.forehead.alive ? 1 : 0.45 },
+  );
+
   drawDetachedTrueEyes(ctx, rt, targetX, targetY, now);
   drawPhantasmalDeathray(ctx, ml, now);
 }

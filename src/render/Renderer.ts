@@ -99,6 +99,7 @@ import {
   drawTerrariaPixelPlayer,
 } from './TerrariaHumanoidSprites';
 import { drawTerrariaPixelMob } from './TerrariaMobPixelSprites';
+import { drawBossPixelSprite } from './TerrariaBossPixelArt';
 import {
   drawEnhancedParticles,
   drawEnhancedProjectile,
@@ -6836,6 +6837,18 @@ export class GameRenderer {
       }
     }
 
+    // v2.25.0 — crisp 16-bit body replaces the smooth gradient eyeball.
+    drawBossPixelSprite(
+      ctx,
+      'eye_of_cthulhu',
+      phaseTwo ? 'phase2' : 'phase1',
+      0,
+      0,
+      radius * 2.7,
+      radius * 2.7,
+      { hitFlash: boss.invulnTimer > 0 },
+    );
+
     // White hit flash while invulnerable.
     if (boss.invulnTimer > 0) {
       const flashAlpha = 0.16 + 0.24 * (0.5 + 0.5 * Math.sin(now * 0.055));
@@ -7119,6 +7132,18 @@ export class GameRenderer {
     ctx.fillRect(-crownWidth, -radius * 0.02, crownWidth * 2, radius * 0.035);
     ctx.restore();
 
+    // v2.25.0 — pixel jelly dome, crown and internal ninja overlay.
+    drawBossPixelSprite(
+      ctx,
+      'king_slime',
+      'default',
+      0,
+      -radius * 0.58,
+      radius * 2.35,
+      radius * 2.7,
+      { hitFlash: king.invulnTimer > 0 },
+    );
+
     ctx.restore();
   }
 
@@ -7340,6 +7365,24 @@ export class GameRenderer {
         ctx.fillRect(r * 0.85, ty - 2, 5, 3);
       }
     }
+
+    // v2.25.0 — metal pixel eye / phase-two cannon or cursed maw.
+    drawBossPixelSprite(
+      ctx,
+      'twins',
+      isRetinazer
+        ? eye.phase === 2
+          ? 'retinazer_p2'
+          : 'retinazer_p1'
+        : eye.phase === 2
+          ? 'spazmatism_p2'
+          : 'spazmatism_p1',
+      0,
+      0,
+      r * 2.6,
+      r * 2.6,
+      { hitFlash: eye.invulnTimer > 0 },
+    );
 
     if (eye.invulnTimer > 0) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
@@ -7586,6 +7629,18 @@ export class GameRenderer {
       Math.max(3.2, radius * 0.25),
     );
 
+    // v2.25.0 — crisp pixel bone palm and fingers.
+    drawBossPixelSprite(
+      ctx,
+      'skeletron',
+      'hand',
+      0,
+      0,
+      radius * 2.5,
+      radius * 2.5,
+      { hitFlash: hand.invulnTimer > 0 },
+    );
+
     if (hand.invulnTimer > 0) {
       const flash = 0.28 + 0.22 * Math.sin(now * 0.045);
       ctx.fillStyle = `rgba(248, 250, 252, ${Math.min(0.58, flash)})`;
@@ -7777,6 +7832,18 @@ export class GameRenderer {
     ctx.lineTo(radius * 0.56, radius * 0.49);
     ctx.stroke();
 
+    // v2.25.0 — high-detail pixel skull (sockets, nasal cavity, tooth rows).
+    drawBossPixelSprite(
+      ctx,
+      'skeletron',
+      'skull',
+      0,
+      0,
+      radius * 2.35,
+      radius * 2.35,
+      { hitFlash: skeletron.invulnTimer > 0 },
+    );
+
     // Hit flash: a soft white wash over the whole skull.
     if (skeletron.invulnTimer > 0) {
       const flash = 0.24 + 0.22 * Math.sin(now * 0.05);
@@ -7809,11 +7876,16 @@ export class GameRenderer {
       ) {
         continue;
       }
-      this.drawWormSegment(segment, index, now);
+      this.drawWormSegment(segment, index, now, index === worm.segments.length - 1);
     }
   }
 
-  private drawWormSegment(segment: WormSegment, index: number, now: number): void {
+  private drawWormSegment(
+    segment: WormSegment,
+    index: number,
+    now: number,
+    isTail: boolean,
+  ): void {
     const ctx = this.ctx;
     const isHead = index === 0;
     const radius = Math.max(7, segment.radius);
@@ -7846,6 +7918,16 @@ export class GameRenderer {
         ctx.filter = 'none';
         ctx.globalAlpha = 1;
       }
+      drawBossPixelSprite(
+        ctx,
+        'eater_of_worlds',
+        isHead ? 'head' : isTail ? 'tail' : 'body',
+        0,
+        0,
+        radius * 2.9,
+        radius * 2.7,
+        { hitFlash: flash },
+      );
       ctx.restore();
       return;
     }
@@ -7977,6 +8059,17 @@ export class GameRenderer {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
+
+    drawBossPixelSprite(
+      ctx,
+      'eater_of_worlds',
+      isHead ? 'head' : isTail ? 'tail' : 'body',
+      0,
+      0,
+      radius * 2.9,
+      radius * 2.7,
+      { hitFlash: flash },
+    );
     ctx.restore();
   }
 
@@ -8175,12 +8268,47 @@ export class GameRenderer {
     ctx.fillRect(frontX - 18, topY + 8, 36, Math.max(0, bottomY - topY - 16));
     ctx.restore();
 
+    // v2.25.0 — stacked pixel flesh columns cover the full wall silhouette.
+    const wallSpan = Math.max(80, bottomY - topY);
+    for (let slab = 0; slab < 3; slab += 1) {
+      drawBossPixelSprite(
+        ctx,
+        'wall_of_flesh',
+        'body',
+        centerX,
+        topY + (wallSpan * (slab + 0.5)) / 3,
+        halfWidth * 2.7,
+        160,
+        { hitFlash: flash },
+      );
+    }
+
     const eyeRadius = 22;
     const eye1Y = clamp(anchorY - 34, minY, maxY);
     const eye2Y = clamp(anchorY + 34, minY, maxY);
     const eyeX = frontX;
     this.drawWallBossEye(eyeX, eye1Y, eyeRadius, playerCx, playerCy, flash);
     this.drawWallBossEye(eyeX, eye2Y, eyeRadius, playerCx, playerCy, flash);
+    drawBossPixelSprite(
+      ctx,
+      'wall_of_flesh',
+      'eye',
+      eyeX,
+      eye1Y,
+      eyeRadius * 2.2,
+      eyeRadius * 2.2,
+      { hitFlash: flash },
+    );
+    drawBossPixelSprite(
+      ctx,
+      'wall_of_flesh',
+      'eye',
+      eyeX,
+      eye2Y,
+      eyeRadius * 2.2,
+      eyeRadius * 2.2,
+      { hitFlash: flash },
+    );
 
     // Central chattering maw, opening and closing with the wall's heartbeat.
     const open = 0.42 + 0.58 * Math.abs(Math.sin(now * 0.0032 + wall.laserTimer * 1.7));
@@ -8229,6 +8357,17 @@ export class GameRenderer {
       ctx.closePath();
       ctx.fill();
     }
+
+    drawBossPixelSprite(
+      ctx,
+      'wall_of_flesh',
+      'mouth',
+      mouthX,
+      mouthY,
+      mouthW * 1.3,
+      mouthH * 1.35,
+      { hitFlash: flash },
+    );
 
     // White hit flash clipped to the silhouette.
     if (flash) {

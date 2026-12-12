@@ -10,6 +10,7 @@ import type { BossCallbacks } from './BossSystem';
 import { damagePlayer } from './CombatSystem';
 import { removeItem } from './InventorySystem';
 import { getBiomeAtTile } from '../render/parallax';
+import { drawBossPixelSprite } from '../render/TerrariaBossPixelArt';
 
 const PLANTERA_NAME = '世纪之花';
 const PLANTERA_MAX_HP = 2600;
@@ -1305,6 +1306,18 @@ export function drawPlantera(
   } else {
     drawPhase1Bulb(ctx, p, now);
   }
+
+  // v2.25.0 — pixel flower bud / blooming fanged maw overlay.
+  drawBossPixelSprite(
+    ctx,
+    'plantera',
+    p.phase === 2 ? (p.enraged ? 'enraged' : 'phase2') : 'phase1',
+    p.x,
+    p.y,
+    p.radius * 2.45,
+    p.radius * 2.45,
+    { rotation: p.rotation, hitFlash: p.invulnTimer > 0 },
+  );
 }
 
 export function drawPlanteraBossBar(

@@ -8,6 +8,7 @@ import type { CombatCallbacks } from './CombatSystem';
 import { damagePlayer } from './CombatSystem';
 import { removeItem } from './InventorySystem';
 import { dropExpertTreasureBagIfEnabled } from './BuffAndExpertSystem';
+import { drawBossPixelSprite } from '../render/TerrariaBossPixelArt';
 
 const BRAIN_NAME = '克苏鲁之脑';
 const BRAIN_HP = 1250;
@@ -466,6 +467,18 @@ function drawCreeper(
   ctx.fill();
   ctx.fillStyle = '#0f172a';
   ctx.fillRect(-1, -creeper.radius * 0.55, 2, creeper.radius * 1.1);
+
+  // v2.25.0 — pixel Creeper eye.
+  drawBossPixelSprite(
+    ctx,
+    'brain_of_cthulhu',
+    'creeper',
+    0,
+    0,
+    creeper.radius * 2.5,
+    creeper.radius * 2.5,
+    { hitFlash: creeper.invulnTimer > 0 },
+  );
   ctx.restore();
 }
 
@@ -595,6 +608,18 @@ export function drawBrainOfCthulhu(
   }
 
   ctx.restore();
+
+  // v2.25.0 — pulsing pixel brain lobes or exposed blood-eye heart.
+  drawBossPixelSprite(
+    ctx,
+    'brain_of_cthulhu',
+    brain.phase === 2 ? 'phase2' : 'phase1',
+    brain.x,
+    brain.y,
+    brain.radius * 2.35,
+    brain.radius * 2.1,
+    { hitFlash: brain.invulnTimer > 0 },
+  );
 
   for (const creeper of brain.creepers) {
     drawCreeper(ctx, creeper, nowMs);

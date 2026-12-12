@@ -6,6 +6,7 @@ import type {
   GolemState,
   QueenSlimeState,
 } from '../types';
+import { drawBossPixelSprite } from './TerrariaBossPixelArt';
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -2005,6 +2006,16 @@ export function drawExtraBosses(
       )
     ) {
       drawQueenSlime(ctx, queenSlime, now);
+      drawBossPixelSprite(
+        ctx,
+        'queen_slime',
+        Math.sin(finiteOr(queenSlime.wingPhase, 0)) >= 0 ? 'wing_a' : 'wing_b',
+        queenSlime.x,
+        queenSlime.y,
+        qr * 2.7,
+        qr * 2.5,
+        { hitFlash: finiteOr(queenSlime.invulnTimer, 0) > 0 },
+      );
     }
   }
 
@@ -2020,6 +2031,26 @@ export function drawExtraBosses(
       )
     ) {
       drawGolem(ctx, golem, now);
+      drawBossPixelSprite(ctx, 'golem', 'body', golem.x, golem.y, gr * 2.3, gr * 2.45, {
+        hitFlash: golem.invulnTimer > 0,
+      });
+      const headX = golem.headDetached ? golem.headX : golem.x;
+      const headY = golem.headDetached ? golem.headY : golem.y - gr * 0.55;
+      drawBossPixelSprite(ctx, 'golem', 'head', headX, headY, gr * 1.5, gr * 1.45, {
+        hitFlash: golem.invulnTimer > 0,
+      });
+      for (const fist of golem.fists) {
+        drawBossPixelSprite(
+          ctx,
+          'golem',
+          'fist',
+          fist.x,
+          fist.y,
+          Math.max(24, fist.radius * 2.1),
+          Math.max(24, fist.radius * 2.1),
+          { hitFlash: golem.invulnTimer > 0 },
+        );
+      }
     }
   }
 
@@ -2035,6 +2066,16 @@ export function drawExtraBosses(
       )
     ) {
       drawDukeFishron(ctx, duke, now);
+      drawBossPixelSprite(
+        ctx,
+        'duke_fishron',
+        Math.sin(finiteOr(duke.wingPhase, 0)) >= 0 ? 'wing_a' : 'wing_b',
+        duke.x,
+        duke.y,
+        dr * 3.1,
+        dr * 2.6,
+        { flipX: duke.facing === -1, hitFlash: duke.invulnTimer > 0 },
+      );
     }
   }
 
@@ -2050,6 +2091,16 @@ export function drawExtraBosses(
       )
     ) {
       drawEmpressOfLight(ctx, empress, now);
+      drawBossPixelSprite(
+        ctx,
+        'empress_of_light',
+        Math.sin(finiteOr(empress.wingPhase, 0)) >= 0 ? 'wing_a' : 'wing_b',
+        empress.x,
+        empress.y,
+        er * 3,
+        er * 3.2,
+        { hitFlash: empress.invulnTimer > 0 },
+      );
     }
   }
 }

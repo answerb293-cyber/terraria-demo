@@ -9,6 +9,7 @@ import type {
 import type { BossCallbacks } from './BossSystem';
 import { damagePlayer } from './CombatSystem';
 import { removeItem } from './InventorySystem';
+import { drawBossPixelSprite } from '../render/TerrariaBossPixelArt';
 
 const PRIME_NAME = '机械骷髅王';
 const PRIME_HP = 1500;
@@ -1066,6 +1067,18 @@ function drawLimbWeapon(
     ctx.fill();
   }
 
+  // v2.25.0 — pixel weapon heads: saw / vice / laser / cannon.
+  drawBossPixelSprite(
+    ctx,
+    'skeletron_prime',
+    limb.kind,
+    0,
+    0,
+    r * 2.3,
+    r * 2.3,
+    { hitFlash: flash },
+  );
+
   ctx.restore();
 }
 
@@ -1222,6 +1235,18 @@ function drawPrimeSkullHead(
   ctx.lineTo(r * 0.11, r * 0.28);
   ctx.closePath();
   ctx.fill();
+
+  // v2.25.0 — metallic pixel skull with twin red sensors.
+  drawBossPixelSprite(
+    ctx,
+    'skeletron_prime',
+    'head',
+    0,
+    0,
+    r * 2.35,
+    r * 2.35,
+    { hitFlash: flash },
+  );
 
   ctx.restore();
 }
