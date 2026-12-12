@@ -88,6 +88,7 @@ import {
 } from '../systems/ClassWeaponsAndPotionsSystem';
 import { updateEventBosses } from '../systems/EventBossesAndWorldEventsSystem';
 import { updateCritters } from '../systems/CritterAndLiquidDepthSystem';
+import { updateGorePieces } from '../render/VisualPolishAndGoreSystem';
 import {
   MAX_WING_FLIGHT_TIME,
   applyWingFlightStep,
@@ -2109,6 +2110,7 @@ export class GameEngine {
     updateSentries(this.state, dt, this.combatCallbacks);
     updateEventBosses(this.state, dt, this.combatCallbacks);
     updateCritters(this.state, dt);
+    updateGorePieces(this.state, dt);
     if (this.input.wasPressed('F1')) {
       if (switchPlayerLoadout(this.state.player, 0)) {
         this.setStatus('🛡 已切换至配装 1（F1）', 1.8);

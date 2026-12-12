@@ -2628,6 +2628,11 @@ const SLOT_SHORT_NAMES: Record<ItemId, string> = {
   outlet_pump: '出水泵',
   bottomless_water_bucket: '无底桶',
   super_absorbent_sponge: '吸水绵',
+  // v2.29.0 colored torches.
+  ice_torch: '冰火把',
+  corrupt_torch: '腐火把',
+  hallowed_torch: '圣火把',
+  demon_torch: '魔火把',
 };
 
 interface InvasionCapsuleTheme {

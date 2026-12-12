@@ -127,6 +127,11 @@ export const enum TileType {
   AetheriumBlock = 104,
   InletPump = 105,
   OutletPump = 106,
+  // v2.29.0 colored torches for 2D RGB light mixing.
+  IceTorch = 107,
+  CorruptTorch = 108,
+  HallowedTorch = 109,
+  DemonTorch = 110,
 }
 
 export type WorldEvilType = 'corruption' | 'crimson';
@@ -144,6 +149,8 @@ export const enum TileSlope {
   Half = 1,
   SlopeUpRight = 2,
   SlopeUpLeft = 3,
+  SlopeDownRight = 4,
+  SlopeDownLeft = 5,
 }
 
 export type ItemId =
@@ -525,7 +532,27 @@ export type ItemId =
   | 'inlet_pump'
   | 'outlet_pump'
   | 'bottomless_water_bucket'
-  | 'super_absorbent_sponge';
+  | 'super_absorbent_sponge'
+  // v2.29.0 colored torches for 2D RGB lighting.
+  | 'ice_torch'
+  | 'corrupt_torch'
+  | 'hallowed_torch'
+  | 'demon_torch';
+
+/** v2.29.0 pixel gore fragment spawned when enemies or bosses are slain. */
+export interface GorePiece {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  outlineColor: string;
+  rotation: number;
+  vRot: number;
+  life: number;
+  maxLife: number;
+}
 
 /** v2.28.0 the 6 Plantera-locked biome chest keys. */
 export type BiomeChestKind =
@@ -2339,4 +2366,6 @@ export interface GameState {
   openedBiomeChests?: Partial<Record<BiomeChestKind, boolean>>;
   critters?: CritterEntity[];
   truffleArrived?: boolean;
+  /** v2.29.0 active pixel gore fragments from slain mobs & bosses. */
+  gorePieces?: GorePiece[];
 }

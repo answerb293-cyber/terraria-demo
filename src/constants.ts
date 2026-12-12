@@ -1253,6 +1253,55 @@ export const TILE_DEFS: Record<TileType, TileDef> = {
     minPickaxePower: 1,
     dropItem: 'outlet_pump',
   },
+  // v2.29.0 colored torches for 2D RGB light mixing.
+  [TileType.IceTorch]: {
+    type: TileType.IceTorch,
+    name: '冰火把',
+    solid: false,
+    platform: false,
+    opaque: false,
+    breakable: true,
+    lightEmit: 0.9,
+    hardness: 0.12,
+    minPickaxePower: 1,
+    dropItem: 'ice_torch',
+  },
+  [TileType.CorruptTorch]: {
+    type: TileType.CorruptTorch,
+    name: '腐化火把',
+    solid: false,
+    platform: false,
+    opaque: false,
+    breakable: true,
+    lightEmit: 0.88,
+    hardness: 0.12,
+    minPickaxePower: 1,
+    dropItem: 'corrupt_torch',
+  },
+  [TileType.HallowedTorch]: {
+    type: TileType.HallowedTorch,
+    name: '神圣火把',
+    solid: false,
+    platform: false,
+    opaque: false,
+    breakable: true,
+    lightEmit: 0.94,
+    hardness: 0.12,
+    minPickaxePower: 1,
+    dropItem: 'hallowed_torch',
+  },
+  [TileType.DemonTorch]: {
+    type: TileType.DemonTorch,
+    name: '恶魔火把',
+    solid: false,
+    platform: false,
+    opaque: false,
+    breakable: true,
+    lightEmit: 0.92,
+    hardness: 0.12,
+    minPickaxePower: 1,
+    dropItem: 'demon_torch',
+  },
 };
 
 export const ITEMS: Record<ItemId, ItemDef> = {
@@ -4739,6 +4788,47 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     accentColor: '#fef08a',
     description: '渔夫任务神级奖励：一键吸干周围 3×3 范围内的全部液体！',
   },
+  // v2.29.0 colored torches.
+  ice_torch: {
+    id: 'ice_torch',
+    name: '冰火把',
+    category: 'block',
+    maxStack: 999,
+    tileType: TileType.IceTorch,
+    color: '#2dd4bf',
+    accentColor: '#ccfbf1',
+    description: '散发冰蓝冷光，在 2D 彩色光照中混合出清冽蓝调。',
+  },
+  corrupt_torch: {
+    id: 'corrupt_torch',
+    name: '腐化火把',
+    category: 'block',
+    maxStack: 999,
+    tileType: TileType.CorruptTorch,
+    color: '#a855f7',
+    accentColor: '#e9d5ff',
+    description: '散发诡异暗紫光晕，在 2D 彩色光照中混合出腐化紫调。',
+  },
+  hallowed_torch: {
+    id: 'hallowed_torch',
+    name: '神圣火把',
+    category: 'block',
+    maxStack: 999,
+    tileType: TileType.HallowedTorch,
+    color: '#f472b6',
+    accentColor: '#fef08a',
+    description: '散发璀璨神圣粉金光晕，照亮洞穴与城镇。',
+  },
+  demon_torch: {
+    id: 'demon_torch',
+    name: '恶魔火把',
+    category: 'block',
+    maxStack: 999,
+    tileType: TileType.DemonTorch,
+    color: '#f97316',
+    accentColor: '#fde047',
+    description: '地狱恶魔火把，散发深邃炽热紫橙光晕。',
+  },
 };
 
 export const SHOP_OFFERS: ShopOffer[] = [
@@ -6738,5 +6828,42 @@ export const RECIPES: RecipeDef[] = [
     ],
     requiresWorkbench: true,
     station: 'iron_anvil',
+  },
+  // v2.29.0 colored torches.
+  {
+    id: 'craft_ice_torch',
+    result: { itemId: 'ice_torch', count: 3 },
+    ingredients: [
+      { itemId: 'torch', count: 3 },
+      { itemId: 'ice_block', count: 1 },
+    ],
+    requiresWorkbench: false,
+  },
+  {
+    id: 'craft_corrupt_torch',
+    result: { itemId: 'corrupt_torch', count: 3 },
+    ingredients: [
+      { itemId: 'torch', count: 3 },
+      { itemId: 'ebonstone', count: 1 },
+    ],
+    requiresWorkbench: false,
+  },
+  {
+    id: 'craft_hallowed_torch',
+    result: { itemId: 'hallowed_torch', count: 3 },
+    ingredients: [
+      { itemId: 'torch', count: 3 },
+      { itemId: 'pearlstone', count: 1 },
+    ],
+    requiresWorkbench: false,
+  },
+  {
+    id: 'craft_demon_torch',
+    result: { itemId: 'demon_torch', count: 3 },
+    ingredients: [
+      { itemId: 'torch', count: 3 },
+      { itemId: 'obsidian_brick', count: 1 },
+    ],
+    requiresWorkbench: false,
   },
 ];

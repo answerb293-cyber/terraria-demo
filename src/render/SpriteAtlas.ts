@@ -819,6 +819,11 @@ export class SpriteAtlas {
       TileType.AetheriumBlock,
       TileType.InletPump,
       TileType.OutletPump,
+      // v2.29.0 colored torches.
+      TileType.IceTorch,
+      TileType.CorruptTorch,
+      TileType.HallowedTorch,
+      TileType.DemonTorch,
     ];
     for (const tile of tiles) {
       this.tileSprites.set(tile, this.paintTile(tile));
@@ -6091,6 +6096,36 @@ export class SpriteAtlas {
       ctx.fillRect(3, 3, 10, 11);
       ctx.fillStyle = '#e0f2fe';
       ctx.fillRect(6, 5, 4, 6);
+      return true;
+    }
+    if (
+      tile === TileType.IceTorch ||
+      tile === TileType.CorruptTorch ||
+      tile === TileType.HallowedTorch ||
+      tile === TileType.DemonTorch
+    ) {
+      const flameOuter =
+        tile === TileType.IceTorch
+          ? '#2dd4bf'
+          : tile === TileType.CorruptTorch
+            ? '#a855f7'
+            : tile === TileType.HallowedTorch
+              ? '#f472b6'
+              : '#f97316';
+      const flameCore =
+        tile === TileType.IceTorch
+          ? '#ccfbf1'
+          : tile === TileType.CorruptTorch
+            ? '#e9d5ff'
+            : tile === TileType.HallowedTorch
+              ? '#fef08a'
+              : '#fde047';
+      ctx.fillStyle = '#5b3418';
+      ctx.fillRect(7, 7, 2, 8);
+      ctx.fillStyle = flameOuter;
+      ctx.fillRect(5, 2, 6, 6);
+      ctx.fillStyle = flameCore;
+      ctx.fillRect(6, 3, 4, 4);
       return true;
     }
     return false;

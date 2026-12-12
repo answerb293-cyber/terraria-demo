@@ -28,6 +28,7 @@ import {
   getBannerDamageDealtMultiplier,
   recordEnemyKillForBanner,
 } from './BuildingDepthSystem';
+import { spawnEnemyGore } from '../render/VisualPolishAndGoreSystem';
 import { onInvasionEnemyKilled } from './InvasionSystem';
 import { damagePillar, onCelestialEnemyKilled } from './LunarPillarsSystem';
 import { damageWallBoss } from './WallBossSystem';
@@ -1612,6 +1613,7 @@ export function hurtEnemy(
   );
   if (enemy.hp <= 0) {
     recordEnemyKillForBanner(state, enemy.kind, callbacks);
+    spawnEnemyGore(state, enemy);
     killEnemy(state, enemy, callbacks);
   }
 }

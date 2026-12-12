@@ -560,6 +560,11 @@ const MINIMAP_PALETTE: Array<[number, number, number, number] | null> = [
   [192, 132, 252, 255], // AetheriumBlock
   [59, 130, 246, 255], // InletPump
   [6, 182, 212, 255], // OutletPump
+  // v2.29.0 colored torches.
+  [94, 234, 212, 255], // IceTorch
+  [168, 85, 247, 255], // CorruptTorch
+  [244, 114, 182, 255], // HallowedTorch
+  [249, 115, 22, 255], // DemonTorch
 ];
 
 const MINIMAP_CHEST_CLOSED: [number, number, number, number] = [
