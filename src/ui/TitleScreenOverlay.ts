@@ -93,7 +93,7 @@ export class TitleScreenOverlay {
       this.root.innerHTML = `
         <div style="text-align:center;max-width:520px;width:100%;">
           <div style="font-size:44px;font-weight:900;letter-spacing:3px;color:#86efac;text-shadow:0 4px 0 #14532d,0 0 24px rgba(34,197,94,0.55);margin-bottom:6px;">我拉的世</div>
-          <div style="font-size:13px;color:#cbd5e1;letter-spacing:2px;margin-bottom:28px;">TERRARIA SANDBOX · v2.31.0</div>
+          <div style="font-size:13px;color:#cbd5e1;letter-spacing:2px;margin-bottom:28px;">TERRARIA SANDBOX · v2.32.0</div>
           <div style="display:flex;flex-direction:column;gap:12px;background:rgba(15,23,42,0.84);border:2px solid #475569;border-radius:14px;padding:22px;box-shadow:0 16px 40px rgba(0,0,0,0.45);">
             <button data-action="quick-play" style="padding:14px 18px;font-size:17px;font-weight:800;border-radius:10px;border:2px solid #4ade80;background:linear-gradient(180deg,#22c55e,#15803d);color:#fff;cursor:pointer;">▶ 快速继续（${quickChar.name} → ${quickWorld.name}）</button>
             <button data-action="go-characters" style="padding:13px 18px;font-size:16px;font-weight:700;border-radius:10px;border:2px solid #60a5fa;background:linear-gradient(180deg,#2563eb,#1d4ed8);color:#fff;cursor:pointer;">👤 单人游戏（选择/创建人物与世界）</button>

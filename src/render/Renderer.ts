@@ -39,6 +39,11 @@ import {
   drawStratifiedCavernBackdrop,
 } from './UndergroundVisuals';
 import {
+  drawAchievementToastsOverlay,
+  drawPlayerV232Overlays,
+  drawWorldGoreAndEntities,
+} from './WorldEntitiesOverlayRenderer';
+import {
   exposeGraphicsDebugHandle,
   getGraphicsSettings,
   subscribeGraphicsSettings,
@@ -1043,6 +1048,7 @@ export class GameRenderer {
     this.drawChestFlights(this.ctx, state);
     drawGrappleHook(this.ctx, state);
     this.drawPlayer(state);
+    drawPlayerV232Overlays(this.ctx, state.player, now);
     drawMinions(this.ctx, state, now);
     this.drawFishingBobber(state, now);
     this.drawBoss(state);
@@ -1058,6 +1064,7 @@ export class GameRenderer {
     drawBrainOfCthulhu(this.ctx, state, now);
     this.drawWormBoss(state);
     this.drawWallBoss(state);
+    drawWorldGoreAndEntities(this.ctx, state, now);
 
     // Wind-swaying surface foliage and daytime critters, lit by the dynamic
     // lightmap that is painted immediately afterwards.
@@ -1187,6 +1194,7 @@ export class GameRenderer {
       viewHeight,
       now,
     );
+    drawAchievementToastsOverlay(this.ctx, state, viewWidth);
 
     renderScreenBloomAndAcesPost(
       this.ctx,

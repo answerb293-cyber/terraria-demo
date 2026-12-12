@@ -32,6 +32,15 @@ import {
   getPlayerDefense,
 } from '../systems/InventorySystem';
 import {
+  ACHIEVEMENTS,
+  getBestiarySummary,
+} from '../systems/BestiaryAndAchievementsSystem';
+import {
+  formatGuideMaterialLookupText,
+  syncCoinSlotsFromTotal,
+  switchPlayerLoadout,
+} from '../systems/ExtendedInventorySystem';
+import {
   ORDERED_PLACEABLE_STATIONS,
   STATION_META,
   getNearbyStations,
@@ -4337,6 +4346,25 @@ export class HudOverlay {
       this.actions.onUnequipVanity?.();
       return;
     }
+    const switchLoadoutBtn = target.closest<HTMLElement>('[data-switch-loadout]');
+    if (switchLoadoutBtn && this.lastSyncedState) {
+      const idx = Number(switchLoadoutBtn.dataset.switchLoadout) as 0 | 1 | 2;
+      if (idx === 0 || idx === 1 || idx === 2) {
+        switchPlayerLoadout(this.lastSyncedState.player, idx);
+        this.inventoryContent.innerHTML = this.renderInventory(this.lastSyncedState);
+      }
+      return;
+    }
+    if (target.closest<HTMLElement>('[data-open-title-menu]')) {
+      const win = window as unknown as {
+        __GAME__?: { syncActiveCharacterProfile?: () => void };
+        __TITLE_SCREEN__?: { show?: (view?: string) => void };
+      };
+      win.__GAME__?.syncActiveCharacterProfile?.();
+      this.actions.onToggleInventory();
+      win.__TITLE_SCREEN__?.show?.('main');
+      return;
+    }
     const equipVanitySelected = target.closest<HTMLElement>(
       '[data-equip-vanity-selected]',
     );
@@ -4904,6 +4932,44 @@ export class HudOverlay {
         ? 'tr-workbench is-ready'
         : 'tr-workbench';
 
+    const coinSlots = syncCoinSlotsFromTotal(player);
+    const coinSummary = [
+      coinSlots[0] ? `⚪${coinSlots[0].count}铂` : '',
+      coinSlots[1] ? `🟡${coinSlots[1].count}金` : '',
+      coinSlots[2] ? `🔘${coinSlots[2].count}银` : '',
+      coinSlots[3] ? `🟠${coinSlots[3].count}铜` : '',
+    ]
+      .filter(Boolean)
+      .join(' ') || '🪙 0 铜';
+    const eq = player.equipmentSlots;
+    const activeLoadout = player.activeLoadoutIndex ?? 0;
+    const bestiary = getBestiarySummary(state);
+    const achCount = state.unlockedAchievements?.length ?? 0;
+    const guideLookupPreview = selectedSlot
+      ? formatGuideMaterialLookupText(selectedSlot.itemId).split('\n').slice(0, 3).join(' · ')
+      : '选中任意材料即可在此查看可合成配方';
+    const v232StripMarkup = `
+      <div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.3);display:flex;flex-direction:column;gap:6px;font-size:11px;color:#cbd5e1;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;gap:4px;">
+            ${([0, 1, 2] as const)
+              .map(
+                (idx) =>
+                  `<button type="button" data-switch-loadout="${idx}" style="padding:3px 7px;border-radius:5px;border:1px solid ${activeLoadout === idx ? '#fde047' : '#475569'};background:${activeLoadout === idx ? '#1d4ed8' : '#1e293b'};color:#fff;font-size:11px;cursor:pointer;">F${idx + 1} 配装${idx + 1}</button>`,
+              )
+              .join('')}
+          </div>
+          <button type="button" data-open-title-menu="1" style="padding:3px 8px;border-radius:5px;border:1px solid #60a5fa;background:#1e293b;color:#93c5fd;font-size:11px;cursor:pointer;">🏠 主菜单</button>
+        </div>
+        <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+          <span>💰 钱币栏：${escapeHtml(coinSummary)}</span>
+          <span>📖 图鉴 ${bestiary.unlockedCount}/${bestiary.totalCount} · 🏆 成就 ${achCount}/${ACHIEVEMENTS.length}</span>
+        </div>
+        <div style="color:#94a3b8;">🐴 坐骑:${eq?.mount ? escapeHtml(ITEMS[eq.mount].name) : '无'} · 🛒 矿车:${eq?.minecart ? escapeHtml(ITEMS[eq.minecart].name) : '无'} · 🪝 抓钩:${eq?.hook ? escapeHtml(ITEMS[eq.hook].name) : '无'} · 💡 照明:${eq?.lightPet ? escapeHtml(ITEMS[eq.lightPet].name) : '无'}</div>
+        <div style="color:#fde68a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(guideLookupPreview)}">📘 ${escapeHtml(guideLookupPreview)}</div>
+      </div>
+    `;
+
     return `
       <section class="tr-left">
         <div class="tr-armor"${armorTooltip}>
@@ -4918,6 +4984,7 @@ export class HudOverlay {
         <div class="tr-accessories">
           ${accessorySlots.join('')}
         </div>
+        ${v232StripMarkup}
         <div class="tr-ammo-bar">
           <span class="tr-ammo-title">弹药栏</span>
           <div class="tr-ammo-slots">${ammoSlots.join('')}</div>

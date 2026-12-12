@@ -1876,11 +1876,32 @@ export function drawTerrariaPixelPlayer(
   const profile = resolvePlayerPixelProfile(player);
   const safeNow = Number.isFinite(nowMs) ? nowMs : 0;
   const { grid, key } = resolvePlayerFrame(profile, player, safeNow);
+  // v2.32.0: apply custom Character Creator appearance colors when wearing default outfit
+  const app = player.appearance;
+  const hasArmor =
+    player.equippedVanityArmor != null || player.equippedArmor != null;
+  const effectivePalette =
+    app && !hasArmor
+      ? {
+          ...profile.palette,
+          H: app.hairColor,
+          R: app.hairColor,
+          D: app.hairColor,
+          S: app.skinColor,
+          T: app.shirtColor,
+          P: app.pantsColor,
+          B: app.shoeColor,
+        }
+      : profile.palette;
+  const cacheSuffix =
+    app && !hasArmor
+      ? `:${app.hairColor}:${app.skinColor}:${app.shirtColor}:${app.pantsColor}`
+      : '';
   drawHumanoidGrid(
     ctx,
     grid,
-    profile.palette,
-    `player:${profile.id}:${key}`,
+    effectivePalette,
+    `player:${profile.id}:${key}${cacheSuffix}`,
     x,
     y,
     width,

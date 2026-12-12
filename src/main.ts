@@ -1,5 +1,9 @@
 import { GameEngine } from './core/GameEngine';
 import { TitleScreenOverlay } from './ui/TitleScreenOverlay';
+import {
+  createEmptyTouchInputState,
+  mountTouchControlsOverlay,
+} from './ui/TouchControls';
 
 const canvasElement = document.getElementById('game-canvas');
 if (!(canvasElement instanceof HTMLCanvasElement)) {
@@ -9,6 +13,13 @@ const canvas: HTMLCanvasElement = canvasElement;
 
 const engine = new GameEngine(canvas);
 (window as unknown as { __GAME__?: GameEngine }).__GAME__ = engine;
+
+// v2.32.0: Auto-mount mobile/tablet virtual joystick & action buttons on touch devices
+const touchState = createEmptyTouchInputState();
+engine.bindTouchControls(touchState);
+mountTouchControlsOverlay(document.body, touchState, (slot) => {
+  engine.selectHotbarSlot(slot);
+});
 
 function applyViewportSize(): void {
   const width = Math.max(320, window.innerWidth);

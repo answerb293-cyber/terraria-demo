@@ -87,7 +87,11 @@ import {
   updateSentries,
 } from '../systems/ClassWeaponsAndPotionsSystem';
 import { updateEventBosses } from '../systems/EventBossesAndWorldEventsSystem';
-import { updateCritters } from '../systems/CritterAndLiquidDepthSystem';
+import {
+  spawnCritter,
+  updateCritters,
+} from '../systems/CritterAndLiquidDepthSystem';
+import type { TouchInputState } from '../ui/TouchControls';
 import { updateGorePieces } from '../render/VisualPolishAndGoreSystem';
 import {
   evaluateAchievements,
@@ -1137,6 +1141,17 @@ export class GameEngine {
   };
 
   private activeCharacterProfile: CharacterProfile | null = null;
+  private touchState: TouchInputState | null = null;
+
+  public bindTouchControls(touch: TouchInputState): void {
+    this.touchState = touch;
+  }
+
+  public selectHotbarSlot(slot: number): void {
+    if (slot >= 0 && slot < 9) {
+      this.state.player.selectedSlot = slot;
+    }
+  }
 
   public loadCharacterAndWorld(
     character: CharacterProfile,
@@ -2159,6 +2174,29 @@ export class GameEngine {
     updateSentries(this.state, dt, this.combatCallbacks);
     updateEventBosses(this.state, dt, this.combatCallbacks);
     updateCritters(this.state, dt);
+    if ((this.state.critters?.length ?? 0) === 0 && !this.state.player.dead) {
+      const baseX = this.state.player.spawnX;
+      const baseY = this.state.player.spawnY + 18;
+      spawnCritter(this.state, 'bunny', baseX + 56, baseY);
+      spawnCritter(this.state, 'squirrel', baseX - 64, baseY);
+      spawnCritter(this.state, 'butterfly', baseX + 36, baseY - 34);
+      spawnCritter(this.state, 'bird', baseX - 42, baseY - 46);
+    }
+    if (this.touchState && !this.state.player.dead) {
+      const ts = this.touchState;
+      if (Math.abs(ts.moveX) > 0.15) {
+        this.state.player.vx = ts.moveX * 165;
+        this.state.player.facing = ts.moveX >= 0 ? 1 : -1;
+      }
+      if ((ts.jump || ts.moveY < -0.55) && this.state.player.onGround) {
+        this.state.player.vy = -365;
+        this.state.player.onGround = false;
+      }
+      if (ts.toggleInventory) {
+        ts.toggleInventory = false;
+        this.state.inventoryOpen = !this.state.inventoryOpen;
+      }
+    }
     updateGorePieces(this.state, dt);
     evaluateAchievements(this.state);
     updateAchievementToasts(this.state, dt);
