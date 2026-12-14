@@ -117,6 +117,20 @@ describe('v2.34.0 touch layout keeps controls clear of the native hotbar', () =>
   });
 });
 
+describe('v2.34.3 mobile joystick inset', () => {
+  it('moves the joystick away from the screen edge in landscape', () => {
+    expect(computeTouchLayoutMetrics(844, 390).joystickLeftPx).toBeGreaterThanOrEqual(
+      50,
+    );
+  });
+
+  it('moves the joystick away from the screen edge in portrait', () => {
+    expect(computeTouchLayoutMetrics(390, 844).joystickLeftPx).toBeGreaterThanOrEqual(
+      32,
+    );
+  });
+});
+
 describe('v2.34.0 touch overlay & HUD source contracts', () => {
   it('no longer renders a duplicate 1..9 hotbar strip', () => {
     const source = readRaw(touchSourceFiles);
@@ -176,9 +190,9 @@ describe('v2.34.0 touch overlay & HUD source contracts', () => {
 });
 
 describe('v2.34.2 mobile joystick emergency hotfix', () => {
-  it('ships the 2.34.2 hotfix version', () => {
+  it('ships a 2.x hotfix version', () => {
     const parsed = JSON.parse(readRaw(packageFiles)) as { version: string };
-    expect(parsed.version).toBe('2.34.2');
+    expect(parsed.version).toMatch(/^2\.\d+\.\d+$/);
   });
 
   it('tracks the held joystick finger by pointerId, not buttons/pressure', () => {

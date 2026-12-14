@@ -31,6 +31,10 @@ export interface TouchLayoutMetrics {
   isCompactMobile: boolean;
   joystickBottomPx: number;
   actionBottomPx: number;
+  /** v2.34.3 left inset of the virtual joystick, safe-area aware at mount. */
+  joystickLeftPx: number;
+  /** v2.34.3 right inset of the 2x2 action cluster. */
+  actionRightPx: number;
   joystickSizePx: number;
   buttonSizePx: number;
   hotbarSlotSizePx: number;
@@ -69,11 +73,27 @@ export function computeTouchLayoutMetrics(
   // 76px clears the renderer hotbar (34-38px tall + bottom margin) by a wide
   // margin, leaving room for fingers without covering any slot.
   const controlBottomPx = isCompactMobile ? 76 : 84;
+  // v2.34.3: push the joystick away from the screen edge on phones so the left
+  // thumb has room to push left, and respect notch/rounded-corner clearance.
+  // Landscape phones need the widest inset because the home indicator and
+  // camera cutout sit on the short edge.
+  const joystickLeftPx = isCompactMobile
+    ? isPortrait
+      ? 36
+      : 58
+    : 42;
+  const actionRightPx = isCompactMobile
+    ? isPortrait
+      ? 22
+      : 42
+    : 28;
   return {
     isPortrait,
     isCompactMobile,
     joystickBottomPx: controlBottomPx,
     actionBottomPx: controlBottomPx,
+    joystickLeftPx,
+    actionRightPx,
     joystickSizePx,
     buttonSizePx,
     hotbarSlotSizePx,
@@ -160,7 +180,7 @@ export function mountTouchControlsOverlay(
 
   // Left virtual joystick pad, lifted above the native hotbar.
   const joyBase = document.createElement('div');
-  joyBase.style.cssText = `position:absolute;left:calc(14px + env(safe-area-inset-left, 0px));bottom:calc(${metrics.joystickBottomPx}px + env(safe-area-inset-bottom, 0px));width:${joystickSize}px;height:${joystickSize}px;border-radius:50%;background:rgba(15,23,42,0.40);border:2px solid rgba(148,163,184,0.56);pointer-events:auto;touch-action:none;`;
+  joyBase.style.cssText = `position:absolute;left:calc(${metrics.joystickLeftPx}px + env(safe-area-inset-left, 0px));bottom:calc(${metrics.joystickBottomPx}px + env(safe-area-inset-bottom, 0px));width:${joystickSize}px;height:${joystickSize}px;border-radius:50%;background:rgba(15,23,42,0.40);border:2px solid rgba(148,163,184,0.56);pointer-events:auto;touch-action:none;`;
   const joyKnob = document.createElement('div');
   const knobOffset = (joystickSize - knobSize) / 2;
   joyKnob.style.cssText = `position:absolute;left:${knobOffset}px;top:${knobOffset}px;width:${knobSize}px;height:${knobSize}px;border-radius:50%;background:rgba(248,250,252,0.78);pointer-events:none;`;
@@ -235,7 +255,7 @@ export function mountTouchControlsOverlay(
 
   // Right action cluster, 2x2 and lifted above the hotbar.
   const actions = document.createElement('div');
-  actions.style.cssText = `position:absolute;right:calc(14px + env(safe-area-inset-right, 0px));bottom:calc(${metrics.actionBottomPx}px + env(safe-area-inset-bottom, 0px));display:grid;grid-template-columns:repeat(2,${buttonSize}px);gap:${actionGap}px;pointer-events:auto;`;
+  actions.style.cssText = `position:absolute;right:calc(${metrics.actionRightPx}px + env(safe-area-inset-right, 0px));bottom:calc(${metrics.actionBottomPx}px + env(safe-area-inset-bottom, 0px));display:grid;grid-template-columns:repeat(2,${buttonSize}px);gap:${actionGap}px;pointer-events:auto;`;
 
   const makeBtn = (
     label: string,
@@ -303,7 +323,7 @@ export function mountTouchControlsOverlay(
     ? '⟳ 竖屏'
     : '⟳ 横屏';
   orientationBtn.title = '切换横屏 / 全屏模式（微信或 iOS 不支持原生锁屏时使用软件横屏）';
-  orientationBtn.style.cssText = `position:absolute;left:calc(14px + env(safe-area-inset-left, 0px));bottom:calc(184px + env(safe-area-inset-bottom, 0px));min-width:74px;height:30px;padding:0 9px;border-radius:999px;border:1px solid rgba(148,163,184,0.6);background:rgba(15,23,42,0.78);color:#e2e8f0;font-size:11px;font-weight:700;letter-spacing:0.03em;pointer-events:auto;touch-action:none;`;
+  orientationBtn.style.cssText = `position:absolute;left:calc(${metrics.joystickLeftPx}px + env(safe-area-inset-left, 0px));bottom:calc(${metrics.joystickBottomPx + metrics.joystickSizePx + 12}px + env(safe-area-inset-bottom, 0px));min-width:74px;height:30px;padding:0 9px;border-radius:999px;border:1px solid rgba(148,163,184,0.6);background:rgba(15,23,42,0.78);color:#e2e8f0;font-size:11px;font-weight:700;letter-spacing:0.03em;pointer-events:auto;touch-action:none;`;
   orientationBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     state.landscapeLocked = !state.landscapeLocked;
@@ -313,6 +333,21 @@ export function mountTouchControlsOverlay(
     onToggleOrientation?.();
   });
   root.appendChild(orientationBtn);
+
+  // v2.34.3: keep the joystick / action cluster / orientation toggle anchored
+  // to the correct safe edges when the device rotates or the viewport resizes.
+  const applyViewportLayout = () => {
+    const next = currentViewport();
+    const nextMetrics = computeTouchLayoutMetrics(next.width, next.height);
+    joyBase.style.left = `calc(${nextMetrics.joystickLeftPx}px + env(safe-area-inset-left, 0px))`;
+    joyBase.style.bottom = `calc(${nextMetrics.joystickBottomPx}px + env(safe-area-inset-bottom, 0px))`;
+    actions.style.right = `calc(${nextMetrics.actionRightPx}px + env(safe-area-inset-right, 0px))`;
+    actions.style.bottom = `calc(${nextMetrics.actionBottomPx}px + env(safe-area-inset-bottom, 0px))`;
+    orientationBtn.style.left = `calc(${nextMetrics.joystickLeftPx}px + env(safe-area-inset-left, 0px))`;
+    orientationBtn.style.bottom = `calc(${nextMetrics.joystickBottomPx + nextMetrics.joystickSizePx + 12}px + env(safe-area-inset-bottom, 0px))`;
+  };
+  window.addEventListener('resize', applyViewportLayout);
+  window.addEventListener('orientationchange', applyViewportLayout);
 
   // Transparent hit-testing over the renderer's native hotbar. Nothing is
   // drawn, so the real 9-slot bar stays fully visible; a finger tap just maps
@@ -350,6 +385,8 @@ export function mountTouchControlsOverlay(
     window.removeEventListener('pointermove', handleJoyPointerMove);
     window.removeEventListener('pointerup', handleJoyPointerEnd);
     window.removeEventListener('pointercancel', handleJoyPointerEnd);
+    window.removeEventListener('resize', applyViewportLayout);
+    window.removeEventListener('orientationchange', applyViewportLayout);
     joyBase.removeEventListener('pointerdown', handleJoyPointerDown);
     joyBase.removeEventListener('pointermove', handleJoyPointerMove);
     joyBase.removeEventListener('pointerup', handleJoyPointerEnd);

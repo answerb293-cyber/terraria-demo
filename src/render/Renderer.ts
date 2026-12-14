@@ -9651,6 +9651,125 @@ export class GameRenderer {
     }
   }
 
+  /**
+   * v2.34.3: ultra-compact translucent status strip for phone-sized viewports.
+   * Keeps only day/time/biome, 6px HP/MP bars with their values and a single
+   * coin/defense line, cutting the old 296x72 card down to ~176x46.
+   */
+  private drawMobileStatusPanel(
+    ctx: CanvasRenderingContext2D,
+    state: GameState,
+  ): void {
+    const panelX = 10;
+    const panelY = 8;
+    const panelW = 176;
+    const panelH = 46;
+
+    roundedRect(ctx, panelX, panelY, panelW, panelH, 7);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.56)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    const totalMinutes = Math.floor(state.time.dayTime * 24 * 60) % (24 * 60);
+    const hours = Math.floor(totalMinutes / 60)
+      .toString()
+      .padStart(2, '0');
+    const minutes = (totalMinutes % 60).toString().padStart(2, '0');
+    const player = state.player;
+    const playerTile = Math.floor(
+      (player.x + player.width / 2) / TILE_SIZE,
+    );
+    const playerTileY = Math.floor(
+      (player.y + player.height / 2) / TILE_SIZE,
+    );
+    const biomeLabel = getBiomeLabel(
+      getBiomeAtTile(state.world, playerTile, playerTileY),
+    );
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = 'bold 9.5px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(
+      `第${state.time.dayCount}天 ${hours}:${minutes} ${biomeLabel}`,
+      panelX + 7,
+      panelY + 12,
+    );
+
+    const barX = panelX + 7;
+    const barW = 76;
+    const barH = 6;
+    const valueX = barX + barW + 5;
+
+    const hpRatio = clamp01(player.hp / Math.max(1, player.maxHp));
+    const hpBarY = panelY + 17;
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+    ctx.fillRect(barX, hpBarY, barW, barH);
+    if (hpRatio > 0) {
+      ctx.fillStyle = '#ef4444';
+      ctx.fillRect(
+        barX + 1,
+        hpBarY + 1,
+        Math.max(1, Math.floor((barW - 2) * hpRatio)),
+        barH - 2,
+      );
+    }
+    ctx.font = 'bold 8.5px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#fecaca';
+    ctx.fillText(
+      `HP ${Math.ceil(player.hp)}/${player.maxHp}`,
+      valueX,
+      hpBarY + 6,
+    );
+
+    const mana = player.mana ?? 100;
+    const maxMana = player.maxMana ?? 100;
+    const manaRatio = clamp01(mana / Math.max(1, maxMana));
+    const manaBarY = panelY + 26;
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+    ctx.fillRect(barX, manaBarY, barW, barH);
+    if (manaRatio > 0) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(
+        barX + 1,
+        manaBarY + 1,
+        Math.max(1, Math.floor((barW - 2) * manaRatio)),
+        barH - 2,
+      );
+    }
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillText(
+      `MP ${Math.ceil(mana)}/${maxMana}`,
+      valueX,
+      manaBarY + 6,
+    );
+
+    ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#fbbf24';
+    ctx.fillText(
+      `🪙金币 ${player.coins ?? 0} · 🛡防御 ${getPlayerDefense(player)}`,
+      panelX + 7,
+      panelY + 43,
+    );
+
+    const spelunkerTimer = player.spelunkerTimer ?? 0;
+    if (spelunkerTimer > 0) {
+      const pillLabel = `探险感知 ${Math.ceil(spelunkerTimer)}s`;
+      ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
+      const pillWidth = Math.ceil(ctx.measureText(pillLabel).width) + 14;
+      const pillHeight = 15;
+      const pillY = panelY + panelH + 4;
+      ctx.fillStyle = 'rgba(24, 18, 5, 0.7)';
+      roundedRect(ctx, panelX, pillY, pillWidth, pillHeight, 7);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.fillText(pillLabel, panelX + 7, pillY + 11);
+    }
+    ctx.textAlign = 'left';
+  }
+
   private drawHud(state: GameState, width: number, height: number): void {
     const ctx = this.ctx;
     const compact = width < 720;
@@ -9660,6 +9779,11 @@ export class GameRenderer {
     const hotbarX = Math.round((width - hotbarWidth) / 2);
     const hotbarY = height - slotSize - (compact ? 8 : 16);
 
+    // v2.34.3: phone-sized viewports get an ultra-compact translucent strip so
+    // the world stays visible; desktop keeps the full stat card untouched.
+    if (width <= 520 || height <= 500) {
+      this.drawMobileStatusPanel(ctx, state);
+    } else {
     // Top-left status panel. Kept compact so there is no dead space below the
     // text; HP and MP share two slim rows and armor/defense sit on the last line.
     const panelX = 12;
@@ -9877,6 +10001,7 @@ export class GameRenderer {
     ctx.font = 'bold 9px "Segoe UI", "Microsoft YaHei", sans-serif';
     ctx.fillText(`防御 ${defense}`, panelX + panelW - 10, panelY + 63);
     ctx.textAlign = 'left';
+    }
 
     // Hotbar tray & slots share the crisp royal-indigo pixel-bevel language.
     this.drawTerrariaPanel(
