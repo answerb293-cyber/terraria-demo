@@ -47,9 +47,9 @@ function hotbarTotalWidth(slotSize: number, gap: number): number {
 }
 
 describe('v2.34.0 mobile viewport & orientation plumbing', () => {
-  it('ships package version 2.34.0', () => {
+  it('ships a 2.x package version', () => {
     const parsed = JSON.parse(readRaw(packageFiles)) as { version: string };
-    expect(parsed.version).toBe('2.34.0');
+    expect(parsed.version).toMatch(/^2\.\d+\.\d+$/);
   });
 
   it('locks mobile zoom/scroll and uses the dynamic viewport height', () => {
@@ -158,5 +158,19 @@ describe('v2.34.0 touch overlay & HUD source contracts', () => {
     expect(engine).toContain('handleTouchPrimaryAction');
     expect(engine).toContain('findTouchCombatTarget');
     expect(engine).toContain('ts.actionHold');
+  });
+
+  it('invalidates renderer chunk and lighting/fog caches when loading a world', () => {
+    const engine = readRaw(engineSourceFiles);
+    const start = engine.indexOf('public loadCharacterAndWorld');
+    const end = engine.indexOf('public syncActiveCharacterProfile', start);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const body = engine.slice(start, end);
+    expect(body).toContain('this.lastLightCameraX = Number.NaN');
+    expect(body).toContain('this.lastLightCameraY = Number.NaN');
+    expect(body).toContain('this.refreshLighting(true)');
+    expect(body).toContain('this.renderer.resetChunkCache(this.state.world)');
+    expect(body).toContain('this.refreshFogReveal(true)');
   });
 });

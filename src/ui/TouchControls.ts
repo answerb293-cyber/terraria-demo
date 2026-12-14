@@ -152,8 +152,6 @@ export function mountTouchControlsOverlay(
   const buttonSize = metrics.buttonSizePx;
   const knobSize = 34;
   const actionGap = 8;
-  const orientationBottom =
-    metrics.actionBottomPx + buttonSize * 2 + actionGap + 8;
 
   const root = document.createElement('div');
   root.className = 'tr-touch-overlay';
@@ -254,14 +252,16 @@ export function mountTouchControlsOverlay(
   );
   root.appendChild(actions);
 
-  // One-tap orientation / fullscreen toggle, above the action cluster.
+  // One-tap orientation / fullscreen toggle, directly above the left joystick.
+  // The right side is reserved for the minimap and action cluster; the space
+  // above the joystick is open on phones even at a 390px landscape height.
   const orientationBtn = document.createElement('button');
   orientationBtn.type = 'button';
   orientationBtn.textContent = state.landscapeLocked
     ? '⟳ 竖屏'
     : '⟳ 横屏';
   orientationBtn.title = '切换横屏 / 全屏模式（微信或 iOS 不支持原生锁屏时使用软件横屏）';
-  orientationBtn.style.cssText = `position:absolute;right:calc(14px + env(safe-area-inset-right, 0px));bottom:calc(${orientationBottom}px + env(safe-area-inset-bottom, 0px));min-width:74px;height:30px;padding:0 9px;border-radius:999px;border:1px solid rgba(148,163,184,0.6);background:rgba(15,23,42,0.78);color:#e2e8f0;font-size:11px;font-weight:700;letter-spacing:0.03em;pointer-events:auto;touch-action:none;`;
+  orientationBtn.style.cssText = `position:absolute;left:calc(14px + env(safe-area-inset-left, 0px));bottom:calc(184px + env(safe-area-inset-bottom, 0px));min-width:74px;height:30px;padding:0 9px;border-radius:999px;border:1px solid rgba(148,163,184,0.6);background:rgba(15,23,42,0.78);color:#e2e8f0;font-size:11px;font-weight:700;letter-spacing:0.03em;pointer-events:auto;touch-action:none;`;
   orientationBtn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     state.landscapeLocked = !state.landscapeLocked;

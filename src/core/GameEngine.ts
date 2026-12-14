@@ -1170,6 +1170,15 @@ export class GameEngine {
       worldProfile.seed,
     );
     applyCharacterProfileToPlayer(this.state.player, character);
+    // The menu preview generated a different random seed, so the renderer's
+    // chunk and lighting/fog caches still describe the old world. Drop every
+    // cache before the first in-game frame or the player appears to spawn
+    // inside terrain from the preview seed.
+    this.lastLightCameraX = Number.NaN;
+    this.lastLightCameraY = Number.NaN;
+    this.refreshLighting(true);
+    this.renderer.resetChunkCache(this.state.world);
+    this.refreshFogReveal(true);
     this.state.worldProfileId = worldProfile.id;
     this.state.worldName = worldProfile.name;
     this.state.worldSize = worldProfile.size;
