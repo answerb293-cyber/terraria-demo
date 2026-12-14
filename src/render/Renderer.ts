@@ -9654,11 +9654,11 @@ export class GameRenderer {
   private drawHud(state: GameState, width: number, height: number): void {
     const ctx = this.ctx;
     const compact = width < 720;
-    const slotSize = compact ? 32 : 38;
+    const slotSize = width < 360 ? 30 : compact ? 34 : 38;
     const gap = compact ? 3 : 4;
     const hotbarWidth = HOTBAR_SIZE * slotSize + (HOTBAR_SIZE - 1) * gap;
     const hotbarX = Math.round((width - hotbarWidth) / 2);
-    const hotbarY = height - slotSize - (compact ? 12 : 16);
+    const hotbarY = height - slotSize - (compact ? 8 : 16);
 
     // Top-left status panel. Kept compact so there is no dead space below the
     // text; HP and MP share two slim rows and armor/defense sit on the last line.

@@ -2277,6 +2277,151 @@ button.tr-vanity-bar.is-filled:hover {
   .tr-panel-body { overflow-y: auto; }
   .tr-recipe-list { overflow: visible; }
 }
+/* v2.34.0 Mobile portrait & landscape HUD anti-overlap rules. */
+@media (max-width: 768px) {
+  .tr-hud-root { font-size: 11px; }
+  /* The top-left status card (canvas HUD) is bounded to the viewport so the
+     HP / MP / coin / defense line never spills under the toolbar. */
+  .tr-top-left,
+  .tr-status-card {
+    max-width: calc(100vw - 16px);
+    padding: 3px 5px;
+    font-size: 10px;
+    line-height: 1.25;
+  }
+  /* Move the whole top-right toolbar below the status card and let it scroll
+     horizontally as one compact row instead of stacking over the minimap. */
+  .tr-toolbar {
+    top: calc(86px + env(safe-area-inset-top, 0px));
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 4px;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tr-toolbar::-webkit-scrollbar { display: none; }
+  .tr-toolbar-group {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    padding: 1px;
+  }
+  .tr-toolbar button {
+    min-width: 44px;
+    min-height: 34px;
+    padding: 5px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .tr-menu-popover {
+    position: fixed;
+    top: calc(128px + env(safe-area-inset-top, 0px));
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    right: calc(8px + env(safe-area-inset-right, 0px));
+    min-width: 0;
+    max-height: 64vh;
+    overflow-y: auto;
+  }
+  /* Secondary floating bars shrink to a tiny capsule; the long angler quest
+     text is folded away on narrow screens and remains available in the guide. */
+  .tr-now-playing {
+    top: auto;
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    bottom: calc(48px + env(safe-area-inset-bottom, 0px));
+    max-width: 44vw;
+    padding: 2px 6px;
+    font-size: 9px;
+    opacity: 0.82;
+  }
+  .tr-angler-quest { display: none !important; }
+  .tr-status-stack {
+    top: calc(126px + env(safe-area-inset-top, 0px));
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    max-width: calc(100vw - 16px);
+  }
+  .tr-status-capsules { gap: 2px; }
+  .tr-mount-badge { padding: 2px 6px; font-size: 9px; }
+  .tr-toast {
+    top: calc(126px + env(safe-area-inset-top, 0px));
+    max-width: 92vw;
+    padding: 4px 10px;
+    font-size: 10px;
+  }
+  /* Native 9-slot hotbar stays centered, compact and fully tappable. */
+  .tr-hotbar {
+    position: fixed;
+    left: 50%;
+    bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+    display: flex;
+    gap: 3px;
+    max-width: calc(100vw - 8px);
+    transform: translateX(-50%);
+  }
+  .tr-hotbar .tr-hotbar-slot {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 4px;
+  }
+}
+@media (max-width: 520px) {
+  /* Extremely narrow portrait: the minimap would cover the world, so hide it
+     and rely on the top toolbar's full-screen map button instead. */
+  .tr-minimap,
+  .tr-minimap-canvas { display: none !important; }
+  .tr-now-playing { display: none; }
+  .tr-hotbar .tr-hotbar-slot {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-height: 500px) {
+  /* Landscape phones: status panel on the left, toolbar on the right, hotbar
+     pinned to the bottom with 34px slots for maximum world view. */
+  .tr-toolbar {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    left: auto;
+    right: calc(6px + env(safe-area-inset-right, 0px));
+    max-width: calc(100vw - 276px);
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+  .tr-toolbar button {
+    min-height: 28px;
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+  .tr-menu-popover {
+    top: calc(44px + env(safe-area-inset-top, 0px));
+    left: auto;
+    right: calc(6px + env(safe-area-inset-right, 0px));
+    width: min(320px, calc(100vw - 20px));
+    max-height: 72vh;
+  }
+  .tr-top-left,
+  .tr-status-card { max-width: 270px; padding: 2px 4px; }
+  .tr-status-stack {
+    top: calc(84px + env(safe-area-inset-top, 0px));
+    max-width: 46vw;
+  }
+  .tr-now-playing,
+  .tr-angler-quest { display: none !important; }
+  .tr-hotbar {
+    bottom: calc(4px + env(safe-area-inset-bottom, 0px));
+    gap: 3px;
+  }
+  .tr-hotbar .tr-hotbar-slot {
+    flex-basis: 34px;
+    width: 34px;
+    height: 34px;
+  }
+}
 `;
 
 /**
@@ -3552,7 +3697,7 @@ export class HudOverlay {
       }
       if (anglerQuest) {
         capsules.push(
-          `<div class="tr-mount-badge" style="border-color:rgba(34,211,238,0.66);background:rgba(8,51,68,0.92);color:#a5f3fc">🎣 渔夫任务 · ${anglerCompleted ? '今日已完成' : `钓取 ${anglerQuest.fishName}（${anglerQuest.biomeHint}）`} · 累计 ${anglerQuestsDone} 次</div>`,
+          `<div class="tr-mount-badge tr-angler-quest" style="border-color:rgba(34,211,238,0.66);background:rgba(8,51,68,0.92);color:#a5f3fc">🎣 渔夫任务 · ${anglerCompleted ? '今日已完成' : `钓取 ${anglerQuest.fishName}（${anglerQuest.biomeHint}）`} · 累计 ${anglerQuestsDone} 次</div>`,
         );
       }
       if (player.sleeping === true) {

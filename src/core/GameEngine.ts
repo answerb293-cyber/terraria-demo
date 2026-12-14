@@ -2187,19 +2187,47 @@ export class GameEngine {
       spawnCritter(this.state, 'butterfly', baseX + 36, baseY - 34);
       spawnCritter(this.state, 'bird', baseX - 42, baseY - 46);
     }
-    if (this.touchState && !this.state.player.dead) {
+    if (this.touchState) {
       const ts = this.touchState;
-      if (Math.abs(ts.moveX) > 0.15) {
-        this.state.player.vx = ts.moveX * 165;
-        this.state.player.facing = ts.moveX >= 0 ? 1 : -1;
-      }
-      if ((ts.jump || ts.moveY < -0.55) && this.state.player.onGround) {
-        this.state.player.vy = -365;
-        this.state.player.onGround = false;
-      }
       if (ts.toggleInventory) {
         ts.toggleInventory = false;
         this.state.inventoryOpen = !this.state.inventoryOpen;
+      }
+      if (!this.state.player.dead && !this.state.inventoryOpen) {
+        if (Math.abs(ts.moveX) > 0.15) {
+          this.state.player.vx = ts.moveX * 165;
+          this.state.player.facing = ts.moveX >= 0 ? 1 : -1;
+        }
+        if ((ts.jump || ts.moveY < -0.55) && this.state.player.onGround) {
+          this.state.player.vy = -365;
+          this.state.player.onGround = false;
+        }
+        // Joystick pushed down: refresh the one-way platform drop timer so the
+        // player falls smoothly through wooden platforms.
+        if (ts.moveY > 0.6) {
+          this.state.player.dropThroughTimer = Math.max(
+            this.state.player.dropThroughTimer,
+            0.2,
+          );
+        }
+        if (ts.quickHeal) {
+          ts.quickHeal = false;
+          if (quickHeal(this.state, this.combatCallbacks)) {
+            this.sound.playPickup();
+          } else {
+            this.setStatus(
+              this.state.player.hp >= this.state.player.maxHp
+                ? '生命值已满'
+                : '背包里没有可用的回复品',
+              1.6,
+            );
+          }
+        }
+        if (ts.actionHold) {
+          this.handleTouchPrimaryAction(dt);
+        }
+      } else {
+        ts.quickHeal = false;
       }
     }
     updateGorePieces(this.state, dt);
@@ -3336,7 +3364,15 @@ export class GameEngine {
     }
 
     if (!leftHeld && !leftJust) {
-      player.miningTarget = null;
+      // v2.34.0: the touch "攻/挖" hold drives mining through its own branch;
+      // keep its accumulated target alive instead of cancelling every frame.
+      const touchMining =
+        this.touchState?.actionHold === true &&
+        !player.dead &&
+        !state.inventoryOpen;
+      if (!touchMining) {
+        player.miningTarget = null;
+      }
       return;
     }
 
@@ -3919,6 +3955,103 @@ export class GameEngine {
       }
     }
     return false;
+  }
+
+  /** v2.34.0 nearest living mob / boss for the touch "攻/挖" button. */
+  private findTouchCombatTarget(
+    maxDistance: number,
+  ): { x: number; y: number } | null {
+    const player = this.state.player;
+    const centerX = player.x + player.width / 2;
+    const centerY = player.y + player.height / 2;
+    let bestX = 0;
+    let bestY = 0;
+    let bestDistance = maxDistance;
+    for (const enemy of this.state.enemies) {
+      if (enemy.hp <= 0) {
+        continue;
+      }
+      const enemyX = enemy.x + enemy.width / 2;
+      const enemyY = enemy.y + enemy.height / 2;
+      const distance = Math.hypot(enemyX - centerX, enemyY - centerY);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestX = enemyX;
+        bestY = enemyY;
+      }
+    }
+    const boss = this.state.boss;
+    if (boss.active && !boss.defeated && boss.hp > 0) {
+      const distance = Math.hypot(boss.x - centerX, boss.y - centerY);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestX = boss.x;
+        bestY = boss.y;
+      }
+    }
+    return bestDistance < maxDistance ? { x: bestX, y: bestY } : null;
+  }
+
+  /**
+   * Touch "攻/挖" hold behaviour: auto-aim the main-hand weapon at a nearby
+   * enemy/boss, otherwise mine or use the held item 1.5 tiles ahead.
+   */
+  private handleTouchPrimaryAction(dt: number): void {
+    const state = this.state;
+    const player = state.player;
+    if (player.dead || state.inventoryOpen) {
+      return;
+    }
+    const centerX = player.x + player.width / 2;
+    const centerY = player.y + player.height / 2;
+    const target = this.findTouchCombatTarget(220);
+    if (target) {
+      player.facing = target.x >= centerX ? 1 : -1;
+      this.mouseWorldX = target.x;
+      this.mouseWorldY = target.y;
+      const selected = player.inventory[player.selectedSlot];
+      const item = selected && selected.count > 0 ? ITEMS[selected.itemId] : null;
+      if (item?.category === 'bow') {
+        if (player.useCooldown <= 0) {
+          fireBow(state, target.x, target.y, this.combatCallbacks);
+        }
+      } else if (item?.category === 'magic') {
+        if (player.useCooldown <= 0) {
+          castMagicWeapon(state, target.x, target.y, this.combatCallbacks);
+        }
+      } else {
+        performMeleeAttack(state, target.x, target.y, this.combatCallbacks);
+      }
+      return;
+    }
+
+    const aheadX = centerX + player.facing * TILE_SIZE * 1.5;
+    const aheadY = centerY;
+    this.mouseWorldX = aheadX;
+    this.mouseWorldY = aheadY;
+    const tx = Math.floor(aheadX / TILE_SIZE);
+    const ty = Math.floor(aheadY / TILE_SIZE);
+    if (inBounds(state.world, tx, ty) && getTile(state.world, tx, ty) !== TileType.Air) {
+      this.updateMining(dt);
+      return;
+    }
+
+    const selected = player.inventory[player.selectedSlot];
+    const item = selected && selected.count > 0 ? ITEMS[selected.itemId] : null;
+    if (player.useCooldown > 0) {
+      return;
+    }
+    if (item?.category === 'block') {
+      this.tryPlaceBlock();
+    } else if (item?.category === 'wall') {
+      this.tryPlaceWall();
+    } else if (item?.category === 'bow') {
+      fireBow(state, aheadX, aheadY, this.combatCallbacks);
+    } else if (item?.category === 'magic') {
+      castMagicWeapon(state, aheadX, aheadY, this.combatCallbacks);
+    } else {
+      performMeleeAttack(state, aheadX, aheadY, this.combatCallbacks);
+    }
   }
 
   private useConsumable(slotIndex: number): void {

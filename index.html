@@ -2,7 +2,10 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <title>Terraria Demo — 微缩泰拉瑞亚</title>
     <style>
       * {
@@ -15,15 +18,23 @@
       body {
         width: 100%;
         height: 100%;
+        height: 100dvh;
         overflow: hidden;
         background: #0b0f17;
         font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
         color: #f3f4f6;
+        touch-action: none;
+        -webkit-touch-callout: none;
+        overscroll-behavior: none;
       }
       #app {
         position: relative;
         width: 100vw;
         height: 100vh;
+        height: 100dvh;
+        touch-action: none;
+        -webkit-touch-callout: none;
+        overscroll-behavior: none;
       }
       #game-canvas {
         display: block;
@@ -31,6 +42,35 @@
         height: 100%;
         image-rendering: pixelated;
         cursor: crosshair;
+        touch-action: none;
+      }
+      /* v2.34.0 software-landscape fallback for WeChat / iOS, which do not
+         expose the Screen Orientation lock API. The canvas is resized to the
+         swapped dimensions by main.ts, so the rotated app still fills the
+         physical viewport. */
+      html.tr-force-landscape,
+      html.tr-force-landscape body {
+        width: 100dvh;
+        height: 100vw;
+      }
+      html.tr-force-landscape #app {
+        position: fixed;
+        top: 0;
+        left: 100vw;
+        width: 100dvh;
+        height: 100vw;
+        transform: rotate(90deg);
+        transform-origin: top left;
+      }
+      html.tr-force-landscape .tr-touch-overlay {
+        top: 0 !important;
+        left: 100vw !important;
+        right: auto !important;
+        bottom: auto !important;
+        width: 100dvh !important;
+        height: 100vw !important;
+        transform: rotate(90deg);
+        transform-origin: top left;
       }
     </style>
   </head>
