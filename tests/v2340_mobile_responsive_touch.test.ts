@@ -174,3 +174,40 @@ describe('v2.34.0 touch overlay & HUD source contracts', () => {
     expect(body).toContain('this.refreshFogReveal(true)');
   });
 });
+
+describe('v2.34.2 mobile joystick emergency hotfix', () => {
+  it('ships the 2.34.2 hotfix version', () => {
+    const parsed = JSON.parse(readRaw(packageFiles)) as { version: string };
+    expect(parsed.version).toBe('2.34.2');
+  });
+
+  it('tracks the held joystick finger by pointerId, not buttons/pressure', () => {
+    const source = readRaw(touchSourceFiles);
+    expect(source).toContain('let activePointerId: number | null = null;');
+    expect(source).toContain('e.pointerId !== activePointerId');
+    expect(source).toContain('getBoundingClientRect');
+    expect(source).toContain("window.addEventListener('pointermove'");
+    expect(source).toContain("joyBase.addEventListener('lostpointercapture'");
+    expect(source).not.toContain('e.buttons === 0 && e.pressure === 0');
+  });
+
+  it('merges this.touchState into updatePlayer horizontal movement and jump', () => {
+    const engine = readRaw(engineSourceFiles);
+    const start = engine.indexOf('private updatePlayer(dt: number): void {');
+    const end = engine.indexOf(
+      'private updateActions(dt: number): void {',
+      start,
+    );
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const body = engine.slice(start, end);
+    // The joystick must be read inside updatePlayer, where the physics pass
+    // consumes vx/vy; the old pre-physics touch block zeroed it every frame.
+    expect(body).toContain('this.touchState');
+    expect(body).toContain('const touchMoveX');
+    expect(body).toContain('player.vx = touchMoveX * moveSpeed');
+    expect(body).toContain('const touchJumpHeld');
+    expect(body).toContain('this.prevTouchJumpHeld = touchJumpHeld');
+    expect(body).not.toContain('this.touchState.moveX * 165');
+  });
+});

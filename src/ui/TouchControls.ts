@@ -167,29 +167,71 @@ export function mountTouchControlsOverlay(
   joyBase.appendChild(joyKnob);
   root.appendChild(joyBase);
 
-  let joyOriginX = 0;
-  let joyOriginY = 0;
+  let activePointerId: number | null = null;
   const resetJoy = () => {
     state.moveX = 0;
     state.moveY = 0;
     joyKnob.style.transform = 'translate(0px,0px)';
   };
-  joyBase.addEventListener('pointerdown', (e) => {
-    joyOriginX = e.clientX;
-    joyOriginY = e.clientY;
-    joyBase.setPointerCapture?.(e.pointerId);
-  });
-  joyBase.addEventListener('pointermove', (e) => {
-    if (e.buttons === 0 && e.pressure === 0) return;
-    const dx = e.clientX - joyOriginX;
-    const dy = e.clientY - joyOriginY;
-    const axes = computeTouchJoystickAxes(dx, dy, 48);
+  /**
+   * v2.34.2: the joystick origin is the disc center (not the touch-down point)
+   * and the active finger is tracked by pointerId. Mobile browsers (iOS
+   * Safari, WeChat, Quark, Android Chrome) frequently report buttons=0 /
+   * pressure=0 during a touch drag, so the old early-return froze moveX.
+   */
+  const applyPointerToJoystick = (clientX: number, clientY: number) => {
+    const rect = joyBase.getBoundingClientRect();
+    let dx = clientX - (rect.left + rect.width / 2);
+    let dy = clientY - (rect.top + rect.height / 2);
+    // The software-landscape fallback rotates the whole overlay 90deg, so the
+    // physical finger delta must be rotated into the overlay's local axes.
+    if (document.documentElement.classList.contains('tr-force-landscape')) {
+      const rotatedDx = dy;
+      const rotatedDy = -dx;
+      dx = rotatedDx;
+      dy = rotatedDy;
+    }
+    const maxRadius = Math.max(24, rect.width * 0.42);
+    const axes = computeTouchJoystickAxes(dx, dy, maxRadius);
     state.moveX = axes.x;
     state.moveY = axes.y;
     joyKnob.style.transform = `translate(${Math.round(axes.x * 34)}px,${Math.round(axes.y * 34)}px)`;
+  };
+  const handleJoyPointerDown = (e: PointerEvent) => {
+    e.preventDefault();
+    activePointerId = e.pointerId;
+    try {
+      joyBase.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Some mobile browsers reject pointer capture; window listeners below
+      // keep the drag alive when the finger leaves the disc.
+    }
+    // React immediately to where the finger landed: tap the left half to walk
+    // left, the right half to walk right, no extra drag required.
+    applyPointerToJoystick(e.clientX, e.clientY);
+  };
+  const handleJoyPointerMove = (e: PointerEvent) => {
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    e.preventDefault();
+    applyPointerToJoystick(e.clientX, e.clientY);
+  };
+  const handleJoyPointerEnd = (e: PointerEvent) => {
+    if (activePointerId === null || e.pointerId !== activePointerId) return;
+    activePointerId = null;
+    resetJoy();
+  };
+  joyBase.addEventListener('pointerdown', handleJoyPointerDown);
+  joyBase.addEventListener('pointermove', handleJoyPointerMove);
+  joyBase.addEventListener('pointerup', handleJoyPointerEnd);
+  joyBase.addEventListener('pointercancel', handleJoyPointerEnd);
+  joyBase.addEventListener('lostpointercapture', handleJoyPointerEnd);
+  // Fallback for browsers without reliable setPointerCapture: keep tracking
+  // the same pointer even after it leaves the joystick disc.
+  window.addEventListener('pointermove', handleJoyPointerMove, {
+    passive: false,
   });
-  joyBase.addEventListener('pointerup', resetJoy);
-  joyBase.addEventListener('pointercancel', resetJoy);
+  window.addEventListener('pointerup', handleJoyPointerEnd);
+  window.addEventListener('pointercancel', handleJoyPointerEnd);
 
   // Right action cluster, 2x2 and lifted above the hotbar.
   const actions = document.createElement('div');
@@ -303,6 +345,16 @@ export function mountTouchControlsOverlay(
 
   container.appendChild(root);
   return () => {
+    activePointerId = null;
+    resetJoy();
+    window.removeEventListener('pointermove', handleJoyPointerMove);
+    window.removeEventListener('pointerup', handleJoyPointerEnd);
+    window.removeEventListener('pointercancel', handleJoyPointerEnd);
+    joyBase.removeEventListener('pointerdown', handleJoyPointerDown);
+    joyBase.removeEventListener('pointermove', handleJoyPointerMove);
+    joyBase.removeEventListener('pointerup', handleJoyPointerEnd);
+    joyBase.removeEventListener('pointercancel', handleJoyPointerEnd);
+    joyBase.removeEventListener('lostpointercapture', handleJoyPointerEnd);
     container.removeEventListener('pointerdown', handleHotbarPointerDown);
     root.remove();
   };

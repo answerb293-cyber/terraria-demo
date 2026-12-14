@@ -1147,9 +1147,13 @@ export class GameEngine {
 
   private activeCharacterProfile: CharacterProfile | null = null;
   private touchState: TouchInputState | null = null;
+  // v2.34.2: edge-detect the touch jump so the virtual joystick jump button
+  // behaves exactly like a Space key press (including double jump / wings).
+  private prevTouchJumpHeld = false;
 
   public bindTouchControls(touch: TouchInputState): void {
     this.touchState = touch;
+    this.prevTouchJumpHeld = false;
   }
 
   public selectHotbarSlot(slot: number): void {
@@ -2203,14 +2207,11 @@ export class GameEngine {
         this.state.inventoryOpen = !this.state.inventoryOpen;
       }
       if (!this.state.player.dead && !this.state.inventoryOpen) {
-        if (Math.abs(ts.moveX) > 0.15) {
-          this.state.player.vx = ts.moveX * 165;
-          this.state.player.facing = ts.moveX >= 0 ? 1 : -1;
-        }
-        if ((ts.jump || ts.moveY < -0.55) && this.state.player.onGround) {
-          this.state.player.vy = -365;
-          this.state.player.onGround = false;
-        }
+        // v2.34.2: horizontal velocity, jumping, wing glide and platform
+        // drop-through are all resolved inside updatePlayer(), where the
+        // physics pass actually consumes them. Writing player.vx/vy here was
+        // immediately overwritten by the keyboard-only branch and zeroed the
+        // joystick every single frame.
         // Joystick pushed down: refresh the one-way platform drop timer so the
         // player falls smoothly through wooden platforms.
         if (ts.moveY > 0.6) {
@@ -2555,6 +2556,7 @@ export class GameEngine {
       player.mountedUfo = false;
       player.miningTarget = null;
       player.respawnTimer -= dt;
+      this.prevTouchJumpHeld = false;
       if (player.respawnTimer <= 0) {
         this.respawnPlayer();
       }
@@ -2569,6 +2571,7 @@ export class GameEngine {
       player.respawnTimer = 3;
       player.miningTarget = null;
       player.vx = 0;
+      this.prevTouchJumpHeld = false;
       this.sound.playHurt();
       this.setStatus('你倒下了……3 秒后在出生点复活', 3);
       return;
@@ -2579,6 +2582,7 @@ export class GameEngine {
       // and fog viewport live, so no movement input leaks through.
       player.vx = 0;
       player.miningTarget = null;
+      this.prevTouchJumpHeld = false;
       return;
     }
 
@@ -2589,9 +2593,23 @@ export class GameEngine {
       player.vy = 0;
       player.miningTarget = null;
       player.animTimer += dt * 0.2;
+      this.prevTouchJumpHeld = false;
       this.playerWasOnGround = player.onGround;
       return;
     }
+
+    // v2.34.2: the virtual joystick is a first-class movement source. These
+    // signals are merged with the keyboard below so the normal physics pass
+    // owns player.vx / player.vy instead of being overwritten after touch
+    // input was written.
+    const touchMoveX =
+      this.touchState && Math.abs(this.touchState.moveX) > 0.15
+        ? this.touchState.moveX
+        : 0;
+    const touchJumpHeld = this.touchState
+      ? this.touchState.jump || this.touchState.moveY < -0.55
+      : false;
+    const touchJumpPressed = touchJumpHeld && !this.prevTouchJumpHeld;
 
     player.invulnTimer = Math.max(0, player.invulnTimer - dt);
     player.useCooldown = Math.max(0, player.useCooldown - dt);
@@ -2633,9 +2651,15 @@ export class GameEngine {
         this.state,
         dt,
         {
-          left: this.input.isDown('KeyA') || this.input.isDown('ArrowLeft'),
-          right: this.input.isDown('KeyD') || this.input.isDown('ArrowRight'),
-          jumpPressed: this.input.wasPressed('Space'),
+          left:
+            this.input.isDown('KeyA') ||
+            this.input.isDown('ArrowLeft') ||
+            touchMoveX < 0,
+          right:
+            this.input.isDown('KeyD') ||
+            this.input.isDown('ArrowRight') ||
+            touchMoveX > 0,
+          jumpPressed: this.input.wasPressed('Space') || touchJumpPressed,
         },
         this.combatCallbacks,
       );
@@ -2650,6 +2674,7 @@ export class GameEngine {
         if (Math.abs(player.vx) > 1) {
           player.animTimer += dt;
         }
+        this.prevTouchJumpHeld = touchJumpHeld;
         this.playerWasOnGround = player.onGround;
         return;
       }
@@ -2663,10 +2688,19 @@ export class GameEngine {
         dt,
         {
           up: this.input.isDown('KeyW') || this.input.isDown('ArrowUp'),
-          down: this.input.isDown('KeyS') || this.input.isDown('ArrowDown'),
-          left: this.input.isDown('KeyA') || this.input.isDown('ArrowLeft'),
-          right: this.input.isDown('KeyD') || this.input.isDown('ArrowRight'),
-          jumpPressed: this.input.wasPressed('Space'),
+          down:
+            this.input.isDown('KeyS') ||
+            this.input.isDown('ArrowDown') ||
+            (this.touchState?.moveY ?? 0) > 0.6,
+          left:
+            this.input.isDown('KeyA') ||
+            this.input.isDown('ArrowLeft') ||
+            touchMoveX < 0,
+          right:
+            this.input.isDown('KeyD') ||
+            this.input.isDown('ArrowRight') ||
+            touchMoveX > 0,
+          jumpPressed: this.input.wasPressed('Space') || touchJumpPressed,
         },
       )
     ) {
@@ -2677,13 +2711,20 @@ export class GameEngine {
         false,
         this.combatCallbacks,
       );
+      this.prevTouchJumpHeld = touchJumpHeld;
       this.playerWasOnGround = player.onGround;
       return;
     }
 
     if (player.mountedUfo === true) {
-      const left = this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
-      const right = this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
+      const left =
+        this.input.isDown('KeyA') ||
+        this.input.isDown('ArrowLeft') ||
+        touchMoveX < 0;
+      const right =
+        this.input.isDown('KeyD') ||
+        this.input.isDown('ArrowRight') ||
+        touchMoveX > 0;
       if (left && !right) {
         player.vx = -280;
         player.facing = -1;
@@ -2697,8 +2738,12 @@ export class GameEngine {
       const upHeld =
         this.input.isDown('KeyW') ||
         this.input.isDown('ArrowUp') ||
-        this.input.isDown('Space');
-      const downHeld = this.input.isDown('KeyS') || this.input.isDown('ArrowDown');
+        this.input.isDown('Space') ||
+        touchJumpHeld;
+      const downHeld =
+        this.input.isDown('KeyS') ||
+        this.input.isDown('ArrowDown') ||
+        (this.touchState?.moveY ?? 0) > 0.6;
       if (upHeld) {
         player.vy = -240;
       } else if (downHeld) {
@@ -2745,6 +2790,7 @@ export class GameEngine {
       } else if (player.onGround) {
         player.animTimer += dt * 0.35;
       }
+      this.prevTouchJumpHeld = touchJumpHeld;
       this.playerWasOnGround = player.onGround;
       return;
     }
@@ -2799,7 +2845,8 @@ export class GameEngine {
     const jumpPressedEarly =
       this.input.wasPressed('Space') ||
       this.input.wasPressed('KeyW') ||
-      this.input.wasPressed('ArrowUp');
+      this.input.wasPressed('ArrowUp') ||
+      touchJumpPressed;
     if (this.state.grapple?.active) {
       if (jumpPressedEarly && this.state.grapple.latched) {
         releaseGrappleHook(this.state, true);
@@ -2811,6 +2858,7 @@ export class GameEngine {
             this.spawnParticles(px, py, color, count, 1),
         });
         if (latchedPull) {
+          this.prevTouchJumpHeld = touchJumpHeld;
           return;
         }
       }
@@ -2831,19 +2879,26 @@ export class GameEngine {
       // Honey is thick: roughly 58% walking speed and a gentle 42% fall.
       moveSpeed *= 0.58;
     }
-    const left = this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
-    const right = this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
+    const keyLeft =
+      this.input.isDown('KeyA') || this.input.isDown('ArrowLeft');
+    const keyRight =
+      this.input.isDown('KeyD') || this.input.isDown('ArrowRight');
     if ((player.dashTimer ?? 0) > 0) {
       // The shield owns horizontal velocity for its full 0.18s window.
       const dashDir = player.dashDir ?? player.facing;
       player.vx = dashDir * DASH_SPEED;
       player.facing = dashDir;
-    } else if (left && !right) {
+    } else if (keyLeft && !keyRight) {
       player.vx = -moveSpeed;
       player.facing = -1;
-    } else if (right && !left) {
+    } else if (keyRight && !keyLeft) {
       player.vx = moveSpeed;
       player.facing = 1;
+    } else if (touchMoveX !== 0) {
+      // v2.34.2: analog joystick drives the same movement speed pipeline as
+      // the keyboard, so it is not zeroed by the physics pass anymore.
+      player.vx = touchMoveX * moveSpeed;
+      player.facing = touchMoveX >= 0 ? 1 : -1;
     } else {
       player.vx = 0;
     }
@@ -2859,7 +2914,8 @@ export class GameEngine {
     const jumpPressed =
       this.input.wasPressed('Space') ||
       this.input.wasPressed('KeyW') ||
-      this.input.wasPressed('ArrowUp');
+      this.input.wasPressed('ArrowUp') ||
+      touchJumpPressed;
     const mountedSlime = player.mountedSlime === true;
     if (jumpPressed && player.onGround) {
       const pillionBonus = hasAccessory(player, 'gelatinous_pillion')
@@ -2898,7 +2954,9 @@ export class GameEngine {
     }
 
     const downHeld =
-      this.input.isDown('KeyS') || this.input.isDown('ArrowDown');
+      this.input.isDown('KeyS') ||
+      this.input.isDown('ArrowDown') ||
+      (this.touchState?.moveY ?? 0) > 0.6;
     if (player.onGround && downHeld) {
       // v2.19.0 hold-S: refresh the one-way platform timer every frame while
       // standing on a platform, so holding S chains through stacked arenas.
@@ -2929,7 +2987,8 @@ export class GameEngine {
     const jumpHeld =
       this.input.isDown('Space') ||
       this.input.isDown('KeyW') ||
-      this.input.isDown('ArrowUp');
+      this.input.isDown('ArrowUp') ||
+      touchJumpHeld;
     let fallSpeedCap = mountedSlime
       ? MAX_FALL_SPEED * (downHeld ? 1.9 : 1.3)
       : MAX_FALL_SPEED;
@@ -3143,6 +3202,7 @@ export class GameEngine {
     } else if (player.onGround) {
       player.animTimer += dt * 0.35;
     }
+    this.prevTouchJumpHeld = touchJumpHeld;
     this.playerWasOnGround = player.onGround;
   }
 
